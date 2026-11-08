@@ -1,0 +1,30 @@
+using AlgoVenture.Core;
+using NUnit.Framework;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class AccountValidatorTests
+    {
+        [Test]
+        public void RegistrationHonoursUtf8ByteLimit()
+        {
+            string password = new string('ế', 25); // 25 UTF-16 chars, 75 UTF-8 bytes.
+            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", password, password), Does.Contain("72 byte"));
+        }
+
+        [Test]
+        public void PasswordWhitespaceIsNotRewrittenBeforeConfirmation()
+        {
+            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " secret ", "secret"), Is.Not.Null);
+            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " secret ", " secret "), Is.Null);
+        }
+
+        [TestCase("invalid")]
+        [TestCase("a@-invalid.example")]
+        [TestCase("a@example..com")]
+        public void InvalidEmailCannotPass(string email) => Assert.That(AccountValidator.Validate(false, "", email, "secret", ""), Is.Not.Null);
+
+        [Test]
+        public void ValidVietnameseNameAndEmailCanPass() => Assert.That(AccountValidator.Validate(true, "Nguyễn Văn An", "  a@example.com ", "secret123", "secret123"), Is.Null);
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "AlgoVenture.Learning",
+  "rootNamespace": "AlgoVenture.Features.Learning",
+  "references": ["AlgoVenture.Core", "UnityEngine.UI", "Unity.TextMeshPro"]
+}

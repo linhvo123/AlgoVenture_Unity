@@ -1,0 +1,7 @@
+{
+  "name": "AlgoVenture.EditModeTests",
+  "rootNamespace": "AlgoVenture.Tests",
+  "references": ["AlgoVenture.Core", "AlgoVenture.Infrastructure"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -1,0 +1,225 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84ceae9134086e340b4de77d88d0c3d9, type: 3}
+  m_Name: Curriculum_Main
+  m_EditorClassIdentifier: AlgoVenture.WorldMap::AlgoVenture.Features.WorldMap.CurriculumCatalog
+  topics:
+  - id: array
+    title: Array
+    lessons:
+    - id: linear
+      title: Linear Search
+      branch: Search
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: binary
+      title: Binary Search
+      branch: Search
+      prerequisites:
+      - linear
+      hasPlayableContent: 0
+    - id: bubble
+      title: Bubble Sort
+      branch: Sort
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: selection
+      title: Selection Sort
+      branch: Sort
+      prerequisites:
+      - bubble
+      hasPlayableContent: 0
+    - id: insertion
+      title: Insertion Sort
+      branch: Sort
+      prerequisites:
+      - bubble
+      - selection
+      hasPlayableContent: 0
+    - id: merge
+      title: Merge Sort
+      branch: Sort
+      prerequisites:
+      - bubble
+      - selection
+      - insertion
+      hasPlayableContent: 0
+    - id: quick
+      title: Quick Sort
+      branch: Sort
+      prerequisites:
+      - bubble
+      - selection
+      - insertion
+      - merge
+      hasPlayableContent: 0
+  - id: linked
+    title: Linked List
+    lessons:
+    - id: linked-list
+      title: Construction
+      branch: Basics
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: linked-traversal
+      title: Traversal
+      branch: Basics
+      prerequisites:
+      - linked-list
+      hasPlayableContent: 0
+    - id: linked-search
+      title: Search
+      branch: Basics
+      prerequisites:
+      - linked-list
+      - linked-traversal
+      hasPlayableContent: 0
+    - id: linked-insertion
+      title: Insertion
+      branch: Operations
+      prerequisites:
+      - linked-list
+      - linked-traversal
+      - linked-search
+      hasPlayableContent: 0
+    - id: linked-deletion
+      title: Deletion
+      branch: Operations
+      prerequisites:
+      - linked-list
+      - linked-traversal
+      - linked-search
+      - linked-insertion
+      hasPlayableContent: 0
+    - id: linked-reversal
+      title: Reversal
+      branch: Operations
+      prerequisites:
+      - linked-list
+      - linked-traversal
+      - linked-search
+      - linked-insertion
+      - linked-deletion
+      hasPlayableContent: 0
+  - id: stack
+    title: Stack
+    lessons:
+    - id: stack-push
+      title: Push
+      branch: Operations
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: stack-pop
+      title: Pop
+      branch: Operations
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: stack-peek
+      title: Peek
+      branch: Operations
+      prerequisites: []
+      hasPlayableContent: 0
+  - id: queue
+    title: Queue
+    lessons:
+    - id: queue-enqueue
+      title: Enqueue
+      branch: Operations
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: queue-dequeue
+      title: Dequeue
+      branch: Operations
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: queue-peek
+      title: Peek
+      branch: Operations
+      prerequisites: []
+      hasPlayableContent: 0
+  - id: tree
+    title: Tree
+    lessons:
+    - id: tree-basics
+      title: Tree Basics
+      branch: Basics
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: tree-dfs
+      title: Tree DFS
+      branch: Basics
+      prerequisites:
+      - tree-basics
+      hasPlayableContent: 0
+    - id: tree-bfs
+      title: Tree BFS
+      branch: Basics
+      prerequisites:
+      - tree-basics
+      - tree-dfs
+      hasPlayableContent: 0
+    - id: bst-search
+      title: BST Search
+      branch: BST
+      prerequisites:
+      - tree-basics
+      - tree-dfs
+      - tree-bfs
+      hasPlayableContent: 0
+    - id: bst-insert
+      title: BST Insertion
+      branch: BST
+      prerequisites:
+      - tree-basics
+      - tree-dfs
+      - tree-bfs
+      - bst-search
+      hasPlayableContent: 0
+    - id: bst-delete
+      title: BST Deletion
+      branch: BST
+      prerequisites:
+      - tree-basics
+      - tree-dfs
+      - tree-bfs
+      - bst-search
+      - bst-insert
+      hasPlayableContent: 0
+  - id: graph
+    title: Graph
+    lessons:
+    - id: graph-basics
+      title: Graph Basics
+      branch: Traversal
+      prerequisites: []
+      hasPlayableContent: 0
+    - id: bfs
+      title: BFS
+      branch: Traversal
+      prerequisites:
+      - graph-basics
+      hasPlayableContent: 0
+    - id: dfs
+      title: DFS
+      branch: Traversal
+      prerequisites:
+      - graph-basics
+      - bfs
+      hasPlayableContent: 0
+    - id: dijkstra
+      title: Dijkstra
+      branch: Shortest Path
+      prerequisites:
+      - graph-basics
+      - bfs
+      - dfs
+      hasPlayableContent: 0

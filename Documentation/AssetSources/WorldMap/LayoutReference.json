@@ -1,0 +1,3076 @@
+[
+  {
+    "profile": "Desktop",
+    "state": "collapsed",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          79.328125,
+          277,
+          104,
+          85.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Desktop",
+    "state": "array",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          66.328125,
+          154,
+          130,
+          28
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "array",
+        "lesson": "linear",
+        "text": "01Linear Search",
+        "rect": [
+          18.25,
+          296.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "binary",
+        "text": "Binary Search",
+        "rect": [
+          108.390625,
+          238.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7−",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson is-selected is-open",
+        "topic": "array",
+        "lesson": "bubble",
+        "text": "01Bubble Sort",
+        "rect": [
+          18.25,
+          496.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "selection",
+        "text": "Selection Sort",
+        "rect": [
+          108.390625,
+          554.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "insertion",
+        "text": "Insertion Sort",
+        "rect": [
+          18.25,
+          612.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "merge",
+        "text": "Merge Sort",
+        "rect": [
+          108.390625,
+          670.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "quick",
+        "text": "Quick Sort",
+        "rect": [
+          18.25,
+          728.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Desktop",
+    "state": "linked",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          79.328125,
+          277,
+          104,
+          85.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "linked",
+        "lesson": "linked-list",
+        "text": "01Construction",
+        "rect": [
+          232.90625,
+          296.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-traversal",
+        "text": "Traversal",
+        "rect": [
+          323.0625,
+          238.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-search",
+        "text": "Search",
+        "rect": [
+          232.90625,
+          180.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6−",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-insertion",
+        "text": "Insertion",
+        "rect": [
+          232.90625,
+          496.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-deletion",
+        "text": "Deletion",
+        "rect": [
+          323.0625,
+          554.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-reversal",
+        "text": "Reversal",
+        "rect": [
+          232.90625,
+          612.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Desktop",
+    "state": "stack",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          79.328125,
+          277,
+          104,
+          85.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "stack",
+        "lesson": "stack-push",
+        "text": "01Push",
+        "rect": [
+          447.578125,
+          296.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "stack",
+        "lesson": "stack-pop",
+        "text": "02Pop",
+        "rect": [
+          537.734375,
+          238.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "stack",
+        "lesson": "stack-peek",
+        "text": "03Peek",
+        "rect": [
+          447.578125,
+          180.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3−",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Desktop",
+    "state": "queue",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          79.328125,
+          277,
+          104,
+          85.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3−",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "queue",
+        "lesson": "queue-enqueue",
+        "text": "01Enqueue",
+        "rect": [
+          662.25,
+          496.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "queue",
+        "lesson": "queue-dequeue",
+        "text": "02Dequeue",
+        "rect": [
+          752.390625,
+          554.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "queue",
+        "lesson": "queue-peek",
+        "text": "03Peek",
+        "rect": [
+          662.25,
+          612.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Desktop",
+    "state": "tree",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          79.328125,
+          277,
+          104,
+          85.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "tree",
+        "lesson": "tree-basics",
+        "text": "01Tree Basics",
+        "rect": [
+          876.90625,
+          296.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "tree-dfs",
+        "text": "Tree DFS",
+        "rect": [
+          967.0625,
+          238.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "tree-bfs",
+        "text": "Tree BFS",
+        "rect": [
+          876.90625,
+          180.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6−",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "bst-search",
+        "text": "BST Search",
+        "rect": [
+          876.90625,
+          496.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "bst-insert",
+        "text": "BST Insertion",
+        "rect": [
+          967.0625,
+          554.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "bst-delete",
+        "text": "BST Deletion",
+        "rect": [
+          876.90625,
+          612.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Desktop",
+    "state": "graph",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          24,
+          0,
+          1392,
+          80
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          131.328125,
+          428,
+          1232.671875,
+          9
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          79.328125,
+          277,
+          104,
+          85.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          51.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          265.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          480.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          695.328125,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          909.984375,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "graph",
+        "lesson": "graph-basics",
+        "text": "01Graph Basics",
+        "rect": [
+          1091.578125,
+          296.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "graph",
+        "lesson": "bfs",
+        "text": "BFS",
+        "rect": [
+          1181.734375,
+          238.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "graph",
+        "lesson": "dfs",
+        "text": "DFS",
+        "rect": [
+          1091.578125,
+          180.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4−",
+        "rect": [
+          1124.65625,
+          392,
+          160,
+          72
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "graph",
+        "lesson": "dijkstra",
+        "text": "Dijkstra",
+        "rect": [
+          1091.578125,
+          496.484375,
+          136,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          1312,
+          420.5,
+          104,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Mobile",
+    "state": "collapsed",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          750
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          150,
+          351,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          150,
+          459,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          150,
+          567,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          150,
+          675,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          150,
+          783,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          150,
+          891,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1069,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ]
+  },
+  {
+    "profile": "Mobile",
+    "state": "array",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          1194
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "array",
+        "lesson": "linear",
+        "text": "01Linear Search",
+        "rect": [
+          6.796875,
+          565.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "binary",
+        "text": "Binary Search",
+        "rect": [
+          6.796875,
+          651.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7−",
+        "rect": [
+          150,
+          580,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson is-selected is-open",
+        "topic": "array",
+        "lesson": "bubble",
+        "text": "01Bubble Sort",
+        "rect": [
+          275.1875,
+          436.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "selection",
+        "text": "Selection Sort",
+        "rect": [
+          275.1875,
+          522.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "insertion",
+        "text": "Insertion Sort",
+        "rect": [
+          275.1875,
+          608.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "merge",
+        "text": "Merge Sort",
+        "rect": [
+          275.1875,
+          694.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "array",
+        "lesson": "quick",
+        "text": "Quick Sort",
+        "rect": [
+          275.1875,
+          780.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          150,
+          903,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          150,
+          1011,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          150,
+          1119,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          150,
+          1227,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          150,
+          1335,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1513,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ],
+    "coordinateSpace": "map-scroll-content"
+  },
+  {
+    "profile": "Mobile",
+    "state": "linked",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          1022
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          150,
+          351,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "linked",
+        "lesson": "linked-list",
+        "text": "01Construction",
+        "rect": [
+          6.796875,
+          544.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-traversal",
+        "text": "Traversal",
+        "rect": [
+          6.796875,
+          630.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-search",
+        "text": "Search",
+        "rect": [
+          6.796875,
+          716.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6−",
+        "rect": [
+          150,
+          602,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-insertion",
+        "text": "Insertion",
+        "rect": [
+          275.1875,
+          544.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-deletion",
+        "text": "Deletion",
+        "rect": [
+          275.1875,
+          630.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "linked",
+        "lesson": "linked-reversal",
+        "text": "Reversal",
+        "rect": [
+          275.1875,
+          716.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          150,
+          839,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          150,
+          947,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          150,
+          1055,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          150,
+          1163,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1341,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ],
+    "coordinateSpace": "map-scroll-content"
+  },
+  {
+    "profile": "Mobile",
+    "state": "stack",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          1022
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          150,
+          351,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          150,
+          459,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "stack",
+        "lesson": "stack-push",
+        "text": "01Push",
+        "rect": [
+          6.796875,
+          652.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "stack",
+        "lesson": "stack-pop",
+        "text": "02Pop",
+        "rect": [
+          6.796875,
+          738.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "stack",
+        "lesson": "stack-peek",
+        "text": "03Peek",
+        "rect": [
+          6.796875,
+          824.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3−",
+        "rect": [
+          150,
+          710,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          150,
+          947,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          150,
+          1055,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          150,
+          1163,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1341,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ],
+    "coordinateSpace": "map-scroll-content"
+  },
+  {
+    "profile": "Mobile",
+    "state": "queue",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          1022
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          150,
+          351,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          150,
+          459,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          150,
+          567,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3−",
+        "rect": [
+          150,
+          818,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "queue",
+        "lesson": "queue-enqueue",
+        "text": "01Enqueue",
+        "rect": [
+          275.1875,
+          760.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "queue",
+        "lesson": "queue-dequeue",
+        "text": "02Dequeue",
+        "rect": [
+          275.1875,
+          846.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "queue",
+        "lesson": "queue-peek",
+        "text": "03Peek",
+        "rect": [
+          275.1875,
+          932.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          150,
+          1055,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          150,
+          1163,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1341,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ],
+    "coordinateSpace": "map-scroll-content"
+  },
+  {
+    "profile": "Mobile",
+    "state": "tree",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          1022
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          150,
+          351,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          150,
+          459,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          150,
+          567,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          150,
+          675,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "tree",
+        "lesson": "tree-basics",
+        "text": "01Tree Basics",
+        "rect": [
+          6.796875,
+          868.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "tree-dfs",
+        "text": "Tree DFS",
+        "rect": [
+          6.796875,
+          954.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "tree-bfs",
+        "text": "Tree BFS",
+        "rect": [
+          6.796875,
+          1040.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6−",
+        "rect": [
+          150,
+          926,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "bst-search",
+        "text": "BST Search",
+        "rect": [
+          275.1875,
+          868.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "bst-insert",
+        "text": "BST Insertion",
+        "rect": [
+          275.1875,
+          954.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "tree",
+        "lesson": "bst-delete",
+        "text": "BST Deletion",
+        "rect": [
+          275.1875,
+          1040.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4+",
+        "rect": [
+          150,
+          1163,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1341,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ],
+    "coordinateSpace": "map-scroll-content"
+  },
+  {
+    "profile": "Mobile",
+    "state": "graph",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "elements": [
+      {
+        "className": "roadmap-header",
+        "lesson": null,
+        "text": "Bản đồ học tậpBài bổ trợSandboxXếp hạngLớp họcAPAsset Preview0 / 29 bài",
+        "rect": [
+          16,
+          0,
+          358,
+          247
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-spine",
+        "lesson": null,
+        "text": "",
+        "rect": [
+          190.5,
+          335,
+          9,
+          1022
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-start",
+        "topic": "array",
+        "lesson": null,
+        "text": "Xuất phát",
+        "rect": [
+          145,
+          255,
+          100,
+          77.1875
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "array",
+        "lesson": null,
+        "text": "Array0/7+",
+        "rect": [
+          150,
+          351,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "linked",
+        "lesson": null,
+        "text": "Linked List0/6+",
+        "rect": [
+          150,
+          459,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "stack",
+        "lesson": null,
+        "text": "Stack0/3+",
+        "rect": [
+          150,
+          567,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "queue",
+        "lesson": null,
+        "text": "Queue0/3+",
+        "rect": [
+          150,
+          675,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "tree",
+        "lesson": null,
+        "text": "Tree0/6+",
+        "rect": [
+          150,
+          783,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-open",
+        "topic": "graph",
+        "lesson": "graph-basics",
+        "text": "01Graph Basics",
+        "rect": [
+          6.796875,
+          976.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "graph",
+        "lesson": "bfs",
+        "text": "BFS",
+        "rect": [
+          6.796875,
+          1062.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "graph",
+        "lesson": "dfs",
+        "text": "DFS",
+        "rect": [
+          6.796875,
+          1148.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-topic-node",
+        "topic": "graph",
+        "lesson": null,
+        "text": "Graph0/4−",
+        "rect": [
+          150,
+          1034,
+          90,
+          76
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-lesson  is-locked",
+        "topic": "graph",
+        "lesson": "dijkstra",
+        "text": "Dijkstra",
+        "rect": [
+          275.1875,
+          1062.34375,
+          108,
+          82
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      },
+      {
+        "className": "roadmap-waypoint roadmap-waypoint-finish ",
+        "lesson": null,
+        "text": "Về đích",
+        "rect": [
+          215,
+          1341,
+          100,
+          24
+        ],
+        "fontFamily": "Nunito, sans-serif",
+        "fontSize": "16px",
+        "color": "rgb(36, 26, 53)"
+      }
+    ],
+    "coordinateSpace": "map-scroll-content"
+  }
+]

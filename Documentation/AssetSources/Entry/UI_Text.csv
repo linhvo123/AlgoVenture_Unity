@@ -1,0 +1,48 @@
+﻿key,vi,renderWith
+home.play,Chơi ngay,TextMeshPro
+home.login,Đăng nhập,TextMeshPro
+home.register,Đăng ký,TextMeshPro
+login.title,Chào mừng trở lại!,TextMeshPro
+register.title,Tạo tài khoản,TextMeshPro
+guest.title,Hồ sơ của bạn,TextMeshPro
+label.fullName,Họ và tên,TextMeshPro
+label.guestName,Tên hiển thị,TextMeshPro
+label.email,Email,TextMeshPro
+label.password,Mật khẩu,TextMeshPro
+label.confirm,Xác nhận mật khẩu,TextMeshPro
+placeholder.name,Nhập tên của bạn,TextMeshPro
+placeholder.guestName,Bạn muốn được gọi là gì?,TextMeshPro
+placeholder.email,ban@example.com,TextMeshPro
+placeholder.password,Nhập mật khẩu,TextMeshPro
+placeholder.confirm,Nhập lại mật khẩu,TextMeshPro
+register.passwordHelp,"Từ 6 đến 72 ký tự, tối đa 72 byte UTF-8.",TextMeshPro
+submit.pending,Đang xử lý…,TextMeshPro
+guest.submit,Vào game,TextMeshPro
+login.switchPrompt,Chưa có tài khoản?,TextMeshPro
+register.switchPrompt,Đã có tài khoản?,TextMeshPro
+back.home,Về màn hình bắt đầu,TextMeshPro
+back.guest,Quay lại,TextMeshPro
+password.show,Hiện mật khẩu,TextMeshPro
+password.hide,Ẩn mật khẩu,TextMeshPro
+validation.1,Hãy nhập tên hiển thị.,TextMeshPro
+validation.2,Hãy nhập email.,TextMeshPro
+validation.3,Email chưa hợp lệ. Ví dụ: ban@example.com.,TextMeshPro
+validation.4,Hãy nhập mật khẩu.,TextMeshPro
+validation.5,Mật khẩu cần từ 6 đến 72 ký tự.,TextMeshPro
+validation.6,Mật khẩu vượt quá 72 byte UTF-8. Hãy dùng mật khẩu ngắn hơn.,TextMeshPro
+validation.7,Hãy xác nhận mật khẩu.,TextMeshPro
+validation.8,Mật khẩu xác nhận chưa khớp.,TextMeshPro
+validation.9,Mật khẩu đăng nhập tối đa 100 ký tự.,TextMeshPro
+validation.nameLimitRegister,Tên tối đa 100 ký tự.,TextMeshPro
+validation.nameLimitGuest,Tên tối đa 24 ký tự.,TextMeshPro
+authError.1,Không kết nối được máy chủ. Kiểm tra kết nối và thử lại.,TextMeshPro
+authError.2,Thông tin chưa hợp lệ. Kiểm tra các trường và thử lại.,TextMeshPro
+authError.3,"Email hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.",TextMeshPro
+authError.4,Phiên đăng nhập đã hết hạn.,TextMeshPro
+authError.5,Tài khoản không có quyền truy cập game hoặc đã bị khóa.,TextMeshPro
+authError.6,Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.,TextMeshPro
+authError.7,Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.,TextMeshPro
+authError.8,Máy chủ đang gặp sự cố. Vui lòng thử lại sau.,TextMeshPro
+authError.9,Phản hồi đăng nhập không hợp lệ. Vui lòng thử lại.,TextMeshPro
+authError.10,Phản hồi đăng nhập không hợp lệ.,TextMeshPro
+authError.11,Phản hồi đăng nhập không hợp lệ hoặc đã hết hạn.,TextMeshPro

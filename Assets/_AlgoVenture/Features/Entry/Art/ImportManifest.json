@@ -1,0 +1,569 @@
+{
+  "sourcePack": "02_Home_Auth",
+  "assets": [
+    {
+      "id": "Entry_World_Overlay",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_World_Overlay.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Island",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Island.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Planet_Bubble",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Planet_Bubble.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Planet_Tree",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Planet_Tree.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Planet_Graph",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Planet_Graph.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Background_Lavender",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Background_Lavender.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Fox_Happy",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Fox_Happy.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 1,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Logo_Desktop",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Logo_Desktop.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Orbit_Desktop",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Orbit_Desktop.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Spark_Large",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Spark_Large.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Spark_Small",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Spark_Small.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Button_Primary_9Slice",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Primary_9Slice.png",
+      "borderPixels": [
+        24,
+        24,
+        24,
+        24
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Secondary_9Slice",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Secondary_9Slice.png",
+      "borderPixels": [
+        24,
+        24,
+        24,
+        24
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Play_Normal",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Play_Normal.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Play_Hover",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Play_Hover.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Play_Pressed",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Play_Pressed.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Play_Disabled",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Play_Disabled.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Secondary_Normal",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Secondary_Normal.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Secondary_Hover",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Secondary_Hover.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Secondary_Pressed",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Secondary_Pressed.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Secondary_Disabled",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Secondary_Disabled.png",
+      "borderPixels": [
+        36,
+        36,
+        36,
+        36
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Icon_ArrowLeft_17",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_ArrowLeft_17.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_ArrowRight_21",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_ArrowRight_21.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_House_22",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_House_22.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_UserRound_19",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_UserRound_19.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_Mail_19",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_Mail_19.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_LockKeyhole_19",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_LockKeyhole_19.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_ShieldCheck_19",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_ShieldCheck_19.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_Eye_19",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_Eye_19.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_EyeOff_19",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_EyeOff_19.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_Play_30",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_Play_30.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_UserRound_20",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_UserRound_20.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Icon_ShieldCheck_20",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Icon_ShieldCheck_20.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Logo_Desktop_Form",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Logo_Desktop_Form.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Panel_Login",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Panel_Login.png",
+      "borderPixels": [
+        96,
+        96,
+        96,
+        96
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Panel_Heading",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Panel_Heading.png",
+      "borderPixels": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Input_Normal",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Input_Normal.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Button_Submit",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Button_Submit.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Back_Hover",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Back_Hover.png",
+      "borderPixels": [
+        56,
+        56,
+        56,
+        56
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Input_Focused",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Input_Focused.png",
+      "borderPixels": [
+        72,
+        72,
+        72,
+        72
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Message_Error",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Message_Error.png",
+      "borderPixels": [
+        56,
+        56,
+        56,
+        56
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Message_Notice",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Message_Notice.png",
+      "borderPixels": [
+        56,
+        56,
+        56,
+        56
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Panel_Register",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Panel_Register.png",
+      "borderPixels": [
+        96,
+        96,
+        96,
+        96
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Entry_Loading_Spinner",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Loading_Spinner.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Logo_Mobile_Home",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Logo_Mobile_Home.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Orbit_Mobile",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Orbit_Mobile.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Entry_Logo_Mobile_Form",
+      "assetPath": "Assets/_AlgoVenture/Features/Entry/Art/Sprites/Entry_Logo_Mobile_Form.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    }
+  ]
+}

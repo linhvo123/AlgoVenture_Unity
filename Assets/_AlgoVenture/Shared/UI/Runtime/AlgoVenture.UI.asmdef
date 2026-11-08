@@ -1,0 +1,5 @@
+{
+  "name": "AlgoVenture.UI",
+  "rootNamespace": "AlgoVenture.UI",
+  "references": ["UnityEngine.UI", "Unity.TextMeshPro"]
+}

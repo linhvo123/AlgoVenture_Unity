@@ -1,0 +1,2285 @@
+{
+  "sourcePack": "01_Map",
+  "assets": [
+    {
+      "id": "Map_Topic_Plate",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Plate.png",
+      "borderPixels": [
+        24,
+        24,
+        24,
+        24
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Lesson_Diamond_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Lesson_Diamond_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Lesson_Diamond_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Lesson_Diamond_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Lesson_Diamond_Locked",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Lesson_Diamond_Locked.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Start",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Start.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Finish",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Finish.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Arrow_Right",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Arrow_Right.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Background_Lavender",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Background_Lavender.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Spine_Horizontal",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Spine_Horizontal.png",
+      "borderPixels": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Journey_Spine_Vertical",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Spine_Vertical.png",
+      "borderPixels": [
+        12,
+        12,
+        12,
+        12
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Journey_Finish_Node",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Finish_Node.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Header_Progress_Track",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Progress_Track.png",
+      "borderPixels": [
+        8,
+        6,
+        8,
+        6
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Header_Progress_Fill",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Progress_Fill.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Filled Horizontal"
+    },
+    {
+      "id": "Map_Icon_Header_Sandbox",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Header_Sandbox.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Header_Leaderboard",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Header_Leaderboard.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Header_Book",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Header_Book.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Settings_Gear",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Settings_Gear.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Settings_Close",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Settings_Close.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Settings_SoundOn",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Settings_SoundOn.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Settings_SoundOff",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Settings_SoundOff.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Settings_Language",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Settings_Language.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Popup_Demo",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Popup_Demo.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Popup_Challenge",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Popup_Challenge.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Popup_Next",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Popup_Next.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Lesson_Check",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Lesson_Check.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Icon_Lesson_Lock",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Icon_Lesson_Lock.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Header_Logo_Original",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Logo_Original.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 1,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Header_Button_Yellow",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Button_Yellow.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Header_Settings_Button",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Settings_Button.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Header_Avatar_Frame",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Avatar_Frame.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Header_Avatar_Inner",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Avatar_Inner.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Caption_Default",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Caption_Default.png",
+      "borderPixels": [
+        64,
+        57,
+        64,
+        57
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Array_Search_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork04_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork04_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork04_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork04_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork05_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork05_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Desktop_Fork05_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Desktop_Fork05_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Topic_Plate_Expanded",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Plate_Expanded.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Topic_Toggle_Expanded",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Toggle_Expanded.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Topic_Count_Badge",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Count_Badge.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Lesson_Label_Normal",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Lesson_Label_Normal.png",
+      "borderPixels": [
+        64,
+        60,
+        64,
+        60
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Lesson_Label_Selected",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Lesson_Label_Selected.png",
+      "borderPixels": [
+        64,
+        60,
+        64,
+        60
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Popup_Panel",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Popup_Panel.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Popup_Button_Demo",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Popup_Button_Demo.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Popup_Button_Challenge",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Popup_Button_Challenge.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Desktop_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Desktop_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_ShortestPath_Desktop_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_ShortestPath_Desktop_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_ShortestPath_Desktop_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_ShortestPath_Desktop_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_ShortestPath_Desktop_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_ShortestPath_Desktop_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Topic_Plate_Normal",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Plate_Normal.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Topic_Plate_Suggested",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Plate_Suggested.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Topic_Toggle_Collapsed",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Topic_Toggle_Collapsed.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Settings_Panel",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Panel.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Settings_Close_Button",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Close_Button.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Settings_Sound_Off_Track",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Sound_Off_Track.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Settings_Sound_Knob",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Sound_Knob.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Settings_Language_Selected",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Language_Selected.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Settings_Language_Normal",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Language_Normal.png",
+      "borderPixels": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Settings_Sound_On_Track",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Sound_On_Track.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Search_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Search_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork04_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork04_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork04_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork04_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork05_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork05_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Array_Sort_Mobile_Fork05_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Array_Sort_Mobile_Fork05_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Basics_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Basics_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_LinkedList_Operations_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_LinkedList_Operations_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Stack_Operations_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Stack_Operations_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Queue_Operations_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Queue_Operations_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_Basics_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_Basics_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Tree_BST_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Tree_BST_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Fork02_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Fork02_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Fork02_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Fork02_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Fork03_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Fork03_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_Traversal_Mobile_Fork03_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_Traversal_Mobile_Fork03_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_ShortestPath_Mobile_Trunk",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_ShortestPath_Mobile_Trunk.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_ShortestPath_Mobile_Fork01_Open",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_ShortestPath_Mobile_Fork01_Open.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Graph_ShortestPath_Mobile_Fork01_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Graph_ShortestPath_Mobile_Fork01_Complete.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Caption_Complete",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Caption_Complete.png",
+      "borderPixels": [
+        64,
+        57,
+        64,
+        57
+      ],
+      "exportScale": 2,
+      "imageType": "Sliced"
+    },
+    {
+      "id": "Map_Header_Home_Logo_Frame",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Header_Home_Logo_Frame.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Settings_Dim_Overlay",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Settings_Dim_Overlay.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    },
+    {
+      "id": "Map_Journey_Start_Dotted_Connector",
+      "assetPath": "Assets/_AlgoVenture/Features/WorldMap/Art/Sprites/Map_Journey_Start_Dotted_Connector.png",
+      "borderPixels": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "exportScale": 2,
+      "imageType": "Simple"
+    }
+  ]
+}

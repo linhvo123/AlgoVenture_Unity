@@ -1,0 +1,5 @@
+{
+  "name": "AlgoVenture.Infrastructure",
+  "rootNamespace": "AlgoVenture.Infrastructure",
+  "references": ["AlgoVenture.Core"]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "AlgoVenture.Core",
+  "rootNamespace": "AlgoVenture.Core",
+  "noEngineReferences": true
+}

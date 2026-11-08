@@ -1,0 +1,279 @@
+{
+  "topics": [
+    {
+      "id": "array",
+      "title": "Array",
+      "lessons": [
+        {
+          "id": "linear",
+          "title": "Linear Search",
+          "branch": "Search",
+          "prerequisites": []
+        },
+        {
+          "id": "binary",
+          "title": "Binary Search",
+          "branch": "Search",
+          "prerequisites": [
+            "linear"
+          ]
+        },
+        {
+          "id": "bubble",
+          "title": "Bubble Sort",
+          "branch": "Sort",
+          "prerequisites": []
+        },
+        {
+          "id": "selection",
+          "title": "Selection Sort",
+          "branch": "Sort",
+          "prerequisites": [
+            "bubble"
+          ]
+        },
+        {
+          "id": "insertion",
+          "title": "Insertion Sort",
+          "branch": "Sort",
+          "prerequisites": [
+            "bubble",
+            "selection"
+          ]
+        },
+        {
+          "id": "merge",
+          "title": "Merge Sort",
+          "branch": "Sort",
+          "prerequisites": [
+            "bubble",
+            "selection",
+            "insertion"
+          ]
+        },
+        {
+          "id": "quick",
+          "title": "Quick Sort",
+          "branch": "Sort",
+          "prerequisites": [
+            "bubble",
+            "selection",
+            "insertion",
+            "merge"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "linked",
+      "title": "Linked List",
+      "lessons": [
+        {
+          "id": "linked-list",
+          "title": "Construction",
+          "branch": "Basics",
+          "prerequisites": []
+        },
+        {
+          "id": "linked-traversal",
+          "title": "Traversal",
+          "branch": "Basics",
+          "prerequisites": [
+            "linked-list"
+          ]
+        },
+        {
+          "id": "linked-search",
+          "title": "Search",
+          "branch": "Basics",
+          "prerequisites": [
+            "linked-list",
+            "linked-traversal"
+          ]
+        },
+        {
+          "id": "linked-insertion",
+          "title": "Insertion",
+          "branch": "Operations",
+          "prerequisites": [
+            "linked-list",
+            "linked-traversal",
+            "linked-search"
+          ]
+        },
+        {
+          "id": "linked-deletion",
+          "title": "Deletion",
+          "branch": "Operations",
+          "prerequisites": [
+            "linked-list",
+            "linked-traversal",
+            "linked-search",
+            "linked-insertion"
+          ]
+        },
+        {
+          "id": "linked-reversal",
+          "title": "Reversal",
+          "branch": "Operations",
+          "prerequisites": [
+            "linked-list",
+            "linked-traversal",
+            "linked-search",
+            "linked-insertion",
+            "linked-deletion"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stack",
+      "title": "Stack",
+      "lessons": [
+        {
+          "id": "stack-push",
+          "title": "Push",
+          "branch": "Operations",
+          "prerequisites": []
+        },
+        {
+          "id": "stack-pop",
+          "title": "Pop",
+          "branch": "Operations",
+          "prerequisites": []
+        },
+        {
+          "id": "stack-peek",
+          "title": "Peek",
+          "branch": "Operations",
+          "prerequisites": []
+        }
+      ]
+    },
+    {
+      "id": "queue",
+      "title": "Queue",
+      "lessons": [
+        {
+          "id": "queue-enqueue",
+          "title": "Enqueue",
+          "branch": "Operations",
+          "prerequisites": []
+        },
+        {
+          "id": "queue-dequeue",
+          "title": "Dequeue",
+          "branch": "Operations",
+          "prerequisites": []
+        },
+        {
+          "id": "queue-peek",
+          "title": "Peek",
+          "branch": "Operations",
+          "prerequisites": []
+        }
+      ]
+    },
+    {
+      "id": "tree",
+      "title": "Tree",
+      "lessons": [
+        {
+          "id": "tree-basics",
+          "title": "Tree Basics",
+          "branch": "Basics",
+          "prerequisites": []
+        },
+        {
+          "id": "tree-dfs",
+          "title": "Tree DFS",
+          "branch": "Basics",
+          "prerequisites": [
+            "tree-basics"
+          ]
+        },
+        {
+          "id": "tree-bfs",
+          "title": "Tree BFS",
+          "branch": "Basics",
+          "prerequisites": [
+            "tree-basics",
+            "tree-dfs"
+          ]
+        },
+        {
+          "id": "bst-search",
+          "title": "BST Search",
+          "branch": "BST",
+          "prerequisites": [
+            "tree-basics",
+            "tree-dfs",
+            "tree-bfs"
+          ]
+        },
+        {
+          "id": "bst-insert",
+          "title": "BST Insertion",
+          "branch": "BST",
+          "prerequisites": [
+            "tree-basics",
+            "tree-dfs",
+            "tree-bfs",
+            "bst-search"
+          ]
+        },
+        {
+          "id": "bst-delete",
+          "title": "BST Deletion",
+          "branch": "BST",
+          "prerequisites": [
+            "tree-basics",
+            "tree-dfs",
+            "tree-bfs",
+            "bst-search",
+            "bst-insert"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "graph",
+      "title": "Graph",
+      "lessons": [
+        {
+          "id": "graph-basics",
+          "title": "Graph Basics",
+          "branch": "Traversal",
+          "prerequisites": []
+        },
+        {
+          "id": "bfs",
+          "title": "BFS",
+          "branch": "Traversal",
+          "prerequisites": [
+            "graph-basics"
+          ]
+        },
+        {
+          "id": "dfs",
+          "title": "DFS",
+          "branch": "Traversal",
+          "prerequisites": [
+            "graph-basics",
+            "bfs"
+          ]
+        },
+        {
+          "id": "dijkstra",
+          "title": "Dijkstra",
+          "branch": "Shortest Path",
+          "prerequisites": [
+            "graph-basics",
+            "bfs",
+            "dfs"
+          ]
+        }
+      ]
+    }
+  ]
+}

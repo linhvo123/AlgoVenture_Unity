@@ -1,0 +1,2708 @@
+{
+  "pack": "AlgoVenture / 02_Home_Auth",
+  "date": "2026-11-07",
+  "sourceGame": "D:/CodeGame/AlgoVenture_Game",
+  "scope": "Current AuthScreen welcome/login/register, with guest entry as supporting flow; editable text separate from sprites.",
+  "assets": [
+    {
+      "id": "Entry_World_Overlay",
+      "category": "01_Background",
+      "svg": "01_Background/SVG/Entry_World_Overlay.svg",
+      "png": "01_Background/PNG/Entry_World_Overlay.png",
+      "nativeSize": [
+        1180,
+        720
+      ],
+      "pngSize": [
+        2360,
+        1440
+      ],
+      "pngScale": 2,
+      "source": "public/assets/entry/world.svg",
+      "usage": "Hoa văn nền trong suốt; đặt trên nền tím, cover theo viewport.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "bf1ae83914245bba662749bcc30c35b027effa378b4d73e2b278e4582d4ccea8",
+        "svg": "02eceb379b2d2032102cad3060575d9395fd560be777bac83cf8441c23b27923"
+      }
+    },
+    {
+      "id": "Entry_Island",
+      "category": "03_Character_Scene",
+      "svg": "03_Character_Scene/SVG/Entry_Island.svg",
+      "png": "03_Character_Scene/PNG/Entry_Island.png",
+      "nativeSize": [
+        520,
+        180
+      ],
+      "pngSize": [
+        1040,
+        360
+      ],
+      "pngScale": 2,
+      "source": "public/assets/entry/algorithm-island.svg",
+      "usage": "Đảo phía dưới cáo.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "ce03aa6c37d9933946f27646742d4af14654e20faf50806b6eee781266fe929a",
+        "svg": "60ec41b1855b9524712ebe509fbffe87c5a58c27c8c07ebc8c4df3e5b1df6805"
+      }
+    },
+    {
+      "id": "Entry_Planet_Bubble",
+      "category": "03_Character_Scene",
+      "svg": "03_Character_Scene/SVG/Entry_Planet_Bubble.svg",
+      "png": "03_Character_Scene/PNG/Entry_Planet_Bubble.png",
+      "nativeSize": [
+        180,
+        160
+      ],
+      "pngSize": [
+        360,
+        320
+      ],
+      "pngScale": 2,
+      "source": "public/assets/entry/planet-bubble.svg",
+      "usage": "Hành tinh Bubble Sort, trang trí trên quỹ đạo.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "4c884c3dc9f36979987fd53464de0f82f6a55ecabcac8c3a5cf0fba47d467c47",
+        "svg": "ee40d0708acff27bdc6354e89aff5bb35702576e6b5998274db41d0147ce1bcc"
+      }
+    },
+    {
+      "id": "Entry_Planet_Tree",
+      "category": "03_Character_Scene",
+      "svg": "03_Character_Scene/SVG/Entry_Planet_Tree.svg",
+      "png": "03_Character_Scene/PNG/Entry_Planet_Tree.png",
+      "nativeSize": [
+        180,
+        170
+      ],
+      "pngSize": [
+        360,
+        340
+      ],
+      "pngScale": 2,
+      "source": "public/assets/entry/planet-tree.svg",
+      "usage": "Hành tinh cây nhị phân.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "428b0c018605d777da4f129171a30f9ac8e934cccebc5f8c8780c10a5756dfb9",
+        "svg": "0e43bb7aa1cf193c9a4a7eb6518f0d4a9e43b7009e0efd246c77e8ce6ff5b04c"
+      }
+    },
+    {
+      "id": "Entry_Planet_Graph",
+      "category": "03_Character_Scene",
+      "svg": "03_Character_Scene/SVG/Entry_Planet_Graph.svg",
+      "png": "03_Character_Scene/PNG/Entry_Planet_Graph.png",
+      "nativeSize": [
+        180,
+        170
+      ],
+      "pngSize": [
+        360,
+        340
+      ],
+      "pngScale": 2,
+      "source": "public/assets/entry/planet-graph.svg",
+      "usage": "Hành tinh đồ thị.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "25a254fb453099661a8c22381787f567dc31cf5bf77d13b2d9ddb8d7ca2552bc",
+        "svg": "24383fc18e2efa8b92f0acb96e7c12dbde55bfd3b92951ddb92b28b4d890d03f"
+      }
+    },
+    {
+      "id": "Entry_Background_Lavender",
+      "category": "01_Background",
+      "svg": "01_Background/SVG/Entry_Background_Lavender.svg",
+      "png": "01_Background/PNG/Entry_Background_Lavender.png",
+      "nativeSize": [
+        32,
+        32
+      ],
+      "pngSize": [
+        64,
+        64
+      ],
+      "pngScale": 2,
+      "source": "src/auth.css .auth-screen",
+      "usage": "Nền tím đục, stretch phủ màn hình.",
+      "origin": "derived-from-existing-css",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "744996568d5746c25589c2a7485cabb9bdc71218ce18ec88724545381c77554a",
+        "svg": "9320976ad144be8fb39c107a34696e9c30917ead9ad742c18220da50699db447"
+      }
+    },
+    {
+      "id": "Entry_Fox_Happy",
+      "category": "03_Character_Scene",
+      "png": "03_Character_Scene/PNG/Entry_Fox_Happy.png",
+      "nativeSize": [
+        1145,
+        1374
+      ],
+      "pngSize": [
+        1145,
+        1374
+      ],
+      "pngScale": 1,
+      "usage": "PNG cáo gốc; object-fit contain trong khung 285 × 310, không kéo méo.",
+      "source": "public/assets/fox/happy.png",
+      "origin": "copied-original-png",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "preserveAspect": true,
+        "pixelsPerUnitMultiplier": 1
+      },
+      "checksums": {
+        "png": "cbf44ade5fde4d2e12a7677bf51797af0fe5a879ff44eb1abc70d15a664ea378"
+      }
+    },
+    {
+      "id": "Entry_Logo_Desktop",
+      "category": "02_Brand",
+      "png": "02_Brand/PNG/Entry_Logo_Desktop.png",
+      "nativeSize": [
+        478,
+        183
+      ],
+      "pngSize": [
+        956,
+        366
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        24,
+        24,
+        430,
+        135
+      ],
+      "usage": "Logo chữ cố định, giữ nét viền và bóng. Xoay RectTransform -3 độ trong hệ tọa độ màn hình web (Unity Z +3 độ). Không dùng làm chữ động.",
+      "source": "src/auth.css .auth-game-logo",
+      "origin": "rasterized-existing-css",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": -3,
+      "checksums": {
+        "png": "8a835b0b968844a345e7035b7e2ade829301eb64798856b0deb453b5be92b643"
+      }
+    },
+    {
+      "id": "Entry_Orbit_Desktop",
+      "category": "03_Character_Scene",
+      "png": "03_Character_Scene/PNG/Entry_Orbit_Desktop.png",
+      "nativeSize": [
+        486,
+        326
+      ],
+      "pngSize": [
+        972,
+        652
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        450,
+        290
+      ],
+      "source": "src/auth.css .auth-orbit-ring",
+      "usage": "Chi tiết trang trí riêng; không có chữ động.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "2px",
+        "border-right-width": "2px",
+        "border-bottom-width": "2px",
+        "border-left-width": "2px",
+        "border-top-style": "dashed",
+        "border-right-style": "dashed",
+        "border-bottom-style": "dashed",
+        "border-left-style": "dashed",
+        "border-top-color": "rgba(226, 214, 255, 0.4)",
+        "border-right-color": "rgba(226, 214, 255, 0.4)",
+        "border-bottom-color": "rgba(226, 214, 255, 0.4)",
+        "border-left-color": "rgba(226, 214, 255, 0.4)",
+        "border-top-left-radius": "50%",
+        "border-top-right-radius": "50%",
+        "border-bottom-right-radius": "50%",
+        "border-bottom-left-radius": "50%",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": -12,
+      "checksums": {
+        "png": "e79727c3cd04700178ca70e287031885e47151bfb5607fe452d1ab85712835c2"
+      }
+    },
+    {
+      "id": "Entry_Spark_Large",
+      "category": "03_Character_Scene",
+      "png": "03_Character_Scene/PNG/Entry_Spark_Large.png",
+      "nativeSize": [
+        96,
+        100
+      ],
+      "pngSize": [
+        192,
+        200
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        60,
+        64
+      ],
+      "source": "src/auth.css .spark-one",
+      "usage": "Chi tiết trang trí riêng; không có chữ động.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "0px",
+        "border-top-style": "none",
+        "border-right-style": "none",
+        "border-bottom-style": "none",
+        "border-left-style": "none",
+        "border-top-color": "rgb(255, 219, 59)",
+        "border-right-color": "rgb(255, 219, 59)",
+        "border-bottom-color": "rgb(255, 219, 59)",
+        "border-left-color": "rgb(255, 219, 59)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(255, 219, 59)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "47px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "2px rgb(54, 40, 77)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": 0,
+      "checksums": {
+        "png": "d0cfb71269ef3e269102ac9b741efeff0ab6fca2cc8e095977685498da826d94"
+      }
+    },
+    {
+      "id": "Entry_Spark_Small",
+      "category": "03_Character_Scene",
+      "png": "03_Character_Scene/PNG/Entry_Spark_Small.png",
+      "nativeSize": [
+        80,
+        82
+      ],
+      "pngSize": [
+        160,
+        164
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        44,
+        46
+      ],
+      "source": "src/auth.css .spark-two",
+      "usage": "Chi tiết trang trí riêng; không có chữ động.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "0px",
+        "border-top-style": "none",
+        "border-right-style": "none",
+        "border-bottom-style": "none",
+        "border-left-style": "none",
+        "border-top-color": "rgb(255, 219, 59)",
+        "border-right-color": "rgb(255, 219, 59)",
+        "border-bottom-color": "rgb(255, 219, 59)",
+        "border-left-color": "rgb(255, 219, 59)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(255, 219, 59)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "33px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "2px rgb(54, 40, 77)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": 0,
+      "checksums": {
+        "png": "31a05ecbd8e76e9a9194f14ced67202c0c6316f6eebcac8ff669f46d4475c39e"
+      }
+    },
+    {
+      "id": "Entry_Button_Primary_9Slice",
+      "category": "04_Buttons",
+      "svg": "04_Buttons/SVG/Entry_Button_Primary_9Slice.svg",
+      "png": "04_Buttons/PNG/Entry_Button_Primary_9Slice.png",
+      "nativeSize": [
+        64,
+        64
+      ],
+      "pngSize": [
+        128,
+        128
+      ],
+      "pngScale": 2,
+      "source": "public/assets/bubble-ui/button.svg",
+      "usage": "Nền vàng gốc. Web border-image 12 px, PNG 2x có border 24 px.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          24,
+          24,
+          24,
+          24
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "98be5fe2006023333c0552a1ab2c946ef67d0a06dbe289615098894ef895008a",
+        "svg": "22d7fe0e5f7116710d15eb6a97281dac1cddb36aabf2c2064d2c02e3657523b1"
+      }
+    },
+    {
+      "id": "Entry_Button_Secondary_9Slice",
+      "category": "04_Buttons",
+      "svg": "04_Buttons/SVG/Entry_Button_Secondary_9Slice.svg",
+      "png": "04_Buttons/PNG/Entry_Button_Secondary_9Slice.png",
+      "nativeSize": [
+        64,
+        64
+      ],
+      "pngSize": [
+        128,
+        128
+      ],
+      "pngScale": 2,
+      "source": "public/assets/roadmap/topic.svg",
+      "usage": "Nền tím gốc. Dùng chung cho Đăng nhập và Đăng ký.",
+      "origin": "copied-original-svg",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          24,
+          24,
+          24,
+          24
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "20531a0f42fffd18dd5612455d2f342da53bc1a947cc67d4ba85367669fef0df",
+        "svg": "2258e4020aa4c85945d6229a580f1b25c41a27859c3d78a7b24ac4f5b5e8c895"
+      }
+    },
+    {
+      "id": "Entry_Button_Play_Normal",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Play_Normal.png",
+      "nativeSize": [
+        428,
+        85
+      ],
+      "pngSize": [
+        856,
+        170
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        420,
+        77
+      ],
+      "source": "src/auth.css .auth-play",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/bubble-ui/button.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "29px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Normal",
+      "pressedOffsetWeb": [
+        0,
+        0
+      ],
+      "checksums": {
+        "png": "5f01c7a57ddfdc731e5ce0b0915ab97a21e12292a9243216b40b75322345f6e0"
+      }
+    },
+    {
+      "id": "Entry_Button_Play_Hover",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Play_Hover.png",
+      "nativeSize": [
+        428,
+        85
+      ],
+      "pngSize": [
+        856,
+        170
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        420,
+        77
+      ],
+      "source": "src/auth.css .auth-play",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/bubble-ui/button.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "brightness(1.05)",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "29px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Hover",
+      "pressedOffsetWeb": [
+        0,
+        0
+      ],
+      "checksums": {
+        "png": "c99f1ccc20e5fad6e6634f3affcfe62334a890a2e5c9819ba852c407ed868c15"
+      }
+    },
+    {
+      "id": "Entry_Button_Play_Pressed",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Play_Pressed.png",
+      "nativeSize": [
+        428,
+        85
+      ],
+      "pngSize": [
+        856,
+        170
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        420,
+        77
+      ],
+      "source": "src/auth.css .auth-play",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/bubble-ui/button.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "brightness(0.96)",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "29px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Pressed",
+      "pressedOffsetWeb": [
+        0,
+        2
+      ],
+      "checksums": {
+        "png": "b1164dec08162e7473e485c9020b4a6e1fe182cf2cd76509d0e71549cc704151"
+      }
+    },
+    {
+      "id": "Entry_Button_Play_Disabled",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Play_Disabled.png",
+      "nativeSize": [
+        428,
+        85
+      ],
+      "pngSize": [
+        856,
+        170
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        420,
+        77
+      ],
+      "source": "src/auth.css .auth-play",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/bubble-ui/button.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "0.65",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "29px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Disabled",
+      "pressedOffsetWeb": [
+        0,
+        0
+      ],
+      "checksums": {
+        "png": "78455d2f5b25fbbfd4116dd2964b4ac9675c744c2b513f38d29cf190f1540942"
+      }
+    },
+    {
+      "id": "Entry_Button_Secondary_Normal",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Secondary_Normal.png",
+      "nativeSize": [
+        212,
+        58
+      ],
+      "pngSize": [
+        424,
+        116
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        204,
+        50
+      ],
+      "source": "src/auth.css .auth-secondary",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/roadmap/topic.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "15px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Normal",
+      "pressedOffsetWeb": [
+        0,
+        0
+      ],
+      "checksums": {
+        "png": "d0f730b1dffae77db35ec63bfb24461f1181ea3305e3e78801b86e24c3ed95fc"
+      }
+    },
+    {
+      "id": "Entry_Button_Secondary_Hover",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Secondary_Hover.png",
+      "nativeSize": [
+        212,
+        58
+      ],
+      "pngSize": [
+        424,
+        116
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        204,
+        50
+      ],
+      "source": "src/auth.css .auth-secondary",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/roadmap/topic.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "brightness(1.05)",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "15px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Hover",
+      "pressedOffsetWeb": [
+        0,
+        0
+      ],
+      "checksums": {
+        "png": "24f2190e3d659c353de298c6310cb0c9327be705180ea54c9e940487a5af42bb"
+      }
+    },
+    {
+      "id": "Entry_Button_Secondary_Pressed",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Secondary_Pressed.png",
+      "nativeSize": [
+        212,
+        58
+      ],
+      "pngSize": [
+        424,
+        116
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        204,
+        50
+      ],
+      "source": "src/auth.css .auth-secondary",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/roadmap/topic.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "brightness(0.96)",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "15px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Pressed",
+      "pressedOffsetWeb": [
+        0,
+        2
+      ],
+      "checksums": {
+        "png": "840b59e9465b2359b614a090978a6b08bf288ab3ba8e8e8fe630c2813522e01e"
+      }
+    },
+    {
+      "id": "Entry_Button_Secondary_Disabled",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Secondary_Disabled.png",
+      "nativeSize": [
+        212,
+        58
+      ],
+      "pngSize": [
+        424,
+        116
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        4,
+        4,
+        204,
+        50
+      ],
+      "source": "src/auth.css .auth-secondary",
+      "usage": "Nền nút riêng, icon và nhãn đặt riêng. Khi Pressed hạ cả nút 2 px.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/roadmap/topic.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "0.65",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "15px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          36,
+          36,
+          36,
+          36
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "state": "Disabled",
+      "pressedOffsetWeb": [
+        0,
+        0
+      ],
+      "checksums": {
+        "png": "6c24108b535553db0ee2c2a2b0ae4783645c682d754a38457a564378eb4f59db"
+      }
+    },
+    {
+      "id": "Entry_Icon_ArrowLeft_17",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_ArrowLeft_17.svg",
+      "png": "06_Icons/PNG/Entry_Icon_ArrowLeft_17.png",
+      "nativeSize": [
+        17,
+        17
+      ],
+      "pngSize": [
+        34,
+        34
+      ],
+      "pngScale": 2,
+      "source": "lucide-react ArrowLeft, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "159caf7376e0c9298ff9ff2a1e34ee9555439cbe0e7a23e4146dbd158e7b3ab8",
+        "svg": "1f943afb7a31b6229fc9e985d30236e01568ce1e816669a06a840ec03b26c205"
+      }
+    },
+    {
+      "id": "Entry_Icon_ArrowRight_21",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_ArrowRight_21.svg",
+      "png": "06_Icons/PNG/Entry_Icon_ArrowRight_21.png",
+      "nativeSize": [
+        21,
+        21
+      ],
+      "pngSize": [
+        42,
+        42
+      ],
+      "pngScale": 2,
+      "source": "lucide-react ArrowRight, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "c2ba4aa9c3f655f8a569bfdfcce0fa8f4283f46898c3d45e220b5d669ac55c85",
+        "svg": "1fa591d56587862329d397ec5fed9c144e43cd2fc34b17148cb245d3ebf1250f"
+      }
+    },
+    {
+      "id": "Entry_Icon_House_22",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_House_22.svg",
+      "png": "06_Icons/PNG/Entry_Icon_House_22.png",
+      "nativeSize": [
+        22,
+        22
+      ],
+      "pngSize": [
+        44,
+        44
+      ],
+      "pngScale": 2,
+      "source": "lucide-react House, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "11eaca27b6b109c14d7b20ec7216b9ce351ff8a7e5bf682cfedd8d4bf500951a",
+        "svg": "58c130adbc9d9055d24b7a1d45cee36e6122af2646037fad38a7775274a72317"
+      }
+    },
+    {
+      "id": "Entry_Icon_UserRound_19",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_UserRound_19.svg",
+      "png": "06_Icons/PNG/Entry_Icon_UserRound_19.png",
+      "nativeSize": [
+        19,
+        19
+      ],
+      "pngSize": [
+        38,
+        38
+      ],
+      "pngScale": 2,
+      "source": "lucide-react UserRound, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "96818d701a4944f2f239fbd1eaa61840ec233beb08080e33310039dfae47a7bc",
+        "svg": "c7de1f9dcf86ee011b8dccb3638747bc1d4b2812ea1ad1903211c46c7f49cc90"
+      }
+    },
+    {
+      "id": "Entry_Icon_Mail_19",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_Mail_19.svg",
+      "png": "06_Icons/PNG/Entry_Icon_Mail_19.png",
+      "nativeSize": [
+        19,
+        19
+      ],
+      "pngSize": [
+        38,
+        38
+      ],
+      "pngScale": 2,
+      "source": "lucide-react Mail, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "94bafd88935a9d636a28f125a3678126530c01bc58f0bbe51767a65bd38326fb",
+        "svg": "a3d395d87755a552976f76d3605c05c77fd8a63b5320e5a1ff334c31a71183ae"
+      }
+    },
+    {
+      "id": "Entry_Icon_LockKeyhole_19",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_LockKeyhole_19.svg",
+      "png": "06_Icons/PNG/Entry_Icon_LockKeyhole_19.png",
+      "nativeSize": [
+        19,
+        19
+      ],
+      "pngSize": [
+        38,
+        38
+      ],
+      "pngScale": 2,
+      "source": "lucide-react LockKeyhole, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "50d20282c922ac3f07880183b3f3f782b8af232c932b41408e0eb4d997a0c6fd",
+        "svg": "41f1baadb8869083a7a7c35fd023c105fa45c08877390c20556e6f884c9310a4"
+      }
+    },
+    {
+      "id": "Entry_Icon_ShieldCheck_19",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_ShieldCheck_19.svg",
+      "png": "06_Icons/PNG/Entry_Icon_ShieldCheck_19.png",
+      "nativeSize": [
+        19,
+        19
+      ],
+      "pngSize": [
+        38,
+        38
+      ],
+      "pngScale": 2,
+      "source": "lucide-react ShieldCheck, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "7d89e53d757d9f36cee00474a30ac6d34af82739d00306a521f6b1c74c56b271",
+        "svg": "ed4e894cd7e4703f7140acdded140b395c861fef443ba2ff10a423b85c9bc429"
+      }
+    },
+    {
+      "id": "Entry_Icon_Eye_19",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_Eye_19.svg",
+      "png": "06_Icons/PNG/Entry_Icon_Eye_19.png",
+      "nativeSize": [
+        19,
+        19
+      ],
+      "pngSize": [
+        38,
+        38
+      ],
+      "pngScale": 2,
+      "source": "lucide-react Eye, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "d72dc80cbcade402ba8c8419944ba125c2bce49f1851919fcccd1cb03e1622c0",
+        "svg": "2551c56f3b898b1685a6ba22588ba1c797cce58daae8cefeba26c37a660767c1"
+      }
+    },
+    {
+      "id": "Entry_Icon_EyeOff_19",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_EyeOff_19.svg",
+      "png": "06_Icons/PNG/Entry_Icon_EyeOff_19.png",
+      "nativeSize": [
+        19,
+        19
+      ],
+      "pngSize": [
+        38,
+        38
+      ],
+      "pngScale": 2,
+      "source": "lucide-react EyeOff, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "9c33f73eadb0ffac51ebef76f15dba9565ab0ad7dc01b8b44b4a4bf09c421159",
+        "svg": "1e51f5627d56b7def890a3f7b7c6cc37ffcf36c268d397a487568911a3d8df2e"
+      }
+    },
+    {
+      "id": "Entry_Icon_Play_30",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_Play_30.svg",
+      "png": "06_Icons/PNG/Entry_Icon_Play_30.png",
+      "nativeSize": [
+        30,
+        30
+      ],
+      "pngSize": [
+        60,
+        60
+      ],
+      "pngScale": 2,
+      "source": "lucide-react Play, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "26f0a50be3f5e1c25318b18468e04c182df46481df6dcd4630dc9a88a32111a4",
+        "svg": "c38e4997a464610c5cdb97080cff8361852af29977e9a225e81b21af742ab4b2"
+      }
+    },
+    {
+      "id": "Entry_Icon_UserRound_20",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_UserRound_20.svg",
+      "png": "06_Icons/PNG/Entry_Icon_UserRound_20.png",
+      "nativeSize": [
+        20,
+        20
+      ],
+      "pngSize": [
+        40,
+        40
+      ],
+      "pngScale": 2,
+      "source": "lucide-react UserRound, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "66249505fd0776379d098e230546316e81fd775ff0380af74dbbeb20967ef339",
+        "svg": "577917895f101d33d0310570c95c6fe2447f5dc3bda1a529c257aeb91eb090d3"
+      }
+    },
+    {
+      "id": "Entry_Icon_ShieldCheck_20",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Icon_ShieldCheck_20.svg",
+      "png": "06_Icons/PNG/Entry_Icon_ShieldCheck_20.png",
+      "nativeSize": [
+        20,
+        20
+      ],
+      "pngSize": [
+        40,
+        40
+      ],
+      "pngScale": 2,
+      "source": "lucide-react ShieldCheck, src/components/AuthScreen.tsx",
+      "usage": "Icon tách rời; màu đã giữ theo vị trí dùng trong web.",
+      "origin": "exported-existing-lucide-icon",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "2ae0761a4a53c043700740b123ace6715034f76db85b4c3ad6f24780ba016830",
+        "svg": "b6a255a12fd078c3f1a296f5045075c1d141717f38dd20c867a138e99f2a4c6a"
+      }
+    },
+    {
+      "id": "Entry_Logo_Desktop_Form",
+      "category": "02_Brand",
+      "png": "02_Brand/PNG/Entry_Logo_Desktop_Form.png",
+      "nativeSize": [
+        488,
+        183
+      ],
+      "pngSize": [
+        976,
+        366
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        24,
+        24,
+        440,
+        135
+      ],
+      "usage": "Logo chữ cố định, giữ nét viền và bóng. Xoay RectTransform -3 độ trong hệ tọa độ màn hình web (Unity Z +3 độ). Không dùng làm chữ động.",
+      "source": "src/auth.css .auth-game-logo",
+      "origin": "rasterized-existing-css",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": -3,
+      "checksums": {
+        "png": "a41e01ddcccc3a21f1062a627a0f9f98d0beef3762f0075a110bd6b9f752bc1e"
+      }
+    },
+    {
+      "id": "Entry_Panel_Login",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Panel_Login.png",
+      "nativeSize": [
+        486,
+        408
+      ],
+      "pngSize": [
+        972,
+        816
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        450,
+        372
+      ],
+      "source": "src/auth.css .auth-form-panel",
+      "usage": "Lớp nền, không có nhãn hay icon.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(226, 214, 255)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "3px",
+        "border-right-width": "3px",
+        "border-bottom-width": "3px",
+        "border-left-width": "3px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgb(54, 40, 77)",
+        "border-right-color": "rgb(54, 40, 77)",
+        "border-bottom-color": "rgb(54, 40, 77)",
+        "border-left-color": "rgb(54, 40, 77)",
+        "border-top-left-radius": "26px",
+        "border-top-right-radius": "26px",
+        "border-bottom-right-radius": "26px",
+        "border-bottom-left-radius": "26px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "rgba(255, 255, 255, 0.533) 0px 4px 0px 0px inset, rgb(179, 160, 216) 0px 7px 0px 0px, rgb(54, 40, 77) 0px 10px 0px 0px",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          96,
+          96,
+          96,
+          96
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "d3a677cdbf3b6a1381f1f02a155797bcaa7080bba721b5035d2b2388a229ca73"
+      }
+    },
+    {
+      "id": "Entry_Panel_Heading",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Panel_Heading.png",
+      "nativeSize": [
+        444,
+        97
+      ],
+      "pngSize": [
+        888,
+        194
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        408,
+        61
+      ],
+      "source": "src/auth.css .auth-panel-heading",
+      "usage": "Lớp nền, không có nhãn hay icon.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(255, 219, 59)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "3px",
+        "border-right-width": "3px",
+        "border-bottom-width": "3px",
+        "border-left-width": "3px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgb(54, 40, 77)",
+        "border-right-color": "rgb(54, 40, 77)",
+        "border-bottom-color": "rgb(54, 40, 77)",
+        "border-left-color": "rgb(54, 40, 77)",
+        "border-top-left-radius": "17px",
+        "border-top-right-radius": "17px",
+        "border-bottom-right-radius": "17px",
+        "border-bottom-left-radius": "17px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "rgb(181, 139, 38) 0px 4px 0px 0px, rgb(54, 40, 77) 0px 6px 0px 0px, rgb(255, 245, 165) 0px 3px 0px 0px inset",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          80,
+          80,
+          80,
+          80
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "be271afe72457ee6cf85f8e2bb58a99e69f1cda1d4f83797f90589d2e22cd495"
+      }
+    },
+    {
+      "id": "Entry_Input_Normal",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Input_Normal.png",
+      "nativeSize": [
+        426,
+        82
+      ],
+      "pngSize": [
+        852,
+        164
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        390,
+        46
+      ],
+      "source": "src/auth.css .auth-input-wrap",
+      "usage": "Lớp nền, không có nhãn hay icon.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(247, 242, 255)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "2px",
+        "border-right-width": "2px",
+        "border-bottom-width": "2px",
+        "border-left-width": "2px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgb(139, 116, 168)",
+        "border-right-color": "rgb(139, 116, 168)",
+        "border-bottom-color": "rgb(139, 116, 168)",
+        "border-left-color": "rgb(139, 116, 168)",
+        "border-top-left-radius": "12px",
+        "border-top-right-radius": "12px",
+        "border-bottom-right-radius": "12px",
+        "border-bottom-left-radius": "12px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "rgb(212, 200, 237) 0px 2px 0px 0px inset",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          64,
+          64,
+          64,
+          64
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "62db5967fe20c1b0451db4773963b5a82d96f57dc637d6c44bd5f1141c3f652b"
+      }
+    },
+    {
+      "id": "Entry_Button_Submit",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Button_Submit.png",
+      "nativeSize": [
+        426,
+        86
+      ],
+      "pngSize": [
+        852,
+        172
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        390,
+        50
+      ],
+      "source": "src/auth.css .auth-submit",
+      "usage": "Lớp nền, không có nhãn hay icon.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "12px",
+        "border-right-width": "12px",
+        "border-bottom-width": "12px",
+        "border-left-width": "12px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgba(0, 0, 0, 0)",
+        "border-right-color": "rgba(0, 0, 0, 0)",
+        "border-bottom-color": "rgba(0, 0, 0, 0)",
+        "border-left-color": "rgba(0, 0, 0, 0)",
+        "border-top-left-radius": "0px",
+        "border-top-right-radius": "0px",
+        "border-bottom-right-radius": "0px",
+        "border-bottom-left-radius": "0px",
+        "border-image-source": "url(\"http://127.0.0.1:5185/assets/bubble-ui/button.svg\")",
+        "border-image-slice": "12 fill",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "17px",
+        "font-weight": "1000",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          64,
+          64,
+          64,
+          64
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "162f1b22e2dd16e0605a4252819765af7b83be9a4abbb6196566283e2b37c91f"
+      }
+    },
+    {
+      "id": "Entry_Back_Hover",
+      "category": "04_Buttons",
+      "png": "04_Buttons/PNG/Entry_Back_Hover.png",
+      "nativeSize": [
+        94,
+        72
+      ],
+      "pngSize": [
+        188,
+        144
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        58,
+        36
+      ],
+      "source": "src/auth.css .auth-back",
+      "usage": "Lớp nền, không có nhãn hay icon.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(240, 234, 255)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "0px",
+        "border-top-style": "none",
+        "border-right-style": "none",
+        "border-bottom-style": "none",
+        "border-left-style": "none",
+        "border-top-color": "rgb(73, 54, 102)",
+        "border-right-color": "rgb(73, 54, 102)",
+        "border-bottom-color": "rgb(73, 54, 102)",
+        "border-left-color": "rgb(73, 54, 102)",
+        "border-top-left-radius": "9px",
+        "border-top-right-radius": "9px",
+        "border-bottom-right-radius": "9px",
+        "border-bottom-left-radius": "9px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "#5c378c",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "12px",
+        "font-weight": "850",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(73, 54, 102)",
+        "paint-order": "normal",
+        "text-align": "center"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          56,
+          56,
+          56,
+          56
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "c6c02ad4148d73ac774dfffbe7e2efda3d70cea5c450ad38ea2206c23123ea9a"
+      }
+    },
+    {
+      "id": "Entry_Input_Focused",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Input_Focused.png",
+      "nativeSize": [
+        426,
+        82
+      ],
+      "pngSize": [
+        852,
+        164
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        390,
+        46
+      ],
+      "source": "src/auth.css .auth-input-wrap",
+      "usage": "Trạng thái focus có viền đậm và vòng sáng.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(247, 242, 255)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "2px",
+        "border-right-width": "2px",
+        "border-bottom-width": "2px",
+        "border-left-width": "2px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgb(54, 40, 77)",
+        "border-right-color": "rgb(54, 40, 77)",
+        "border-bottom-color": "rgb(54, 40, 77)",
+        "border-left-color": "rgb(54, 40, 77)",
+        "border-top-left-radius": "12px",
+        "border-top-right-radius": "12px",
+        "border-bottom-right-radius": "12px",
+        "border-bottom-left-radius": "12px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "rgba(92, 55, 140, 0.133) 0px 0px 0px 3px",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          72,
+          72,
+          72,
+          72
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "1c7b9996abc4fa9aa69c43092776f79dfdd3645453da852e906404ec41acfbd7"
+      }
+    },
+    {
+      "id": "Entry_Message_Error",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Message_Error.png",
+      "nativeSize": [
+        426,
+        76
+      ],
+      "pngSize": [
+        852,
+        152
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        390,
+        40
+      ],
+      "source": "src/auth.css .auth-error",
+      "usage": "Nền thông báo lỗi, chữ đặt riêng và tự tăng chiều cao.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(255, 237, 240)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "1px",
+        "border-right-width": "1px",
+        "border-bottom-width": "1px",
+        "border-left-width": "1px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgb(229, 168, 178)",
+        "border-right-color": "rgb(229, 168, 178)",
+        "border-bottom-color": "rgb(229, 168, 178)",
+        "border-left-color": "rgb(229, 168, 178)",
+        "border-top-left-radius": "9px",
+        "border-top-right-radius": "9px",
+        "border-bottom-right-radius": "9px",
+        "border-bottom-left-radius": "9px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(160, 45, 70)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "11px",
+        "font-weight": "700",
+        "line-height": "15.95px",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(160, 45, 70)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          56,
+          56,
+          56,
+          56
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "ec5c6536a46f8cdb1d17c8a3d70605ac46b5eb91994c01529631f291561f0695"
+      }
+    },
+    {
+      "id": "Entry_Message_Notice",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Message_Notice.png",
+      "nativeSize": [
+        426,
+        76
+      ],
+      "pngSize": [
+        852,
+        152
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        390,
+        40
+      ],
+      "source": "src/auth.css .auth-notice",
+      "usage": "Nền thông báo trạng thái, chữ đặt riêng.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(247, 242, 255)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "0px",
+        "border-top-style": "none",
+        "border-right-style": "none",
+        "border-bottom-style": "none",
+        "border-left-style": "none",
+        "border-top-color": "rgb(73, 54, 102)",
+        "border-right-color": "rgb(73, 54, 102)",
+        "border-bottom-color": "rgb(73, 54, 102)",
+        "border-left-color": "rgb(73, 54, 102)",
+        "border-top-left-radius": "9px",
+        "border-top-right-radius": "9px",
+        "border-bottom-right-radius": "9px",
+        "border-bottom-left-radius": "9px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(73, 54, 102)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "11px",
+        "font-weight": "700",
+        "line-height": "15.95px",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(73, 54, 102)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          56,
+          56,
+          56,
+          56
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "b25a344feb2eaa5a440c864a6ebddce3f9a33e0f973d13a3e66f8d5f097b3001"
+      }
+    },
+    {
+      "id": "Entry_Panel_Register",
+      "category": "05_Form",
+      "png": "05_Form/PNG/Entry_Panel_Register.png",
+      "nativeSize": [
+        486,
+        571
+      ],
+      "pngSize": [
+        972,
+        1142
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        450,
+        535
+      ],
+      "source": "src/auth.css .auth-form-panel",
+      "usage": "Khung đăng ký desktop, chiều cao tham chiếu hiện tại.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgb(226, 214, 255)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "3px",
+        "border-right-width": "3px",
+        "border-bottom-width": "3px",
+        "border-left-width": "3px",
+        "border-top-style": "solid",
+        "border-right-style": "solid",
+        "border-bottom-style": "solid",
+        "border-left-style": "solid",
+        "border-top-color": "rgb(54, 40, 77)",
+        "border-right-color": "rgb(54, 40, 77)",
+        "border-bottom-color": "rgb(54, 40, 77)",
+        "border-left-color": "rgb(54, 40, 77)",
+        "border-top-left-radius": "26px",
+        "border-top-right-radius": "26px",
+        "border-bottom-right-radius": "26px",
+        "border-bottom-left-radius": "26px",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "rgba(255, 255, 255, 0.533) 0px 4px 0px 0px inset, rgb(179, 160, 216) 0px 7px 0px 0px, rgb(54, 40, 77) 0px 10px 0px 0px",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Sliced",
+        "borderPixels": [
+          96,
+          96,
+          96,
+          96
+        ],
+        "pixelsPerUnitMultiplier": 2
+      },
+      "checksums": {
+        "png": "8868dfc78501223838155443663d69cb8131189e592c89f43be69dc9607fc043"
+      }
+    },
+    {
+      "id": "Entry_Loading_Spinner",
+      "category": "06_Icons",
+      "svg": "06_Icons/SVG/Entry_Loading_Spinner.svg",
+      "png": "06_Icons/PNG/Entry_Loading_Spinner.png",
+      "nativeSize": [
+        22,
+        22
+      ],
+      "pngSize": [
+        44,
+        44
+      ],
+      "pngScale": 2,
+      "source": "src/auth.css .auth-spinner",
+      "usage": "Spinner tách rời, quay liên tục 0.8 giây/vòng.",
+      "origin": "derived-from-existing-css",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "note": "Được pad 2px; phần nội dung 18 × 18. Không giữ animation trong PNG.",
+      "checksums": {
+        "png": "c5b145c52fbbaae3f05adc1ddce1375e10fdbe0d55f7638325804d4e82bf565e",
+        "svg": "64cf0400c53a6b1f33d2b0d21a98d4c97ee79e7561c9ac4e48f6eab52937eca5"
+      }
+    },
+    {
+      "id": "Entry_Logo_Mobile_Home",
+      "category": "02_Brand",
+      "png": "02_Brand/PNG/Entry_Logo_Mobile_Home.png",
+      "nativeSize": [
+        378,
+        148
+      ],
+      "pngSize": [
+        756,
+        296
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        24,
+        24,
+        330,
+        100
+      ],
+      "usage": "Logo chữ cố định, giữ nét viền và bóng. Xoay RectTransform -3 độ trong hệ tọa độ màn hình web (Unity Z +3 độ). Không dùng làm chữ động.",
+      "source": "src/auth.css .auth-game-logo",
+      "origin": "rasterized-existing-css",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": -3,
+      "checksums": {
+        "png": "89cb27d3e7f88a8e42b385095b7a5a74d54d5f7f15c984ad904e09bfecc9af93"
+      }
+    },
+    {
+      "id": "Entry_Orbit_Mobile",
+      "category": "03_Character_Scene",
+      "png": "03_Character_Scene/PNG/Entry_Orbit_Mobile.png",
+      "nativeSize": [
+        486,
+        266
+      ],
+      "pngSize": [
+        972,
+        532
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        18,
+        18,
+        450,
+        230
+      ],
+      "source": "src/auth.css .auth-orbit-ring",
+      "usage": "Ellipse trang trí portrait; xoay -12 độ web / +12 độ Unity.",
+      "origin": "rasterized-existing-css",
+      "css": {
+        "background-color": "rgba(0, 0, 0, 0)",
+        "background-image": "none",
+        "background-size": "auto",
+        "background-position": "0% 0%",
+        "background-repeat": "repeat",
+        "border-top-width": "2px",
+        "border-right-width": "2px",
+        "border-bottom-width": "2px",
+        "border-left-width": "2px",
+        "border-top-style": "dashed",
+        "border-right-style": "dashed",
+        "border-bottom-style": "dashed",
+        "border-left-style": "dashed",
+        "border-top-color": "rgba(226, 214, 255, 0.4)",
+        "border-right-color": "rgba(226, 214, 255, 0.4)",
+        "border-bottom-color": "rgba(226, 214, 255, 0.4)",
+        "border-left-color": "rgba(226, 214, 255, 0.4)",
+        "border-top-left-radius": "50%",
+        "border-top-right-radius": "50%",
+        "border-bottom-right-radius": "50%",
+        "border-bottom-left-radius": "50%",
+        "border-image-source": "none",
+        "border-image-slice": "100%",
+        "border-image-width": "1",
+        "border-image-outset": "0",
+        "border-image-repeat": "stretch",
+        "box-shadow": "none",
+        "filter": "none",
+        "opacity": "1",
+        "color": "rgb(36, 26, 53)",
+        "font-family": "Nunito, sans-serif",
+        "font-size": "16px",
+        "font-weight": "700",
+        "line-height": "normal",
+        "letter-spacing": "normal",
+        "-webkit-text-stroke": "0px rgb(36, 26, 53)",
+        "paint-order": "normal",
+        "text-align": "start"
+      },
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": -12,
+      "checksums": {
+        "png": "3c867181299078078d99ddd62ed2b3dad80f7d5ca475290c26c94ad0d5790014"
+      }
+    },
+    {
+      "id": "Entry_Logo_Mobile_Form",
+      "category": "02_Brand",
+      "png": "02_Brand/PNG/Entry_Logo_Mobile_Form.png",
+      "nativeSize": [
+        378,
+        89
+      ],
+      "pngSize": [
+        756,
+        178
+      ],
+      "pngScale": 2,
+      "contentRect": [
+        24,
+        24,
+        330,
+        41
+      ],
+      "usage": "Logo chữ cố định, giữ nét viền và bóng. Xoay RectTransform -3 độ trong hệ tọa độ màn hình web (Unity Z +3 độ). Không dùng làm chữ động.",
+      "source": "src/auth.css .auth-game-logo",
+      "origin": "rasterized-existing-css",
+      "unity": {
+        "textureType": "Sprite (2D and UI)",
+        "spriteMode": "Single",
+        "meshType": "Full Rect",
+        "pixelsPerUnit": 100,
+        "alphaIsTransparency": true,
+        "mipmap": false,
+        "filterMode": "Bilinear",
+        "compression": "None",
+        "imageType": "Simple",
+        "pixelsPerUnitMultiplier": 2
+      },
+      "rotationWebDegrees": -3,
+      "checksums": {
+        "png": "180c923b0327f57abb166c04f0cc989b9b0e55f3233a4ae2eba25aa90abf1eaa"
+      }
+    }
+  ]
+}

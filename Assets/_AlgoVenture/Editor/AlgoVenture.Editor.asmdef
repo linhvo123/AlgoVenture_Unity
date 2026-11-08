@@ -1,0 +1,6 @@
+{
+  "name": "AlgoVenture.Editor",
+  "rootNamespace": "AlgoVenture.Editor",
+  "includePlatforms": ["Editor"],
+  "references": ["AlgoVenture.Core", "AlgoVenture.Infrastructure", "AlgoVenture.UI", "AlgoVenture.Entry", "AlgoVenture.WorldMap", "AlgoVenture.Learning", "AlgoVenture.App", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.InputSystem"]
+}

@@ -1,0 +1,43 @@
+using System;
+using System.IO;
+using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Persistence;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class JsonProgressStoreTests
+    {
+        private string _directory;
+        private string _path;
+        [SetUp] public void SetUp() { _directory = Path.Combine(Path.GetTempPath(), "AlgoVenture-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(_directory); _path = Path.Combine(_directory, "progress.json"); }
+        [TearDown] public void TearDown() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+
+        [Test]
+        public void WrittenProfileAndProgressSurviveReload()
+        {
+            var service = new ProgressService(new JsonProgressStore(_path)); service.SetGuestName("Nguyễn An"); service.CompleteLesson("linear");
+            var reloaded = new ProgressService(new JsonProgressStore(_path));
+            Assert.That(reloaded.GuestName, Is.EqualTo("Nguyễn An")); Assert.That(reloaded.IsCompleted("linear"), Is.True);
+        }
+
+        [Test]
+        public void CorruptedPrimaryUsesLastValidBackupAndPreservesEvidence()
+        {
+            var store = new JsonProgressStore(_path); store.Save(new ProgressSnapshot { guestName = "An" }); store.Save(new ProgressSnapshot { guestName = "Bình" });
+            File.WriteAllText(_path, "broken JSON");
+            LogAssert.Expect(LogType.Warning, "Local progress was invalid. Attempting backup recovery.");
+            Assert.That(store.Load().guestName, Is.EqualTo("An")); Assert.That(Directory.GetFiles(_directory, "*.corrupt-*").Length, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FutureSchemaIsNotSilentlyResetOrOverwritten()
+        {
+            File.WriteAllText(_path, "{\"schemaVersion\":999,\"guestName\":\"An\",\"completedLessonIds\":[]}");
+            Assert.Throws<NotSupportedException>(() => new JsonProgressStore(_path).Load());
+            Assert.That(File.ReadAllText(_path), Does.Contain("999"));
+        }
+    }
+}
