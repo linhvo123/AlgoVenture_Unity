@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AlgoVenture.App;
+using AlgoVenture.Core;
 using AlgoVenture.Features.Entry;
 using AlgoVenture.Features.Learning;
 using AlgoVenture.Features.WorldMap;
@@ -141,7 +142,11 @@ namespace AlgoVenture.Editor
             var seed = JsonUtility.FromJson<Seed>(File.ReadAllText(Root + "/Features/WorldMap/Data/CurriculumSeed.json"));
             var result = ScriptableObject.CreateInstance<CurriculumCatalog>();
             result.topics = seed.topics.Select(t => new TopicDefinition { id = t.id, title = t.title,
-                lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites, hasPlayableContent = l.id is "bubble" or "selection" or "insertion" or "merge" or "quick" }).ToArray() }).ToArray();
+                lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites,
+                    hasPlayableContent = l.id is "bubble" or "selection" or "insertion" or "merge" or "quick"
+                        or "stack-push" or "stack-pop" or "stack-peek"
+                        or "queue-enqueue" or "queue-dequeue" or "queue-peek" || TreeLessonRound.TryGetLesson(l.id, out _)
+                        || GraphLessonData.TryGetLesson(l.id, out _) }).ToArray() }).ToArray();
             AssetDatabase.CreateAsset(result, path);
             return result;
         }

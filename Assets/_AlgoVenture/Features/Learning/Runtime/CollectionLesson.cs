@@ -1,0 +1,366 @@
+using System;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace AlgoVenture.Features.Learning
+{
+    internal sealed class CollectionLesson : MonoBehaviour
+    {
+        private const float TimeLimit = 300;
+        private static readonly string[] Levels = { "Dễ", "Vừa", "Khó" };
+        private static readonly float[] Speeds = { 1, 1.5f, 2 };
+        private static readonly string[] SpeedLabels = { "1x", "1.5x", "2x" };
+
+        private ApplicationServices _services;
+        private ProgressService _progress;
+        private CollectionLessonView _view;
+        private CollectionExercise _state;
+        private CollectionOperation _lesson;
+        private CollectionOperation? _action;
+        private AudioSource _audio;
+        private AudioClip _moveClip, _peekClip, _errorClip, _waveClip, _finishClip, _enqueueClip, _dequeueClip;
+        private Guid _attemptId;
+        private int[] _deck;
+        private Vector2 _lastSize;
+        private int _level, _cursor, _speed, _clockSeconds, _waveSound;
+        private float _elapsed, _motion, _demoDelay, _wave = -1;
+        private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
+        private bool _focused = true, _background;
+        private bool Paused => !_focused || _background || _view.SettingsOpen;
+        private bool Queue => CollectionExercise.IsQueue(_lesson);
+        private float WaveDuration => .25f + (_state.Size - 1) * .075f;
+
+        internal void Open(ApplicationServices services, CollectionOperation lesson, LearningMode mode,
+            TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
+        {
+            _services = services;
+            _progress = services.Progress;
+            _lesson = lesson;
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            _moveClip = Resources.Load<AudioClip>(Queue ? "Queue/sfx-queue-land" : "Bubble/sfx-bubble-swap");
+            _peekClip = Resources.Load<AudioClip>(Queue ? "Queue/sfx-queue-peek" : "Bubble/sfx-correct");
+            if (Queue)
+            {
+                _enqueueClip = Resources.Load<AudioClip>("Queue/sfx-queue-in");
+                _dequeueClip = Resources.Load<AudioClip>("Queue/sfx-queue-out");
+            }
+            _errorClip = Resources.Load<AudioClip>("Bubble/sfx-retry");
+            _waveClip = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
+            _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
+            _view = new CollectionLessonView((RectTransform)transform, lesson, heading, body, happy, encouraging,
+                Act, Step, TogglePlayback, CycleSpeed, back, () => StartChallenge(_level),
+                () => StartChallenge(_level + 1), ToggleSound);
+            _view.SoundLabel(_progress.SoundEnabled);
+            if (services.Account != null) services.Account.SyncChanged += RenderSync;
+
+            if (mode == LearningMode.Demo)
+            {
+                _demo = true;
+                _deck = new[] { 1, 2, 3, 4 };
+                _state = new CollectionExercise(lesson, _deck.Length);
+                Layout();
+                Notice();
+            }
+            else StartChallenge(_progress.NextCollectionLevel(lesson));
+        }
+
+        private void StartChallenge(int level)
+        {
+            _audio.Stop();
+            _demo = _playing = _motionPaused = _ended = _syncQueued = false;
+            _level = level;
+            _attemptId = Guid.NewGuid();
+            _deck = CreateDeck(4 + level * 2);
+            _state = new CollectionExercise(_lesson, _deck.Length);
+            _action = null;
+            _elapsed = 0;
+            _clockSeconds = -1;
+            _wave = -1;
+            _view.Sync("");
+            _view.HideResult();
+            Layout();
+            RenderClock();
+            Notice();
+        }
+
+        private static int[] CreateDeck(int count)
+        {
+            var values = new int[19];
+            for (int i = 0; i < values.Length; i++) values[i] = i + 1;
+            for (int i = 0; i < count; i++)
+            {
+                int j = UnityEngine.Random.Range(i, values.Length);
+                (values[i], values[j]) = (values[j], values[i]);
+            }
+            Array.Resize(ref values, count);
+            return values;
+        }
+
+        private void Update()
+        {
+            if (_view == null) return;
+            if (_lastSize != ((RectTransform)transform).rect.size) Layout();
+            if (_view.SettingsOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                _view.ShowSettings(false);
+            if (Paused)
+            {
+                if (_audio.isPlaying) _audio.Stop();
+                return;
+            }
+
+            float delta = Time.unscaledDeltaTime;
+            if (!_demo && !_ended)
+            {
+                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
+                RenderClock();
+                if (_elapsed >= TimeLimit)
+                {
+                    _ended = true;
+                    _action = null;
+                    _audio.Stop();
+                    Sound(_errorClip);
+                    RenderBoard();
+                    _view.ShowResult(_state, _elapsed, 0, false);
+                    return;
+                }
+            }
+
+            if (_demo)
+            {
+                if (_motionPaused) return;
+                delta *= Speeds[_speed];
+            }
+
+            if (_action.HasValue)
+            {
+                _motion = Mathf.Min(1, _motion + delta / MotionDuration(_action.Value));
+                if (_motion >= 1) Land(_action.Value);
+                else _view.Motion(_action.Value, _state, _deck, _wrong, _motion);
+            }
+            else if (_wave >= 0 && _wave < WaveDuration)
+            {
+                _wave = Mathf.Min(_wave + delta, WaveDuration);
+                _view.Wave(_wave);
+                int sounding = Mathf.Min(_state.Size - 1, Mathf.FloorToInt(_wave / .075f));
+                if (sounding != _waveSound) { _waveSound = sounding; Sound(_waveClip); }
+                if (_wave >= WaveDuration)
+                {
+                    Sound(_finishClip);
+                    if (_demo) RenderDemo();
+                    else _view.ShowResult(_state, _elapsed, _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1, _level < 2);
+                }
+            }
+            else if (_demo && _playing && (_demoDelay -= delta) <= 0)
+                BeginDemoStep(_cursor + 1);
+        }
+
+        private void Act(CollectionOperation action)
+        {
+            if (_demo || _ended || Paused || _action.HasValue || !_state.CanAttempt(action)) return;
+            BeginAction(action);
+        }
+
+        private void BeginAction(CollectionOperation action)
+        {
+            _action = action;
+            _wrong = CollectionExercise.IsRemoval(action) && _state.RejectsRemoval;
+            _motion = 0;
+            RenderBoard();
+            _view.Motion(action, _state, _deck, _wrong, 0);
+            if (!Queue) _services.Audio.PlayTap();
+            else if (!CollectionExercise.IsPeek(action))
+                Sound(action == CollectionOperation.Enqueue ? _enqueueClip : _dequeueClip);
+        }
+
+        private float MotionDuration(CollectionOperation action)
+        {
+            if (_wrong) return Queue ? 2.3f : 1.38f;
+            if (CollectionExercise.IsPeek(action)) return .65f;
+            return Queue ? 1.1f : .72f;
+        }
+
+        private void Land(CollectionOperation action)
+        {
+            _state.Apply(action);
+            _action = null;
+            RenderBoard();
+            Notice(_wrong ? Queue ? "Hãy PEEK ở Front trước khi DEQUEUE.  −25 điểm" :
+                "Hãy PEEK thẻ ở Top trước khi POP.  −25 điểm" : null);
+            Sound(_wrong ? _errorClip : CollectionExercise.IsPeek(action) ? _peekClip : _moveClip);
+            _demoDelay = .34f;
+            if (_state.Finished)
+            {
+                _playing = false;
+                _wave = 0;
+                _waveSound = -1;
+                if (!_demo)
+                {
+                    _ended = true;
+                    SaveWin();
+                }
+            }
+            if (_demo) RenderDemo();
+        }
+
+        private void SaveWin()
+        {
+            try
+            {
+                var account = _services.Account;
+                bool signedIn = account?.IsSignedIn == true;
+                if (signedIn && _level == 2)
+                {
+                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson));
+                    _syncQueued = true;
+                    RenderSync();
+                    _ = account.SyncAsync();
+                }
+                else _progress.CompleteCollectionLevel(_lesson, _level, !signedIn);
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Could not save " + CollectionExercise.LessonId(_lesson) + " progress (" + error.GetType().Name + ").");
+                _view.Sync("Đã thắng màn. Chưa lưu được tiến độ.");
+            }
+        }
+
+        private void RenderSync()
+        {
+            if (!_syncQueued) return;
+            _view.Sync(_services.Account.SyncStatus ??
+                (_progress.IsCollectionLevelCompleted(_lesson, 2) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+        }
+
+        private void TogglePlayback()
+        {
+            if (!_demo || Paused) return;
+            if (_state.Finished)
+            {
+                if (_wave >= WaveDuration) StartChallenge(_progress.NextCollectionLevel(_lesson));
+                return;
+            }
+            _playing = !_playing;
+            _motionPaused = !_playing;
+            if (_motionPaused) _audio.Stop();
+            if (_playing && _cursor == 0) BeginDemoStep(1);
+            else RenderDemo();
+        }
+
+        private void Step(int direction)
+        {
+            if (!_demo || Paused) return;
+            _audio.Stop();
+            _playing = _motionPaused = false;
+            if (direction > 0 && _cursor < _state.TotalSteps)
+                BeginDemoStep(_cursor + 1);
+            else
+            {
+                _cursor = direction > 0 ? 0 : Mathf.Max(0, _cursor - 1);
+                RestoreDemo(_cursor);
+                Notice();
+                RenderBoard();
+                RenderDemo();
+            }
+        }
+
+        private void BeginDemoStep(int target)
+        {
+            RestoreDemo(target - 1);
+            _cursor = target;
+            BeginAction(_state.NextDemoOperation);
+            RenderDemo();
+        }
+
+        private void RestoreDemo(int step)
+        {
+            _action = null;
+            _wave = -1;
+            _state = new CollectionExercise(_lesson, _deck.Length);
+            for (int i = 0; i < step; i++) _state.Apply(_state.NextDemoOperation);
+        }
+
+        private void CycleSpeed()
+        {
+            if (Paused) return;
+            _speed = (_speed + 1) % Speeds.Length;
+            _services.Audio.PlayTap();
+            RenderDemo();
+        }
+
+        private void Notice(string feedback = null)
+        {
+            string rule = _lesson switch
+            {
+                CollectionOperation.Push => _demo ? "PUSH thêm thẻ vào Top. Thẻ vào sau sẽ ra trước." : $"PUSH lần lượt {_state.Size} thẻ vào ngăn xếp.",
+                CollectionOperation.Pop => _demo ? "POP lấy thẻ ở Top theo thứ tự vào sau, ra trước (LIFO)." : $"POP lần lượt {_state.Size} thẻ từ Top về khay.",
+                CollectionOperation.Enqueue => _demo ? "ENQUEUE thêm thẻ vào Rear. Thẻ mới chờ sau thẻ cũ." : $"ENQUEUE lần lượt {_state.Size} thẻ vào Rear.",
+                CollectionOperation.Dequeue => _demo ? "DEQUEUE lấy thẻ ở Front theo thứ tự vào trước, ra trước (FIFO)." : $"DEQUEUE lần lượt {_state.Size} thẻ từ Front về khay.",
+                CollectionOperation.PeekFront => _demo ? "PEEK đọc thẻ ở Front và giữ nguyên hàng đợi." : $"PEEK đủ {_state.Size} thẻ. Đọc Front trước khi DEQUEUE.",
+                _ => _demo ? "PEEK đọc thẻ ở Top và giữ nguyên ngăn xếp." : $"PEEK đủ {_state.Size} thẻ. Đọc Top trước khi POP."
+            };
+            _view.Notice(feedback ?? (_demo ? rule : Levels[_level] + "  ·  " + rule));
+        }
+
+        private void Layout()
+        {
+            _lastSize = ((RectTransform)transform).rect.size;
+            if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
+            _view.Layout(_lastSize, _state.Size, _demo);
+            RenderBoard();
+            if (_action.HasValue) _view.Motion(_action.Value, _state, _deck, _wrong, _motion);
+            if (_wave >= 0) _view.Wave(_wave);
+            if (_demo) RenderDemo();
+        }
+
+        private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && !_ended && !_action.HasValue, _action);
+
+        private void RenderDemo() => _view.DemoControls(_cursor, _state.TotalSteps, _playing,
+            _state.Finished, _wave >= WaveDuration, SpeedLabels[_speed]);
+
+        private void RenderClock()
+        {
+            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            if (_clockSeconds == seconds) return;
+            _clockSeconds = seconds;
+            _view.Clock(seconds);
+        }
+
+        private void ToggleSound()
+        {
+            try
+            {
+                _progress.SetSoundEnabled(!_progress.SoundEnabled);
+                _services.Audio.Enabled = _progress.SoundEnabled;
+                if (_progress.SoundEnabled) _services.Audio.PlayTap();
+                else _audio.Stop();
+                _view.SoundLabel(_progress.SoundEnabled);
+            }
+            catch (Exception error) { Debug.LogException(error); }
+        }
+
+        private void Sound(AudioClip clip)
+        {
+            if (_progress.SoundEnabled && clip) _audio.PlayOneShot(clip);
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _focused = focused;
+            if (!focused && _audio) _audio.Stop();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _background = paused;
+            if (paused && _audio) _audio.Stop();
+        }
+
+        private void OnDestroy()
+        {
+            if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
+        }
+    }
+}

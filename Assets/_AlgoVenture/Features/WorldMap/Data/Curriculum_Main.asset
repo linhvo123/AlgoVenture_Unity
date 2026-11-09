@@ -117,17 +117,17 @@ MonoBehaviour:
       title: Push
       branch: Operations
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: stack-pop
       title: Pop
       branch: Operations
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: stack-peek
       title: Peek
       branch: Operations
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
   - id: queue
     title: Queue
     lessons:
@@ -135,17 +135,17 @@ MonoBehaviour:
       title: Enqueue
       branch: Operations
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: queue-dequeue
       title: Dequeue
       branch: Operations
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: queue-peek
       title: Peek
       branch: Operations
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
   - id: tree
     title: Tree
     lessons:
@@ -153,20 +153,20 @@ MonoBehaviour:
       title: Tree Basics
       branch: Basics
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: tree-dfs
       title: Tree DFS
       branch: Basics
       prerequisites:
       - tree-basics
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: tree-bfs
       title: Tree BFS
       branch: Basics
       prerequisites:
       - tree-basics
       - tree-dfs
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: bst-search
       title: BST Search
       branch: BST
@@ -174,7 +174,7 @@ MonoBehaviour:
       - tree-basics
       - tree-dfs
       - tree-bfs
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: bst-insert
       title: BST Insertion
       branch: BST
@@ -183,7 +183,7 @@ MonoBehaviour:
       - tree-dfs
       - tree-bfs
       - bst-search
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: bst-delete
       title: BST Deletion
       branch: BST
@@ -193,7 +193,7 @@ MonoBehaviour:
       - tree-bfs
       - bst-search
       - bst-insert
-      hasPlayableContent: 0
+      hasPlayableContent: 1
   - id: graph
     title: Graph
     lessons:
@@ -201,20 +201,20 @@ MonoBehaviour:
       title: Graph Basics
       branch: Traversal
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: bfs
       title: BFS
       branch: Traversal
       prerequisites:
       - graph-basics
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: dfs
       title: DFS
       branch: Traversal
       prerequisites:
       - graph-basics
       - bfs
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: dijkstra
       title: Dijkstra
       branch: Shortest Path
@@ -222,4 +222,4 @@ MonoBehaviour:
       - graph-basics
       - bfs
       - dfs
-      hasPlayableContent: 0
+      hasPlayableContent: 1

@@ -17,6 +17,10 @@ namespace AlgoVenture.Core
         public int insertionLevels;
         public int mergeLevels;
         public int quickLevels;
+        // Two local difficulty bits per operation. Hard is stored as a lesson completion.
+        public int stackLevels;
+        public int queueLevels;
+        public int graphLevels;
         public List<string> completedLessonIds = new List<string>();
 
         public ProgressSnapshot Copy() => new ProgressSnapshot
@@ -31,6 +35,9 @@ namespace AlgoVenture.Core
             insertionLevels = insertionLevels,
             mergeLevels = mergeLevels,
             quickLevels = quickLevels,
+            stackLevels = stackLevels,
+            queueLevels = queueLevels,
+            graphLevels = graphLevels,
             completedLessonIds = new List<string>(completedLessonIds ?? new List<string>())
         };
 
@@ -41,7 +48,8 @@ namespace AlgoVenture.Core
             if (guestName == null || guestName.Length > 24 || completedLessonIds == null ||
                 bubbleLevels < 0 || bubbleLevels > 7 || selectionLevels < 0 || selectionLevels > 7 ||
                 insertionLevels < 0 || insertionLevels > 7 || mergeLevels < 0 || mergeLevels > 7 ||
-                quickLevels < 0 || quickLevels > 7)
+                quickLevels < 0 || quickLevels > 7 || stackLevels < 0 || stackLevels > 63 ||
+                queueLevels < 0 || queueLevels > 63 || graphLevels < 0 || graphLevels > 63)
                 throw new FormatException("Invalid progress data.");
             if (!PlayerProfile.IsValidAvatar(guestAvatarImage) ||
                 (guestPracticeDays != null && !guestPracticeDays.TrueForAll(PlayerProfile.IsPracticeDay)))
@@ -118,6 +126,74 @@ namespace AlgoVenture.Core
             return (_snapshot.quickLevels & (1 << level)) != 0;
         }
 
+        public bool IsCollectionLevelCompleted(CollectionOperation lesson, int level)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            string id = CollectionExercise.LessonId(lesson);
+            return level == 2 ? IsCompleted(id) : (CollectionLevels(lesson) & CollectionLevelBit(lesson, level)) != 0;
+        }
+
+        public int NextCollectionLevel(CollectionOperation lesson) => !IsCollectionLevelCompleted(lesson, 0) ? 0 :
+            !IsCollectionLevelCompleted(lesson, 1) ? 1 : !IsCollectionLevelCompleted(lesson, 2) ? 2 : 0;
+
+        public void CompleteCollectionLevel(CollectionOperation lesson, int level, bool guest)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            string id = CollectionExercise.LessonId(lesson);
+            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+
+            var next = _snapshot.Copy();
+            if (level < 2)
+            {
+                int previous = CollectionLevels(lesson);
+                int updated = previous | CollectionLevelBit(lesson, level);
+                if (previous == updated) return;
+                if (CollectionExercise.IsQueue(lesson)) next.queueLevels = updated;
+                else next.stackLevels = updated;
+            }
+            else
+            {
+                string day = PlayerProfile.DayKey(DateTime.Now);
+                if (!IsCompleted(id)) next.completedLessonIds.Add(id);
+                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
+                if (next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
+                    next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
+            }
+            Commit(next);
+        }
+
+        private int CollectionLevels(CollectionOperation lesson) =>
+            CollectionExercise.IsQueue(lesson) ? _snapshot.queueLevels : _snapshot.stackLevels;
+
+        private static int CollectionLevelBit(CollectionOperation lesson, int level) =>
+            1 << (((int)lesson % 3) * 2 + level);
+
+        public bool IsGraphLevelCompleted(GraphLessonKind lesson, int level)
+        {
+            if (level == 2 || lesson == GraphLessonKind.Basics) return IsCompleted(GraphLessonData.LessonId(lesson));
+            return (_snapshot.graphLevels & GraphLevelBit(lesson, level)) != 0;
+        }
+
+        public int NextGraphLevel(GraphLessonKind lesson) => lesson == GraphLessonKind.Basics ? 0 :
+            !IsGraphLevelCompleted(lesson, 0) ? 0 : !IsGraphLevelCompleted(lesson, 1) ? 1 :
+            !IsGraphLevelCompleted(lesson, 2) ? 2 : 0;
+
+        public void CompleteGraphPractice(GraphLessonKind lesson, int level)
+        {
+            int nextLevels = _snapshot.graphLevels | GraphLevelBit(lesson, level);
+            if (nextLevels == _snapshot.graphLevels) return;
+            var next = _snapshot.Copy();
+            next.graphLevels = nextLevels;
+            Commit(next);
+        }
+
+        private static int GraphLevelBit(GraphLessonKind lesson, int level)
+        {
+            if (lesson < GraphLessonKind.Bfs || lesson > GraphLessonKind.Dijkstra) throw new ArgumentOutOfRangeException(nameof(lesson));
+            if (level < 0 || level > 1) throw new ArgumentOutOfRangeException(nameof(level));
+            return 1 << (((int)lesson - 1) * 2 + level);
+        }
+
         public bool CanPlay(IEnumerable<string> prerequisites)
         {
             if (prerequisites == null) throw new ArgumentNullException(nameof(prerequisites));
@@ -142,14 +218,18 @@ namespace AlgoVenture.Core
         }
 
         // Call only after a real lesson win has been accepted by the game rules.
-        public bool CompleteLesson(string lessonId)
+        public bool CompleteLesson(string lessonId, bool recordGuestPractice = false)
         {
             if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("Lesson ID is required.", nameof(lessonId));
-            if (IsCompleted(lessonId)) return false;
+            bool completed = IsCompleted(lessonId);
+            string day = recordGuestPractice ? PlayerProfile.DayKey(DateTime.Now) : null;
+            bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
+            if (completed && !recordDay) return false;
             ProgressSnapshot next = _snapshot.Copy();
-            next.completedLessonIds.Add(lessonId);
+            if (!completed) next.completedLessonIds.Add(lessonId);
+            if (recordDay) next.guestPracticeDays.Add(day);
             Commit(next);
-            return true;
+            return !completed;
         }
 
         public void SetSoundEnabled(bool enabled)

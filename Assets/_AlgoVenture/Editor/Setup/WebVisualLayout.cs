@@ -137,6 +137,9 @@ namespace AlgoVenture.Editor
             Transform panel = screen.GetComponentsInChildren<RectTransform>(true).First(t => t.name == panelName);
             CleanPanel(panel);
             SetArt(panel, register ? "Entry_Panel_Register" : "Entry_Panel_Login", false);
+            var panelImage = panel.GetComponent<Image>();
+            panelImage.type = Image.Type.Sliced;
+            panelImage.pixelsPerUnitMultiplier = 2;
             Transform stageRoot = Rect(screen, "FormStage");
             panel.SetParent(stageRoot, false);
             ReferenceStage stage = Get<ReferenceStage>(stageRoot.gameObject);
@@ -144,11 +147,18 @@ namespace AlgoVenture.Editor
             logo.transform.localEulerAngles = new Vector3(0, 0, 3);
             Transform character = Rect(stageRoot, "CharacterScene");
             Character(character, null, true);
-            float height = register ? 550 : 430;
+            Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", "Entry_Logo_Mobile_Form");
+            portraitLogo.transform.localEulerAngles = logo.transform.localEulerAngles;
+            float height = register ? 588 : guest ? 430 : 425;
+            var panelPlacement = Place(panel, new Rect(640, register ? 94 : guest ? 145 : 40, 450, height),
+                new Rect(20, register ? 150 : guest ? 190 : 136, 350, height));
+            panelPlacement.fitPreferredHeight = !guest;
+            panelPlacement.centerVertically = !register && !guest;
             stage.placements = new[] {
-                Place(logo.transform, new Rect(70,115,440,165), new Rect(30,38,330,123)),
+                Place(logo.transform, new Rect(70,115,440,165), new Rect(), true),
+                Place(portraitLogo.transform, new Rect(), new Rect(30,63,330,41)),
                 Place(character, new Rect(77,320,416,312), new Rect(), true),
-                Place(panel, new Rect(640,register ? 94 : 145,450,height), new Rect(20,register ? 165 : 190,350,height)) };
+                panelPlacement };
             Transform title = panel.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "Title");
             Text(title, register ? "Create account" : guest ? "Your profile" : "Welcome back!", 25, true);
             Transform heading = Art(panel, "HeadingPlate", "Entry_Panel_Heading").transform;
@@ -183,16 +193,38 @@ namespace AlgoVenture.Editor
                     Horizontal(panel.Find("PasswordHint"), 27, 27, top + 146, 18); Text(panel.Find("PasswordHint"), "6–72 characters, up to 72 UTF-8 bytes.", 10);
                     Field(panel.Find("ConfirmField"), "Confirm password", "Repeat password", "Entry_Icon_ShieldCheck_19", top + 169);
                 }
-                float submitTop = register ? 449 : 307;
+                float fieldsBottom = top + (register ? 169 : 78) + 68;
+                float submitTop = fieldsBottom + (register ? 12 : 16);
                 Transform submit = panel.Find("Submit");
                 Horizontal(submit, 27, 27, submitTop, 50);
                 StyleButton(submit, register ? "Sign up" : "Log in", "Entry_Button_Submit", 17);
                 ButtonIcon(submit, "Entry_Icon_ArrowRight_21", 21, 51, false);
-                Transform message = panel.Find("Message"); Horizontal(message, 27, 27, register ? 416 : 279, 28);
-                Text(message, "", 11); message.GetComponent<TMP_Text>().color = new Color32(160,45,70,255);
+                Transform spinner = Art(submit, "Spinner", "Entry_Loading_Spinner").transform;
+                Center(spinner, 0, 2, 18, 18);
+                spinner.gameObject.SetActive(false);
+                Image errorImage = Art(panel, "ErrorBox", "Entry_Message_Error");
+                errorImage.type = Image.Type.Sliced;
+                errorImage.pixelsPerUnitMultiplier = 2;
+                Transform errorBox = errorImage.transform;
+                Horizontal(errorBox, 27, 27, fieldsBottom + 9, 30);
+                Transform message = panel.Find("Message") ?? errorBox.Find("Message");
+                message.SetParent(errorBox, false);
+                Stretch(message, 10, 10, 6, 6);
+                Text(message, "", 11);
+                TMP_Text errorText = message.GetComponent<TMP_Text>();
+                errorText.color = new Color32(160, 45, 70, 255);
+                errorText.alignment = TextAlignmentOptions.MidlineLeft;
+                errorBox.gameObject.SetActive(false);
                 Transform change = panel.Find("SwitchMode");
                 TransparentButton(change, register ? "Already a member?  <b>Log in</b>" : "New here?  <b>Sign up</b>");
                 Horizontal(change, 27, 27, submitTop + 62, 32); Text(change.Find("Label"), null, 12);
+                var layout = Get<LayoutElement>(panel.gameObject);
+                layout.preferredHeight = height;
+                var view = panel.GetComponent<AuthFormView>();
+                Assign(view, "formStage", stage);
+                Assign(view, "errorBox", errorBox);
+                Assign(view, "submitArrow", submit.Find("Icon"));
+                Assign(view, "spinner", spinner);
             }
             stage.Refresh();
         }
@@ -224,8 +256,9 @@ namespace AlgoVenture.Editor
         {
             Transform art = Rect(wrapper, "Art");
             ReferenceStage fit = Get<ReferenceStage>(art.gameObject); fit.landscapeSize = fit.portraitSize = new Vector2(520,390);
-            Box(Art(art, "OrbitRing", "Entry_Orbit_Desktop").transform, 35, 20, 450, 290);
-            art.Find("OrbitRing").localEulerAngles = new Vector3(0,0,12);
+            Image ring = Art(art, "OrbitRing", "Entry_Orbit_Desktop");
+            Box(ring.transform, 35, 20, 450, 290);
+            ring.transform.localEulerAngles = new Vector3(0,0,12);
             Box(Art(art, "Island", "Entry_Island").transform, 5, 263, 510, 165);
             Box(Art(art, "PlanetBehind", form ? "Entry_Planet_Graph" : "Entry_Planet_Bubble").transform, 135, -48, 138, 138);
             Transform fox = existingFox ? existingFox : Art(art,"Fox","Entry_Fox_Happy").transform;
@@ -234,6 +267,14 @@ namespace AlgoVenture.Editor
             Box(Art(art, "PlanetRight", form ? "Entry_Planet_Bubble" : "Entry_Planet_Tree").transform, 370,160,138,138);
             Box(Art(art, "SparkLarge", "Entry_Spark_Large").transform, 10,0,42,44);
             Box(Art(art, "SparkSmall", "Entry_Spark_Small").transform, 485,295,30,31);
+            var orbit = Get<EntryOrbit>(art.gameObject);
+            Assign(orbit, "stage", wrapper.parent);
+            Assign(orbit, "fox", fox);
+            Assign(orbit, "ring", ring);
+            Assign(orbit, "portraitRing", Sprite("Entry_Orbit_Mobile"));
+            Assign(orbit, "bubble", art.Find(form ? "PlanetRight" : "PlanetBehind"));
+            Assign(orbit, "tree", art.Find(form ? "PlanetLeft" : "PlanetRight"));
+            Assign(orbit, "graph", art.Find(form ? "PlanetBehind" : "PlanetLeft"));
         }
 
         private static void Map(GameObject root)

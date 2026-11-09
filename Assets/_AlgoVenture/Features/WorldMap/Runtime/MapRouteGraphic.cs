@@ -17,11 +17,39 @@ namespace AlgoVenture.Features.WorldMap
         private static readonly Color32 Core = new Color32(199,175,234,255);
         private static readonly Color32 ForkCore = new Color32(244,202,72,255);
         private static readonly Color32 JointFill = new Color32(255,218,64,255);
+        private float _visibleFrom;
+        private float _visibleTo = 1f;
+
+        internal void SetVisibleRange(float from, float to)
+        {
+            if (_visibleFrom == from && _visibleTo == to) return;
+            _visibleFrom = from;
+            _visibleTo = to;
+            SetVerticesDirty();
+        }
+
+        // The branch trunks are monotonic in Y. Find when the drawn line reaches a fork.
+        internal float ParameterAtY(float y)
+        {
+            if (start.y == end.y) return .5f;
+
+            float low = 0f, high = 1f;
+            bool increasing = end.y > start.y;
+            for (int i = 0; i < 12; i++)
+            {
+                float mid = (low + high) * .5f;
+                if ((PointAt(mid).y < y) == increasing) low = mid;
+                else high = mid;
+            }
+            return (low + high) * .5f;
+        }
+
         // These paths are procedural, so add the soft pixel edge present in the SVG exports.
         private float Feather => .5f / Mathf.Max(.01f, (canvas ? canvas.scaleFactor : 1f) * Mathf.Abs(transform.lossyScale.x));
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
+            if (_visibleTo <= _visibleFrom) return;
             Stroke(mesh, outlineWidth, Outline);
             Stroke(mesh, outlineWidth * .5f, drawJoint ? ForkCore : Core);
             if (drawJoint)
@@ -35,24 +63,27 @@ namespace AlgoVenture.Features.WorldMap
             Rect r=rectTransform.rect;
             return new Vector2(r.xMin+p.x/referenceSize.x*r.width,r.yMax-p.y/referenceSize.y*r.height);
         }
-        private Vector2 At(float t)
+        private Vector2 PointAt(float t)
         {
             float a=1-t;
-            return Convert(a*a*a*start+3*a*a*t*control1+3*a*t*t*control2+t*t*t*end);
+            return a*a*a*start+3*a*a*t*control1+3*a*t*t*control2+t*t*t*end;
         }
+
+        private Vector2 At(float t) => Convert(PointAt(t));
+
         private void Stroke(VertexHelper mesh,float width,Color32 tint)
         {
-            const int steps=48;
+            int steps = Mathf.CeilToInt(48 * (_visibleTo - _visibleFrom));
             float radius = width * .5f;
             float feather = Feather;
             Color32 clear = tint;
             clear.a = 0;
             int firstVertex = mesh.currentVertCount;
-            Vector2 previous = At(0);
+            Vector2 previous = At(_visibleFrom);
             Vector2 current = previous;
             for (int i = 0; i <= steps; i++)
             {
-                Vector2 next = i < steps ? At((i + 1f) / steps) : current;
+                Vector2 next = i < steps ? At(Mathf.Lerp(_visibleFrom, _visibleTo, (i + 1f) / steps)) : current;
                 Vector2 tangent = next - previous;
                 Vector2 normal = new Vector2(-tangent.y, tangent.x).normalized;
                 mesh.AddVert(current - normal * (radius + feather), clear, Vector2.zero);
@@ -68,7 +99,8 @@ namespace AlgoVenture.Features.WorldMap
                 previous = current;
                 current = next;
             }
-            Disk(mesh,At(0),width*.5f,tint);Disk(mesh,At(1),width*.5f,tint);
+            Disk(mesh, At(_visibleFrom), radius, tint);
+            Disk(mesh, current, radius, tint);
         }
         private void Disk(VertexHelper mesh, Vector2 center, float radius, Color32 tint)
         {

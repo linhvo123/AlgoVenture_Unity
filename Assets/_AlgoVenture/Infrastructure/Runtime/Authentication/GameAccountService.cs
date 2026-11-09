@@ -69,23 +69,23 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException(message, error.StatusCode);
             }
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            if (response.UserId <= 0 || string.IsNullOrWhiteSpace(response.FullName) ||
+            if (!TryNormalizeUserId(response.UserId, out string userId) || string.IsNullOrWhiteSpace(response.FullName) ||
                 string.IsNullOrWhiteSpace(response.Token) || response.TokenType != "Bearer" ||
                 response.ExpiresIn <= 0 || response.ExpiresIn > long.MaxValue - now)
                 throw new GameServiceException("Máy chủ trả về phiên đăng nhập không hợp lệ.");
             long expiresAt = Math.Min(now + response.ExpiresIn, response.ExpiresAt ?? long.MaxValue);
             if (expiresAt <= now) throw new GameServiceException("Máy chủ trả về phiên đăng nhập đã hết hạn.");
-            return new AuthSession(response.UserId.ToString(CultureInfo.InvariantCulture), response.FullName, response.Token, expiresAt);
+            return new AuthSession(userId, response.FullName, response.Token, expiresAt);
         }
 
         public async Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation)
         {
-            var state = await SendAsync<GameState>("GET", "/me/state", session, null, cancellation);
-            if (!long.TryParse(session.UserId, NumberStyles.None, CultureInfo.InvariantCulture, out long id) || id <= 0)
+            if (!TryNormalizeUserId(session.UserId, out string userId))
                 throw new GameServiceException("Mã tài khoản không hợp lệ.");
+            var state = await SendAsync<GameState>("GET", "/me/state", session, null, cancellation);
             using var hash = SHA256.Create();
             string server = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(_apiBase))).Replace("-", "");
-            string directory = Path.Combine(_saveRoot, "accounts", server, session.UserId);
+            string directory = Path.Combine(_saveRoot, "accounts", server, userId);
             var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json")));
             ApplyState(progress, state);
             cancellation.ThrowIfCancellationRequested();
@@ -96,6 +96,23 @@ namespace AlgoVenture.Infrastructure.Authentication
             SetProfile(state.Profile);
             SetStatus(null);
             return progress;
+        }
+
+        private static bool TryNormalizeUserId(string value, out string userId)
+        {
+            // Canonical IDs keep account save paths stable and reject path segments.
+            if (Guid.TryParseExact(value, "D", out Guid uuid) && uuid != Guid.Empty)
+            {
+                userId = uuid.ToString("D");
+                return true;
+            }
+            if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long legacyId) && legacyId > 0)
+            {
+                userId = legacyId.ToString(CultureInfo.InvariantCulture);
+                return true;
+            }
+            userId = null;
+            return false;
         }
 
         public async Task CloseAsync()
@@ -371,7 +388,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private sealed class AuthResponse
         {
-            public long UserId { get; set; }
+            public string UserId { get; set; }
             public string FullName { get; set; }
             public string Token { get; set; }
             public string TokenType { get; set; }

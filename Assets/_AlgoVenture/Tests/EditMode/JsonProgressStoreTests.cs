@@ -39,5 +39,33 @@ namespace AlgoVenture.Tests
             Assert.Throws<NotSupportedException>(() => new JsonProgressStore(_path).Load());
             Assert.That(File.ReadAllText(_path), Does.Contain("999"));
         }
+
+        [Test]
+        public void ExistingSaveWithoutStackFieldsRetainsPreviousWins()
+        {
+            File.WriteAllText(_path, "{\"schemaVersion\":1,\"guestName\":\"An\",\"soundEnabled\":true,\"completedLessonIds\":[\"bubble\"]}");
+            var store = new JsonProgressStore(_path);
+            var progress = new ProgressService(store);
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Pop), Is.Zero);
+            progress.CompleteCollectionLevel(CollectionOperation.Pop, 0, true);
+            var reloaded = new ProgressService(store);
+            Assert.That(reloaded.IsCompleted("bubble"), Is.True);
+            Assert.That(reloaded.NextCollectionLevel(CollectionOperation.Pop), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ExistingStackSaveLoadsBeforeAnyQueueProgress()
+        {
+            File.WriteAllText(_path, "{\"schemaVersion\":1,\"guestName\":\"An\",\"stackLevels\":3,\"completedLessonIds\":[\"stack-push\"]}");
+            var store = new JsonProgressStore(_path);
+            var progress = new ProgressService(store);
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Enqueue), Is.Zero);
+            progress.CompleteCollectionLevel(CollectionOperation.Enqueue, 0, true);
+            var reloaded = new ProgressService(store);
+            Assert.That(reloaded.IsCollectionLevelCompleted(CollectionOperation.Push, 0), Is.True);
+            Assert.That(reloaded.IsCollectionLevelCompleted(CollectionOperation.Push, 1), Is.True);
+            Assert.That(reloaded.IsCollectionLevelCompleted(CollectionOperation.Push, 2), Is.True);
+            Assert.That(reloaded.NextCollectionLevel(CollectionOperation.Enqueue), Is.EqualTo(1));
+        }
     }
 }
