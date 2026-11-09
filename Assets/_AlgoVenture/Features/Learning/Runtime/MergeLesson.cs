@@ -1,0 +1,430 @@
+using System;
+using System.Collections.Generic;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using static AlgoVenture.Features.Learning.BubbleLessonView;
+
+namespace AlgoVenture.Features.Learning
+{
+    internal sealed partial class MergeLesson : MonoBehaviour
+    {
+        private const float TimeLimit = 300;
+        private const float MoveTime = .36f;
+        private const float LayerPanTime = .3f;
+        private static readonly int[] DemoInput = { 7, 4, 2, 1, 3, 6, 5 };
+        private static readonly float[] Speeds = { 1, 1.5f, 2 };
+        private readonly Dictionary<string, AudioClip> _sounds = new();
+        private BubbleLessonView _view;
+        private ProgressService _progress;
+        private IAccountGame _account;
+        private IAudioService _gameAudio;
+        private AudioSource _audio;
+        private MergeSort _model;
+        private IReadOnlyList<MergeFrame> _frames;
+        private MergeFrame Frame => _frames[_cursor];
+        private Guid _attempt;
+        private Vector2 _lastSize, _grab;
+        private int _level, _cursor, _speed, _clockSeconds;
+        private int _hover = -1, _drag = -1, _pointerId, _selected = -1, _wrong = -1;
+        private int _pendingSplit = -1;
+        private (int Group, int Slot) _over = (-1, -1);
+        private float _elapsed, _frameTime, _motion = -1, _wave = -1, _errorTime;
+        private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
+        private bool _rebuildAfterLanding, _movingLayers;
+        private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
+        private bool Paused => !_focused || _background || _settings.gameObject.activeSelf;
+        private bool CanMove => !_demo && !_timedOut && !_model.Finished && !Paused && _motion < 0;
+        private bool Done => _demo ? Frame.Kind == MergeFrameKind.Done : _model.Finished;
+
+        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+            Sprite happy, Sprite encouraging, Action back)
+        {
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Merge");
+            _progress = services.Progress;
+            _account = services.Account;
+            _gameAudio = services.Audio;
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            foreach (string cue in new[] { "tap", "scan", "retry", "correct", "ui-open", "ui-close", "finish" })
+                _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
+            Build(happy, encouraging, back);
+            _progress.Changed += RenderLevels;
+            if (_account != null) _account.SyncChanged += RenderSync;
+            if (mode == LearningMode.Demo)
+            {
+                _demo = true;
+                _model = new MergeSort(DemoInput);
+                _frames = MergeSort.Demonstrate(DemoInput);
+                Layout();
+            }
+            else StartChallenge(_progress.NextMergeLevel);
+        }
+
+        private static int[] RandomInput(int level)
+        {
+            var values = new int[19];
+            for (int i = 0; i < values.Length; i++) values[i] = i + 1;
+            for (int i = values.Length - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (values[i], values[j]) = (values[j], values[i]);
+            }
+            Array.Resize(ref values, level == 0 ? 7 : level == 1 ? 8 : 10);
+            return values;
+        }
+
+        private void StartChallenge(int level) => StartChallenge(level, RandomInput(level));
+
+        private void StartChallenge(int level, int[] input)
+        {
+            _audio.Stop();
+            _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
+            _level = level;
+            _attempt = Guid.NewGuid();
+            _model = new MergeSort(input);
+            _elapsed = _errorTime = 0;
+            _motion = _wave = -1;
+            _pendingSplit = -1;
+            _rebuildAfterLanding = _movingLayers = false;
+            _hover = _selected = _wrong = -1;
+            ClearDrag();
+            _feedback.text = _sync.text = "";
+            _settings.gameObject.SetActive(false);
+            _result.gameObject.SetActive(false);
+            BuildChallengeGroups();
+            Layout();
+        }
+
+        private void Update()
+        {
+            if (_model == null) return;
+            if (_lastSize != ((RectTransform)transform).rect.size) Layout();
+            if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (_settings.gameObject.activeSelf) HideSettings();
+                else if (_drag >= 0 || _selected >= 0) CancelPointer();
+            }
+            if (Paused) return;
+            float delta = Time.unscaledDeltaTime;
+            if (!_demo && !_timedOut && !_model.Finished)
+            {
+                _elapsed = Mathf.Min(_elapsed + delta, TimeLimit);
+                RenderClock();
+                if (_elapsed >= TimeLimit) { Timeout(); return; }
+            }
+            if (_motion >= 0)
+            {
+                if (_demo && _pauseMotion) return;
+                _motion += delta * (_demo ? Speeds[_speed] : 1);
+                if (_motion >= MotionTime) EndMotion();
+                else RenderTiles();
+            }
+            else if (_wave >= 0) UpdateWave(delta);
+            if (_errorTime > 0 && (_errorTime -= delta) <= 0)
+            {
+                _wrong = -1;
+                RenderTiles();
+            }
+            if (_demo && _playing && _motion < 0 && (_frameTime -= delta * Speeds[_speed]) <= 0)
+                ShowFrame(_cursor + 1);
+        }
+
+        private void ShowFrame(int index)
+        {
+            _cursor = Mathf.Clamp(index, 0, _frames.Count - 1);
+            _frameTime = 1.4f;
+            _wave = -1;
+            _celebrated = false;
+            if (Done) _playing = false;
+            else if (_cursor > 0)
+                Sound(Frame.Kind is MergeFrameKind.Split or MergeFrameKind.Place ? "correct" : "scan");
+            RebuildBoard(true);
+        }
+
+        private void Step(int delta)
+        {
+            _playing = _pauseMotion = false;
+            _audio.Stop();
+            ShowFrame(Done && delta > 0 ? 0 : _cursor + delta);
+        }
+
+        private void TogglePlayback()
+        {
+            if (Done) { StartChallenge(_progress.NextMergeLevel); return; }
+            _playing = !_playing;
+            _pauseMotion = !_playing;
+            if (_playing && _cursor == 0) ShowFrame(1);
+            if (!_playing) _audio.Stop();
+            RenderDemoControls();
+        }
+
+        private void EndMotion()
+        {
+            _motion = -1;
+            if (_pendingSplit >= 0 || _rebuildAfterLanding)
+            {
+                RenderTiles();
+                CommitPendingSplit();
+                if (_rebuildAfterLanding) PlayPlacementSound();
+                _rebuildAfterLanding = false;
+                RebuildBoard(true);
+                return;
+            }
+            if (Done && !_celebrated)
+            {
+                _celebrated = true;
+                _wave = 0;
+                Sound("finish");
+            }
+            RenderTiles();
+            _movingLayers = false;
+            if (_demo) RenderDemoControls();
+        }
+
+        private void UpdateWave(float delta)
+        {
+            _wave += delta;
+            var output = _demo ? Frame.Output : _model.Root.Items;
+            for (int i = 0; i < output.Count; i++)
+            {
+                float phase = Mathf.Clamp01((_wave - i * .06f) / .35f);
+                _tiles[output[i].Id].rectTransform.localScale = Vector3.one * (1 + .08f * Mathf.Sin(phase * Mathf.PI));
+            }
+            if (_wave < .35f + output.Count * .06f) return;
+            _wave = -1;
+            if (_demo) RenderDemoControls();
+            else ShowResult();
+        }
+
+        private void Split(int groupId)
+        {
+            var group = _model.Groups[groupId];
+            if (!CanMove || _drag >= 0 || !_model.CanSplit(group)) return;
+            _selected = _wrong = -1;
+            _feedback.text = "";
+            _pendingSplit = groupId;
+            foreach (var item in _model.Input) _origins[item.Id] = _positions[item.Id];
+            foreach (var item in group.Items)
+            {
+                if (_model.Owner(item.Id) != group) continue;
+                var child = item.Id < group.Right.Start ? group.Left : group.Right;
+                _positions[item.Id] = SlotPosition(child.Id, item.Id - child.Start);
+            }
+            _motion = 0;
+            RenderTiles();
+        }
+
+        private void CommitPendingSplit()
+        {
+            if (_pendingSplit < 0) return;
+            int group = _pendingSplit;
+            _pendingSplit = -1;
+            if (_model.Split(_model.Groups[group])) Sound("correct");
+        }
+
+        private void SelectTile(int id)
+        {
+            if (!CanMove || _drag >= 0) return;
+            _selected = _selected == id ? -1 : id;
+            RenderTiles();
+        }
+
+        private void Place(int id, (int Group, int Slot) target)
+        {
+            var from = _drag == id ? Position(_ghost.rectTransform) : Position(_tiles[id].rectTransform);
+            ClearDrag();
+            var outcome = _model.Place(id, target.Group, target.Slot);
+            _selected = -1;
+            if (outcome == MergeMove.Rejected)
+            {
+                _wrong = id;
+                _errorTime = .55f;
+                _feedback.text = _model.Feedback;
+                Sound("retry");
+            }
+            else if (outcome != MergeMove.Ignored)
+            {
+                _wrong = -1;
+                _feedback.text = "";
+            }
+            if (_model.Finished) SaveWin();
+            if (outcome is MergeMove.Placed or MergeMove.Undone)
+            {
+                Vector2 landing = SlotPosition(target.Group, target.Slot);
+                if ((from - landing).sqrMagnitude > .1f)
+                {
+                    foreach (var item in _model.Input) _origins[item.Id] = _positions[item.Id];
+                    _origins[id] = from;
+                    _positions[id] = landing;
+                    _rebuildAfterLanding = true;
+                    _motion = 0;
+                    RenderTiles();
+                    return;
+                }
+                PlayPlacementSound();
+                from = landing;
+            }
+            RebuildBoard(true, id, from);
+        }
+
+        internal void SetHover(int id, bool hovered)
+        {
+            if (hovered) _hover = id;
+            else if (_hover == id) _hover = -1;
+            RenderHighlights();
+        }
+
+        internal void BeginDrag(int id, PointerEventData input)
+        {
+            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left) return;
+            input.eligibleForClick = false;
+            _drag = id;
+            _selected = _wrong = -1;
+            _pointerId = input.pointerId;
+            _grab = Position(_tiles[id].rectTransform) - Pointer(input.pressPosition, input.pressEventCamera);
+            _ghost.sprite = _tiles[id].sprite;
+            _ghostNumber.text = _numbers[id].text;
+            _ghostNumber.fontSize = _numbers[id].fontSize;
+            _ghostNumber.rectTransform.offsetMin = _numbers[id].rectTransform.offsetMin;
+            _ghost.gameObject.SetActive(true);
+            _ghost.transform.SetAsLastSibling();
+            Drag(id, input);
+            RenderTiles();
+        }
+
+        internal void Drag(int id, PointerEventData input)
+        {
+            if (_drag != id || _pointerId != input.pointerId || !CanMove) return;
+            var point = Pointer(input.position, input.pressEventCamera);
+            var position = point + _grab;
+            Box(_ghost.rectTransform, position.x, position.y, _tile, _tileHeight);
+            _over = DropTarget(id, point, position + new Vector2(_tile, _tileHeight) / 2);
+            RenderHighlights();
+        }
+
+        internal void Drop(int id, PointerEventData input)
+        {
+            if (_drag != id || _pointerId != input.pointerId) return;
+            if (!CanMove) { CancelPointer(); return; }
+            var point = Pointer(input.position, input.pressEventCamera);
+            Place(id, DropTarget(id, point, point + _grab + new Vector2(_tile, _tileHeight) / 2));
+        }
+
+        private Vector2 Pointer(Vector2 screen, Camera camera)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_board, screen, camera, out var point);
+            return new Vector2(point.x - _board.rect.xMin, _board.rect.yMax - point.y);
+        }
+
+        private void ClearDrag()
+        {
+            _drag = -1;
+            _over = (-1, -1);
+            _ghost.gameObject.SetActive(false);
+        }
+
+        private void SaveWin()
+        {
+            bool signedIn = _account?.IsSignedIn == true;
+            try
+            {
+                if (signedIn && _level == 2)
+                {
+                    _account.QueueCompletion(_attempt, "merge");
+                    _reportSync = true;
+                    RenderSync();
+                    _ = _account.SyncAsync();
+                }
+                else _progress.CompleteMergeLevel(_level, !signedIn);
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Could not save Merge Sort progress (" + error.GetType().Name + ").");
+                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+            }
+        }
+
+        private void Timeout()
+        {
+            _timedOut = true;
+            _motion = -1;
+            _pendingSplit = -1;
+            _rebuildAfterLanding = _movingLayers = false;
+            CancelPointer();
+            RebuildBoard(false);
+            Sound("retry");
+            ShowResult();
+        }
+
+        private void ShowSettings()
+        {
+            _settings.gameObject.SetActive(true);
+            CancelPointer();
+            RenderSound();
+            Sound("ui-open");
+        }
+
+        private void HideSettings()
+        {
+            _settings.gameObject.SetActive(false);
+            RenderTiles();
+            Sound("ui-close");
+        }
+
+        private void ToggleSound()
+        {
+            try
+            {
+                _progress.SetSoundEnabled(!_progress.SoundEnabled);
+                _gameAudio.Enabled = _progress.SoundEnabled;
+                RenderSound();
+                Sound("tap");
+            }
+            catch (Exception error) { Debug.LogException(error); }
+        }
+
+        private void Sound(string cue)
+        {
+            _audio.Stop();
+            if (_progress.SoundEnabled && _sounds[cue]) _audio.PlayOneShot(_sounds[cue]);
+        }
+
+        private void PlayPlacementSound()
+        {
+            _audio.Stop();
+            if (_progress.SoundEnabled) _gameAudio.PlayTap();
+        }
+
+        private void CancelPointer()
+        {
+            if (_model == null) return;
+            _audio.Stop();
+            _hover = _selected = -1;
+            ClearDrag();
+            RenderTiles();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _focused = focused;
+            if (!focused) CancelPointer();
+            else if (_model != null) RenderTiles();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _background = paused;
+            if (paused) CancelPointer();
+            else if (_model != null) RenderTiles();
+        }
+
+        private void OnDestroy()
+        {
+            if (_progress != null) _progress.Changed -= RenderLevels;
+            if (_account != null) _account.SyncChanged -= RenderSync;
+        }
+    }
+}

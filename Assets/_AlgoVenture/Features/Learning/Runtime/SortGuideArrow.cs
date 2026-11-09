@@ -9,7 +9,7 @@ namespace AlgoVenture.Features.Learning
     {
         private const float ShaftHalfWidth = 4.5f;
         private const float HeadHalfWidth = 10f;
-        private const float HeadLength = 13f;
+        internal const float HeadLength = 13f;
         private const float OutlineHalfWidth = 1f;
         private static readonly Color32 Fill = new Color32(255, 223, 83, 255);
         private static readonly Color32 Ink = new Color32(48, 39, 71, 255);

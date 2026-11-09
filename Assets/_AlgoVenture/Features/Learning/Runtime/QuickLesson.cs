@@ -1,0 +1,395 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+namespace AlgoVenture.Features.Learning
+{
+    internal sealed partial class QuickLesson : MonoBehaviour
+    {
+        private enum Phase { Playing, Settling, Returning, Entering, Centering, Wave, Result }
+        private const float TimeLimit = 300;
+        private const float WaveStep = .15f, WavePulse = .52f;
+        private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
+        private static readonly int[] LevelCounts = { 5, 7, 8 };
+        private static readonly float[] Speeds = { 1, 1.5f, 2 };
+        private ApplicationServices _services;
+        private AudioSource _audio;
+        private AudioClip _scan, _retryAudio, _finish, _waveAudio, _pivotAudio, _dropAudio;
+        private QuickSort _model;
+        private IReadOnlyList<QuickDemoFrame> _frames;
+        private QuickDemoFrame Frame => _frames[_cursor];
+        private bool _demo, _playing, _demoMotionPaused, _timeout, _focused = true, _background, _returningFinal;
+        private bool Paused => !_focused || _background || _settings.gameObject.activeSelf;
+        private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
+        private bool CanMove => CanInteract && _motion <= 0;
+        private bool DemoDone => _demo && Frame.Kind == QuickDemoStep.Done;
+        private Phase _phase;
+        private Guid _attempt;
+        private bool _reportSync;
+        private int _level, _cursor, _speed, _mistakes, _waveCount;
+        private int _hover = -1, _selected = -1, _drag = -1, _pointerId, _wrong = -1;
+        private QuickLane? _over, _previewLane;
+        private Rect _previewOriginHit;
+        private Vector2 _grab;
+        private float _elapsed, _frameTime, _phaseTime, _motion, _motionDuration, _errorTime;
+
+        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+            Sprite happy, Sprite encouraging, Action back)
+        {
+            _services = services;
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Quick");
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            _scan = Resources.Load<AudioClip>("Bubble/sfx-scan");
+            _retryAudio = Resources.Load<AudioClip>("Bubble/sfx-retry");
+            _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
+            _waveAudio = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
+            _pivotAudio = Resources.Load<AudioClip>("Quick/sfx-pivot");
+            _dropAudio = Resources.Load<AudioClip>("Quick/sfx-drop");
+            Build(happy, encouraging, back);
+            if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
+            if (mode == LearningMode.Demo)
+            {
+                _demo = true;
+                _frames = QuickSort.Demonstrate(DemoInput);
+                _model = Frame.Board;
+                Layout();
+            }
+            else StartChallenge(_services.Progress.NextQuickLevel);
+        }
+
+        private void StartChallenge(int level)
+        {
+            var pool = Enumerable.Range(1, 19).ToArray();
+            for (int i = pool.Length - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+            }
+            _level = level;
+            _model = new QuickSort(pool.Take(LevelCounts[level]).ToArray());
+            _attempt = Guid.NewGuid();
+            _demo = _playing = _timeout = _returningFinal = _reportSync = false;
+            _phase = Phase.Playing;
+            _elapsed = _motion = _errorTime = 0;
+            _mistakes = 0;
+            _wrong = -1;
+            Array.Clear(_settled, 0, _settled.Length);
+            CancelPointer();
+            _audio.Stop();
+            _settings.gameObject.SetActive(false);
+            _result.gameObject.SetActive(false);
+            _sync.text = "";
+            Layout();
+        }
+
+        private void Update()
+        {
+            if (_model == null) return;
+            if (((RectTransform)transform).rect.size != _lastSize) Layout();
+            if (_focused && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (_settings.gameObject.activeSelf) HideSettings();
+                else CancelPointer();
+            }
+            if (Paused || _timeout) return;
+            float delta = Time.unscaledDeltaTime;
+            if (!_demo && !_returningFinal && !_model.Finished)
+            {
+                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
+                RenderClock();
+                if (_elapsed >= TimeLimit)
+                {
+                    _timeout = true;
+                    _motion = _errorTime = 0;
+                    CancelPointer();
+                    RenderTiles();
+                    Play(_retryAudio);
+                    ShowResult();
+                    return;
+                }
+            }
+            if (_demo && _demoMotionPaused) return;
+            float animationDelta = delta * (_demo ? Speeds[_speed] : 1);
+            if (_motion > 0)
+            {
+                _motion = Mathf.Max(0, _motion - animationDelta);
+                RenderTiles();
+                RenderLines();
+                RenderGuide();
+                if (_motion > 0) return;
+                if (!_demo && _phase == Phase.Returning)
+                {
+                    if (_returningFinal)
+                    {
+                        _phase = Phase.Centering;
+                        PlanBoard(.40f);
+                        return;
+                    }
+                    _phase = Phase.Entering;
+                    _phaseTime = .28f;
+                    PlanBoard(0);
+                    return;
+                }
+                else if (!_demo && _phase == Phase.Centering)
+                {
+                    BeginWave();
+                    return;
+                }
+            }
+            if (_errorTime > 0)
+            {
+                _errorTime = Mathf.Max(0, _errorTime - delta);
+                if (_errorTime == 0) _feedback.text = "";
+                RenderTiles();
+            }
+            if (_phase == Phase.Settling && (_phaseTime -= delta) <= 0)
+            {
+                _model.CommitPartition();
+                _phase = Phase.Returning;
+                PlanBoard(.56f);
+            }
+            else if (_phase == Phase.Entering)
+            {
+                _phaseTime -= delta;
+                if (_phaseTime <= 0) _phase = Phase.Playing;
+                RenderLines();
+                RenderTiles();
+            }
+            else if (_phase == Phase.Wave)
+            {
+                _phaseTime += animationDelta;
+                PlayWaveTones();
+                RenderTiles();
+                if (_phaseTime >= WavePulse + (_model.Items.Count - 1) * WaveStep)
+                {
+                    _phase = Phase.Result;
+                    Play(_finish);
+                    RenderTiles();
+                    if (_demo) RenderDemoControls();
+                    else { SaveWin(); ShowResult(); }
+                }
+            }
+            else if (_demo && DemoDone && _phase == Phase.Playing) BeginWave();
+            else if (_demo && _playing && !DemoDone && (_frameTime -= animationDelta) <= 0) ShowFrame(_cursor + 1);
+        }
+
+        private void BeginWave()
+        {
+            _phase = Phase.Wave;
+            _phaseTime = 0;
+            _waveCount = 0;
+            PlayWaveTones();
+            RenderTiles();
+        }
+
+        private void PlayWaveTones()
+        {
+            int reached = Mathf.Min(_model.Items.Count, Mathf.FloorToInt(_phaseTime / WaveStep) + 1);
+            if (reached == _waveCount) return;
+            _waveCount = reached;
+            if (_services.Progress.SoundEnabled && _waveAudio) _audio.PlayOneShot(_waveAudio);
+        }
+
+        private void ShowFrame(int index)
+        {
+            _cursor = Mathf.Clamp(index, 0, _frames.Count - 1);
+            _model = Frame.Board;
+            _phase = Phase.Playing;
+            _frameTime = Frame.Kind is QuickDemoStep.Compare or QuickDemoStep.Intro ? 1.6f : 1.25f;
+            if (DemoDone) _playing = false;
+            else if (_cursor > 0)
+            {
+                if (Frame.Kind == QuickDemoStep.Compare) Play(_scan);
+                else if (Frame.Kind is QuickDemoStep.Place or QuickDemoStep.Settled) Play(_dropAudio);
+                else Tap();
+            }
+            PlanBoard(.50f);
+            RenderDemoControls();
+        }
+
+        private void Step(int change)
+        {
+            _playing = _demoMotionPaused = false;
+            ShowFrame(_cursor + change);
+        }
+
+        private void ActivateDemoMain()
+        {
+            if (DemoDone)
+            {
+                if (_phase == Phase.Result) StartChallenge(_services.Progress.NextQuickLevel);
+                return;
+            }
+            _playing = !_playing;
+            _demoMotionPaused = !_playing;
+            if (_playing && _cursor == 0) ShowFrame(1);
+            RenderDemoControls();
+        }
+
+        private void Select(int id)
+        {
+            if (!CanMove || _drag >= 0) return;
+            if (_selected >= 0 && _selected != id && _model.Location(id) != QuickLane.Source)
+            {
+                Place(_selected, _model.Location(id));
+                return;
+            }
+            if (_model.IsActive(id)) _selected = _selected == id ? -1 : id;
+            RenderTiles();
+        }
+
+        private void Place(int id, QuickLane destination)
+        {
+            if (!CanInteract) return;
+            _selected = -1;
+            var error = _model.MoveError(id, destination);
+            if (error != null)
+            {
+                _mistakes++;
+                _wrong = id;
+                _errorTime = .42f;
+                _feedback.text = error;
+                Play(_retryAudio);
+            }
+            else if (_model.Move(id, destination))
+            {
+                _errorTime = 0;
+                _feedback.text = "";
+                Play(_model.Pivot == id ? _pivotAudio : _dropAudio);
+                if (_model.Ready)
+                {
+                    _phase = Phase.Settling;
+                    _phaseTime = .65f;
+                    _returningFinal = _model.WillFinish;
+                }
+                PlanBoard(.30f);
+                return;
+            }
+            PlanBoard(.18f);
+        }
+
+        internal void SetHover(int id, bool hovered)
+        {
+            if (hovered && CanMove) _hover = id;
+            else if (_hover == id) _hover = -1;
+            RenderTiles();
+        }
+
+        internal void BeginDrag(int id, PointerEventData input)
+        {
+            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left || !_model.IsActive(id)) return;
+            _drag = id;
+            _pointerId = input.pointerId;
+            _selected = -1;
+            _grab = _shownPositions[id] - Pointer(input);
+            Drag(id, input);
+        }
+
+        internal void Drag(int id, PointerEventData input)
+        {
+            if (_drag != id || _pointerId != input.pointerId) return;
+            var point = Pointer(input);
+            _shownPositions[id] = point + _grab;
+            _over = DropLane(point) ?? DropLane(_shownPositions[id] + new Vector2(_tile, _tileHeight) / 2);
+            QuickLane? preview = _over is QuickLane lane && lane != QuickLane.Source &&
+                _model.Location(id) != lane && _model.Group(lane).Count > 0 ? lane : null;
+            if (preview != _previewLane)
+            {
+                if (preview.HasValue) _previewOriginHit = _hits[(int)preview.Value];
+                _previewLane = preview;
+                PlanBoard(.18f);
+                return;
+            }
+            RenderTiles();
+            RenderLines();
+        }
+
+        internal void Drop(int id, PointerEventData input)
+        {
+            if (_drag != id || _pointerId != input.pointerId) return;
+            Drag(id, input);
+            var destination = _over;
+            _drag = -1;
+            _over = _previewLane = null;
+            if (destination.HasValue && CanInteract) Place(id, destination.Value);
+            else PlanBoard(.18f);
+        }
+
+        private Vector2 Pointer(PointerEventData input)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_board, input.position, input.pressEventCamera, out var point);
+            return new Vector2(point.x - _board.rect.xMin, _board.rect.yMax - point.y);
+        }
+
+        private void CancelPointer()
+        {
+            int held = _drag;
+            _selected = _hover = _drag = -1;
+            _over = _previewLane = null;
+            if (held >= 0)
+            {
+                PlanBoard(0);
+                return;
+            }
+            RenderTiles();
+            RenderLines();
+        }
+
+        private void Tap()
+        {
+            _audio.Stop();
+            if (_services.Progress.SoundEnabled) _services.Audio.PlayTap();
+        }
+
+        private void Play(AudioClip clip)
+        {
+            _audio.Stop();
+            if (_services.Progress.SoundEnabled && clip) _audio.PlayOneShot(clip);
+        }
+
+        private void SaveWin()
+        {
+            bool signedIn = _services.Account?.IsSignedIn == true;
+            try
+            {
+                if (signedIn && _level == 2)
+                {
+                    _services.Account.QueueCompletion(_attempt, "quick");
+                    _reportSync = true;
+                    RenderSync();
+                    _ = _services.Account.SyncAsync();
+                }
+                else _services.Progress.CompleteQuickLevel(_level, !signedIn);
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Could not save Quick Sort progress (" + error.GetType().Name + ").");
+                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _focused = focused;
+            if (!focused && _model != null) CancelPointer();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _background = paused;
+            if (paused && _model != null) CancelPointer();
+        }
+
+        private void OnDestroy()
+        {
+            if (_services == null) return;
+            if (_services.Account != null) _services.Account.SyncChanged -= RenderSync;
+        }
+    }
+}

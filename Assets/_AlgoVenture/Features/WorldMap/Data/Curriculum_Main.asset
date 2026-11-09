@@ -52,7 +52,7 @@ MonoBehaviour:
       - bubble
       - selection
       - insertion
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: quick
       title: Quick Sort
       branch: Sort
@@ -61,7 +61,7 @@ MonoBehaviour:
       - selection
       - insertion
       - merge
-      hasPlayableContent: 0
+      hasPlayableContent: 1
   - id: linked
     title: Linked List
     lessons:
