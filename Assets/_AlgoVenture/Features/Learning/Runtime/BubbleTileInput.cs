@@ -1,13 +1,23 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 
 namespace AlgoVenture.Features.Learning
 {
     internal sealed class BubbleTileInput : MonoBehaviour, IPointerDownHandler,
-        IBeginDragHandler, IDragHandler, IEndDragHandler, IMoveHandler, ISubmitHandler
+        IPointerEnterHandler, IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler,
+        IMoveHandler, ISubmitHandler
     {
         internal BubbleLesson Lesson;
         internal int Id;
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (eventData is not ExtendedPointerEventData extended || extended.pointerType != UIPointerType.Touch)
+                Lesson.SetHover(Id, true);
+        }
+
+        public void OnPointerExit(PointerEventData eventData) => Lesson.SetHover(Id, false);
 
         public void OnPointerDown(PointerEventData eventData)
         {

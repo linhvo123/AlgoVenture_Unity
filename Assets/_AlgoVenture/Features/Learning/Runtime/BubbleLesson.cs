@@ -29,9 +29,10 @@ namespace AlgoVenture.Features.Learning
         private Button _back, _restart, _gear, _previous, _play, _next, _speed, _sound, _closeSettings;
         private Button _retry, _harder, _map;
         private TextMeshProUGUI _title, _narration, _clock, _stats, _complexity, _steps, _relation, _ghostNumber;
-        private TextMeshProUGUI _challengeStatus;
+        private TextMeshProUGUI _instruction, _challengeStatus;
         private TextMeshProUGUI _resultTitle, _resultTime, _resultAccuracy, _resultStats, _resultValues, _resultNote;
         private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _fox, _playIcon, _soundIcon;
+        private Image _focusCorners, _dropOutline;
         private BubbleSort _model;
         private BubbleAttempt _attempt;
         private IReadOnlyList<BubbleStep> _frames;
@@ -40,7 +41,7 @@ namespace AlgoVenture.Features.Learning
         private float _width, _height, _tile, _pitch, _boardWidth;
         private int _cursor, _speedIndex, _level, _clockSeconds;
         private float _elapsed, _nextFrame, _flight, _wave;
-        private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hover = -1;
+        private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hoveredTile = -1, _dropSlot = -1;
         private bool _demo, _demoWave, _playing, _motionPaused, _incorrect, _focused = true, _applicationPaused, _finished, _timedOut;
         private bool _waitingForChallenge, _requestingChallenge, _attemptPaused, _reportAccountWin;
         private int _waveSound;
@@ -84,6 +85,7 @@ namespace AlgoVenture.Features.Learning
             _gear = _view.Action(stage, "Settings", null, "icon-settings", ShowSettings);
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
+            _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
             _challengeStatus = _view.Text(stage, "Challenge server status", "", 20, true);
             _challengeStatus.gameObject.SetActive(false);
             for (int i = 0; i < _levelMarks.Length; i++) _levelMarks[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
@@ -108,6 +110,11 @@ namespace AlgoVenture.Features.Learning
                 _numbers[i].color = Color.black;
                 Stretch(_numbers[i].rectTransform);
             }
+            _focusCorners = FocusCorners(_board, Resources.Load<Sprite>("Selection/focus-corners"), 14);
+            _dropOutline = TileDecoration(_board, "Drop outline", Resources.Load<Sprite>("Selection/tile-outline"));
+            _dropOutline.color = DropHighlight;
+            _focusCorners.gameObject.SetActive(false);
+            _dropOutline.gameObject.SetActive(false);
             _ghost = _view.Art(_board, "Drag preview", "tile");
             _ghostNumber = _view.Text(_ghost.transform, "Value", "", 42, true);
             _ghostNumber.color = Color.black;
@@ -141,9 +148,9 @@ namespace AlgoVenture.Features.Learning
             Box(settingsTitle.rectTransform, 15, 10, 220, 40);
             _closeSettings = _view.Action(settingsPanel, "Close settings", null, "icon-close", HideSettings);
             Box(RectOf(_closeSettings), 244, 12, 42, 42);
-            _sound = _view.Action(settingsPanel, "Toggle sound", "Âm thanh: Bật", "icon-sound", ToggleSound);
+            _sound = _view.Action(settingsPanel, "Toggle sound", "Âm thanh bật", "icon-sound", ToggleSound);
+            Label(_sound).fontSize = ActionLabelSize;
             _soundIcon = _sound.transform.Find("Icon").GetComponent<Image>();
-            Center(_soundIcon.rectTransform, -82, 2, 22, 22);
             Box(RectOf(_sound), 20, 76, 260, 50);
             _settings.gameObject.SetActive(false);
 
@@ -166,6 +173,7 @@ namespace AlgoVenture.Features.Learning
             _harder = _view.Action(panel, "Increase difficulty", "Tăng độ khó", null, () => StartChallenge(_level + 1));
             _map = _view.Action(panel, "Continue to map", "Đi tiếp cùng Cáo", null, () => { Sound("tap"); back(); });
             _map.image.sprite = _view.Sprite("button-hint");
+            Label(_retry).fontSize = Label(_harder).fontSize = Label(_map).fontSize = ActionLabelSize;
             _result.gameObject.SetActive(false);
         }
 
@@ -267,6 +275,7 @@ namespace AlgoVenture.Features.Learning
             _finished = _timedOut = false;
             _result.gameObject.SetActive(false);
             _settings.gameObject.SetActive(false);
+            _hoveredTile = -1;
             CancelDrag();
             _lastSize = Vector2.zero;
             Layout();
@@ -317,10 +326,14 @@ namespace AlgoVenture.Features.Learning
             _title.fontSize = compact ? (_demo ? 23 : 18) : _height < 620 ? 23 : 32;
             Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button - 2);
             Box(_narration.rectTransform, margin, top + button + (compact ? 30 : 18), _width - margin * 2, compact ? 53 : 48);
-            _narration.fontSize = compact ? 14 : _height < 620 ? 18 : 21;
+            _narration.fontSize = NarrationSize(compact, _height);
             _narration.gameObject.SetActive(_demo);
-            _clock.gameObject.SetActive(!_demo && !_waitingForChallenge);
+            bool showChallengeHeader = !_demo && !_waitingForChallenge;
+            _clock.gameObject.SetActive(showChallengeHeader);
             Box(_clock.rectTransform, 0, top + button + 35, _width, 30);
+            _instruction.gameObject.SetActive(showChallengeHeader);
+            _instruction.fontSize = InstructionSize(compact);
+            Box(_instruction.rectTransform, margin, top + button + 65, _width - 2 * margin, 24);
             Box(_challengeStatus.rectTransform, margin, _height / 2 - 50, _width - margin * 2, 100);
             _challengeStatus.fontSize = compact ? 15 : 20;
             _clock.fontSize = compact ? 13 : 16;
@@ -333,10 +346,7 @@ namespace AlgoVenture.Features.Learning
             }
 
             int count = _items.Count;
-            float gap = compact ? 6 : _demo ? 18 : 24;
-            float limit = _demo ? 100 : _height < 500 ? 90 : 160;
-            float boardMargin = compact ? 16 : margin;
-            _tile = Mathf.Min(limit, (_width - boardMargin * 2 - (count - 1) * gap) / Mathf.Max(1, count));
+            _tile = TileSize(_width, _height, count, compact, _demo, out float gap);
             _pitch = _tile + gap;
             _boardWidth = Mathf.Max(0, count * _pitch - gap);
             float tileHeight = _tile * 104 / 96;
@@ -348,35 +358,18 @@ namespace AlgoVenture.Features.Learning
                 float above = tileHeight / 2 + arc + (compact ? 34 : 46) + 15;
                 float below = tileHeight / 2 + arc + 6;
                 float ceiling = top + button + (compact ? 83 : 66);
-                float floor = _height - (compact ? 143 : 161);
+                float floor = _height - DemoFooterInset - 4;
                 boardScale = Mathf.Min(1, (floor - ceiling) / (above + below));
                 boardCenter = Mathf.Clamp(_height * (compact ? .542f : .525f), ceiling + above * boardScale, floor - below * boardScale);
             }
             Center(_board, 0, _height / 2 - boardCenter, _boardWidth, tileHeight);
             _board.localScale = Vector3.one * boardScale;
             CancelDrag();
-            LayoutFooter(compact);
+            _footer.gameObject.SetActive(_demo);
+            if (_demo) _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
             LayoutResult();
             RenderTiles();
             if (_demo) RenderDemo();
-        }
-
-        private void LayoutFooter(bool compact)
-        {
-            float width = Mathf.Min(500, _width - 32);
-            float y = _height - (compact ? 145 : 157);
-            Box(_footer, (_width - width) / 2, y, width, 137);
-            _footer.gameObject.SetActive(_demo);
-            _stats.fontSize = _complexity.fontSize = compact ? 11 : 14;
-            Box(_stats.rectTransform, 0, 0, width / 2, 24);
-            Box(_complexity.rectTransform, width / 2, 0, width / 2, 24);
-            Box(RectOf(_previous), 0, 32, 44, 46);
-            Box(RectOf(_play), 52, 30, width - 104, 50);
-            Box(RectOf(_next), width - 44, 32, 44, 46);
-            Box(_steps.rectTransform, 0, 93, 52, 36);
-            float trackLeft = compact ? 43 : 49;
-            Box(_track.rectTransform, trackLeft, 104, width - trackLeft - 49, 12);
-            Box(RectOf(_speed), width - 40, 91, 40, 41);
         }
 
         private void LayoutResult()
@@ -414,6 +407,7 @@ namespace AlgoVenture.Features.Learning
                 _tiles[i].raycastTarget = !_demo && i < _items.Count;
                 _tiles[i].rectTransform.localScale = Vector3.one;
             }
+            RenderTileHighlights();
             if (_items.Count == 0) return;
             int settled = _demo ? _frames[_cursor].SettledFrom : _model.SettledFrom;
             int pair = _demo ? _frames[_cursor].Pair : -1;
@@ -428,13 +422,35 @@ namespace AlgoVenture.Features.Learning
                 tile.sprite = _view.Sprite(art);
                 // Keep the GameObject active so it still receives the end-drag event.
                 tile.enabled = number.enabled = item.Id != _drag;
-                tile.color = Color.white;
                 number.text = item.Value.ToString();
-                number.fontSize = Mathf.Clamp(_tile * .4f, 16, _demo ? 42 : 64);
+                number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);
                 number.rectTransform.offsetMin = new Vector2(0, _tile * .08f);
                 PlaceTile(tile, slot * _pitch, 0);
             }
             if (_movingA >= 0) AnimateFlight(_flight);
+        }
+
+        private void RenderTileHighlights()
+        {
+            Transform focusTile = null;
+            Transform dropTile = null;
+            if (CanMove)
+            {
+                if (_drag >= 0) focusTile = _ghost.transform;
+                if (_drag < 0 && _hoveredTile >= 0)
+                {
+                    int slot = _model.IndexOf(_hoveredTile);
+                    if (slot >= 0 && slot < _model.SettledFrom) focusTile = _tiles[_hoveredTile].transform;
+                }
+                if (_drag >= 0 && _dropSlot >= 0 && _dropSlot < _model.SettledFrom)
+                {
+                    int id = _items[_dropSlot].Id;
+                    if (id != _drag) dropTile = _tiles[id].transform;
+                }
+            }
+            float gap = _pitch - _tile;
+            PlaceHighlight(_focusCorners, focusTile, Mathf.Min(8, gap * .4f));
+            PlaceHighlight(_dropOutline, dropTile, Mathf.Min(5, gap * .33f));
         }
 
         private void RenderDemo()
@@ -443,16 +459,12 @@ namespace AlgoVenture.Features.Learning
             _narration.text = Narration(frame);
             _stats.text = "Tổng số bước: <b>" + (frame.Comparisons + frame.Swaps) + "</b> bước";
             _steps.text = (_cursor + 1) + " / " + _frames.Count;
-            float fill = _cursor / (float)(_frames.Count - 1);
-            _fill.gameObject.SetActive(fill > 0);
-            Box(_fill.rectTransform, _track.rectTransform.anchoredPosition.x, 104, _track.rectTransform.rect.width * fill, 12);
+            RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));
             _previous.interactable = _cursor > 0;
-            Label(_play).text = frame.Kind == BubbleStepKind.Finished ? "Tự mình thử" :
+            Label(_play).text = frame.Kind == BubbleStepKind.Finished ? "Thử ngay" :
                 _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
-            var playLabel = Label(_play);
-            playLabel.rectTransform.offsetMin = new Vector2(25, 5);
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            Center(_playIcon.rectTransform, -playLabel.preferredWidth / 2 - 4, 2, 19, 19);
+            CenterButtonContent(_play, _playIcon, 23);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(frame.Kind == BubbleStepKind.Finished ? "icon-replay" : "icon-next");
             _guide.gameObject.SetActive(frame.Pair >= 0);
             if (frame.Pair < 0) return;
@@ -478,16 +490,16 @@ namespace AlgoVenture.Features.Learning
         {
             switch (frame.Kind)
             {
-                case BubbleStepKind.Introduction: return "Bubble Sort xét các cặp cạnh nhau, từ trái sang phải.";
-                case BubbleStepKind.Compare: return "Chỉ xét hai phần tử liền kề trong phần chưa sắp xếp.";
+                case BubbleStepKind.Introduction: return "So sánh từng cặp số cạnh nhau, từ trái sang phải.";
+                case BubbleStepKind.Compare: return "Hai số cạnh nhau đã đúng thứ tự chưa?";
                 case BubbleStepKind.Explain:
-                    if (frame.Left > frame.Right) return "Hai phần tử ngược thứ tự tăng dần thì phải đổi chỗ.";
-                    return frame.Left == frame.Right ? "Các phần tử bằng nhau giữ nguyên thứ tự ban đầu." : "Cặp đã đúng thứ tự thì không cần đổi chỗ.";
-                case BubbleStepKind.Swap: return "Số lớn hơn tiến dần về phía cuối trong mỗi lượt.";
-                case BubbleStepKind.Keep: return frame.SettledFrom == 0 ? "Các cặp liền kề đều đúng thứ tự nên dãy đã tăng dần." : "Phần cuối đã được chốt không cần xét lại.";
-                case BubbleStepKind.PassFinished: return "Sau mỗi lượt, số lớn nhất còn lại được cố định ở cuối.";
-                default: return frame.Early ? "Cả lượt không đổi chỗ nghĩa là dãy đã tăng dần, có thể dừng sớm." :
-                    "Mỗi lượt thu ngắn phần chưa xếp; trường hợp xấu nhất là O(n²).";
+                    if (frame.Left > frame.Right) return "Số lớn đứng trước. Đổi chỗ hai số nhé!";
+                    return frame.Left == frame.Right ? "Hai số bằng nhau. Giữ nguyên vị trí nhé." : "Cặp này đúng thứ tự rồi. Giữ nguyên nhé.";
+                case BubbleStepKind.Swap: return "Số lớn hơn vừa tiến thêm một ô về cuối.";
+                case BubbleStepKind.Keep: return frame.SettledFrom == 0 ? "Các cặp đều đúng thứ tự. Dãy đã xếp xong!" : "Các ô đã chốt ở cuối có thể bỏ qua.";
+                case BubbleStepKind.PassFinished: return "Hết một lượt! Chốt số lớn nhất vừa đi về cuối.";
+                default: return frame.Early ? "Cả lượt không cần đổi chỗ. Dãy đã xếp xong!" :
+                    "Xếp xong rồi! Trường hợp xấu nhất cần O(n²) bước.";
             }
         }
 
@@ -537,6 +549,13 @@ namespace AlgoVenture.Features.Learning
             if (CanMove && _model.IndexOf(id) >= 0) Sound("tap");
         }
 
+        internal void SetHover(int id, bool hovered)
+        {
+            if (hovered) _hoveredTile = id;
+            else if (_hoveredTile == id) _hoveredTile = -1;
+            RenderTileHighlights();
+        }
+
         internal void BeginDrag(int id, PointerEventData input)
         {
             if (!CanMove || _drag >= 0) return;
@@ -557,10 +576,12 @@ namespace AlgoVenture.Features.Learning
             Vector2 point = Pointer(input);
             PlaceTile(_ghost, point.x - _tile / 2, point.y + _tile * 104 / 192);
             int slot = Target(point);
-            if (slot == _hover) return;
-            RenderTiles();
-            _hover = slot;
-            if (slot >= 0 && _items[slot].Id != id) _tiles[_items[slot].Id].color = new Color32(255, 243, 170, 255);
+            bool overTile = slot >= 0 && point.y <= 0 && point.y >= -_board.rect.height &&
+                Mathf.Abs(point.x - slot * _pitch - _tile / 2) <= _tile / 2;
+            int dropSlot = overTile ? slot : -1;
+            if (dropSlot == _dropSlot) return;
+            _dropSlot = dropSlot;
+            RenderTileHighlights();
         }
 
         internal void Drop(int id, PointerEventData input)
@@ -594,7 +615,7 @@ namespace AlgoVenture.Features.Learning
 
         private void CancelDrag()
         {
-            _drag = _hover = -1;
+            _drag = _dropSlot = -1;
             _ghost.gameObject.SetActive(false);
         }
 
@@ -773,6 +794,7 @@ namespace AlgoVenture.Features.Learning
         private void ShowSettings()
         {
             _playing = false;
+            _hoveredTile = -1;
             CancelDrag();
             RenderTiles();
             if (_demo) RenderDemo();
@@ -806,8 +828,9 @@ namespace AlgoVenture.Features.Learning
         private void UpdateSoundControl()
         {
             bool sound = _services.Progress.SoundEnabled;
-            Label(_sound).text = sound ? "Âm thanh: Bật" : "Âm thanh: Tắt";
+            Label(_sound).text = sound ? "Âm thanh bật" : "Âm thanh tắt";
             _soundIcon.sprite = _view.Sprite(sound ? "icon-sound" : "icon-mute");
+            CenterButtonContent(_sound, _soundIcon, 22);
         }
 
         private void OnApplicationFocus(bool focused)
@@ -828,6 +851,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_view == null) return;
             _audio.Stop();
+            _hoveredTile = -1;
             CancelDrag();
             RenderTiles();
         }
@@ -860,8 +884,6 @@ namespace AlgoVenture.Features.Learning
             rect.localScale = Vector3.one * scale;
             Box(rect, x + _tile * inset, -y + height * inset, _tile, height);
         }
-        private static RectTransform RectOf(Button button) => (RectTransform)button.transform;
-        private static TextMeshProUGUI Label(Button button) => button.GetComponentInChildren<TextMeshProUGUI>();
         private static string Clock(int seconds) => (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
     }
 }

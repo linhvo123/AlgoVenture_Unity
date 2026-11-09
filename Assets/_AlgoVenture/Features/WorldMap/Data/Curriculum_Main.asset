@@ -44,7 +44,7 @@ MonoBehaviour:
       prerequisites:
       - bubble
       - selection
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: merge
       title: Merge Sort
       branch: Sort

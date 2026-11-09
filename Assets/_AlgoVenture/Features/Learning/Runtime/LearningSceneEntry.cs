@@ -38,6 +38,15 @@ namespace AlgoVenture.Features.Learning
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
+            if (request?.LessonId == "insertion")
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(transform, "Insertion Sort");
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<InsertionLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
             if(request!=null)
             {
                 if(lessonTitle)lessonTitle.text=request.Title;

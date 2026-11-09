@@ -9,15 +9,18 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class SelectionLesson
     {
-        private readonly Image[] _tiles = new Image[8], _focusCorners = new Image[8], _outlines = new Image[8];
+        private const float CompareBadgeGap = 94;
+        private const float SwapGuideGap = 14;
+        private readonly Image[] _tiles = new Image[8], _outlines = new Image[8];
         private readonly Button[] _tileButtons = new Button[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly Image[] _levelMarks = new Image[3], _stars = new Image[3];
         private RectTransform _board, _guide, _footer, _settings, _result;
         private Button _back, _restart, _gear, _previous, _play, _next, _speed, _close, _sound, _retry, _harder, _map;
-        private TextMeshProUGUI _title, _narration, _clock, _feedback, _steps, _complexity, _position, _relation, _ghostNumber;
+        private TextMeshProUGUI _title, _narration, _clock, _instruction, _steps, _complexity, _position, _relation, _ghostNumber;
         private TextMeshProUGUI _resultTitle, _resultTime, _score, _resultStats, _resultValues, _resultNote, _sync;
-        private Image _badge, _compare, _swapTop, _swapBottom, _track, _fill, _playIcon, _ghost, _fox;
+        private Image _badge, _track, _fill, _playIcon, _ghost, _focusCorners, _fox;
+        private SortGuideArrow _compare, _swapTop, _swapBottom;
         private Sprite _happy, _encouraging;
         private float _width, _height, _tile, _tileHeight, _pitch, _boardWidth, _flightStageHeight;
 
@@ -35,9 +38,9 @@ namespace AlgoVenture.Features.Learning
             });
             _restart = _view.Action(stage, "Replay challenge", null, "icon-replay", () => StartChallenge(_level));
             _gear = _view.Action(stage, "Settings", null, "icon-settings", ShowSettings);
-            _narration = _view.Text(stage, "Narration", "", 20, true);
-            _narration.color = Color.black;
+            _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
+            _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
             for (int i = 0; i < _levelMarks.Length; i++)
                 _levelMarks[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
 
@@ -47,12 +50,11 @@ namespace AlgoVenture.Features.Learning
             _badge = _view.Art(_guide, "Comparison badge", "badge", true);
             _relation = _view.Text(_badge.transform, "Operands", "", 24, true);
             Stretch(_relation.rectTransform);
-            _compare = _view.Art(_guide, "Compare arrow", "compare");
-            _swapTop = _view.Art(_guide, "Upper swap arc", "arrow");
-            _swapBottom = _view.Art(_guide, "Lower swap arc", "arrow");
+            _compare = GuideArrow("Compare arrow", swap: false);
+            _swapTop = GuideArrow("Upper swap arc", swap: true);
+            _swapBottom = GuideArrow("Lower swap arc", swap: true);
             _swapBottom.rectTransform.localRotation = Quaternion.Euler(0, 0, 180);
 
-            var corners = Resources.Load<Sprite>("Selection/focus-corners");
             var outline = Resources.Load<Sprite>("Selection/tile-outline");
             for (int i = 0; i < _tiles.Length; i++)
             {
@@ -66,18 +68,25 @@ namespace AlgoVenture.Features.Learning
                 input.Lesson = this;
                 input.Id = id;
                 _numbers[i] = Number(tile.transform);
-                _focusCorners[i] = Decoration(tile.transform, "Focus corners", corners);
-                _outlines[i] = Decoration(tile.transform, "Drop outline", outline);
+                _outlines[i] = TileDecoration(tile.transform, "Drop outline", outline);
             }
             _ghost = _view.Art(_board, "Drag preview", "tile");
             _ghostNumber = Number(_ghost.transform);
             _ghost.gameObject.SetActive(false);
-            _feedback = _view.Text(stage, "Move feedback", "", 18, true);
-            _feedback.color = new Color32(124, 18, 48, 255);
+            _focusCorners = FocusCorners(_board, Resources.Load<Sprite>("Selection/focus-corners"), 16);
+            _focusCorners.gameObject.SetActive(false);
 
             BuildFooter();
             BuildSettings();
             BuildResult(back);
+        }
+
+        private SortGuideArrow GuideArrow(string name, bool swap)
+        {
+            var arrow = Rect(_guide, name).gameObject.AddComponent<SortGuideArrow>();
+            arrow.IsSwap = swap;
+            arrow.raycastTarget = false;
+            return arrow;
         }
 
         private TextMeshProUGUI Number(Transform parent)
@@ -86,15 +95,6 @@ namespace AlgoVenture.Features.Learning
             number.color = Color.black;
             Stretch(number.rectTransform);
             return number;
-        }
-
-        private static Image Decoration(Transform parent, string name, Sprite sprite)
-        {
-            var image = Rect(parent, name).gameObject.AddComponent<Image>();
-            image.sprite = sprite;
-            image.raycastTarget = false;
-            Stretch(image.rectTransform);
-            return image;
         }
 
         private void BuildFooter()
@@ -108,7 +108,6 @@ namespace AlgoVenture.Features.Learning
             _play = _view.Action(_footer, "Play demo", "Bắt đầu", null, TogglePlayback);
             _play.image.sprite = _view.Sprite("button-primary");
             _playIcon = _view.Art(_play.transform, "Playback icon", "icon-play");
-            Label(_play).rectTransform.offsetMin = new Vector2(25, 5);
             _next = _view.Action(_footer, "Next step", null, "icon-next", () => Step(1));
             _position = _view.Text(_footer, "Demo position", "", 14, true);
             _position.alignment = TextAlignmentOptions.Left;
@@ -139,8 +138,8 @@ namespace AlgoVenture.Features.Learning
             Box(title.rectTransform, 15, 10, 220, 40);
             _close = _view.Action(panel, "Close settings", null, "icon-close", HideSettings);
             Box(RectOf(_close), 244, 12, 42, 42);
-            _sound = _view.Action(panel, "Toggle sound", "Âm thanh: Bật", "icon-sound", ToggleSound);
-            Center(_sound.transform.Find("Icon").GetComponent<Image>().rectTransform, -85, 2, 22, 22);
+            _sound = _view.Action(panel, "Toggle sound", "Âm thanh bật", "icon-sound", ToggleSound);
+            Label(_sound).fontSize = ActionLabelSize;
             Box(RectOf(_sound), 20, 76, 260, 50);
             _settings.gameObject.SetActive(false);
         }
@@ -169,6 +168,7 @@ namespace AlgoVenture.Features.Learning
             _harder.image.sprite = _view.Sprite("button-hint");
             _map = _view.Action(panel, "Continue to map", "Đi tiếp cùng Cáo", null, back);
             _map.image.sprite = _view.Sprite("button-hint");
+            Label(_retry).fontSize = Label(_harder).fontSize = Label(_map).fontSize = ActionLabelSize;
             _result.gameObject.SetActive(false);
         }
 
@@ -178,7 +178,8 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             bool portrait = _lastSize.x / _lastSize.y < .9f;
             _width = portrait ? 390 : Mathf.Clamp(Screen.width, 840, 1440);
-            float scale = Mathf.Min(_lastSize.x / _width, _lastSize.y / (portrait ? 560 : 420));
+            float minHeight = _demo ? (portrait ? 560 : 420) : (portrait ? 565 : 410);
+            float scale = Mathf.Min(_lastSize.x / _width, _lastSize.y / minHeight);
             _height = _lastSize.y / scale;
             Center(_view.Stage, 0, 0, _width, _height);
             _view.Stage.localScale = Vector3.one * scale;
@@ -191,12 +192,15 @@ namespace AlgoVenture.Features.Learning
             _restart.gameObject.SetActive(!_demo);
             _title.fontSize = portrait ? (_demo ? 23 : 18) : _height < 620 ? 23 : 32;
             Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button);
-            _narration.fontSize = portrait ? 14 : _height < 620 ? 16 : 20;
+            _narration.fontSize = NarrationSize(portrait, _height);
             Box(_narration.rectTransform, margin, top + button + (portrait ? 24 : 21), _width - 2 * margin, 48);
             _narration.gameObject.SetActive(_demo);
             _clock.gameObject.SetActive(!_demo);
             _clock.fontSize = portrait ? 13 : 16;
             Box(_clock.rectTransform, 0, top + button + 32, _width, 30);
+            _instruction.gameObject.SetActive(!_demo);
+            _instruction.fontSize = InstructionSize(portrait);
+            Box(_instruction.rectTransform, margin, top + button + 62, _width - 2 * margin, 24);
             _clockSeconds = -1;
             RenderClock();
             for (int i = 0; i < _levelMarks.Length; i++)
@@ -204,7 +208,8 @@ namespace AlgoVenture.Features.Learning
             RenderLevelMarks();
 
             LayoutBoard(portrait, top + button);
-            LayoutFooter(portrait);
+            _footer.gameObject.SetActive(_demo);
+            if (_demo) _view.LayoutDemoFooter(_footer, portrait, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
             LayoutResult();
             RenderBoard();
             if (_demo) RenderDemo();
@@ -212,10 +217,7 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutBoard(bool portrait, float headerBottom)
         {
-            float gap = portrait ? 6 : _demo ? 18 : 20;
-            float limit = _demo ? 100 : _height < 500 ? 90 : 160;
-            float usable = Mathf.Min(_width - (portrait ? 32 : 56), _demo ? 1200 : 1100);
-            _tile = Mathf.Min(limit, (usable - (_items.Count - 1) * gap) / _items.Count);
+            _tile = TileSize(_width, _height, _items.Count, portrait, _demo, out float gap);
             _tileHeight = _tile * 104 / 96;
             _pitch = _tile + gap;
             _boardWidth = _items.Count * _pitch - gap;
@@ -223,36 +225,17 @@ namespace AlgoVenture.Features.Learning
             float boardScale = 1;
             if (_demo)
             {
-                float above = _tileHeight * 1.5f + 48;
-                float below = _tileHeight * 1.5f + 8;
+                float above = _tileHeight / 2 + CompareBadgeGap + GuideBadgeHeight;
+                float below = _tileHeight / 2 + SwapGuideGap + SwapGuideHeight + 6;
                 float ceiling = headerBottom + (portrait ? 75 : 67);
-                float floor = _height - (portrait ? 141 : 152);
+                float floor = _height - DemoFooterInset - 4;
                 boardScale = Mathf.Min(1, (floor - ceiling) / (above + below));
                 middle = Mathf.Clamp(_height * .53f, ceiling + above * boardScale, floor - below * boardScale);
             }
             Center(_board, 0, _height / 2 - middle, _boardWidth, _tileHeight);
             _board.localScale = Vector3.one * boardScale;
             _flightStageHeight = 2 * Mathf.Min(middle, _height - middle) / boardScale;
-            _feedback.fontSize = portrait ? 14 : 18;
-            Box(_feedback.rectTransform, 14, middle + _tileHeight / 2 + 15, _width - 28, 52);
-            _feedback.gameObject.SetActive(!_demo);
             ClearDrag();
-        }
-
-        private void LayoutFooter(bool portrait)
-        {
-            float width = Mathf.Min(500, _width - 32);
-            Box(_footer, (_width - width) / 2, _height - (portrait ? 140 : 151), width, 137);
-            _footer.gameObject.SetActive(_demo);
-            _steps.fontSize = _complexity.fontSize = portrait ? 11 : 14;
-            Box(_steps.rectTransform, 0, 0, width / 2, 24);
-            Box(_complexity.rectTransform, width / 2, 0, width / 2, 24);
-            Box(RectOf(_previous), 0, 32, 44, 46);
-            Box(RectOf(_play), 52, 30, width - 104, 50);
-            Box(RectOf(_next), width - 44, 32, 44, 46);
-            Box(_position.rectTransform, 0, 94, 49, 34);
-            Box(_track.rectTransform, 49, 105, width - 98, 12);
-            Box(RectOf(_speed), width - 40, 92, 40, 40);
         }
 
         private void LayoutResult()
@@ -285,6 +268,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderBoard()
         {
             if (_items == null || _tile <= 0) return;
+            Transform focusTile = _drag >= 0 ? _ghost.transform : null;
             for (int i = 0; i < _tiles.Length; i++)
             {
                 _tiles[i].gameObject.SetActive(i < _items.Count);
@@ -304,23 +288,23 @@ namespace AlgoVenture.Features.Learning
                 tile.sprite = _view.Sprite(sprite);
                 tile.enabled = number.enabled = item.Id != _drag;
                 number.text = item.Value.ToString();
-                number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? 42 : 64);
+                number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);
                 number.rectTransform.offsetMin = new Vector2(0, _tile * .08f);
                 PlaceTile(tile, slot * _pitch, 0);
 
-                var corners = _focusCorners[item.Id];
-                bool focused = !_demo && _drag < 0 && !moving && slot >= _landed &&
-                    (item.Id == _selected || item.Id == _hover);
-                corners.gameObject.SetActive(focused && item.Id != _wrong);
+                if (!_demo && _drag < 0 && !moving && slot >= _model.SettledCount &&
+                    item.Id == _hover && item.Id != _wrong)
+                    focusTile = tile.transform;
                 var outline = _outlines[item.Id];
                 bool error = item.Id == _wrong || (_incorrect && moving);
                 bool hoverDrop = _drag >= 0 && slot == _over && item.Id != _drag;
                 outline.gameObject.SetActive(item.Id != _drag && (error || hoverDrop));
-                outline.color = error ? new Color32(183, 46, 82, 255) : new Color32(107, 69, 188, 255);
+                outline.color = error ? new Color32(183, 46, 82, 255) : DropHighlight;
                 float edge = Mathf.Min(_pitch - _tile, 10) * .33f;
-                corners.rectTransform.offsetMin = outline.rectTransform.offsetMin = Vector2.one * -edge;
-                corners.rectTransform.offsetMax = outline.rectTransform.offsetMax = Vector2.one * edge;
+                outline.rectTransform.offsetMin = Vector2.one * -edge;
+                outline.rectTransform.offsetMax = Vector2.one * edge;
             }
+            PlaceHighlight(_focusCorners, focusTile, Mathf.Min(8, (_pitch - _tile) * .4f));
             RenderFlight();
         }
 
@@ -338,15 +322,13 @@ namespace AlgoVenture.Features.Learning
             _narration.text = Frame.Narration;
             _steps.text = "Tổng số bước: <b>" + (Frame.Comparisons + Frame.Swaps) + "</b> bước";
             _position.text = (_cursor + 1) + " / " + _frames.Count;
-            float fraction = _cursor / (float)(_frames.Count - 1);
-            _fill.gameObject.SetActive(fraction > 0);
-            Box(_fill.rectTransform, 49, 105, _track.rectTransform.rect.width * fraction, 12);
+            RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));
             bool landing = DemoComplete && (_movingA >= 0 || _wave >= 0);
             _previous.interactable = _cursor > 0 && !landing;
             _play.interactable = _next.interactable = !landing;
-            Label(_play).text = DemoComplete ? "Tự mình thử" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
+            Label(_play).text = DemoComplete ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            Center(_playIcon.rectTransform, -Label(_play).preferredWidth / 2 - 4, 2, 19, 19);
+            CenterButtonContent(_play, _playIcon, 23);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoComplete ? "icon-replay" : "icon-next");
             RenderGuide();
         }
@@ -364,19 +346,24 @@ namespace AlgoVenture.Features.Learning
             int b = operands[right].Value;
             _relation.text = a + (a > b ? " > " : a < b ? " < " : " = ") + b;
             float center = (left + right) * _pitch / 2 + _tile / 2;
-            float width = (right - left) * _pitch + 18;
-            float arc = Mathf.Clamp(_tile * .64f, 30, 64);
+            float width = (right - left) * _pitch + 16;
+            float arc = SwapGuideHeight;
+            const float compareHeight = 72;
             float badgeW = _width <= 390 ? 65 : 92;
-            float badgeH = _width <= 390 ? 34 : 46;
+            float badgeH = GuideBadgeHeight;
             _relation.fontSize = _width <= 390 ? 17 : 24;
-            Box(_badge.rectTransform, center - badgeW / 2, -arc - badgeH - 16, badgeW, badgeH);
-            Box(_compare.rectTransform, center - width / 2, -arc - 8, width, arc);
-            Box(_swapTop.rectTransform, center - width / 2, -arc - 8, width, arc);
-            Center(_swapBottom.rectTransform, center - _boardWidth / 2, -_tileHeight / 2 - arc / 2 - 8, width, arc);
+            float badgeGap = swapping ? arc + 28 : CompareBadgeGap;
+            Box(_badge.rectTransform, center - badgeW / 2, -badgeGap - badgeH, badgeW, badgeH);
+            Box(_compare.rectTransform, center - width / 2, -compareHeight - 12, width, compareHeight);
+            Box(_swapTop.rectTransform, center - width / 2, -arc - SwapGuideGap, width, arc);
+            Center(_swapBottom.rectTransform, center - _boardWidth / 2, -_tileHeight / 2 - arc / 2 - SwapGuideGap, width, arc);
             _compare.gameObject.SetActive(!swapping);
             _swapTop.gameObject.SetActive(swapping);
             _swapBottom.gameObject.SetActive(swapping);
         }
+
+        private float GuideBadgeHeight => _width <= 390 ? 34 : 46;
+        private float SwapGuideHeight => Mathf.Clamp(_tile * .55f, 42, 64);
 
         private void RenderClock()
         {
@@ -398,8 +385,10 @@ namespace AlgoVenture.Features.Learning
         private void RenderSound()
         {
             bool enabled = _progress.SoundEnabled;
-            Label(_sound).text = enabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
-            _sound.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(enabled ? "icon-sound" : "icon-mute");
+            Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
+            var icon = _sound.transform.Find("Icon").GetComponent<Image>();
+            icon.sprite = _view.Sprite(enabled ? "icon-sound" : "icon-mute");
+            CenterButtonContent(_sound, icon, 22);
         }
 
         private void ShowResult()
@@ -421,8 +410,6 @@ namespace AlgoVenture.Features.Learning
             _result.gameObject.SetActive(true);
         }
 
-        private static RectTransform RectOf(Button button) => (RectTransform)button.transform;
-        private static TextMeshProUGUI Label(Button button) => button.GetComponentInChildren<TextMeshProUGUI>();
         private static string Clock(int seconds) => (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
     }
 }

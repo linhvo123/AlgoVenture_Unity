@@ -105,7 +105,7 @@ namespace AlgoVenture.Core
                     comparisons, sort.Swaps, narration, cue, seconds));
             }
 
-            Add(SelectionStepKind.Introduction, "Mỗi lượt phải tìm số nhỏ nhất trong toàn bộ phần chưa xếp.", "scan", 1.1f);
+            Add(SelectionStepKind.Introduction, "Mỗi lượt, tìm số nhỏ nhất trong các ô còn lại.", "scan", 1.1f);
             for (int start = 0; start < input.Count - 1; start++)
             {
                 int minimum = start;
@@ -115,21 +115,21 @@ namespace AlgoVenture.Core
                     int comparison = sort._items[scan].Value.CompareTo(sort._items[old].Value);
                     if (comparison < 0) minimum = scan;
                     comparisons++;
-                    string narration = comparison < 0 ? "Số nhỏ hơn trở thành ứng viên mới, chưa thể chốt khi chưa xét hết."
-                        : comparison == 0 ? "Hai giá trị bằng nhau thì giữ ứng viên nhỏ nhất hiện tại."
-                        : "Giá trị lớn hơn không thay thế ứng viên nhỏ nhất.";
+                    string narration = comparison < 0 ? "Tìm thấy số nhỏ hơn! Tạm giữ số này nhé."
+                        : comparison == 0 ? "Hai số bằng nhau. Giữ số đang chọn nhé."
+                        : "Số mới lớn hơn. Giữ số nhỏ nhất đã thấy.";
                     Add(SelectionStepKind.Scan, narration, comparison < 0 ? "small" : "keep", 1.05f, old, scan);
                 }
 
                 if (minimum != start)
-                    Add(SelectionStepKind.Choose, "Chỉ sau khi xét hết phần còn lại mới có thể chốt số nhỏ nhất.",
+                    Add(SelectionStepKind.Choose, "Đã xem hết các ô còn lại. Chốt số nhỏ nhất!",
                         "pivot", .85f, start, minimum);
                 sort.Exchange(minimum, start);
                 bool done = start == input.Count - 2;
                 sort.SettledCount = done ? input.Count : start + 1;
                 Add(done ? SelectionStepKind.Finished : SelectionStepKind.Place,
-                    done ? "Mỗi lượt đều tìm số nhỏ nhất nên trường hợp xấu nhất là O(n²)."
-                    : "Vị trí đã chốt không cần xét lại; phần đã xếp mở rộng từ trái sang phải.",
+                    done ? "Xếp xong rồi! Trường hợp xấu nhất cần O(n²) bước."
+                    : "Chốt xong một ô! Tiếp tục với các ô còn lại.",
                     minimum == start ? "correct" : "bubble-swap", 1, start, minimum);
             }
             return frames.AsReadOnly();

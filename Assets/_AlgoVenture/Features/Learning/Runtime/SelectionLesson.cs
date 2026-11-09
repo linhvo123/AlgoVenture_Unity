@@ -79,10 +79,9 @@ namespace AlgoVenture.Features.Learning
             _wave = -1;
             _model = new SelectionSort(input);
             _items = _model.Items;
-            _landed = _model.SettledCount;
+            _landed = _model.Finished ? _model.SettledCount : 0;
             _selected = _wrong = _hover = -1;
             ClearDrag();
-            _feedback.text = "";
             _sync.text = "";
             _settings.gameObject.SetActive(false);
             _result.gameObject.SetActive(false);
@@ -102,6 +101,11 @@ namespace AlgoVenture.Features.Learning
                 (pool[i], pool[j]) = (pool[j], pool[i]);
             }
             Array.Resize(ref pool, level == 0 ? 5 : level == 1 ? 7 : 8);
+            for (int i = 1; i < pool.Length; i++)
+                if (pool[i - 1] > pool[i]) return pool;
+
+            // A random challenge must offer at least one move.
+            (pool[0], pool[1]) = (pool[1], pool[0]);
             return pool;
         }
 
@@ -200,7 +204,6 @@ namespace AlgoVenture.Features.Learning
             }
             _selected = id;
             _wrong = -1;
-            _feedback.text = "";
             Sound("tap");
             RenderBoard();
         }
@@ -221,7 +224,6 @@ namespace AlgoVenture.Features.Learning
             _drag = id;
             _dragPointer = input.pointerId;
             _wrong = -1;
-            _feedback.text = "";
             _grabOffset = new Vector2(slot * _pitch + _tile / 2, _tileHeight / 2) -
                 Pointer(input.pressPosition, input.pressEventCamera);
             _ghost.sprite = _tiles[id].sprite;
@@ -277,7 +279,6 @@ namespace AlgoVenture.Features.Learning
         {
             ClearDrag();
             _selected = _wrong = -1;
-            _feedback.text = "";
             RenderBoard();
         }
 
@@ -285,26 +286,14 @@ namespace AlgoVenture.Features.Learning
         {
             int from = _model.IndexOf(id);
             int other = _items[target].Id;
-            int value = _items[from].Value;
             SelectionPlacement result = _model.Place(id, target);
             if (result == SelectionPlacement.Ignored) return;
             bool correct = result == SelectionPlacement.Correct;
-            if (correct)
-            {
-                _selected = _wrong = -1;
-                _feedback.text = "";
-            }
+            if (correct) _selected = _wrong = -1;
             else
             {
                 _mistakes++;
                 _wrong = id;
-                _feedback.text = result switch
-                {
-                    SelectionPlacement.FixedSource => "Số này thuộc phần đã được xếp.",
-                    SelectionPlacement.WrongMinimum => value + " chưa phải số nhỏ nhất trong phần chưa xếp.",
-                    SelectionPlacement.FixedTarget => "Ô này thuộc phần đã được xếp.",
-                    _ => "Vị trí này không phải đầu phần chưa xếp."
-                };
             }
             if (correct || drag) StartFlight(id, other, from, target, !correct);
             Sound(correct ? "bubble-swap" : "retry");
@@ -327,7 +316,8 @@ namespace AlgoVenture.Features.Learning
             _flight += delta;
             if (_flight < (_incorrect ? 1.32f : FlightDuration)) { RenderFlight(); return; }
             _movingA = -1;
-            _landed = _demo ? Frame.SettledCount : _model.SettledCount;
+            if (_demo) _landed = Frame.SettledCount;
+            else if (!_incorrect) _landed = _model.SettledCount;
             RenderBoard();
             if (_demo && DemoComplete)
             {

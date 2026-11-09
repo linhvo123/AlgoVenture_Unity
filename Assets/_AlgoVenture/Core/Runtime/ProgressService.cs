@@ -14,6 +14,7 @@ namespace AlgoVenture.Core
         public bool soundEnabled = true;
         public int bubbleLevels;
         public int selectionLevels;
+        public int insertionLevels;
         public List<string> completedLessonIds = new List<string>();
 
         public ProgressSnapshot Copy() => new ProgressSnapshot
@@ -25,6 +26,7 @@ namespace AlgoVenture.Core
             soundEnabled = soundEnabled,
             bubbleLevels = bubbleLevels,
             selectionLevels = selectionLevels,
+            insertionLevels = insertionLevels,
             completedLessonIds = new List<string>(completedLessonIds ?? new List<string>())
         };
 
@@ -33,7 +35,8 @@ namespace AlgoVenture.Core
             if (schemaVersion != CurrentVersion)
                 throw new NotSupportedException($"Unsupported progress schema: {schemaVersion}. Expected {CurrentVersion}.");
             if (guestName == null || guestName.Length > 24 || completedLessonIds == null ||
-                bubbleLevels < 0 || bubbleLevels > 7 || selectionLevels < 0 || selectionLevels > 7)
+                bubbleLevels < 0 || bubbleLevels > 7 || selectionLevels < 0 || selectionLevels > 7 ||
+                insertionLevels < 0 || insertionLevels > 7)
                 throw new FormatException("Invalid progress data.");
             if (!PlayerProfile.IsValidAvatar(guestAvatarImage) ||
                 (guestPracticeDays != null && !guestPracticeDays.TrueForAll(PlayerProfile.IsPracticeDay)))
@@ -62,6 +65,8 @@ namespace AlgoVenture.Core
         public int NextBubbleLevel => !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2;
         public int NextSelectionLevel => !IsSelectionLevelCompleted(0) ? 0 : !IsSelectionLevelCompleted(1) ? 1 :
             !IsSelectionLevelCompleted(2) ? 2 : 0;
+        public int NextInsertionLevel => !IsInsertionLevelCompleted(0) ? 0 : !IsInsertionLevelCompleted(1) ?
+            1 : !IsInsertionLevelCompleted(2) ? 2 : 0;
         public event Action Changed;
 
         public ProgressService(IProgressStore store)
@@ -84,6 +89,12 @@ namespace AlgoVenture.Core
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             return (_snapshot.selectionLevels & (1 << level)) != 0;
+        }
+
+        public bool IsInsertionLevelCompleted(int level)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            return (_snapshot.insertionLevels & (1 << level)) != 0;
         }
 
         public bool CanPlay(IEnumerable<string> prerequisites)
@@ -152,8 +163,10 @@ namespace AlgoVenture.Core
             // The server stores the lesson completion, while the first two difficulties are device-local.
             next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
             next.selectionLevels = (next.selectionLevels & 3) | (completed.Contains("selection") ? 4 : 0);
+            next.insertionLevels = (next.insertionLevels & 3) | (completed.Contains("insertion") ? 4 : 0);
             if (next.bubbleLevels == _snapshot.bubbleLevels &&
                 next.selectionLevels == _snapshot.selectionLevels &&
+                next.insertionLevels == _snapshot.insertionLevels &&
                 _snapshot.completedLessonIds.Count == completed.Count &&
                 _snapshot.completedLessonIds.TrueForAll(completed.Contains)) return;
             Commit(next);
@@ -172,6 +185,24 @@ namespace AlgoVenture.Core
                 if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
             }
             if (next.selectionLevels == _snapshot.selectionLevels &&
+                next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
+                next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
+            Commit(next);
+        }
+
+        public void CompleteInsertionLevel(int level, bool guest)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+            var next = _snapshot.Copy();
+            next.insertionLevels |= 1 << level;
+            if (level == 2)
+            {
+                if (!IsCompleted("insertion")) next.completedLessonIds.Add("insertion");
+                string day = PlayerProfile.DayKey(DateTime.Now);
+                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
+            }
+            if (next.insertionLevels == _snapshot.insertionLevels &&
                 next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
                 next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
             Commit(next);

@@ -1,0 +1,445 @@
+using System;
+using System.Collections.Generic;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using static AlgoVenture.Features.Learning.BubbleLessonView;
+
+namespace AlgoVenture.Features.Learning
+{
+    internal sealed partial class InsertionLesson : MonoBehaviour
+    {
+        private const float TimeLimit = 300;
+        private const float MoveTime = .34f;
+        private const float CenterTime = .4f;
+        private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
+        private static readonly float[] Speeds = { 1, 1.5f, 2 };
+        private readonly Dictionary<string, AudioClip> _sounds = new();
+        private readonly Vector2[] _origins = new Vector2[8];
+        private readonly bool[] _green = new bool[8];
+        private BubbleLessonView _view;
+        private ProgressService _progress;
+        private IAccountGame _account;
+        private IAudioService _gameAudio;
+        private AudioSource _audio;
+        private InsertionSort _state;
+        private IReadOnlyList<InsertionFrame> _frames;
+        private InsertionFrame Frame => _frames[_cursor];
+        private Guid _attempt;
+        private int _level, _cursor, _speed, _mistakes, _lastSecond;
+        private int _hover = -1, _drag = -1, _pointerId, _over = InsertionSort.Outside, _wrong = -1;
+        private Vector2 _grab, _lastSize;
+        private float _elapsed, _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
+        private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
+        private bool Paused => !_focused || _background || _settings.gameObject.activeSelf;
+        private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
+        private bool Centered => _centerProgress >= CenterTime;
+
+        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+            Sprite foxHappy, Sprite foxEncouraging, Action back)
+        {
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
+            _progress = services.Progress;
+            _account = services.Account;
+            _gameAudio = services.Audio;
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            foreach (string cue in new[] { "tap", "scan", "retry", "bubble-swap", "ui-open", "ui-close", "finish" })
+                _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
+            Build(foxHappy, foxEncouraging, back);
+            _progress.Changed += RenderLevels;
+            if (_account != null) _account.SyncChanged += RenderSync;
+            if (mode == LearningMode.Demo)
+            {
+                _demo = true;
+                _frames = InsertionSort.Demonstrate(DemoInput);
+                _state = Frame.State;
+                Layout();
+                ShowFrame(0, false);
+            }
+            else StartChallenge(_progress.NextInsertionLevel);
+        }
+
+        private void StartChallenge(int level) => StartChallenge(level, RandomInput(level));
+
+        private void StartChallenge(int level, int[] input)
+        {
+            _audio.Stop();
+            _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
+            _level = level;
+            _attempt = Guid.NewGuid();
+            _elapsed = _errorTime = _mistakes = 0;
+            _hover = _wrong = -1;
+            _motion = _centerProgress = _wave = -1;
+            _state = new InsertionSort(input);
+            ClearDrag();
+            Array.Clear(_green, 0, _green.Length);
+            _feedback.text = "";
+            _sync.text = "";
+            _settings.gameObject.SetActive(false);
+            _result.gameObject.SetActive(false);
+            Layout();
+            if (_state.Finished) CompleteMotion();
+            else Sound("tap");
+        }
+
+        private static int[] RandomInput(int level)
+        {
+            var pool = new int[19];
+            for (int i = 0; i < pool.Length; i++) pool[i] = i + 1;
+            for (int i = pool.Length - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+            }
+            Array.Resize(ref pool, level == 0 ? 5 : level == 1 ? 6 : 8);
+            for (int i = 1; i < pool.Length; i++)
+                if (pool[i - 1] > pool[i]) return pool;
+            (pool[0], pool[1]) = (pool[1], pool[0]);
+            return pool;
+        }
+
+        private void Update()
+        {
+            if (_state == null) return;
+            if (_lastSize != ((RectTransform)transform).rect.size) Layout();
+            if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (_settings.gameObject.activeSelf) HideSettings();
+                else if (_drag >= 0) { ClearDrag(); RenderBoard(); }
+            }
+            if (Paused) return;
+            float delta = Time.unscaledDeltaTime;
+            if (!_demo && !_finished && !_state.Finished)
+            {
+                _elapsed = Mathf.Min(_elapsed + delta, TimeLimit);
+                RenderClock();
+                if (_elapsed >= TimeLimit) { Timeout(); return; }
+            }
+            if (_motion >= 0)
+            {
+                if (_demo && !_playing && _pauseMotion) return;
+                _motion += delta * (_demo ? Speeds[_speed] : 1);
+                if (_motion >= MoveTime) CompleteMotion();
+                else RenderBoard();
+            }
+            else if (_centerProgress >= 0 && !Centered) UpdateCenter(delta);
+            else if (_wave >= 0) UpdateWave(delta);
+            if (!_demo && _errorTime > 0)
+            {
+                _errorTime -= delta;
+                if (_errorTime <= 0) { _wrong = -1; RenderBoard(); }
+            }
+            if (_demo && _playing && _motion < 0 && (_untilNext -= delta * Speeds[_speed]) <= 0)
+                ShowFrame(_cursor + 1, true);
+        }
+
+        private bool DemoDone => _cursor == _frames.Count - 1;
+
+        private void ShowFrame(int index, bool animate)
+        {
+            CapturePositions();
+            _cursor = Mathf.Clamp(index, 0, _frames.Count - 1);
+            _state = Frame.State;
+            _untilNext = Frame.Moved ? .85f : 1.1f;
+            _centerProgress = _wave = -1;
+            if (DemoDone) _playing = false;
+            if (animate && HasMovement()) _motion = 0;
+            else CompleteMotion();
+            RenderGuide();
+            RenderDemoControls();
+            RenderBoard();
+            if (_cursor > 0 && !DemoDone) Sound(Frame.Moved ? "bubble-swap" : "scan");
+        }
+
+        private void Step(int delta)
+        {
+            _playing = _pauseMotion = false;
+            _audio.Stop();
+            ShowFrame(DemoDone && delta > 0 ? 0 : _cursor + delta, true);
+        }
+
+        private void TogglePlayback()
+        {
+            if (DemoDone) { StartChallenge(_progress.NextInsertionLevel); return; }
+            _playing = !_playing;
+            _pauseMotion = !_playing;
+            if (_playing && _cursor == 0) ShowFrame(1, true);
+            if (!_playing) _audio.Stop();
+            RenderDemoControls();
+        }
+
+        private void CapturePositions()
+        {
+            for (int i = 0; i < _state.Items.Count; i++)
+            {
+                var rect = i == _drag ? _ghost.rectTransform : _tiles[i].rectTransform;
+                _origins[i] = new Vector2(rect.anchoredPosition.x, -rect.anchoredPosition.y);
+            }
+        }
+
+        private bool HasMovement()
+        {
+            for (int i = 0; i < _state.Items.Count; i++)
+                if ((_origins[i] - TilePoint(_state.Position(i))).sqrMagnitude > .1f) return true;
+            return false;
+        }
+
+        private void CompleteMotion()
+        {
+            _motion = -1;
+            CommitGreen();
+            RenderBoard();
+            if (_demo)
+            {
+                if (DemoDone) _centerProgress = 0;
+                RenderDemoControls();
+            }
+            else if (_state.Finished && !_finished) Win();
+        }
+
+        private void CommitGreen()
+        {
+            for (int i = 0; i < _state.Items.Count; i++)
+                _green[i] = (_demo || _state.Insertions > 0 || _state.Finished) && _state.IsSettled(_state.Position(i));
+        }
+
+        private void Act(int id, int? target = null)
+        {
+            if (!CanMove || (target == null && _drag >= 0)) return;
+            CapturePositions();
+            var outcome = _state.Move(id, target);
+            ClearDrag();
+            if (outcome == InsertionMoveResult.Rejected)
+            {
+                _mistakes++;
+                _wrong = id;
+                _errorTime = .55f;
+                _feedback.text = "Chưa đúng. " + HintText();
+                Sound("retry");
+            }
+            else if (outcome != InsertionMoveResult.Ignored)
+            {
+                _wrong = -1;
+                _feedback.text = "";
+                Sound("bubble-swap");
+            }
+            if (HasMovement()) _motion = 0;
+            else CompleteMotion();
+            if (_state.Finished && !_finished) SaveWin();
+            RenderBoard();
+        }
+
+        private string HintText()
+        {
+            if (_state.Finished) return "";
+            int value = _state.NextItem.Value;
+            return !_state.Key.HasValue ? $"Đưa số {value} vào ô tạm."
+                : _state.NeedsShift ? $"Dịch {value} sang ô trống bên phải."
+                : $"Chèn {value} từ ô tạm vào ô trống.";
+        }
+
+        internal void SetHover(int id, bool hovered)
+        {
+            if (hovered) _hover = id;
+            else if (_hover == id) _hover = -1;
+            RenderBoard();
+        }
+
+        internal void BeginDrag(int id, PointerEventData input)
+        {
+            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left) return;
+            input.eligibleForClick = false;
+            _drag = id;
+            _pointerId = input.pointerId;
+            _wrong = -1;
+            _grab = TilePoint(_state.Position(id)) - Pointer(input.pressPosition, input.pressEventCamera);
+            _ghost.sprite = _tiles[id].sprite;
+            _ghostNumber.text = _numbers[id].text;
+            _ghostNumber.fontSize = _numbers[id].fontSize;
+            _ghostNumber.rectTransform.offsetMin = _numbers[id].rectTransform.offsetMin;
+            _ghost.gameObject.SetActive(true);
+            _ghost.transform.SetAsLastSibling();
+            Drag(id, input);
+        }
+
+        internal void Drag(int id, PointerEventData input)
+        {
+            if (_drag != id || _pointerId != input.pointerId || !CanMove) return;
+            var point = Pointer(input.position, input.pressEventCamera);
+            PositionTile(_ghost.rectTransform, point + _grab);
+            _over = DropTarget(point);
+            RenderBoard();
+        }
+
+        internal void Drop(int id, PointerEventData input)
+        {
+            if (_drag != id || _pointerId != input.pointerId) return;
+            if (CanMove) Act(id, DropTarget(Pointer(input.position, input.pressEventCamera)));
+            else { ClearDrag(); RenderBoard(); }
+        }
+
+        private Vector2 Pointer(Vector2 screen, Camera camera)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_board, screen, camera, out var point);
+            return new Vector2(point.x, -point.y);
+        }
+
+        private int DropTarget(Vector2 point)
+        {
+            bool Inside(int position, float padding)
+            {
+                var p = TilePoint(position);
+                return new Rect(p.x - padding, p.y - padding, _tile + 2 * padding, _tileHeight + 2 * padding).Contains(point);
+            }
+            if (Inside(InsertionSort.Temp, 0)) return InsertionSort.Temp;
+            for (int i = 0; i < _state.Items.Count; i++)
+                if (Inside(i, 0)) return i;
+            return Inside(_state.NextTarget, 10) ? _state.NextTarget : InsertionSort.Outside;
+        }
+
+        private void ClearDrag()
+        {
+            _drag = -1;
+            _over = InsertionSort.Outside;
+            _ghost.gameObject.SetActive(false);
+        }
+
+        private void SaveWin()
+        {
+            if (_saved) return;
+            bool signedIn = _account?.IsSignedIn == true;
+            try
+            {
+                if (signedIn && _level == 2)
+                {
+                    _account.QueueCompletion(_attempt, "insertion");
+                    _saved = true;
+                    _reportSync = true;
+                    RenderSync();
+                    _ = _account.SyncAsync();
+                }
+                else
+                {
+                    _progress.CompleteInsertionLevel(_level, !signedIn);
+                    _saved = true;
+                }
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Could not save Insertion Sort progress (" + error.GetType().Name + ").");
+                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+            }
+        }
+
+        private void Win()
+        {
+            _finished = true;
+            SaveWin();
+            _centerProgress = 0;
+        }
+
+        private void Timeout()
+        {
+            _finished = _timedOut = true;
+            _motion = -1;
+            _wrong = -1;
+            ClearDrag();
+            RenderBoard();
+            Sound("retry");
+            ShowResult();
+        }
+
+        private void UpdateCenter(float delta)
+        {
+            _centerProgress = Mathf.Min(CenterTime, _centerProgress + delta);
+            RenderBoard();
+            if (Centered)
+            {
+                _wave = 0;
+                Sound("finish");
+            }
+        }
+
+        private void UpdateWave(float delta)
+        {
+            _wave += delta;
+            for (int i = 0; i < _state.Items.Count; i++)
+            {
+                int id = _state.Items[i].Value.Id;
+                float phase = Mathf.Clamp01((_wave - i * .07f) / .35f);
+                _tiles[id].rectTransform.localScale = Vector3.one * (1 + .09f * Mathf.Sin(phase * Mathf.PI));
+            }
+            if (_wave < .35f + _state.Items.Count * .07f) return;
+            _wave = -1;
+            if (_demo) RenderDemoControls();
+            else ShowResult();
+        }
+
+        private void ShowSettings()
+        {
+            _hover = -1;
+            ClearDrag();
+            _settings.gameObject.SetActive(true);
+            RenderSound();
+            RenderBoard();
+            Sound("ui-open");
+        }
+
+        private void HideSettings()
+        {
+            _settings.gameObject.SetActive(false);
+            Sound("ui-close");
+        }
+
+        private void ToggleSound()
+        {
+            try
+            {
+                _progress.SetSoundEnabled(!_progress.SoundEnabled);
+                _gameAudio.Enabled = _progress.SoundEnabled;
+                RenderSound();
+                if (_progress.SoundEnabled) Sound("tap");
+                else _audio.Stop();
+            }
+            catch (Exception error) { Debug.LogException(error); }
+        }
+
+        private void Sound(string cue)
+        {
+            _audio.Stop();
+            if (!_progress.SoundEnabled || !_sounds[cue]) return;
+            _audio.pitch = cue == "bubble-swap" ? 2 : 1;
+            _audio.PlayOneShot(_sounds[cue]);
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _focused = focused;
+            if (!focused) CancelPointer();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _background = paused;
+            if (paused) CancelPointer();
+        }
+
+        private void CancelPointer()
+        {
+            if (_state == null) return;
+            _audio.Stop();
+            _hover = -1;
+            ClearDrag();
+            RenderBoard();
+        }
+
+        private void OnDestroy()
+        {
+            if (_progress != null) _progress.Changed -= RenderLevels;
+            if (_account != null) _account.SyncChanged -= RenderSync;
+        }
+    }
+}
