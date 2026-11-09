@@ -1,0 +1,568 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using static AlgoVenture.Features.WorldMap.MapBranchView;
+using static AlgoVenture.Features.WorldMap.ProfileUi;
+
+namespace AlgoVenture.Features.WorldMap
+{
+    internal sealed class PlayerProfileScreen : MonoBehaviour
+    {
+        private static readonly string[] TopicArt = { "array", "linked", "stack", "queue", "tree", "graph" };
+        private static readonly string[] BadgeArt = { "first", "region", "streak", "all" };
+        private static readonly string[] BadgeNames = { "Bước đầu tiên", "Người chinh phục", "Bền bỉ", "Nhà khám phá" };
+        private static readonly string[] BadgeDescriptions =
+        {
+            "Vượt thử thách đầu tiên.", "Hoàn thành tất cả bài học trong một chủ đề.",
+            "Hoàn thành thử thách trong 3 ngày liên tiếp.", "Hoàn thành toàn bộ bài học trên bản đồ."
+        };
+
+        private ApplicationServices _services;
+        private ProgressService _progress;
+        private CurriculumCatalog _catalog;
+        private TMP_FontAsset _heading, _bodyFont;
+        private Func<LessonDefinition, Task> _continue;
+        private Func<Task> _accountAction;
+        private Action _backAction;
+        private RectTransform _host, _window, _viewport, _content, _identity, _avatarFrame, _journey, _collection;
+        private ScrollRect _scroll;
+        private ProfileAvatarView _avatar;
+        private Button _back, _account, _photo, _edit, _save, _cancel, _next;
+        private TMP_InputField _nameInput;
+        private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
+        private RectTransform _nameEditor, _track, _nextCard, _badgeDetailCard;
+        private Image _fill;
+        private Button[] _topics;
+        private Image[] _topicOutlines, _topicMarks, _topicSelections;
+        private RawImage _nextTopicIcon, _logoutIcon;
+        private Material _lockedMedalMaterial;
+        private TMP_Text[] _topicNames, _topicCounts;
+        private readonly Button[] _badges = new Button[4];
+        private readonly RawImage[] _medals = new RawImage[4], _badgeStates = new RawImage[4];
+        private readonly Image[] _badgeMarkers = new Image[4];
+        private readonly TMP_Text[] _badgeNames = new TMP_Text[4];
+        private LessonDefinition _nextLesson;
+        private int _selectedTopic, _selectedBadge = -1;
+        private Vector2 _lastSize;
+        private bool _busy, _editing;
+
+        internal static PlayerProfileScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
+            TMP_FontAsset heading, TMP_FontAsset bodyFont, Func<LessonDefinition, Task> next, Func<Task> accountAction, Action back)
+        {
+            var host = Rect(parent, "Player Profile");
+            Fill(host);
+            var screen = host.gameObject.AddComponent<PlayerProfileScreen>();
+            screen._host = host;
+            screen._services = services;
+            screen._progress = services.Progress;
+            screen._catalog = catalog;
+            screen._heading = heading;
+            screen._bodyFont = bodyFont;
+            screen._continue = next;
+            screen._accountAction = accountAction;
+            screen._backAction = back;
+            screen.Build();
+            screen._progress.Changed += screen.Refresh;
+            if (services.Account != null) services.Account.ProfileChanged += screen.Refresh;
+            host.gameObject.SetActive(false);
+            return screen;
+        }
+
+        internal void Show()
+        {
+            if (_busy) return;
+            transform.SetAsLastSibling();
+            gameObject.SetActive(true);
+            _selectedTopic = Array.FindIndex(_catalog.topics, topic => NextLesson(topic, allowReplay: false) != null);
+            _selectedTopic = Mathf.Max(0, _selectedTopic);
+            _selectedBadge = -1;
+            _lastSize = Vector2.zero;
+            SetEditing(false);
+            Notice("");
+            Layout();
+            _scroll.verticalNormalizedPosition = 1;
+            Refresh();
+            if (_services.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
+        }
+
+        private void Build()
+        {
+            var background = gameObject.AddComponent<Image>();
+            background.color = new Color32(145, 145, 255, 255);
+            var shadow = Surface(transform, "Window shadow", Ink, radius: 32);
+            var window = Outline(shadow.transform, "Profile window", Lilac, Ink, 4, radius: 32, highlight: 4);
+            Depth(window, new Color32(165, 139, 201, 255), 7);
+            _window = window.rectTransform;
+            Fill(_window);
+            _window.anchoredPosition = Vector2.up * 11;
+
+            _back = IconButton(_window, "Back to map", "back", () =>
+            {
+                gameObject.SetActive(false);
+                _backAction();
+            });
+            _title = Text(_window, _heading, "Hồ sơ người chơi", 28);
+            _account = LabelButton(_window, "Account", "", Pale, OpenAccount);
+            _logoutIcon = Art(_account.transform, "Logout icon", "logout");
+            _logoutIcon.rectTransform.anchorMin = _logoutIcon.rectTransform.anchorMax = new Vector2(0, .5f);
+            _logoutIcon.rectTransform.anchoredPosition = new Vector2(18, 0);
+            _logoutIcon.rectTransform.sizeDelta = Vector2.one * 17;
+            _notice = Text(_window, _bodyFont, "", 14);
+
+            _viewport = Rect(_window, "Profile viewport");
+            _viewport.gameObject.AddComponent<RectMask2D>();
+            var viewportTarget = _viewport.gameObject.AddComponent<Image>();
+            viewportTarget.color = Color.clear;
+            viewportTarget.canvasRenderer.cullTransparentMesh = false;
+            _content = Rect(_viewport, "Profile content");
+            _scroll = _viewport.gameObject.AddComponent<ScrollRect>();
+            _scroll.viewport = _viewport;
+            _scroll.content = _content;
+            _scroll.horizontal = false;
+            _scroll.movementType = ScrollRect.MovementType.Clamped;
+            _scroll.scrollSensitivity = 42;
+
+            _identity = Surface(_content, "Identity", new Color32(237, 227, 255, 255), radius: 24).rectTransform;
+            var ring = Outline(_identity, "Avatar frame", new Color32(215, 196, 244, 255),
+                new Color32(118, 82, 143, 255), 3, circle: true);
+            Depth(ring, new Color32(181, 154, 207, 255), 5);
+            _avatarFrame = ring.rectTransform;
+            _avatar = ProfileAvatarView.Create(_avatarFrame, _heading, 64);
+            Fill((RectTransform)_avatar.transform, 5);
+            _photo = IconButton(_identity, "Change avatar", "camera", PickAvatar, circle: true, raised: false);
+            _name = Text(_identity, _heading, "", 28);
+            _name.richText = false;
+            _name.enableAutoSizing = true;
+            _name.fontSizeMin = 16;
+            _name.fontSizeMax = 28;
+            _edit = IconButton(_identity, "Edit display name", "edit", () => SetEditing(true),
+                new Color32(216, 195, 242, 255), raised: false);
+            _medalCount = Text(_identity, _heading, "", 13);
+            _topicCount = Text(_identity, _heading, "", 13);
+            _medalCount.color = _topicCount.color = Plum;
+            _streak = Text(_identity, _heading, "", 14);
+            _streak.color = new Color32(149, 80, 46, 255);
+            BuildNameEditor();
+
+            _journey = Rect(_content, "Learning progress");
+            _progressTitle = Text(_journey, _heading, "Tiến trình", 22, TextAlignmentOptions.MidlineLeft);
+            _progressCount = Text(_journey, _heading, "", 16, TextAlignmentOptions.MidlineRight);
+            _track = Outline(_journey, "Overall progress", new Color32(190, 167, 217, 255), Plum, 1.5f, radius: 8).rectTransform;
+            _fill = Surface(_track, "Completed", Green, radius: 5);
+            _fill.rectTransform.anchorMin = Vector2.zero;
+            _fill.rectTransform.offsetMin = new Vector2(3, 3);
+            BuildTopics();
+            _nextCard = Rect(_journey, "Next lesson");
+            var frame = _nextCard.gameObject.AddComponent<ProfileDashedFrame>();
+            frame.color = new Color32(170, 138, 198, 255);
+            frame.raycastTarget = false;
+            _nextTopicIcon = Art(_nextCard, "Next topic", null);
+            _nextState = Text(_nextCard, _heading, "", 11, TextAlignmentOptions.MidlineLeft);
+            _nextState.color = Plum;
+            _nextTitle = Text(_nextCard, _heading, "", 20, TextAlignmentOptions.MidlineLeft);
+            _next = LabelButton(_nextCard, "Play next lesson", "", Gold, Continue);
+            _next.GetComponentInChildren<TMP_Text>().rectTransform.offsetMax = new Vector2(-22, -3);
+            var arrow = Art(_next.transform, "Next arrow", "next").rectTransform;
+            arrow.anchorMin = arrow.anchorMax = new Vector2(1, .5f);
+            arrow.anchoredPosition = new Vector2(-15, 0);
+            arrow.sizeDelta = Vector2.one * 18;
+
+            _collection = Rect(_content, "Achievements");
+            _badgeTitle = Text(_collection, _heading, "Thành tựu", 22, TextAlignmentOptions.MidlineLeft);
+            BuildBadges();
+            _badgeDetailCard = Surface(_collection, "Achievement details", Pale).rectTransform;
+            _badgeDetail = Text(_badgeDetailCard, _bodyFont, "", 14);
+            Fill(_badgeDetail.rectTransform, 6);
+        }
+
+        private void BuildNameEditor()
+        {
+            _nameEditor = Rect(_identity, "Name editor");
+            var field = Outline(_nameEditor, "Display name", new Color32(250, 246, 255, 255), Plum, 2);
+            field.raycastTarget = true;
+            _nameInput = field.gameObject.AddComponent<TMP_InputField>();
+            _nameInput.targetGraphic = field;
+            _nameInput.characterLimit = 24;
+            var textArea = Rect(field.transform, "Text viewport");
+            Fill(textArea, 5);
+            textArea.gameObject.AddComponent<RectMask2D>();
+            _nameInput.textViewport = textArea;
+            _nameInput.textComponent = Text(textArea, _bodyFont, "", 19, TextAlignmentOptions.MidlineLeft);
+            _nameInput.textComponent.richText = false;
+            _nameInput.textComponent.textWrappingMode = TextWrappingModes.NoWrap;
+            Fill(_nameInput.textComponent.rectTransform);
+            _nameInput.onSubmit.AddListener(_ => SaveName());
+            _save = IconButton(_nameEditor, "Save display name", "check", SaveName, Green);
+            _cancel = LabelButton(_nameEditor, "Cancel editing", "Hủy", Pale, () => SetEditing(false));
+        }
+
+        private void BuildTopics()
+        {
+            int count = _catalog.topics.Length;
+            _topics = new Button[count];
+            _topicOutlines = new Image[count];
+            _topicMarks = new Image[count];
+            _topicSelections = new Image[count];
+            _topicNames = new TMP_Text[count];
+            _topicCounts = new TMP_Text[count];
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                var button = _topics[i] = Action(_journey, _catalog.topics[i].title, Color.clear, () =>
+                {
+                    _services.Audio.PlayTap();
+                    _selectedTopic = index;
+                    Refresh();
+                }, visible: false);
+                _topicSelections[i] = Outline(button.transform, "Selected topic", Lilac,
+                    new Color32(105, 67, 159, 255), 2.5f, radius: 18);
+                _topicOutlines[i] = Outline(button.transform, "Topic icon", new Color32(206, 183, 233, 255),
+                    new Color32(159, 127, 188, 255), 1.5f, radius: 15, highlight: 2);
+                Depth(_topicOutlines[i], new Color32(170, 139, 199, 255), 3);
+                _topicMarks[i] = _topicOutlines[i].transform.Find("Fill").GetComponent<Image>();
+                var icon = Art(_topicOutlines[i].transform, "Topic art", TopicArt[i % TopicArt.Length]);
+                icon.rectTransform.anchorMin = Vector2.one * .17f;
+                icon.rectTransform.anchorMax = Vector2.one * .83f;
+                icon.rectTransform.offsetMin = icon.rectTransform.offsetMax = Vector2.zero;
+                _topicNames[i] = Text(button.transform, _heading, _catalog.topics[i].title, 14);
+                _topicCounts[i] = Text(button.transform, _heading, "", 14);
+            }
+        }
+
+        private void BuildBadges()
+        {
+            _lockedMedalMaterial = new Material(Resources.Load<Shader>("Profile/MedalGrayscale"));
+            for (int i = 0; i < _badges.Length; i++)
+            {
+                int index = i;
+                var button = _badges[i] = Action(_collection, BadgeNames[i], Color.clear, () =>
+                {
+                    _services.Audio.PlayTap();
+                    _selectedBadge = _selectedBadge == index ? -1 : index;
+                    Refresh();
+                }, visible: false);
+                _medals[i] = Art(button.transform, "Medal", "medal-" + BadgeArt[i] + "-v2");
+                _badgeMarkers[i] = Outline(button.transform, "State badge", Lilac,
+                    new Color32(128, 99, 147, 255), 1.5f, circle: true);
+                _badgeStates[i] = Art(_badgeMarkers[i].transform, "Badge status", "lock");
+                Fill(_badgeStates[i].rectTransform, 4);
+                _badgeNames[i] = Text(button.transform, _heading, BadgeNames[i], 14);
+            }
+        }
+
+        private Button IconButton(Transform parent, string name, string icon, Action run, Color? color = null,
+            bool circle = false, bool raised = true)
+        {
+            var button = Action(parent, name, color ?? Pale, run, circle: circle, raised: raised);
+            Fill(Art(button.transform, "Icon", icon).rectTransform, 10);
+            return button;
+        }
+
+        private Button LabelButton(Transform parent, string name, string label, Color color, Action run)
+        {
+            var button = Action(parent, name, color, run);
+            Fill(Text(button.transform, _heading, label, 15).rectTransform, 3);
+            return button;
+        }
+
+        private void Update()
+        {
+            if (_lastSize != _host.rect.size) Layout();
+        }
+
+        private void Layout()
+        {
+            _lastSize = _host.rect.size;
+            if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
+            bool compact = _lastSize.x / _lastSize.y < 1.05f;
+            float width = compact ? 370 : 1010;
+            float scale = compact ? Mathf.Min(1.2f, _lastSize.x / 390, _lastSize.y / 400)
+                : Mathf.Min(1.2f, _lastSize.x / 1060, _lastSize.y / 650);
+            float height = compact ? Mathf.Min(790, _lastSize.y / scale - 24) : 608;
+            var shadow = (RectTransform)_window.parent;
+            shadow.anchorMin = shadow.anchorMax = shadow.pivot = Vector2.one / 2;
+            shadow.sizeDelta = new Vector2(width, height);
+            shadow.anchoredPosition = Vector2.down * 5;
+            shadow.localScale = Vector3.one * scale;
+
+            float inset = compact ? 14 : 24;
+            float inner = width - inset * 2;
+            float bodyTop = compact ? 70 : 82;
+            float bodyHeight = height - bodyTop - 48;
+            Box((RectTransform)_back.transform, inset, 14, 46, 46);
+            Box(_title.rectTransform, compact ? 65 : 180, 15, compact ? 174 : 650, 43);
+            _title.fontSize = compact ? 20 : 28;
+            Box((RectTransform)_account.transform, width - inset - (compact ? 100 : 146), 14, compact ? 100 : 146, 46);
+            _account.GetComponentInChildren<TMP_Text>().fontSize = compact ? 12 : 15;
+            Box(_viewport, inset, bodyTop, inner, bodyHeight);
+            Box(_notice.rectTransform, inset, height - 47, inner, 40);
+            _notice.fontSize = compact ? 13 : 15;
+
+            float contentHeight = compact ? 666 : 474;
+            Box(_content, 0, 0, inner, contentHeight);
+            _scroll.vertical = bodyHeight < contentHeight;
+            LayoutIdentity(compact, inner);
+            float column = compact ? inner : inner - 306;
+            Box(_journey, compact ? 0 : 306, compact ? 185 : 0, column, 250);
+            Box(_collection, compact ? 0 : 306, compact ? 446 : 254, column, 220);
+            LayoutProgress(compact, column);
+            LayoutBadges(compact, column);
+        }
+
+        private void LayoutIdentity(bool compact, float inner)
+        {
+            float width = compact ? inner : 280;
+            Box(_identity, 0, 0, width, compact ? 171 : 474);
+            Box(_avatarFrame, compact ? 12 : 45, compact ? 29 : 86, compact ? 104 : 190, compact ? 104 : 190);
+            Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, 42, 42);
+            float x = compact ? 127 : 16;
+            float y = compact ? 13 : 304;
+            float available = width - x - 12;
+            _name.fontSizeMax = compact ? 22 : 30;
+            Box(_nameEditor, x, y, available, 52);
+            LayoutName();
+            Box(_nameInput.GetComponent<RectTransform>(), 0, 3, available - 94, 46);
+            Box((RectTransform)_save.transform, available - 90, 3, 44, 46);
+            Box((RectTransform)_cancel.transform, available - 44, 3, 44, 46);
+            float metricY = compact ? 66 : 366;
+            Box(_medalCount.rectTransform, x, metricY, available / 2, 54);
+            Box(_topicCount.rectTransform, x + available / 2, metricY, available / 2, 54);
+            _medalCount.fontSize = _topicCount.fontSize = compact ? 10 : 12;
+            Box(_streak.rectTransform, x, compact ? 126 : 427, available, 30);
+            _streak.fontSize = compact ? 12 : 15;
+        }
+
+        private void LayoutName()
+        {
+            const float editSize = 38;
+            const float gap = 5;
+            float width = _nameEditor.rect.width;
+            if (width <= editSize + gap) return;
+            float nameWidth = Mathf.Min(width - editSize - gap, _name.GetPreferredValues(_name.text).x + 6);
+            float left = _nameEditor.anchoredPosition.x + (width - nameWidth - editSize - gap) / 2;
+            float top = -_nameEditor.anchoredPosition.y;
+            Box(_name.rectTransform, left, top, nameWidth, 54);
+            Box((RectTransform)_edit.transform, left + nameWidth + gap, top + 8, editSize, editSize);
+        }
+
+        private void LayoutProgress(bool compact, float width)
+        {
+            Box(_progressTitle.rectTransform, 0, 0, width / 2, 31);
+            Box(_progressCount.rectTransform, width / 2, 0, width / 2, 31);
+            Box(_track, 0, 38, width, 16);
+            float cell = width / Mathf.Max(1, _topics.Length);
+            for (int i = 0; i < _topics.Length; i++)
+            {
+                float mark = compact ? 39 : 54;
+                Box((RectTransform)_topics[i].transform, cell * i, 65, cell, 102);
+                Box(_topicSelections[i].rectTransform, (cell - mark - 10) / 2, -3, mark + 10, mark + 14);
+                Box(_topicOutlines[i].rectTransform, (cell - mark) / 2, 2, mark, mark + 4);
+                Box(_topicNames[i].rectTransform, 1, mark + 9, cell - 2, compact ? 26 : 19);
+                _topicNames[i].fontSize = compact ? 11 : 14;
+                Box(_topicCounts[i].rectTransform, 0, mark + (compact ? 35 : 27), cell, 18);
+            }
+            Box(_nextCard, 0, 175, width, 72);
+            float actionWidth = compact ? 105 : 130;
+            float titleX = compact ? 12 : 62;
+            _nextTopicIcon.gameObject.SetActive(!compact);
+            Box(_nextTopicIcon.rectTransform, 16, 19, 34, 34);
+            Box(_nextState.rectTransform, titleX, 8, width - actionWidth - titleX - 20, 21);
+            Box(_nextTitle.rectTransform, titleX, 28, width - actionWidth - titleX - 20, 37);
+            _nextTitle.fontSize = compact ? 17 : 20;
+            Box((RectTransform)_next.transform, width - actionWidth - 10, 13, actionWidth, 46);
+        }
+
+        private void LayoutBadges(bool compact, float width)
+        {
+            Box(_badgeTitle.rectTransform, 0, 0, width, 32);
+            float cell = width / _badges.Length;
+            float size = compact ? 64 : 96;
+            for (int i = 0; i < _badges.Length; i++)
+            {
+                Box((RectTransform)_badges[i].transform, i * cell + 2, 38, cell - 4, size + 34);
+                Box(_medals[i].rectTransform, (cell - 4 - size) / 2, 0, size, size);
+                Box(_badgeMarkers[i].rectTransform, (cell - 4 + size) / 2 - 21, size - 22, 22, 22);
+                Box(_badgeNames[i].rectTransform, 1, size + 1, cell - 6, 31);
+                _badgeNames[i].fontSize = compact ? 11 : 14;
+            }
+            Box(_badgeDetailCard, 0, size + 73, width, 51);
+            _badgeDetail.fontSize = compact ? 12 : 14;
+        }
+
+        private void Refresh()
+        {
+            if (!this || !_name) return;
+            var profile = _services.Profile;
+            _avatar.Show(profile);
+            _name.text = profile.Name;
+            LayoutName();
+            bool signedIn = _services.Account?.IsSignedIn == true;
+            _logoutIcon.gameObject.SetActive(signedIn);
+            var accountLabel = _account.GetComponentInChildren<TMP_Text>();
+            accountLabel.text = signedIn ? "Đăng xuất" : "Kết nối tài khoản";
+            accountLabel.rectTransform.offsetMin = new Vector2(signedIn ? 26 : 3, 3);
+            int finished = 0, total = 0, conquered = 0;
+            for (int i = 0; i < _catalog.topics.Length; i++)
+            {
+                var lessons = _catalog.topics[i].lessons;
+                int count = lessons.Count(lesson => _services.Progress.IsCompleted(lesson.id));
+                bool complete = lessons.Length > 0 && count == lessons.Length;
+                total += lessons.Length;
+                finished += count;
+                if (complete) conquered++;
+                _topicCounts[i].text = $"{count}/{lessons.Length}";
+                _topicSelections[i].gameObject.SetActive(i == _selectedTopic);
+                _topicMarks[i].color = complete ? Green : new Color32(206, 183, 233, 255);
+            }
+            _progressCount.color = Plum;
+            _progressCount.text = $"<size=145%>{finished}</size>/{total} bài đã vượt";
+            float ratio = total == 0 ? 0 : finished / (float)total;
+            _fill.rectTransform.anchorMax = new Vector2(ratio, 1);
+            _fill.rectTransform.offsetMax = new Vector2(-3, -3);
+            _fill.gameObject.SetActive(ratio > 0);
+
+            var topic = _catalog.topics[_selectedTopic];
+            _nextTopicIcon.texture = Texture(TopicArt[_selectedTopic % TopicArt.Length]);
+            bool topicComplete = topic.lessons.Length > 0 && topic.lessons.All(lesson => _services.Progress.IsCompleted(lesson.id));
+            _nextLesson = NextLesson(topic, allowReplay: true);
+            _nextState.text = topicComplete ? "ĐÃ HOÀN THÀNH" : "BÀI TIẾP THEO";
+            _nextTitle.text = _nextLesson?.title ?? "Chưa có bài để chơi";
+            _next.GetComponentInChildren<TMP_Text>().text = topicComplete ? "Chơi lại" : finished > 0 ? "Chơi tiếp" : "Bắt đầu";
+            _next.transform.Find("Fill").GetComponent<Image>().color = _nextLesson == null ? Lilac : Gold;
+
+            bool[] earned = { finished > 0, conquered > 0, profile.HasThreeDayStreak(), total > 0 && finished == total };
+            _medalCount.text = $"<size=210%>{earned.Count(value => value)}</size>\nHuy chương đã nhận";
+            _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
+            int streak = profile.CurrentStreak(DateTime.Today);
+            _streak.text = streak > 0 ? $"{streak} ngày chơi liên tiếp" : "";
+            for (int i = 0; i < _badges.Length; i++)
+            {
+                _badges[i].targetGraphic.color = i == _selectedBadge ? Pale : Color.clear;
+                _medals[i].material = earned[i] ? null : _lockedMedalMaterial;
+                _medals[i].color = earned[i] ? Color.white : new Color(1, 1, 1, .52f);
+                _badgeMarkers[i].transform.Find("Fill").GetComponent<Image>().color = earned[i] ? Green : Lilac;
+                _badgeStates[i].texture = Texture(earned[i] ? "check" : "lock");
+            }
+            _badgeDetailCard.gameObject.SetActive(_selectedBadge >= 0);
+            if (_selectedBadge >= 0)
+                _badgeDetail.text = $"{BadgeDescriptions[_selectedBadge]}  <b>{(earned[_selectedBadge] ? "Đã nhận" : "Chưa mở khóa")}</b>";
+            RefreshControls();
+        }
+
+        private LessonDefinition NextLesson(TopicDefinition topic, bool allowReplay)
+        {
+            bool Available(LessonDefinition lesson) => lesson.hasPlayableContent && _services.Progress.CanPlay(lesson.prerequisites);
+            return topic.lessons.FirstOrDefault(lesson => Available(lesson) && !_services.Progress.IsCompleted(lesson.id))
+                ?? (allowReplay ? topic.lessons.FirstOrDefault(Available) : null);
+        }
+
+        private void SetEditing(bool editing)
+        {
+            _editing = editing;
+            _name.gameObject.SetActive(!editing);
+            _edit.gameObject.SetActive(!editing);
+            _nameEditor.gameObject.SetActive(editing);
+            if (!editing) return;
+            _nameInput.text = _services.Profile.Name;
+            Notice("");
+            _nameInput.ActivateInputField();
+        }
+
+        private async void SaveName()
+        {
+            if (_busy || !_editing) return;
+            string name = _nameInput.text.Trim();
+            string error = AccountValidator.ValidateName(name);
+            if (error != null) { Notice(error, error: true); return; }
+            await RunAsync("Đang lưu tên…", async () =>
+            {
+                await SaveProfileAsync(name, _services.Profile.AvatarImage);
+                if (!this) return;
+                SetEditing(false);
+                Notice("Đã lưu tên.");
+            });
+        }
+
+        private async void PickAvatar()
+        {
+            if (_busy) return;
+            await RunAsync("Đang chọn ảnh…", async () =>
+            {
+                string image = await ProfileImagePicker.PickAsync();
+                if (!this) return;
+                if (string.IsNullOrEmpty(image)) { Notice(""); return; }
+                Notice("Đang lưu ảnh đại diện…");
+                await SaveProfileAsync(_services.Profile.Name, image);
+                if (this) Notice("Đã đổi ảnh đại diện.");
+            });
+        }
+
+        private Task SaveProfileAsync(string name, string avatar)
+        {
+            var account = _services.Account;
+            if (account?.IsSignedIn == true)
+                return account.UpdateProfileAsync(name, avatar, destroyCancellationToken);
+            _services.GuestProgress.SetGuestProfile(name, avatar);
+            return Task.CompletedTask;
+        }
+
+        private async void OpenAccount() => await RunAsync("Đang mở tài khoản…", _accountAction);
+
+        private async void Continue()
+        {
+            var next = _nextLesson;
+            if (next != null) await RunAsync("Đang mở bài…", () => _continue(next));
+        }
+
+        private async Task RunAsync(string message, Func<Task> work)
+        {
+            if (_busy) return;
+            _busy = true;
+            RefreshControls();
+            Notice(message);
+            try { await work(); }
+            catch (OperationCanceledException) { if (this) Notice(""); }
+            catch (GameServiceException error) { if (this) Notice(error.Message, error: true); }
+            catch (System.IO.InvalidDataException error) { if (this) Notice(error.Message, error: true); }
+            catch (PlatformNotSupportedException error) { if (this) Notice(error.Message, error: true); }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Profile action failed (" + error.GetType().Name + ").");
+                if (this) Notice("Chưa thực hiện được. Hãy thử lại.", error: true);
+            }
+            finally
+            {
+                if (this)
+                {
+                    _busy = false;
+                    Refresh();
+                }
+            }
+        }
+
+        private void RefreshControls()
+        {
+            _back.interactable = _account.interactable = _photo.interactable = _edit.interactable =
+                _save.interactable = _cancel.interactable = !_busy;
+            _nameInput.interactable = !_busy;
+            _next.interactable = !_busy && _nextLesson != null;
+        }
+
+        private void Notice(string text, bool error = false)
+        {
+            _notice.text = text;
+            _notice.color = error ? new Color32(143, 39, 61, 255) : Ink;
+        }
+
+        private void OnDestroy()
+        {
+            if (_lockedMedalMaterial) Destroy(_lockedMedalMaterial);
+            if (_progress != null) _progress.Changed -= Refresh;
+            if (_services?.Account != null) _services.Account.ProfileChanged -= Refresh;
+        }
+    }
+}

@@ -22,13 +22,17 @@ namespace AlgoVenture.Features.Entry
         [SerializeField] private AuthFormView register;
         private ApplicationServices _services;
         private bool _busy;
+        private TMP_Text _loginButtonText;
+        private string _loginLabel;
 
         public void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
             play.onClick.AddListener(Play);
-            loginButton.onClick.AddListener(() => Show("login"));
+            _loginButtonText = loginButton.GetComponentInChildren<TMP_Text>(true);
+            _loginLabel = _loginButtonText ? _loginButtonText.text : "";
+            loginButton.onClick.AddListener(LoginOrLogout);
             registerButton.onClick.AddListener(() => Show("register"));
             guestBack.onClick.AddListener(() => Show("home"));
             guestContinue.onClick.AddListener(ContinueGuest);
@@ -40,8 +44,11 @@ namespace AlgoVenture.Features.Entry
             register.SwitchRequested += ShowLogin;
             foreach (PasswordVisibility eye in GetComponentsInChildren<PasswordVisibility>(true))
                 eye.GetComponent<Button>().onClick.AddListener(_services.Audio.PlayTap);
-            guestName.text = services.Progress.GuestName;
-            Show("home");
+            guestName.text = services.GuestProgress.GuestName;
+            RefreshAccountActions();
+            bool openLogin = services.OpenLoginOnEntry;
+            services.OpenLoginOnEntry = false;
+            Show(openLogin ? "login" : "home");
         }
 
         private void OnDestroy()
@@ -53,6 +60,26 @@ namespace AlgoVenture.Features.Entry
         private void ShowHome() => Show("home");
         private void ShowLogin() => Show("login");
         private void ShowRegister() => Show("register");
+
+        private void RefreshAccountActions()
+        {
+            bool signedIn = _services.Account?.IsSignedIn == true;
+            if (_loginButtonText) _loginButtonText.text = signedIn ? "Đăng xuất" : _loginLabel;
+            registerButton.interactable = !signedIn;
+        }
+
+        private async void LoginOrLogout()
+        {
+            if (_busy) return;
+            if (_services.Account?.IsSignedIn != true) { ShowLogin(); return; }
+            _services.Audio.PlayTap();
+            _busy = true;
+            try { await _services.SignOutAsync(); }
+            finally
+            {
+                if (this) { RefreshAccountActions(); _busy = false; }
+            }
+        }
 
         private void Show(string id)
         {
@@ -66,7 +93,7 @@ namespace AlgoVenture.Features.Entry
         private async void Play()
         {
             if (_busy) return;
-            if (string.IsNullOrEmpty(_services.Progress.GuestName)) { Show("guest"); return; }
+            if (_services.Account?.IsSignedIn != true && string.IsNullOrEmpty(_services.GuestProgress.GuestName)) { Show("guest"); return; }
             await OpenMap();
         }
 
@@ -75,7 +102,7 @@ namespace AlgoVenture.Features.Entry
             if (_busy) return;
             string error = AccountValidator.ValidateName(guestName.text);
             if (error != null) { _services.Audio.PlayTap(); guestMessage.text = error; guestName.ActivateInputField(); return; }
-            try { _services.Progress.SetGuestName(guestName.text); }
+            try { _services.GuestProgress.SetGuestName(guestName.text); }
             catch (Exception exception) { Debug.LogException(exception); guestMessage.text = "Chưa lưu được hồ sơ. Hãy thử lại."; return; }
             await OpenMap();
         }
@@ -107,12 +134,15 @@ namespace AlgoVenture.Features.Entry
                 AuthSession session = createAccount
                     ? await _services.Authentication.RegisterAsync(view.FullName.Trim(), email, view.Password, destroyCancellationToken)
                     : await _services.Authentication.LoginAsync(email, view.Password, destroyCancellationToken);
-                // A real account adapter must also provide account-scoped progress before enabling success.
-                // Do not reuse guest progress for a signed-in user.
-                throw new InvalidOperationException("Account-scoped progress is not configured for this application.");
+                await _services.SignInAsync(session, destroyCancellationToken);
+                if (!this) return;
+                view.ClearSecrets();
+                RefreshAccountActions();
+                await _services.Navigation.NavigateAsync(AppScene.WorldMap);
             }
             catch (OperationCanceledException) { }
             catch (AuthenticationUnavailableException exception) { if (this) view.ShowMessage(exception.Message); }
+            catch (GameServiceException exception) { if (this) view.ShowMessage(exception.Message); }
             catch (Exception exception) { Debug.LogError($"Authentication failed ({exception.GetType().Name})."); if (this) view.ShowMessage("Không thể kết nối tài khoản. Hãy thử lại sau."); }
             finally { if (this) { view.SetBusy(false); _busy = false; } }
         }

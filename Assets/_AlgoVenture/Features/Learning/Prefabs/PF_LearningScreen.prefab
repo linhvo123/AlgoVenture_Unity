@@ -52,6 +52,10 @@ MonoBehaviour:
   backToMap: {fileID: 3792269352848592134}
   lessonTitle: {fileID: 2644491628893401020}
   lessonMessage: {fileID: 2458763215418554846}
+  bubbleHeading: {fileID: 11400000, guid: 2c39c553eb2f6e7429224228f9853dba, type: 2}
+  bubbleBody: {fileID: 11400000, guid: f41284e88a8f3cf4b923d8e9abc3426a, type: 2}
+  bubbleFoxHappy: {fileID: 21300000, guid: 9b7ab800a7fdabf478e9d6c5c5739a1e, type: 3}
+  bubbleFoxEncouraging: {fileID: 21300000, guid: a26a463c7708b5f4cab02f2e41f3865e, type: 3}
 --- !u!1 &599388624968799246
 GameObject:
   m_ObjectHideFlags: 0

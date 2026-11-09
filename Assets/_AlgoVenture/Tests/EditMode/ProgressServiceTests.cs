@@ -58,5 +58,20 @@ namespace AlgoVenture.Tests
             progress.SetGuestName("  Nhà thám hiểm  ");
             Assert.That(progress.GuestName, Is.EqualTo("Nhà thám hiểm"));
         }
+
+        [Test]
+        public void BubbleProgressPersistsEachLevelButMarksTheLessonOnlyAfterHard()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            Assert.That(progress.NextBubbleLevel, Is.Zero);
+            progress.CompleteBubbleLevel(0);
+            Assert.That(new ProgressService(store).NextBubbleLevel, Is.EqualTo(1));
+            progress.CompleteBubbleLevel(1);
+            Assert.That(progress.IsCompleted("bubble"), Is.False);
+            progress.CompleteBubbleLevel(2);
+            progress.CompleteBubbleLevel(2);
+            Assert.That(new ProgressService(store).CompletedCount, Is.EqualTo(1));
+        }
     }
 }

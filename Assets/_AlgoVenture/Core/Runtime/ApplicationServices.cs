@@ -39,20 +39,41 @@ namespace AlgoVenture.Core
     // Composition is explicit. Features receive these contracts; they do not locate singletons.
     public sealed class ApplicationServices
     {
-        public ProgressService Progress { get; }
+        private readonly ProgressService _guestProgress;
+        public ProgressService Progress { get; private set; }
+        public ProgressService GuestProgress => _guestProgress;
         public ISceneNavigator Navigation { get; }
         public IAuthenticationService Authentication { get; }
+        public IAccountGame Account => Authentication as IAccountGame;
+        public PlayerProfile Profile => Account?.Profile ?? GuestProgress.GuestProfile;
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
+        public bool OpenLoginOnEntry { get; set; }
         public void SelectLesson(string id,string title,LearningMode mode) => PendingLesson = new LessonLaunch(id,title,mode);
 
         public ApplicationServices(ProgressService progress, ISceneNavigator navigation,
             IAuthenticationService authentication, IAudioService audio)
         {
-            Progress = progress ?? throw new ArgumentNullException(nameof(progress));
+            Progress = _guestProgress = progress ?? throw new ArgumentNullException(nameof(progress));
             Navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
             Authentication = authentication ?? throw new ArgumentNullException(nameof(authentication));
             Audio = audio ?? throw new ArgumentNullException(nameof(audio));
+        }
+
+        public async Task SignInAsync(AuthSession session, CancellationToken cancellation)
+        {
+            if (Account == null) throw new AuthenticationUnavailableException();
+            Progress = await Account.OpenAsync(session, cancellation);
+            Audio.Enabled = Progress.SoundEnabled;
+            _ = Account.SyncAsync();
+        }
+
+        public Task SignOutAsync()
+        {
+            Progress = _guestProgress;
+            Audio.Enabled = Progress.SoundEnabled;
+            PendingLesson = null;
+            return Account?.CloseAsync() ?? Task.CompletedTask;
         }
     }
 
@@ -68,12 +89,14 @@ namespace AlgoVenture.Core
         public string UserId { get; }
         public string DisplayName { get; }
         public string AccessToken { get; }
+        public long ExpiresAtUnixMs { get; }
 
-        public AuthSession(string userId, string displayName, string accessToken)
+        public AuthSession(string userId, string displayName, string accessToken, long expiresAtUnixMs = long.MaxValue)
         {
             UserId = userId;
             DisplayName = displayName;
             AccessToken = accessToken;
+            ExpiresAtUnixMs = expiresAtUnixMs;
         }
     }
 

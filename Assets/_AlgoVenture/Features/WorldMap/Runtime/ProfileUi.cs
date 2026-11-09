@@ -1,0 +1,118 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace AlgoVenture.Features.WorldMap
+{
+    internal static class ProfileUi
+    {
+        internal static readonly Color32 Ink = new Color32(54, 40, 77, 255);
+        internal static readonly Color32 Plum = new Color32(101, 69, 131, 255);
+        internal static readonly Color32 Pale = new Color32(242, 233, 255, 255);
+        internal static readonly Color32 Lilac = new Color32(226, 214, 255, 255);
+        internal static readonly Color32 Gold = new Color32(255, 219, 59, 255);
+        internal static readonly Color32 Green = new Color32(60, 207, 133, 255);
+        private const float SourceRadius = 64;
+        private static Sprite _rounded, _circle;
+
+        internal static RectTransform Rect(Transform parent, string name)
+        {
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.SetParent(parent, false);
+            return rect;
+        }
+
+        internal static void Fill(RectTransform rect, float inset = 0)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.one * inset;
+            rect.offsetMax = Vector2.one * -inset;
+        }
+
+        internal static Image Surface(Transform parent, string name, Color color, bool circle = false, float radius = 14)
+        {
+            var image = Rect(parent, name).gameObject.AddComponent<Image>();
+            image.sprite = circle ? Circle() : Rounded();
+            image.type = circle ? Image.Type.Simple : Image.Type.Sliced;
+            if (!circle) SetRadius(image, radius);
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        internal static void SetRadius(Image image, float radius) =>
+            image.pixelsPerUnitMultiplier = SourceRadius / radius;
+
+        internal static Image Outline(Transform parent, string name, Color fill, Color border, float inset,
+            float radius = 14, bool circle = false, float highlight = 0)
+        {
+            var outline = Surface(parent, name, border, circle, radius);
+            float innerRadius = Mathf.Max(1, radius - inset);
+            if (highlight > 0)
+                Fill(Surface(outline.transform, "Top highlight", Color.Lerp(fill, Color.white, .6f), circle, innerRadius).rectTransform, inset);
+            var face = Surface(outline.transform, "Fill", fill, circle, innerRadius).rectTransform;
+            Fill(face, inset);
+            face.offsetMax += Vector2.down * highlight;
+            return outline;
+        }
+
+        internal static void Depth(Image image, Color color, float distance)
+        {
+            var shadow = image.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = color;
+            shadow.effectDistance = Vector2.down * distance;
+        }
+
+        internal static TextMeshProUGUI Text(Transform parent, TMP_FontAsset font, string value, float size,
+            TextAlignmentOptions alignment = TextAlignmentOptions.Center)
+        {
+            var text = Rect(parent, "Text").gameObject.AddComponent<TextMeshProUGUI>();
+            text.font = font;
+            text.text = value;
+            text.fontSize = size;
+            text.color = Ink;
+            text.alignment = alignment;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        internal static RawImage Art(Transform parent, string name, string asset)
+        {
+            var image = Rect(parent, name).gameObject.AddComponent<RawImage>();
+            if (asset != null) image.texture = Texture(asset);
+            image.raycastTarget = false;
+            return image;
+        }
+
+        internal static Button Action(Transform parent, string name, Color fill, Action run, bool visible = true,
+            bool circle = false, bool raised = true)
+        {
+            bool primary = fill == (Color)Gold;
+            var image = visible
+                ? Outline(parent, name, fill, primary ? Ink : Plum, 2, radius: 13, circle: circle, highlight: raised && !circle ? 2 : 0)
+                : Surface(parent, name, fill);
+            if (visible && raised)
+                Depth(image, primary ? new Color32(174, 130, 39, 255) : new Color32(173, 141, 206, 255), primary ? 4 : 3);
+            image.raycastTarget = true;
+            image.canvasRenderer.cullTransparentMesh = false;
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => run());
+            return button;
+        }
+
+        internal static Texture2D Texture(string name) => Resources.Load<Texture2D>("Profile/" + name);
+
+        private static Sprite Rounded() => _rounded ? _rounded : (_rounded = MakeSprite("rounded", Vector4.one * SourceRadius));
+        private static Sprite Circle() => _circle ? _circle : (_circle = MakeSprite("circle", Vector4.zero));
+
+        private static Sprite MakeSprite(string name, Vector4 border)
+        {
+            var texture = Texture(name);
+            return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one / 2,
+                100, 0, SpriteMeshType.FullRect, border);
+        }
+    }
+}

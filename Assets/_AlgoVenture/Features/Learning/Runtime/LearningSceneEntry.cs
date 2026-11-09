@@ -5,18 +5,39 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Features.Learning
 {
-    // Scene boundary for future real lessons. The starter never fabricates a win or awards progress.
     public sealed class LearningSceneEntry : MonoBehaviour, ISceneEntryPoint
     {
         [SerializeField] private Button backToMap;
         [SerializeField] private TMPro.TMP_Text lessonTitle;
         [SerializeField] private TMPro.TMP_Text lessonMessage;
+        [SerializeField] private TMPro.TMP_FontAsset bubbleHeading;
+        [SerializeField] private TMPro.TMP_FontAsset bubbleBody;
+        [SerializeField] private Sprite bubbleFoxHappy;
+        [SerializeField] private Sprite bubbleFoxEncouraging;
         private ApplicationServices _services;
         public void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
             var request=services.PendingLesson;
+            if (request?.LessonId == "bubble")
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(transform, "Bubble Sort");
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<BubbleLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
+            if (request?.LessonId == "selection")
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(transform, "Selection Sort");
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<SelectionLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
             if(request!=null)
             {
                 if(lessonTitle)lessonTitle.text=request.Title;

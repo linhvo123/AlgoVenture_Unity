@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace AlgoVenture.Core
+{
+    public interface IAccountGame : IAuthenticationService
+    {
+        bool IsSignedIn { get; }
+        string SyncStatus { get; }
+        PlayerProfile Profile { get; }
+        event Action SyncChanged;
+        event Action ProfileChanged;
+        Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation);
+        Task CloseAsync();
+        Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation);
+        Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
+        void Queue(BubbleAttempt attempt);
+        void QueueCompletion(Guid attemptId, string lessonId);
+        Task SyncAsync(bool refresh = false);
+    }
+
+    public sealed class GameServiceException : Exception
+    {
+        public long StatusCode { get; }
+
+        public GameServiceException(string message, long statusCode = 0) : base(message) => StatusCode = statusCode;
+    }
+
+    public sealed class BubbleChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public int[] Input { get; set; }
+    }
+
+    public sealed class BubbleAttempt
+    {
+        public string ClientAttemptId { get; set; }
+        public BubbleAttemptLog Log { get; set; }
+
+        public static BubbleAttempt Start(string id, int level, int[] input) => new BubbleAttempt
+        {
+            ClientAttemptId = id ?? Guid.NewGuid().ToString(),
+            Log = new BubbleAttemptLog
+            {
+                Difficulty = level == 0 ? "easy" : level == 1 ? "medium" : "hard",
+                Input = input,
+                StartedAt = DateTime.UtcNow.ToString("O")
+            }
+        };
+
+        public BubbleMoveResult Move(BubbleSort model, int itemId, int target, string inputMethod, int elapsedMs)
+        {
+            var before = new BubbleMoveSnapshot
+            {
+                Items = model.CopyItems(),
+                Pair = model.Pair,
+                End = model.SettledFrom - 1,
+                Pass = model.Pass
+            };
+            BubbleMoveResult result = model.Move(itemId, target);
+            if (result == BubbleMoveResult.Ignored) return result;
+            var entry = Add("move", elapsedMs);
+            entry.ItemId = itemId;
+            entry.TargetIndex = target;
+            entry.InputMethod = inputMethod;
+            entry.Before = before;
+            return result;
+        }
+
+        public void RecordLifecycle(string kind, int elapsedMs, string reason = null) => Add(kind, elapsedMs).Reason = reason;
+
+        private BubbleAttemptEvent Add(string kind, int elapsedMs)
+        {
+            var entry = new BubbleAttemptEvent
+            {
+                EventId = Guid.NewGuid().ToString(),
+                Sequence = Log.Events.Count + 1,
+                Kind = kind,
+                OccurredAt = DateTime.UtcNow.ToString("O"),
+                ElapsedMs = elapsedMs
+            };
+            Log.Events.Add(entry);
+            return entry;
+        }
+    }
+
+    public sealed class BubbleAttemptLog
+    {
+        public int SchemaVersion { get; set; } = 1;
+        public string EngineVersion { get; set; } = "bubble-v1";
+        public string LessonId { get; set; } = "bubble";
+        public string Mode { get; set; } = "play";
+        public string Source { get; set; } = "map";
+        public string Difficulty { get; set; }
+        public int[] Input { get; set; }
+        public string StartedAt { get; set; }
+        public List<BubbleAttemptEvent> Events { get; set; } = new List<BubbleAttemptEvent>();
+    }
+
+    public sealed class BubbleAttemptEvent
+    {
+        public string EventId { get; set; }
+        public int Sequence { get; set; }
+        public string Kind { get; set; }
+        public string OccurredAt { get; set; }
+        public int ElapsedMs { get; set; }
+        public int? ItemId { get; set; }
+        public int? TargetIndex { get; set; }
+        public string InputMethod { get; set; }
+        public string Reason { get; set; }
+        public BubbleMoveSnapshot Before { get; set; }
+    }
+
+    public sealed class BubbleMoveSnapshot
+    {
+        public BubbleItem[] Items { get; set; }
+        public int Pair { get; set; }
+        public int End { get; set; }
+        public int Pass { get; set; }
+    }
+}

@@ -251,7 +251,7 @@ namespace AlgoVenture.Editor
             layout.Add(Place(title,new Rect(82,26,300,42),new Rect(64,18,200,32)));
             Transform home = panel.Find("Home") ?? header.Find("Home"); home.SetParent(header,false); StyleButton(home,"","Map_Header_Home_Logo_Frame",15); Box(home,18,18,48,52);
             layout.Add(Place(home,new Rect(18,18,48,52),new Rect(14,14,38,42)));
-            Box(Art(home,"FoxLogo","Map_Header_Logo_Original").transform,8,5,32,38);
+            Art(home,"FoxLogo","Map_Header_Logo_Original");
             string[] names={"Extra practice","Sandbox","Leaderboard","Classroom"}; string[] icons={"Book","Sandbox","Leaderboard","Book"};
             float[] xs={558,740,876,1050}; float[] widths={164,118,158,142};
             var nav = new List<Button>();
@@ -269,8 +269,9 @@ namespace AlgoVenture.Editor
             Image fill=Art(track.transform,"ProgressFill","Map_Header_Progress_Fill"); Stretch(fill.transform,0,0,1,1); fill.type=Image.Type.Filled; fill.fillMethod=Image.FillMethod.Horizontal; fill.fillAmount=0;
             Transform avatar=Art(header,"AvatarFrame","Map_Header_Avatar_Frame").transform; Box(avatar,1208,14,62,62);
             layout.Add(Place(avatar,new Rect(1208,14,62,62),new Rect(276,14,44,44)));
-            Box(Art(avatar,"AvatarInner","Map_Header_Avatar_Inner").transform,5,5,52,52);
-            Box(Art(avatar,"FoxAvatar","Entry_Fox_Happy").transform,16,8,30,44);
+            Art(avatar,"AvatarInner","Map_Header_Avatar_Inner");
+            Art(avatar,"FoxAvatar","Entry_Fox_Happy");
+            FitMapHeaderArtwork(header);
             Transform settings=Rect(header,"Settings"); StyleButton(settings,"","Map_Header_Settings_Button",15); Box(settings,1465,18,54,54); Box(Art(settings,"Gear","Map_Icon_Settings_Gear").transform,14,12,26,26);
             layout.Add(Place(settings,new Rect(1465,18,54,54),new Rect(332,14,44,44)));
             Image spine=Art(journey,"MainSpine","Map_Journey_Spine_Horizontal"); Box(spine.transform,133,214,1326,12); spine.preserveAspect=false; spine.transform.SetAsFirstSibling();
@@ -363,6 +364,21 @@ namespace AlgoVenture.Editor
             return sprite;
         }
         private static Image Art(Transform parent,string name,string sprite) { Transform t=Rect(parent,name); SetArt(t,sprite); return t.GetComponent<Image>(); }
+        internal static void FitMapHeaderArtwork(Transform header)
+        {
+            AnchorArtwork(header.Find("Home/FoxLogo"), 48, 52, new Rect(8, 5, 32, 38));
+            AnchorArtwork(header.Find("AvatarFrame/AvatarInner"), 62, 62, new Rect(5, 5, 52, 52));
+            AnchorArtwork(header.Find("AvatarFrame/FoxAvatar"), 62, 62, new Rect(16, 8, 30, 44));
+        }
+
+        private static void AnchorArtwork(Transform child, float width, float height, Rect bounds)
+        {
+            var rect = (RectTransform)child;
+            rect.anchorMin = new Vector2(bounds.xMin / width, 1 - bounds.yMax / height);
+            rect.anchorMax = new Vector2(bounds.xMax / width, 1 - bounds.yMin / height);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
         private static void SetArt(Transform t,string sprite,bool preserve=true)
         {
             Image image=Get<Image>(t.gameObject); image.sprite=Sprite(sprite); image.color=Color.white; image.type=Image.Type.Simple; image.preserveAspect=preserve && !Padded(sprite); image.raycastTarget=false;

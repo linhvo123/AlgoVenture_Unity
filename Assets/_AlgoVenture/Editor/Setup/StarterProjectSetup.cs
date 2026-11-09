@@ -21,6 +21,7 @@ using Object = UnityEngine.Object;
 
 namespace AlgoVenture.Editor
 {
+    [InitializeOnLoad]
     public static class StarterProjectSetup
     {
         public const string Root = "Assets/_AlgoVenture";
@@ -29,6 +30,19 @@ namespace AlgoVenture.Editor
         public const string MapScene = Root + "/Features/WorldMap/Scenes/02_WorldMap.unity";
         public const string LearningScene = Root + "/Features/Learning/Scenes/03_Learning.unity";
         private static UiTheme _theme;
+
+        static StarterProjectSetup()
+        {
+            EditorApplication.playModeStateChanged += EnsurePlayModeStartScene;
+        }
+
+        private static void EnsurePlayModeStartScene(PlayModeStateChange state)
+        {
+            if (state != PlayModeStateChange.ExitingEditMode || EditorSceneManager.playModeStartScene) return;
+
+            var bootstrap = AssetDatabase.LoadAssetAtPath<SceneAsset>(BootstrapScene);
+            if (bootstrap) EditorSceneManager.playModeStartScene = bootstrap;
+        }
 
         [MenuItem("AlgoVenture/Setup/Create missing starter assets")]
         public static void CreateMissingAssets()
@@ -127,7 +141,7 @@ namespace AlgoVenture.Editor
             var seed = JsonUtility.FromJson<Seed>(File.ReadAllText(Root + "/Features/WorldMap/Data/CurriculumSeed.json"));
             var result = ScriptableObject.CreateInstance<CurriculumCatalog>();
             result.topics = seed.topics.Select(t => new TopicDefinition { id = t.id, title = t.title,
-                lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites, hasPlayableContent = false }).ToArray() }).ToArray();
+                lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites, hasPlayableContent = l.id == "bubble" || l.id == "selection" }).ToArray() }).ToArray();
             AssetDatabase.CreateAsset(result, path);
             return result;
         }
@@ -241,7 +255,16 @@ namespace AlgoVenture.Editor
             Label(panel, "Title", "Khu học tập", 64, 120, true);
             Label(panel, "Message", "Nội dung bài học đang được chuẩn bị.", 42, 200);
             Assign(flow, "backToMap", Button(panel, "Back", "Về bản đồ", 128));
+            ConfigureBubbleArtwork(flow);
             return root;
+        }
+
+        public static void ConfigureBubbleArtwork(LearningSceneEntry flow)
+        {
+            Assign(flow, "bubbleHeading", AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Root + "/Shared/Fonts/TMP/Font_Nunito_Heading.asset"));
+            Assign(flow, "bubbleBody", AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Root + "/Shared/Fonts/TMP/Font_Nunito_Body.asset"));
+            Assign(flow, "bubbleFoxHappy", AssetDatabase.LoadAssetAtPath<Sprite>(Root + "/Features/Entry/Art/Sprites/Entry_Fox_Happy.png"));
+            Assign(flow, "bubbleFoxEncouraging", AssetDatabase.LoadAssetAtPath<Sprite>(Root + "/Features/Learning/Resources/Bubble/fox-encouraging.png"));
         }
 
         private static GameObject Rect(string name, Transform parent)

@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+
+namespace AlgoVenture.Core
+{
+    public enum SelectionPlacement { Ignored, FixedSource, WrongMinimum, FixedTarget, WrongTarget, Correct }
+    public enum SelectionStepKind { Introduction, Scan, Choose, Place, Finished }
+
+    public sealed class SelectionStep
+    {
+        public SelectionStepKind Kind { get; }
+        public IReadOnlyList<BubbleItem> Items { get; }
+        public int SettledCount { get; }
+        public int Left { get; }
+        public int Right { get; }
+        public int Comparisons { get; }
+        public int Swaps { get; }
+        public string Narration { get; }
+        public string Cue { get; }
+        public float Seconds { get; }
+
+        internal SelectionStep(SelectionStepKind kind, BubbleItem[] items, int settled, int left, int right,
+            int comparisons, int swaps, string narration, string cue, float seconds)
+        {
+            Kind = kind;
+            Items = Array.AsReadOnly((BubbleItem[])items.Clone());
+            SettledCount = settled;
+            Left = left;
+            Right = right;
+            Comparisons = comparisons;
+            Swaps = swaps;
+            Narration = narration;
+            Cue = cue;
+            Seconds = seconds;
+        }
+    }
+
+    public sealed class SelectionSort
+    {
+        private readonly BubbleItem[] _items;
+        public IReadOnlyList<BubbleItem> Items { get; }
+        public int SettledCount { get; private set; }
+        public int Rounds { get; private set; }
+        public int Swaps { get; private set; }
+        public bool Finished => SettledCount == _items.Length;
+
+        public SelectionSort(IReadOnlyList<int> input) : this(input, true) { }
+
+        private SelectionSort(IReadOnlyList<int> input, bool skipSortedPrefix)
+        {
+            if (input == null || input.Count < 2 || input.Count > 8)
+                throw new ArgumentException("Cần từ 2 đến 8 số nguyên.", nameof(input));
+            _items = new BubbleItem[input.Count];
+            for (int i = 0; i < input.Count; i++) _items[i] = new BubbleItem(i, input[i]);
+            Items = Array.AsReadOnly(_items);
+            if (skipSortedPrefix) SkipSortedPrefix(0);
+        }
+
+        public int IndexOf(int id) => Array.FindIndex(_items, item => item.Id == id);
+
+        public SelectionPlacement Place(int id, int target)
+        {
+            int from = IndexOf(id);
+            if (Finished || from < 0 || target < 0 || target >= _items.Length || from == target)
+                return SelectionPlacement.Ignored;
+            if (from < SettledCount) return SelectionPlacement.FixedSource;
+            for (int i = SettledCount; i < _items.Length; i++)
+                if (_items[i].Value < _items[from].Value) return SelectionPlacement.WrongMinimum;
+            if (target < SettledCount) return SelectionPlacement.FixedTarget;
+            if (target != SettledCount) return SelectionPlacement.WrongTarget;
+            Exchange(from, target);
+            SkipSortedPrefix(target + 1);
+            return SelectionPlacement.Correct;
+        }
+
+        private void Exchange(int from, int target)
+        {
+            Rounds++;
+            if (from == target) return;
+            (_items[from], _items[target]) = (_items[target], _items[from]);
+            Swaps++;
+        }
+
+        private void SkipSortedPrefix(int from)
+        {
+            // A position needs work if a smaller value still appears to its right.
+            int first = _items.Length;
+            int minimum = int.MaxValue;
+            for (int i = _items.Length - 1; i >= from; i--)
+            {
+                if (_items[i].Value > minimum) first = i;
+                minimum = Math.Min(minimum, _items[i].Value);
+            }
+            SettledCount = first;
+        }
+
+        public static IReadOnlyList<SelectionStep> Demonstrate(IReadOnlyList<int> input)
+        {
+            var sort = new SelectionSort(input, false);
+            var frames = new List<SelectionStep>();
+            int comparisons = 0;
+            void Add(SelectionStepKind kind, string narration, string cue, float seconds, int a = -1, int b = -1)
+            {
+                frames.Add(new SelectionStep(kind, sort._items, sort.SettledCount, Math.Min(a, b), Math.Max(a, b),
+                    comparisons, sort.Swaps, narration, cue, seconds));
+            }
+
+            Add(SelectionStepKind.Introduction, "Mỗi lượt phải tìm số nhỏ nhất trong toàn bộ phần chưa xếp.", "scan", 1.1f);
+            for (int start = 0; start < input.Count - 1; start++)
+            {
+                int minimum = start;
+                for (int scan = start + 1; scan < input.Count; scan++)
+                {
+                    int old = minimum;
+                    int comparison = sort._items[scan].Value.CompareTo(sort._items[old].Value);
+                    if (comparison < 0) minimum = scan;
+                    comparisons++;
+                    string narration = comparison < 0 ? "Số nhỏ hơn trở thành ứng viên mới, chưa thể chốt khi chưa xét hết."
+                        : comparison == 0 ? "Hai giá trị bằng nhau thì giữ ứng viên nhỏ nhất hiện tại."
+                        : "Giá trị lớn hơn không thay thế ứng viên nhỏ nhất.";
+                    Add(SelectionStepKind.Scan, narration, comparison < 0 ? "small" : "keep", 1.05f, old, scan);
+                }
+
+                if (minimum != start)
+                    Add(SelectionStepKind.Choose, "Chỉ sau khi xét hết phần còn lại mới có thể chốt số nhỏ nhất.",
+                        "pivot", .85f, start, minimum);
+                sort.Exchange(minimum, start);
+                bool done = start == input.Count - 2;
+                sort.SettledCount = done ? input.Count : start + 1;
+                Add(done ? SelectionStepKind.Finished : SelectionStepKind.Place,
+                    done ? "Mỗi lượt đều tìm số nhỏ nhất nên trường hợp xấu nhất là O(n²)."
+                    : "Vị trí đã chốt không cần xét lại; phần đã xếp mở rộng từ trái sang phải.",
+                    minimum == start ? "correct" : "bubble-swap", 1, start, minimum);
+            }
+            return frames.AsReadOnly();
+        }
+    }
+}

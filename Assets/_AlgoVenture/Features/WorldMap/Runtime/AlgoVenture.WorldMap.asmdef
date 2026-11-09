@@ -1,5 +1,5 @@
 {
   "name": "AlgoVenture.WorldMap",
   "rootNamespace": "AlgoVenture.Features.WorldMap",
-  "references": ["AlgoVenture.Core", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.InputSystem"]
+  "references": ["AlgoVenture.Core", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.InputSystem", "NativeGallery.Runtime"]
 }

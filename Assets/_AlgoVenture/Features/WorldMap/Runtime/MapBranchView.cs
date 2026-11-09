@@ -10,7 +10,15 @@ namespace AlgoVenture.Features.WorldMap
         public MapLessonView[] lessons;
         public void Layout(bool portrait,float width,float row)
         {
+            const float diamondSpriteWidth = 44;
+            const float diamondSpriteHeight = 48;
+            const float diamondWidth = diamondSpriteWidth * MapLessonView.DiamondBaseScale;
+            const float diamondHeight = diamondSpriteHeight * MapLessonView.DiamondBaseScale;
+            const float labelTop = diamondHeight + 3;
+            const float touchPadding = 6;
             int count=lessons.Length;float height=count*row,referenceHeight=count*49;
+            // Leave space for the gold connector beside each diamond on narrow screens.
+            float mobileSpineX = upper ? 120f : 80f;
             Box(title,0,-30,width,24);
             Box(trunk.rectTransform,0,0,width,height);
             trunk.referenceSize=new Vector2(200,referenceHeight);
@@ -18,13 +26,13 @@ namespace AlgoVenture.Features.WorldMap
             {
                 // The stem has a horizontal entry from the topic, then the vertical lesson spine.
                 // Render the entry on a separate curve so it shares the exact same junction.
-                trunk.start=new Vector2(100,19);trunk.control1=new Vector2(100,19);
-                trunk.control2=new Vector2(100,referenceHeight-30);trunk.end=new Vector2(100,referenceHeight-30);
+                trunk.start=new Vector2(mobileSpineX,19);trunk.control1=trunk.start;
+                trunk.end=new Vector2(mobileSpineX,referenceHeight-30);trunk.control2=trunk.end;
             }
             else
             {
-                float extension=(upper?36:40)*49/row;
-                trunk.start=new Vector2(100,upper?referenceHeight+extension:-extension);
+                // Start below the lower heading so its background cannot slice off the round cap.
+                trunk.start=new Vector2(100,upper?referenceHeight+36*49/row:0);
                 trunk.control1=new Vector2(96,referenceHeight*.62f);trunk.control2=new Vector2(104,referenceHeight*.38f);
                 trunk.end=new Vector2(100,upper?19:referenceHeight-30);
             }
@@ -38,9 +46,15 @@ namespace AlgoVenture.Features.WorldMap
                     var route=entry.GetComponent<MapRouteGraphic>();Box(route.rectTransform,0,0,width,height);route.referenceSize=new Vector2(200,referenceHeight);
                     float edge=upper?200+8/width*200:-8/width*200;
                     route.start=new Vector2(edge,referenceHeight/2);route.control1=new Vector2(upper?150:50,referenceHeight/2);
-                    route.control2=route.end=new Vector2(100,referenceHeight/2);route.SetVerticesDirty();
+                    route.control2=route.end=new Vector2(mobileSpineX,referenceHeight/2);route.SetVerticesDirty();
                 }
             }
+            // Layer the entry under the trunk and both purple paths under the gold joints.
+            trunk.transform.SetAsFirstSibling();
+            if (entry) entry.SetAsFirstSibling();
+            var branchRect = (RectTransform)transform;
+            float branchLeft = branchRect.anchoredPosition.x;
+            float mapWidth = ((RectTransform)branchRect.parent).rect.width;
             for(int i=0;i<count;i++)
             {
                 float x=portrait?(upper?70:130):(i%2==0?58:142);
@@ -48,7 +62,7 @@ namespace AlgoVenture.Features.WorldMap
                 var fork=lessons[i].fork;Box(fork.rectTransform,0,0,width,height);fork.referenceSize=trunk.referenceSize;
                 if(portrait)
                 {
-                    fork.start=new Vector2(100,y);fork.control1=new Vector2(upper?88:112,y);
+                    fork.start=new Vector2(mobileSpineX,y);fork.control1=new Vector2(mobileSpineX+(upper?-12:12),y);
                     fork.control2=new Vector2(x+(upper?12:-12),y);fork.end=new Vector2(x,y);
                 }
                 else
@@ -58,20 +72,43 @@ namespace AlgoVenture.Features.WorldMap
                     fork.control2=new Vector2(x,from);fork.end=new Vector2(x,y);
                 }
                 fork.drawJoint=true;fork.joint=fork.start;fork.raycastTarget=false;fork.SetVerticesDirty();
-                Vector2 labelSize=lessons[i].MeasureLabel();
-                float nodeWidth=Mathf.Max(44,labelSize.x);
-                Box((RectTransform)lessons[i].transform,x/200*width-nodeWidth/2,y/referenceHeight*height-24,nodeWidth,49+labelSize.y);
-                Box(lessons[i].diamond.rectTransform,nodeWidth/2-22,0,44,48);
-                var diamond=lessons[i].diamond.rectTransform;
-                diamond.pivot=new Vector2(.5f,.5f);diamond.anchoredPosition=new Vector2(nodeWidth/2,-24);
-                diamond.localScale=Vector3.one*(lessons[i].IsSelected?1.08f:1);
-                var frame=lessons[i].labelFrame;
+                var lesson = lessons[i];
+                lesson.label.fontSize = portrait ? 16 : 15;
+                Vector2 labelSize = lesson.MeasureLabel();
+                float leafX = x / 200 * width;
+                float stemX = fork.start.x / 200 * width;
+                float labelOffset = LabelOffset(leafX, stemX, labelSize.x, branchLeft, mapWidth);
+                float labelLeft = labelOffset - labelSize.x / 2;
+                float touchLeft = Mathf.Min(-diamondWidth / 2, labelLeft) - touchPadding;
+                float touchRight = Mathf.Max(diamondWidth / 2, labelLeft + labelSize.x) + touchPadding;
+                // Keep the transparent button graphic available for raycasts around the artwork.
+                lesson.GetComponent<CanvasRenderer>().cullTransparentMesh = false;
+                Box((RectTransform)lesson.transform, leafX + touchLeft,
+                    y / referenceHeight * height - diamondHeight / 2 - touchPadding,
+                    touchRight - touchLeft, labelTop + labelSize.y + 2 * touchPadding);
+                var diamond = lesson.diamond.rectTransform;
+                Box(diamond, 0, 0, diamondSpriteWidth, diamondSpriteHeight);
+                diamond.pivot = new Vector2(.5f, .5f);
+                diamond.anchoredPosition = new Vector2(-touchLeft, -touchPadding - diamondHeight / 2);
+                lesson.ApplyDiamondScale();
+                var frame = lesson.labelFrame;
                 frame.type=UnityEngine.UI.Image.Type.Sliced;frame.pixelsPerUnitMultiplier=2;
-                Box(frame.rectTransform,(nodeWidth-labelSize.x)/2,49,labelSize.x,labelSize.y);
-                var text=lessons[i].label.rectTransform;
+                Box(frame.rectTransform, labelLeft - touchLeft, labelTop + touchPadding, labelSize.x, labelSize.y);
+                var text=lesson.label.rectTransform;
                 text.anchorMin=Vector2.zero;text.anchorMax=Vector2.one;
                 text.offsetMin=new Vector2(7,3);text.offsetMax=new Vector2(-7,-3);
             }
+        }
+        private static float LabelOffset(float leafX, float stemX, float labelWidth, float branchLeft, float mapWidth)
+        {
+            const float clearance = 7;
+            const float mapMargin = 4;
+            float halfLabel = labelWidth / 2;
+            float needed = halfLabel + clearance - Mathf.Abs(leafX - stemX);
+            bool left = leafX < stemX;
+            float labelCenter = branchLeft + leafX;
+            float preferredCenter = labelCenter + (left ? -1 : 1) * Mathf.Max(0, needed);
+            return Mathf.Clamp(preferredCenter, mapMargin + halfLabel, mapWidth - mapMargin - halfLabel) - labelCenter;
         }
         public static void Box(RectTransform rect,float x,float y,float width,float height)
         {

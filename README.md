@@ -50,6 +50,14 @@ Cấu trúc assembly có hướng phụ thuộc rõ ràng; Bootstrap duy nhất;
 
 Home, Login và Map đã được bố trí theo bản web bằng asset Entry/WorldMap và font Nunito, có bố cục ngang/dọc. Mở `01_Entry` để chỉnh Home trong Scene; các form ở `Screen_login`, `Screen_register`, `Screen_guest`. Map nằm ở `02_WorldMap`. Xem [WebVisualLayout.md](Documentation/WebVisualLayout.md) và ảnh trong `Documentation/Previews/*_Web*.png`.
 
-Đây là **nền tảng để phát triển**, chưa phải bản game sẵn sàng phát hành. Đăng nhập/đăng ký có form và validation nhưng adapter trả “chưa khả dụng”; chưa gọi backend, chưa tạo phiên tài khoản hoặc ghép tiến trình khách vào tài khoản. Gameplay 29 bài, các công cụ Extra practice/Sandbox/Leaderboard/Classroom, haptics, analytics/ads/IAP và cloud save chưa triển khai.
+### Đăng nhập và chơi các bài sắp xếp
+
+Chạy AlgoVenture Backend rồi chọn **Đăng nhập** trong Unity. `Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset) mặc định là `http://127.0.0.1:8081` cho Editor trên cùng máy. Với bản phát hành hoặc thiết bị khác, đặt URL HTTPS mà thiết bị truy cập được.
+
+Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượt chờ gửi theo tài khoản và gửi nhật ký trước khi yêu cầu ghi hoàn thành. Kết quả mức Khó đã xác nhận sẽ xuất hiện khi đăng nhập trên thiết bị khác. Hai nấc Dễ và Vừa lưu trên thiết bị theo tài khoản. **Chơi ngay** khi chưa đăng nhập tiếp tục dùng hồ sơ khách riêng.
+
+Selection Sort mở sau khi hoàn thành Bubble Sort. Bài có Demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity gửi kết quả mức Khó qua API tiến độ, còn hai mức đầu lưu trên thiết bị. Chế độ khách lưu toàn bộ tiến độ trên thiết bị.
+
+Các bài còn lại và các công cụ Extra practice, Sandbox, Leaderboard và Classroom đang được phát triển.
 
 Giữ định hướng gameplay/tiến trình học của AlgoVenture. Chỉ thêm SDK hoặc hệ thống monetization khi có yêu cầu sản phẩm cụ thể.

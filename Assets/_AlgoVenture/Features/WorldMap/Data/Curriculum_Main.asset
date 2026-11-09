@@ -31,13 +31,13 @@ MonoBehaviour:
       title: Bubble Sort
       branch: Sort
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: selection
       title: Selection Sort
       branch: Sort
       prerequisites:
       - bubble
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: insertion
       title: Insertion Sort
       branch: Sort

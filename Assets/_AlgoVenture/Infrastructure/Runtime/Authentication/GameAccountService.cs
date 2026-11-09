@@ -1,0 +1,403 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Persistence;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace AlgoVenture.Infrastructure.Authentication
+{
+    public sealed class GameAccountService : IAccountGame
+    {
+        private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
+        private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver(),
+            NullValueHandling = NullValueHandling.Ignore
+        };
+
+        private readonly string _apiBase, _saveRoot;
+        private readonly SemaphoreSlim _stateGate = new SemaphoreSlim(1, 1);
+        private AuthSession _session, _syncSession;
+        private ProgressService _progress;
+        private string _directory;
+        private Task _sync;
+        private bool _reauthenticate;
+        public bool IsSignedIn => _session != null;
+        public string SyncStatus { get; private set; }
+        public PlayerProfile Profile { get; private set; }
+        public event Action SyncChanged;
+        public event Action ProfileChanged;
+
+        public GameAccountService(string apiBase, string saveRoot)
+        {
+            _apiBase = apiBase?.Trim().TrimEnd('/');
+            _saveRoot = saveRoot;
+        }
+
+        public Task<AuthSession> LoginAsync(string email, string password, CancellationToken cancellation) =>
+            AuthenticateAsync("/auth/login", new { email, password }, cancellation);
+
+        public Task<AuthSession> RegisterAsync(string name, string email, string password, CancellationToken cancellation) =>
+            AuthenticateAsync("/auth/register", new { email, password, fullName = name }, cancellation);
+
+        private async Task<AuthSession> AuthenticateAsync(string path, object body, CancellationToken cancellation)
+        {
+            AuthResponse response;
+            try { response = await SendAsync<AuthResponse>("POST", path, null, body, cancellation); }
+            catch (GameServiceException error) when (error.StatusCode > 0)
+            {
+                string message = error.StatusCode switch
+                {
+                    400 => "Thông tin chưa hợp lệ. Kiểm tra các trường và thử lại.",
+                    401 when path == "/auth/login" => "Email hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.",
+                    401 => "Phiên đăng nhập đã hết hạn.",
+                    403 => "Tài khoản không có quyền truy cập game hoặc đã bị khóa.",
+                    409 => "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
+                    429 => "Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.",
+                    _ => "Máy chủ đang gặp sự cố. Vui lòng thử lại sau."
+                };
+                throw new GameServiceException(message, error.StatusCode);
+            }
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (response.UserId <= 0 || string.IsNullOrWhiteSpace(response.FullName) ||
+                string.IsNullOrWhiteSpace(response.Token) || response.TokenType != "Bearer" ||
+                response.ExpiresIn <= 0 || response.ExpiresIn > long.MaxValue - now)
+                throw new GameServiceException("Máy chủ trả về phiên đăng nhập không hợp lệ.");
+            long expiresAt = Math.Min(now + response.ExpiresIn, response.ExpiresAt ?? long.MaxValue);
+            if (expiresAt <= now) throw new GameServiceException("Máy chủ trả về phiên đăng nhập đã hết hạn.");
+            return new AuthSession(response.UserId.ToString(CultureInfo.InvariantCulture), response.FullName, response.Token, expiresAt);
+        }
+
+        public async Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation)
+        {
+            var state = await SendAsync<GameState>("GET", "/me/state", session, null, cancellation);
+            if (!long.TryParse(session.UserId, NumberStyles.None, CultureInfo.InvariantCulture, out long id) || id <= 0)
+                throw new GameServiceException("Mã tài khoản không hợp lệ.");
+            using var hash = SHA256.Create();
+            string server = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(_apiBase))).Replace("-", "");
+            string directory = Path.Combine(_saveRoot, "accounts", server, session.UserId);
+            var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json")));
+            ApplyState(progress, state);
+            cancellation.ThrowIfCancellationRequested();
+            _directory = directory;
+            _progress = progress;
+            _session = session;
+            _reauthenticate = false;
+            SetProfile(state.Profile);
+            SetStatus(null);
+            return progress;
+        }
+
+        public async Task CloseAsync()
+        {
+            var session = _session;
+            _session = null;
+            _reauthenticate = false;
+            _directory = null;
+            _progress = null;
+            SetProfile(null);
+            SetStatus(null);
+            if (session == null) return;
+            try { await SendAsync<object>("POST", "/auth/logout", session); }
+            catch (GameServiceException) { } // The local session is already cleared.
+        }
+
+        public async Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            var challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges", session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (!Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
+                challenge.Input == null || challenge.Input.Length != 8 || challenge.Input.Distinct().Count() != 8 ||
+                challenge.Input.Any(value => value < 1 || value > 19))
+                throw new GameServiceException("Đề Bubble Sort trả về không hợp lệ.");
+            return challenge;
+        }
+
+        public Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để cập nhật hồ sơ.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            string error = AccountValidator.ValidateName(name);
+            if (error != null) throw new ArgumentException(error, nameof(name));
+            if (!PlayerProfile.IsValidAvatar(avatarImage)) throw new GameServiceException("Ảnh đại diện không hợp lệ.");
+            return UpdateStateAsync(session, "PUT", "/me/profile", new
+            {
+                name = name.Trim(),
+                avatar = Profile.Avatar,
+                avatarImage = string.IsNullOrEmpty(avatarImage) ? null : avatarImage
+            }, cancellation);
+        }
+
+        public void Queue(BubbleAttempt attempt)
+        {
+            if (!Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty)
+                throw new ArgumentException("Invalid attempt ID.", nameof(attempt));
+            WritePending(id.ToString() + ".pending.json", attempt);
+        }
+
+        public void QueueCompletion(Guid attemptId, string lessonId)
+        {
+            if (attemptId == Guid.Empty || string.IsNullOrWhiteSpace(lessonId))
+                throw new ArgumentException("A completion requires an attempt and lesson ID.");
+            WritePending(attemptId.ToString() + ".completion.pending.json", new LessonCompletion
+            {
+                ClientAttemptId = attemptId.ToString(),
+                LessonId = lessonId,
+                Stage = 1
+            });
+        }
+
+        private void WritePending(string filename, object payload)
+        {
+            if (!IsSignedIn) throw new GameServiceException("Phiên tài khoản đã kết thúc.");
+            string path = Path.Combine(_directory, filename);
+            Directory.CreateDirectory(_directory);
+            if (File.Exists(path)) return;
+            string temporary = path + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, JsonConvert.SerializeObject(payload, Json));
+                File.Move(temporary, path);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            if (!_reauthenticate) SetStatus("Đang chờ đồng bộ…");
+        }
+
+        public Task SyncAsync(bool refresh = false)
+        {
+            if (!IsSignedIn || RequiresSignIn()) return Task.CompletedTask;
+            if (ReferenceEquals(_session, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
+            _syncSession = _session;
+            return _sync = SynchronizeAsync(_session, _directory, refresh);
+        }
+
+        private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh)
+        {
+            try
+            {
+                var files = Directory.Exists(directory)
+                    ? Directory.GetFiles(directory, "*.pending.json")
+                    : Array.Empty<string>();
+                if (!refresh && files.Length == 0) return;
+                string rejection = null;
+                if (files.Length != 0) SetStatus("Đang đồng bộ…");
+                foreach (string file in files)
+                {
+                    if (!ReferenceEquals(_session, session)) return;
+                    try
+                    {
+                        await UploadPendingAsync(session, file);
+                        if (!ReferenceEquals(_session, session)) return;
+                        File.Delete(file);
+                    }
+                    catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
+                    {
+                        if (!ReferenceEquals(_session, session)) return;
+                        Reject(file);
+                        rejection = error.Message;
+                    }
+                    catch (JsonException)
+                    {
+                        Reject(file);
+                        rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
+                    }
+                }
+                if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
+                if (ReferenceEquals(_session, session))
+                    SetStatus(Directory.Exists(directory) && Directory.GetFiles(directory, "*.pending.json").Length != 0
+                        ? "Đang chờ đồng bộ…" : rejection);
+            }
+            catch (GameServiceException error)
+            {
+                if (ReferenceEquals(_session, session)) SetStatus(error.Message);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Progress sync failed (" + error.GetType().Name + ").");
+                if (ReferenceEquals(_session, session)) SetStatus("Chưa đồng bộ được tiến độ. Game sẽ tự thử lại.");
+            }
+        }
+
+        private async Task UploadPendingAsync(AuthSession session, string file)
+        {
+            string payload = File.ReadAllText(file);
+            if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
+            {
+                var completion = JsonConvert.DeserializeObject<LessonCompletion>(payload, Json);
+                if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
+                    id == Guid.Empty || string.IsNullOrWhiteSpace(completion.LessonId) || completion.Stage != 1)
+                    throw new JsonSerializationException("Missing completion data.");
+                await UpdateStateAsync(session, "POST", "/me/completions", completion);
+                return;
+            }
+
+            var attempt = JsonConvert.DeserializeObject<BubbleAttempt>(payload, Json);
+            if (attempt?.Log?.Events == null || attempt.Log.Events.Count == 0 ||
+                !Guid.TryParse(attempt.ClientAttemptId, out var attemptId))
+                throw new JsonSerializationException("Missing attempt data.");
+            string bubbleId = attemptId.ToString();
+            var ack = await SendAsync<LogAcknowledgement>("PUT", "/me/learning-attempts/" + bubbleId, session, attempt.Log);
+            if (!ReferenceEquals(_session, session)) return;
+            if (ack.AcknowledgedSequence < attempt.Log.Events.Count)
+                throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
+            if (attempt.Log.Difficulty == "hard" && attempt.Log.Events.Last().Kind == "completed")
+                await UpdateStateAsync(session, "POST", "/me/completions",
+                    new LessonCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1 });
+        }
+
+        private static void Reject(string path) =>
+            File.Move(path, path + "." + Guid.NewGuid().ToString("N") + ".rejected");
+
+        private void SetStatus(string status)
+        {
+            if (SyncStatus == status) return;
+            SyncStatus = status;
+            SyncChanged?.Invoke();
+        }
+
+        private bool RequiresSignIn()
+        {
+            if (!_reauthenticate && _session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                _reauthenticate = true;
+                SetStatus(SignInAgain);
+            }
+            return _reauthenticate;
+        }
+
+        private static void ApplyState(ProgressService progress, GameState state)
+        {
+            if (state.Completed == null || state.Profile == null || string.IsNullOrWhiteSpace(state.Profile.Name))
+                throw new GameServiceException("Máy chủ trả về hồ sơ không hợp lệ.");
+            progress.ApplyServerCompletions(state.Completed.Where(pair => pair.Value).Select(pair => pair.Key));
+        }
+
+        private async Task UpdateStateAsync(AuthSession session, string method, string path, object body = null,
+            CancellationToken cancellation = default)
+        {
+            // Apply profile edits and progress responses in request order.
+            await _stateGate.WaitAsync(cancellation);
+            try
+            {
+                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+                var state = await SendAsync<GameState>(method, path, session, body, cancellation);
+                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+                ApplyState(_progress, state);
+                SetProfile(state.Profile);
+            }
+            finally { _stateGate.Release(); }
+        }
+
+        private void SetProfile(ProfileResponse response)
+        {
+            var next = response == null ? null : new PlayerProfile(
+                response.Name, response.Avatar, response.AvatarImage, response.PracticeDays);
+            if (next != null && Profile != null && next.Name == Profile.Name && next.Avatar == Profile.Avatar &&
+                next.AvatarImage == Profile.AvatarImage && next.PracticeDays.SequenceEqual(Profile.PracticeDays)) return;
+            Profile = next;
+            ProfileChanged?.Invoke();
+        }
+
+        private async Task<T> SendAsync<T>(string method, string path, AuthSession session, object body = null,
+            CancellationToken cancellation = default)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                throw new GameServiceException(SignInAgain, 401);
+            if (!Uri.TryCreate(_apiBase, UriKind.Absolute, out var address) ||
+                (address.Scheme != Uri.UriSchemeHttps &&
+                    !(address.Scheme == Uri.UriSchemeHttp && (Application.isEditor || Debug.isDebugBuild))) ||
+                !string.IsNullOrEmpty(address.UserInfo) || !string.IsNullOrEmpty(address.Query) ||
+                !string.IsNullOrEmpty(address.Fragment))
+                throw new GameServiceException("Hãy cấu hình địa chỉ máy chủ HTTPS trong AppConfig.");
+            using var request = new UnityWebRequest(_apiBase + "/api/game" + path, method)
+            {
+                downloadHandler = new DownloadHandlerBuffer(),
+                timeout = 15,
+                redirectLimit = 0
+            };
+            if (session != null) request.SetRequestHeader("Authorization", "Bearer " + session.AccessToken);
+            if (body != null)
+            {
+                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(body, Json)));
+                request.SetRequestHeader("Content-Type", "application/json");
+            }
+            var operation = request.SendWebRequest();
+            while (!operation.isDone) await Awaitable.NextFrameAsync(cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                string message = null;
+                try { message = JsonConvert.DeserializeObject<ApiError>(request.downloadHandler.text, Json)?.Message; }
+                catch (JsonException) { }
+                if (session != null && (request.responseCode == 401 || request.responseCode == 403))
+                {
+                    message = SignInAgain;
+                    if (ReferenceEquals(_session, session))
+                    {
+                        _reauthenticate = true;
+                        SetStatus(message);
+                    }
+                }
+                throw new GameServiceException(message ?? (request.responseCode == 0
+                    ? "Không kết nối được máy chủ. Hãy kiểm tra kết nối và thử lại."
+                    : $"Máy chủ từ chối yêu cầu ({request.responseCode})."), request.responseCode);
+            }
+            if (request.responseCode == 204) return default;
+            try
+            {
+                var value = JsonConvert.DeserializeObject<T>(request.downloadHandler.text, Json);
+                if (value != null) return value;
+            }
+            catch (JsonException) { }
+            throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+        }
+
+        private sealed class AuthResponse
+        {
+            public long UserId { get; set; }
+            public string FullName { get; set; }
+            public string Token { get; set; }
+            public string TokenType { get; set; }
+            public long ExpiresIn { get; set; }
+            public long? ExpiresAt { get; set; }
+        }
+
+        private sealed class GameState
+        {
+            public Dictionary<string, bool> Completed { get; set; }
+            public ProfileResponse Profile { get; set; }
+        }
+        private sealed class ProfileResponse
+        {
+            public string Name { get; set; }
+            public string Avatar { get; set; }
+            public string AvatarImage { get; set; }
+            public string[] PracticeDays { get; set; }
+        }
+        private sealed class LogAcknowledgement { public int AcknowledgedSequence { get; set; } }
+        private sealed class LessonCompletion
+        {
+            public string ClientAttemptId { get; set; }
+            public string LessonId { get; set; }
+            public int Stage { get; set; }
+        }
+        private sealed class ApiError { public string Message { get; set; } }
+    }
+}

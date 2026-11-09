@@ -18,6 +18,7 @@ namespace AlgoVenture.App
         private static AppBootstrap _current;
         private ApplicationServices _services;
         private string _failure;
+        private float _nextAccountSync;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => _current = null;
@@ -46,7 +47,8 @@ namespace AlgoVenture.App
                     [AppScene.Learning] = config.learningScene
                 };
                 audioService.Enabled = progress.SoundEnabled;
-                _services = new ApplicationServices(progress, new SceneNavigator(scenes), new UnavailableAuthenticationService(), audioService);
+                var account = new GameAccountService(config.gameApiBaseUrl, Application.persistentDataPath);
+                _services = new ApplicationServices(progress, new SceneNavigator(scenes), account, audioService);
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 await _services.Navigation.NavigateAsync(AppScene.Entry);
             }
@@ -62,6 +64,19 @@ namespace AlgoVenture.App
             foreach (GameObject root in scene.GetRootGameObjects())
                 foreach (MonoBehaviour component in root.GetComponentsInChildren<MonoBehaviour>(true))
                     if (component is ISceneEntryPoint entryPoint) entryPoint.Initialize(_services);
+        }
+
+        private void Update()
+        {
+            var account = _services?.Account;
+            if (account?.IsSignedIn != true || Time.unscaledTime < _nextAccountSync) return;
+            _nextAccountSync = Time.unscaledTime + 10;
+            _ = account.SyncAsync();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused && _services?.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
         }
 
         private void OnDestroy()

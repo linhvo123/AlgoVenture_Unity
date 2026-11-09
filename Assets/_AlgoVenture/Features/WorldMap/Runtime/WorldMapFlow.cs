@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -37,11 +38,22 @@ namespace AlgoVenture.Features.WorldMap
         private string _selectedLesson;
         private int _selectedTopic = -1;
         private ApplicationServices _services;
+        private ProgressService _initialProgress;
+        private ProfileAvatarView _mapAvatar;
+        private PlayerProfileScreen _profileScreen;
 
         public void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
+            _initialProgress = services.Progress;
+            _initialProgress.Changed += Refresh;
+            if (_services.Account != null)
+            {
+                _services.Account.SyncChanged += Refresh;
+                _services.Account.ProfileChanged += RefreshAvatar;
+            }
+            BindProfile();
             home.onClick.AddListener(GoHome);
             sound.onClick.AddListener(ToggleSound);
             if (lessonPopup) { lessonPopup.Requested += StartLesson; lessonPopup.Hide(); }
@@ -66,14 +78,74 @@ namespace AlgoVenture.Features.WorldMap
             for (int i = 0; i < topicButtons.Length && i < catalog.topics.Length; i++)
             {
                 int index = i;
+                // The toggle overhangs the plate, so it needs its own raycast area.
+                if (topicToggles != null && i < topicToggles.Length && topicToggles[i])
+                    topicToggles[i].raycastTarget = true;
                 topicButtons[i].onClick.AddListener(() => SelectTopic(index));
             }
             Refresh();
             if (journeyLayout) journeyLayout.SetExpanded(-1);
+            if (_services.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
+        }
+
+        private void BindProfile()
+        {
+            if (!journeyLayout || !journeyLayout.stage) return;
+            var frame = journeyLayout.stage.Find("Header/AvatarFrame");
+            if (!frame) return;
+            var graphic = frame.GetComponent<Image>();
+            graphic.raycastTarget = true;
+            var button = frame.GetComponent<Button>();
+            if (!button) button = frame.gameObject.AddComponent<Button>();
+            button.targetGraphic = graphic;
+            button.onClick.AddListener(OpenProfile);
+            var fox = frame.Find("FoxAvatar");
+            if (fox) fox.gameObject.SetActive(false);
+            _mapAvatar = ProfileAvatarView.Create(frame, HeadingFont, 24);
+            var rect = (RectTransform)_mapAvatar.transform;
+            rect.anchorMin = Vector2.one * .13f;
+            rect.anchorMax = Vector2.one * .87f;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        private TMP_FontAsset HeadingFont => topicButtons[0].GetComponentInChildren<TMP_Text>(true).font;
+
+        private void OpenProfile()
+        {
+            if (_services.Navigation.IsLoading) return;
+            if (lessonPopup) lessonPopup.Hide();
+            _services.Audio.Play(AudioCue.UiOpen);
+            if (!_profileScreen)
+                _profileScreen = PlayerProfileScreen.Create(transform, _services, catalog, HeadingFont, profile.font,
+                    lesson => OpenLesson(lesson, LearningMode.Challenge), OpenProfileAccount, CloseProfile);
+            journeyLayout.stage.gameObject.SetActive(false);
+            _profileScreen.Show();
+        }
+
+        private void CloseProfile()
+        {
+            journeyLayout.stage.gameObject.SetActive(true);
+            _services.Audio.Play(AudioCue.UiClose);
+        }
+
+        private async Task OpenProfileAccount()
+        {
+            if (_services.Navigation.IsLoading) return;
+            bool signedIn = _services.Account?.IsSignedIn == true;
+            if (signedIn) await _services.SignOutAsync();
+            _services.OpenLoginOnEntry = true;
+            try { await _services.Navigation.NavigateAsync(AppScene.Entry); }
+            catch { _services.OpenLoginOnEntry = false; throw; }
+        }
+
+        private void RefreshAvatar()
+        {
+            if (_mapAvatar) _mapAvatar.Show(_services.Profile);
         }
 
         private void Refresh()
         {
+            RefreshAvatar();
             int total = 0;
             for (int i = 0; i < catalog.topics.Length; i++)
             {
@@ -84,7 +156,10 @@ namespace AlgoVenture.Features.WorldMap
                 total += count;
                 if (topicCounts != null && i < topicCounts.Length && topicCounts[i]) topicCounts[i].text = $"{completed}/{count}";
             }
-            profile.text = $"<b>{_services.Progress.CompletedCount}</b> / {total} lessons";
+            string syncStatus = _services.Account?.SyncStatus;
+            profile.text = string.IsNullOrEmpty(syncStatus)
+                ? $"<b>{_services.Progress.CompletedCount}</b> / {total} lessons"
+                : syncStatus == "Đang đồng bộ…" ? syncStatus : "Chưa đồng bộ";
             if (progressFill) progressFill.fillAmount = total > 0 ? (float)_services.Progress.CompletedCount / total : 0;
             soundLabel.text = _services.Progress.SoundEnabled ? "Sound: On" : "Sound: Off";
             foreach (MapBranchView branch in GetComponentsInChildren<MapBranchView>(true))
@@ -101,7 +176,7 @@ namespace AlgoVenture.Features.WorldMap
         private void SelectTopic(int index)
         {
             if (index < 0 || index >= catalog.topics.Length) return;
-            _services.Audio.Play(AudioCue.IslandSelect);
+            _services.Audio.PlayTap();
             _selectedTopic = _selectedTopic == index ? -1 : index;
             if (topicPopup) topicPopup.SetActive(false);
             if (journeyLayout) journeyLayout.SetExpanded(_selectedTopic);
@@ -151,16 +226,32 @@ namespace AlgoVenture.Features.WorldMap
                 foreach(LessonDefinition lesson in topic.lessons)
                     if(lesson.id==_selectedLesson)
                     {
-                        if(!lesson.hasPlayableContent||!_services.Progress.CanPlay(lesson.prerequisites))return;
-                        _services.Audio.PlayTap();
-                        _services.SelectLesson(lesson.id,lesson.title,mode);
-                        lessonPopup.Hide();
-                        try{await _services.Navigation.NavigateAsync(AppScene.Learning);}
+                        try{await OpenLesson(lesson, mode);}
                         catch(Exception exception){Debug.LogException(exception);if(this)ShowLesson(lesson.id);}
                         return;
                     }
         }
-        private void OnDestroy(){if(lessonPopup)lessonPopup.Requested-=StartLesson;}
+
+        private async Task OpenLesson(LessonDefinition lesson, LearningMode mode)
+        {
+            if (_services.Navigation.IsLoading || !lesson.hasPlayableContent || !_services.Progress.CanPlay(lesson.prerequisites)) return;
+            _services.Audio.PlayTap();
+            _services.SelectLesson(lesson.id, lesson.title, mode);
+            if (lessonPopup) lessonPopup.Hide();
+            await _services.Navigation.NavigateAsync(AppScene.Learning);
+        }
+
+        private void OnDestroy()
+        {
+            if (lessonPopup) lessonPopup.Requested -= StartLesson;
+            if (_services == null) return;
+            _initialProgress.Changed -= Refresh;
+            if (_services.Account != null)
+            {
+                _services.Account.SyncChanged -= Refresh;
+                _services.Account.ProfileChanged -= RefreshAvatar;
+            }
+        }
 
         private void ToggleSound()
         {
