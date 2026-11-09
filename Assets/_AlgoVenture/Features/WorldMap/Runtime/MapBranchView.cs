@@ -8,6 +8,16 @@ namespace AlgoVenture.Features.WorldMap
         public RectTransform title;
         public MapRouteGraphic trunk;
         public MapLessonView[] lessons;
+
+        private const float EntryEnd = .18f;
+        private const float TrunkEnd = .65f;
+        private MapRouteGraphic _entryRoute;
+        private CanvasGroup _titleFade;
+        private CanvasGroup[] _lessonFades;
+        private float[] _forkStarts;
+        private Vector2[] _lessonPositions;
+        private bool _portrait;
+
         public void Layout(bool portrait,float width,float row)
         {
             const float diamondSpriteWidth = 44;
@@ -17,6 +27,16 @@ namespace AlgoVenture.Features.WorldMap
             const float labelTop = diamondHeight + 3;
             const float touchPadding = 6;
             int count=lessons.Length;float height=count*row,referenceHeight=count*49;
+            _portrait = portrait;
+            if (Application.isPlaying && _lessonFades == null)
+            {
+                _titleFade = GetFadeGroup(title);
+                _lessonFades = new CanvasGroup[count];
+                _forkStarts = new float[count];
+                _lessonPositions = new Vector2[count];
+                for (int i = 0; i < count; i++)
+                    _lessonFades[i] = GetFadeGroup(lessons[i].transform);
+            }
             // Leave space for the gold connector beside each diamond on narrow screens.
             float mobileSpineX = upper ? 120f : 80f;
             Box(title,0,-30,width,24);
@@ -43,7 +63,8 @@ namespace AlgoVenture.Features.WorldMap
                 entry.gameObject.SetActive(portrait);
                 if(portrait)
                 {
-                    var route=entry.GetComponent<MapRouteGraphic>();Box(route.rectTransform,0,0,width,height);route.referenceSize=new Vector2(200,referenceHeight);
+                    var route = _entryRoute = entry.GetComponent<MapRouteGraphic>();
+                    Box(route.rectTransform,0,0,width,height);route.referenceSize=new Vector2(200,referenceHeight);
                     float edge=upper?200+8/width*200:-8/width*200;
                     route.start=new Vector2(edge,referenceHeight/2);route.control1=new Vector2(upper?150:50,referenceHeight/2);
                     route.control2=route.end=new Vector2(mobileSpineX,referenceHeight/2);route.SetVerticesDirty();
@@ -83,9 +104,18 @@ namespace AlgoVenture.Features.WorldMap
                 float touchRight = Mathf.Max(diamondWidth / 2, labelLeft + labelSize.x) + touchPadding;
                 // Keep the transparent button graphic available for raycasts around the artwork.
                 lesson.GetComponent<CanvasRenderer>().cullTransparentMesh = false;
-                Box((RectTransform)lesson.transform, leafX + touchLeft,
+                var lessonRect = (RectTransform)lesson.transform;
+                Box(lessonRect, leafX + touchLeft,
                     y / referenceHeight * height - diamondHeight / 2 - touchPadding,
                     touchRight - touchLeft, labelTop + labelSize.y + 2 * touchPadding);
+                if (_lessonFades != null)
+                {
+                    _lessonPositions[i] = lessonRect.anchoredPosition;
+                    float reach = trunk.ParameterAtY(fork.start.y);
+                    _forkStarts[i] = portrait
+                        ? Mathf.Lerp(EntryEnd, TrunkEnd, 2 * Mathf.Abs(reach - .5f))
+                        : TrunkEnd * reach;
+                }
                 var diamond = lesson.diamond.rectTransform;
                 Box(diamond, 0, 0, diamondSpriteWidth, diamondSpriteHeight);
                 diamond.pivot = new Vector2(.5f, .5f);
@@ -99,6 +129,51 @@ namespace AlgoVenture.Features.WorldMap
                 text.offsetMin=new Vector2(7,3);text.offsetMax=new Vector2(-7,-3);
             }
         }
+
+        internal void SetReveal(float progress, bool opening)
+        {
+            if (_lessonFades == null) return;
+
+            float stem = Phase(progress, _portrait ? EntryEnd : 0f, TrunkEnd);
+            if (_portrait)
+            {
+                // On mobile, the entry connects the topic to the middle of the spine.
+                if (_entryRoute) _entryRoute.SetVisibleRange(0f, Phase(progress, 0f, EntryEnd));
+                trunk.SetVisibleRange(.5f - stem * .5f, .5f + stem * .5f);
+            }
+            else
+                trunk.SetVisibleRange(0f, stem);
+
+            _titleFade.alpha = Mathf.SmoothStep(0f, 1f, Phase(progress, .05f, .32f));
+            for (int i = 0; i < lessons.Length; i++)
+            {
+                var fork = lessons[i].fork;
+                float start = _forkStarts[i];
+                fork.SetVisibleRange(0f, Mathf.SmoothStep(0f, 1f, Phase(progress, start, start + .16f)));
+
+                float arrival = Phase(progress, start + .13f, start + .34f);
+                float remaining = 1f - arrival;
+                // A small overshoot gives the diamond and its label a soft landing.
+                float scale = 1f + .16f * remaining * remaining * (1.45f - 2.45f * remaining);
+                var rect = (RectTransform)lessons[i].transform;
+                rect.localScale = Vector3.one * scale;
+                rect.anchoredPosition = _lessonPositions[i] + Vector2.right *
+                    (Mathf.Sign(fork.start.x - fork.end.x) * 9f * remaining * remaining);
+                var fade = _lessonFades[i];
+                fade.alpha = Mathf.SmoothStep(0f, 1f, arrival);
+                fade.blocksRaycasts = fade.interactable = opening && arrival >= 1f;
+            }
+        }
+
+        private static CanvasGroup GetFadeGroup(Transform target)
+        {
+            var group = target.GetComponent<CanvasGroup>();
+            return group ? group : target.gameObject.AddComponent<CanvasGroup>();
+        }
+
+        private static float Phase(float progress, float start, float end) =>
+            Mathf.InverseLerp(start, end, progress);
+
         private static float LabelOffset(float leafX, float stemX, float labelWidth, float branchLeft, float mapWidth)
         {
             const float clearance = 7;

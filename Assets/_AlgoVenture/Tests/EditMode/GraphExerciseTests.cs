@@ -1,0 +1,146 @@
+using System.Linq;
+using AlgoVenture.Core;
+using NUnit.Framework;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class GraphExerciseTests
+    {
+        [TestCase("AB BC CD DE", 9)]
+        [TestCase("AB BD CD DE", 10)]
+        public void BasicsAcceptsDifferentConnectedNetworks(string edges, int cost)
+        {
+            var mission = new GraphRoadMission();
+            foreach (string edge in edges.Split(' ')) Assert.That(mission.Connect(edge[0], edge[1]), Is.True);
+            Assert.That(mission.Finished, Is.True);
+            Assert.That(mission.Reachable().Count, Is.EqualTo(5));
+            Assert.That(mission.Cost, Is.EqualTo(cost));
+        }
+
+        [Test]
+        public void BasicsAllowsOverBudgetDraftsAndFinishesAfterRemovingAnExtraRoad()
+        {
+            var mission = new GraphRoadMission();
+            foreach (string edge in "AE AB BC CD DE".Split(' ')) mission.Connect(edge[0], edge[1]);
+            Assert.That(mission.Cost, Is.EqualTo(18));
+            Assert.That(mission.Finished, Is.False);
+            Assert.That(mission.Connect('E', 'A'), Is.False);
+            Assert.That(mission.Connect('A', 'A'), Is.False);
+            Assert.That(mission.Remove("AE"), Is.True);
+            Assert.That(mission.Finished, Is.True);
+            Assert.That(mission.Cost, Is.EqualTo(9));
+        }
+
+        [TestCase(GraphLessonKind.Bfs, 0, "ABCD")]
+        [TestCase(GraphLessonKind.Bfs, 1, "ABCEG")]
+        [TestCase(GraphLessonKind.Bfs, 2, "ABCDEFG")]
+        [TestCase(GraphLessonKind.Dfs, 0, "ABDE")]
+        [TestCase(GraphLessonKind.Dfs, 1, "ABDCF")]
+        [TestCase(GraphLessonKind.Dfs, 2, "ABDECFG")]
+        public void TraversalUsesTheDraftOrderWithoutRepeatingVertices(GraphLessonKind kind, int level, string order)
+        {
+            var run = new GraphTraversalExercise(GraphLessonData.Challenge(kind, level), kind == GraphLessonKind.Dfs);
+            foreach (char vertex in order)
+            {
+                var queue = run.Waiting.ToArray();
+                char wrong = run.Board.Vertices.First(candidate => candidate.Id != vertex).Id;
+                Assert.That(run.BeginVisit(wrong), Is.False);
+                Assert.That(run.Waiting, Is.EqualTo(queue));
+                Assert.That(run.BeginVisit(vertex), Is.True);
+                while (run.HasDiscovery) run.DiscoverNext();
+                Assert.That(run.Waiting.Distinct().Count(), Is.EqualTo(run.Waiting.Count));
+            }
+            Assert.That(run.Visited, Is.EqualTo(order.ToCharArray()));
+            Assert.That(run.Finished, Is.True);
+        }
+
+        [Test]
+        public void DfsReprioritizesAWaitingNeighborAndCanBacktrack()
+        {
+            var hard = new GraphTraversalExercise(GraphLessonData.Challenge(GraphLessonKind.Dfs, 2), true);
+            foreach (char vertex in "ABDE") hard.BeginVisit(vertex);
+            Assert.That(hard.ParentOf('C'), Is.EqualTo('E'));
+            Assert.That(hard.Waiting.Count(vertex => vertex == 'C'), Is.EqualTo(1));
+            var medium = new GraphTraversalExercise(GraphLessonData.Challenge(GraphLessonKind.Dfs, 1), true);
+            foreach (char vertex in "ABD") medium.BeginVisit(vertex);
+            Assert.That(medium.RouteTo('C'), Is.EqualTo("DBAC".ToCharArray()));
+        }
+
+        [TestCase(0, 6, "ACEG")]
+        [TestCase(1, 8, "ABEG")]
+        [TestCase(2, 7, "ACFG")]
+        public void DijkstraFindsTheShortestPathForEveryLevel(int level, int distance, string path)
+        {
+            var board = GraphLessonData.Challenge(GraphLessonKind.Dijkstra, level);
+            var run = new DijkstraExercise(board);
+            while (!run.Finished)
+            {
+                char id = board.Vertices.First(vertex => !run.Settled.Contains(vertex.Id) &&
+                    run.Distance.TryGetValue(vertex.Id, out int value) && value == run.Minimum).Id;
+                Assert.That(run.TrySettle(id), Is.True);
+                while (run.Pending.HasValue) Assert.That(run.ApplyRelaxation(), Is.True);
+            }
+            Assert.That(run.Distance['G'], Is.EqualTo(distance));
+            Assert.That(run.FinalPath(), Is.EqualTo(path.ToCharArray()));
+        }
+
+        [Test]
+        public void DijkstraCommitsOnlyAfterEachBeatAndDoesNotStopAtATentativeGoal()
+        {
+            var run = new DijkstraExercise(GraphLessonData.Challenge(GraphLessonKind.Dijkstra, 0));
+            Assert.That(run.TrySettle('A'), Is.True);
+            Assert.That(run.Distance.ContainsKey('B'), Is.False);
+            Assert.That(run.TrySettle('C'), Is.False);
+            FinishEdges(run);
+            Assert.That(run.TrySettle('B'), Is.False);
+            Assert.That(run.TrySettle('C'), Is.True);
+            Assert.That(run.Pending.Value.Candidate, Is.EqualTo(3));
+            Assert.That(run.Distance['B'], Is.EqualTo(6));
+            FinishEdges(run);
+            Assert.That(run.Distance['B'], Is.EqualTo(3));
+            Assert.That(run.TrySettle('B'), Is.True);
+            FinishEdges(run);
+            Assert.That(run.Distance['E'], Is.EqualTo(4));
+            Assert.That(run.Distance['G'], Is.EqualTo(12));
+            Assert.That(run.TrySettle('G'), Is.False);
+            Assert.That(run.Finished, Is.False);
+        }
+
+        [Test]
+        public void DijkstraAcceptsTiesAndPreservesTheFirstEqualPath()
+        {
+            var graph = new GraphBoard(new[] { new GraphVertex('A', 0, 0), new GraphVertex('B', 0, 0),
+                new GraphVertex('C', 0, 0), new GraphVertex('G', 0, 0) }, new[] { new GraphEdge('A', 'B', 1),
+                new GraphEdge('A', 'C', 1), new GraphEdge('B', 'G', 2), new GraphEdge('C', 'G', 2) }, GraphStyle.Weighted);
+            var run = new DijkstraExercise(graph);
+            run.TrySettle('A'); FinishEdges(run);
+            Assert.That(run.TrySettle('C'), Is.True);
+            FinishEdges(run);
+            Assert.That(run.TrySettle('B'), Is.True);
+            FinishEdges(run);
+            Assert.That(run.TrySettle('G'), Is.True);
+            Assert.That(run.FinalPath(), Is.EqualTo("ACG".ToCharArray()));
+        }
+
+        [TestCase(GraphLessonKind.Basics, 12)]
+        [TestCase(GraphLessonKind.Bfs, 14)]
+        [TestCase(GraphLessonKind.Dfs, 8)]
+        [TestCase(GraphLessonKind.Dijkstra, 31)]
+        public void DemoSnapshotsMatchTheDraftLength(GraphLessonKind kind, int count)
+        {
+            var frames = GraphDemo.Create(kind);
+            Assert.That(frames.Count, Is.EqualTo(count));
+            if (kind == GraphLessonKind.Dijkstra)
+            {
+                var comparison = frames.First(frame => frame.Beat == GraphBeat.Compare && frame.Relaxation?.Candidate == 3);
+                Assert.That(comparison.Distance['B'], Is.EqualTo(6));
+                Assert.That(frames.Last().Path, Is.EqualTo("ACEG".ToCharArray()));
+            }
+        }
+
+        private static void FinishEdges(DijkstraExercise run)
+        {
+            while (run.Pending.HasValue) run.ApplyRelaxation();
+        }
+    }
+}

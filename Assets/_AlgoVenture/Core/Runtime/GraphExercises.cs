@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace AlgoVenture.Core
+{
+    public sealed class GraphRoadMission
+    {
+        public const int Budget = 10;
+        private static readonly Dictionary<string, GraphEdge> Roads = GraphLessonData
+            .Edges("AB2 AC6 AD6 AE9 BC2 BD3 BE7 CD1 CE6 DE4").ToDictionary(edge => edge.Id);
+        private readonly List<GraphEdge> _roads = new();
+        public GraphBoard Board => GraphLessonData.BasicsBoard(_roads);
+        public int Cost => _roads.Sum(edge => edge.Weight);
+        public bool Finished { get; private set; }
+
+        public static int RoadCost(char a, char b) => TryGetRoad(a, b, out var edge) ? edge.Weight : 0;
+        private static bool TryGetRoad(char a, char b, out GraphEdge edge) =>
+            Roads.TryGetValue(a < b ? string.Concat(a, b) : string.Concat(b, a), out edge);
+
+        public bool Connect(char from, char to)
+        {
+            if (Finished || !TryGetRoad(from, to, out var edge) || _roads.Any(road => road.Id == edge.Id)) return false;
+            _roads.Add(edge);
+            Finished = Cost <= Budget && Reachable().Count == Board.Vertices.Count;
+            return true;
+        }
+
+        public bool Remove(string edge)
+        {
+            if (Finished || _roads.RemoveAll(road => road.Id == edge) == 0) return false;
+            Finished = Cost <= Budget && Reachable().Count == Board.Vertices.Count;
+            return true;
+        }
+
+        public IReadOnlyCollection<char> Reachable()
+        {
+            var seen = new HashSet<char> { 'A' };
+            var queue = new Queue<char>();
+            queue.Enqueue('A');
+            while (queue.Count > 0)
+            {
+                char at = queue.Dequeue();
+                foreach (var road in Board.From(at))
+                {
+                    char next = road.Other(at);
+                    if (seen.Add(next)) queue.Enqueue(next);
+                }
+            }
+            return seen;
+        }
+    }
+
+    public sealed class GraphTraversalExercise
+    {
+        public GraphBoard Board { get; }
+        public bool DepthFirst { get; }
+        private readonly List<char> _waiting = new() { 'A' }, _visited = new();
+        private readonly Dictionary<char, char> _parent = new();
+        private readonly Queue<char> _discovering = new();
+        public IReadOnlyList<char> Waiting => _waiting;
+        public IReadOnlyList<char> Visited => _visited;
+        public char Current { get; private set; }
+        public char Next => _waiting.Count == 0 ? '\0' : DepthFirst ? _waiting[_waiting.Count - 1] : _waiting[0];
+        public bool Finished => _visited.Count == Board.Vertices.Count;
+        public bool HasDiscovery => _discovering.Count > 0;
+        public char ParentOf(char id) => _parent.GetValueOrDefault(id);
+
+        public char[] RouteTo(char target)
+        {
+            if (Current == '\0' || Current == target) return Array.Empty<char>();
+            if (!DepthFirst) return new[] { ParentOf(target), target };
+            var tail = new List<char>();
+            for (char at = target; at != '\0'; at = ParentOf(at)) tail.Add(at);
+            var route = new List<char>();
+            for (char at = Current; at != '\0'; at = ParentOf(at))
+            {
+                route.Add(at);
+                int common = tail.IndexOf(at);
+                if (common < 0) continue;
+                for (int i = common - 1; i >= 0; i--) route.Add(tail[i]);
+                return route.ToArray();
+            }
+            return Array.Empty<char>();
+        }
+
+        public GraphTraversalExercise(GraphBoard board, bool depthFirst)
+        {
+            Board = board;
+            DepthFirst = depthFirst;
+        }
+
+        public bool BeginVisit(char id)
+        {
+            if (Finished || HasDiscovery || id == '\0' || id != Next) return false;
+            _waiting.RemoveAt(DepthFirst ? _waiting.Count - 1 : 0);
+            _visited.Add(id);
+            Current = id;
+            var neighbors = Board.From(id).Select(edge => edge.Other(id)).Where(next => !_visited.Contains(next));
+            if (DepthFirst)
+            {
+                var found = neighbors.Reverse().ToArray();
+                _waiting.RemoveAll(found.Contains);
+                foreach (char next in found) AddWaiting(next);
+            }
+            else
+                foreach (char next in neighbors.Where(next => !_waiting.Contains(next)))
+                    _discovering.Enqueue(next);
+            return true;
+        }
+
+        public char DiscoverNext()
+        {
+            if (!HasDiscovery) return '\0';
+            char next = _discovering.Dequeue();
+            AddWaiting(next);
+            return next;
+        }
+
+        private void AddWaiting(char next)
+        {
+            _waiting.Add(next);
+            _parent[next] = Current;
+        }
+    }
+
+    public readonly struct GraphRelaxation
+    {
+        public readonly char From, To;
+        public readonly int Base, Weight;
+        public readonly int? Old;
+        public int Candidate => Base + Weight;
+        public bool Improves => !Old.HasValue || Candidate < Old.Value;
+        public GraphRelaxation(char from, char to, int distance, int weight, int? old)
+        {
+            From = from; To = to; Base = distance; Weight = weight; Old = old;
+        }
+    }
+
+    public sealed class DijkstraExercise
+    {
+        public GraphBoard Board { get; }
+        private readonly Dictionary<char, int> _distance = new() { ['A'] = 0 };
+        private readonly Dictionary<char, char> _parent = new();
+        private readonly List<char> _settled = new();
+        private readonly Queue<GraphEdge> _remaining = new();
+        public IReadOnlyDictionary<char, int> Distance => _distance;
+        public IReadOnlyList<char> Settled => _settled;
+        public char Current { get; private set; }
+        public bool Finished => Current == 'G';
+        public int? Minimum => _distance.Where(pair => !_settled.Contains(pair.Key)).Select(pair => (int?)pair.Value).Min();
+
+        public DijkstraExercise(GraphBoard board) => Board = board;
+
+        public bool TrySettle(char id)
+        {
+            if (Finished || _remaining.Count != 0 || _settled.Contains(id) || !_distance.TryGetValue(id, out int value) ||
+                value != Minimum) return false;
+            Current = id;
+            _settled.Add(id);
+            if (!Finished)
+                foreach (var edge in Board.From(id))
+                    if (!_settled.Contains(edge.Other(id))) _remaining.Enqueue(edge);
+            return true;
+        }
+
+        public GraphRelaxation? Pending
+        {
+            get
+            {
+                if (_remaining.Count == 0) return null;
+                var edge = _remaining.Peek();
+                char to = edge.Other(Current);
+                return new GraphRelaxation(Current, to, _distance[Current], edge.Weight,
+                    _distance.TryGetValue(to, out int old) ? old : null);
+            }
+        }
+
+        public bool ApplyRelaxation()
+        {
+            var pending = Pending;
+            if (!pending.HasValue) return false;
+            _remaining.Dequeue();
+            var change = pending.Value;
+            if (change.Improves)
+            {
+                _distance[change.To] = change.Candidate;
+                _parent[change.To] = change.From;
+            }
+            return true;
+        }
+
+        public char[] FinalPath()
+        {
+            if (!Finished) return Array.Empty<char>();
+            var path = new Stack<char>();
+            char id = 'G';
+            while (id != 'A')
+            {
+                path.Push(id);
+                id = _parent[id];
+            }
+            path.Push('A');
+            return path.ToArray();
+        }
+    }
+}

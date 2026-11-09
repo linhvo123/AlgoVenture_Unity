@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static AlgoVenture.Core.BinaryTreeSlots;
+
+namespace AlgoVenture.Core
+{
+    internal sealed class TreeTraversalRound : TreeLessonRound
+    {
+        private readonly List<(int Slot, int[] Pending)> _visits = new();
+        private readonly bool _bfs;
+        private readonly int _order;
+        private int _step;
+
+        internal TreeTraversalRound(bool bfs, int round, bool demo, Random random)
+            : base(demo ? (bfs ? Reference(40, 20, 60, 10, 30, 50, 70) : Reference(40, 20, 60)) :
+                Randomized(Enumerable.Range(0, bfs ? 3 + round * 2 : 7), random))
+        {
+            _bfs = bfs;
+            _order = round;
+            Cursor = 0;
+            if (bfs || round == 0) BuildFrontier();
+            else
+            {
+                var stack = new List<int>();
+                Walk(0, stack);
+            }
+        }
+
+        public override string Title => _bfs ? "Level order · BFS" : new[] { "Preorder · DFS", "Inorder · DFS", "Postorder · DFS" }[_order];
+        public override string PendingName => _bfs ? "Hàng đợi · Front" : "Ngăn xếp · Top";
+        public override string Instruction => _bfs ? "Duyệt từng tầng, từ trái sang phải." : _order switch
+        {
+            0 => "Gốc → Trái → Phải",
+            1 => "Trái → Gốc → Phải",
+            _ => "Trái → Phải → Gốc"
+        };
+
+        public override IReadOnlyList<int> Pending => _step == 0 || Finished ? Array.Empty<int>() : _visits[_step].Pending;
+        public override TreeMove Expected => Finished ? default : new TreeMove(TreeMoveKind.Visit, _visits[_step].Slot);
+
+        private void BuildFrontier()
+        {
+            var pending = new List<int> { 0 };
+            while (pending.Count > 0)
+            {
+                int index = _bfs ? 0 : pending.Count - 1;
+                int slot = pending[index];
+                _visits.Add((slot, pending.ToArray()));
+                pending.RemoveAt(index);
+                int left = Left(slot), right = Right(slot);
+                if (Board.ContainsKey(_bfs ? left : right)) pending.Add(_bfs ? left : right);
+                if (Board.ContainsKey(_bfs ? right : left)) pending.Add(_bfs ? right : left);
+            }
+        }
+
+        private void Walk(int slot, List<int> stack)
+        {
+            if (!Board.ContainsKey(slot)) return;
+            stack.Add(slot);
+            Walk(Left(slot), stack);
+            if (_order == 1)
+            {
+                _visits.Add((slot, stack.ToArray()));
+                stack.RemoveAt(stack.Count - 1);
+                Walk(Right(slot), stack);
+                return;
+            }
+            Walk(Right(slot), stack);
+            _visits.Add((slot, stack.ToArray()));
+            stack.RemoveAt(stack.Count - 1);
+        }
+
+        protected override void Apply(TreeMove move)
+        {
+            Cursor = move.Slot;
+            Path.Add(Cursor);
+            Result.Add(Board[Cursor]);
+            Finished = ++_step == _visits.Count;
+        }
+    }
+}

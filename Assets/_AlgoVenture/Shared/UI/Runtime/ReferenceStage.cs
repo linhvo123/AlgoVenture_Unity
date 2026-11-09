@@ -14,6 +14,8 @@ namespace AlgoVenture.UI
             public Rect portrait;
             public bool hideInPortrait;
             public bool preserveVisibility;
+            public bool fitPreferredHeight;
+            public bool centerVertically;
             public float landscapeRotation;
             public float portraitRotation;
         }
@@ -47,16 +49,23 @@ namespace AlgoVenture.UI
         private void OnValidate() => _previous = new Vector2(-1, -1);
         private void Update() => Refresh();
         private void OnRectTransformDimensionsChange() => Refresh();
-        public void Refresh()
+        public void Refresh(bool force = false)
         {
             // RectTransform callbacks can run on disabled behaviours too.
             if (!isActiveAndEnabled) return;
             if (!(transform.parent is RectTransform parent)) return;
             Vector2 available = parent.rect.size;
-            if (available.x <= 0 || available.y <= 0 || available == _previous) return;
+            if (available.x <= 0 || available.y <= 0 || (!force && available == _previous)) return;
             _previous = available;
             bool portrait = available.x / available.y < .8f;
             Vector2 design = portrait ? portraitSize : landscapeSize;
+            foreach (Placement item in placements)
+            {
+                if (!item.fitPreferredHeight || !item.target || (portrait && item.hideInPortrait)) continue;
+                Rect bounds = GetBounds(item, portrait);
+                float height = item.centerVertically ? bounds.height + 2 * bounds.y : bounds.yMax + 40;
+                design.y = Mathf.Max(design.y, height);
+            }
             float scale = Mathf.Min(available.x / design.x, available.y / design.y);
             if (fillHeight && !portrait) { scale = available.x / design.x; design.y = available.y / scale; }
             if (maximumScale > 0) scale = Mathf.Min(scale, maximumScale);
@@ -69,13 +78,22 @@ namespace AlgoVenture.UI
             {
                 if (!item.target) continue;
                 if (!item.preserveVisibility) item.target.gameObject.SetActive(!portrait || !item.hideInPortrait);
-                Rect bounds = portrait ? item.portrait : item.landscape;
+                Rect bounds = GetBounds(item, portrait);
+                if (item.centerVertically) bounds.y = (design.y - bounds.height) * .5f;
                 item.target.anchorMin = item.target.anchorMax = new Vector2(0, 1);
                 item.target.pivot = new Vector2(0, 1);
                 item.target.anchoredPosition = new Vector2(bounds.x, -bounds.y);
                 item.target.sizeDelta = bounds.size;
                 item.target.localEulerAngles = new Vector3(0, 0, portrait ? item.portraitRotation : item.landscapeRotation);
             }
+        }
+
+        private static Rect GetBounds(Placement item, bool portrait)
+        {
+            Rect bounds = portrait ? item.portrait : item.landscape;
+            if (item.fitPreferredHeight)
+                bounds.height = Mathf.Max(bounds.height, UnityEngine.UI.LayoutUtility.GetPreferredHeight(item.target));
+            return bounds;
         }
     }
 }

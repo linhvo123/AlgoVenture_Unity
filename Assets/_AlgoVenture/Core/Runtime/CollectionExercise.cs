@@ -1,0 +1,89 @@
+using System;
+
+namespace AlgoVenture.Core
+{
+    // The order also defines the local difficulty bits for each topic.
+    public enum CollectionOperation { Push = 0, Pop = 1, Peek = 2, Enqueue = 3, Dequeue = 4, PeekFront = 5 }
+
+    public sealed class CollectionExercise
+    {
+        public CollectionOperation Lesson { get; }
+        public int Size { get; }
+        public int Added { get; private set; }
+        public int Removed { get; private set; }
+        public int Reads { get; private set; }
+        public int Mistakes { get; private set; }
+        public bool EndWasRead { get; private set; }
+        public int Count => IsAddition(Lesson) ? Added : Size - Removed;
+        public int FirstIndex => Count == 0 ? -1 : IsQueue(Lesson) ? Removed : 0;
+        public int LastIndex => Count == 0 ? -1 : FirstIndex + Count - 1;
+        public int ReadIndex => IsQueue(Lesson) ? FirstIndex : LastIndex;
+        public int Steps => Added + Removed + Reads;
+        public int TotalSteps => IsPeek(Lesson) ? Size * 2 - 1 : Size;
+        public bool Finished => Steps == TotalSteps;
+        public int Score => Math.Max(0, Steps * 100 - Mistakes * 25);
+        public CollectionOperation NextDemoOperation => IsPeek(Lesson) && EndWasRead ? Removal : Lesson;
+        public bool RejectsRemoval => IsPeek(Lesson) && !EndWasRead;
+        private CollectionOperation Removal => IsQueue(Lesson) ? CollectionOperation.Dequeue : CollectionOperation.Pop;
+
+        public CollectionExercise(CollectionOperation lesson, int size)
+        {
+            if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+            Lesson = lesson;
+            Size = size;
+        }
+
+        public static string LessonId(CollectionOperation operation) => operation switch
+        {
+            CollectionOperation.Push => "stack-push",
+            CollectionOperation.Pop => "stack-pop",
+            CollectionOperation.Peek => "stack-peek",
+            CollectionOperation.Enqueue => "queue-enqueue",
+            CollectionOperation.Dequeue => "queue-dequeue",
+            CollectionOperation.PeekFront => "queue-peek",
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+
+        public static bool IsQueue(CollectionOperation operation) =>
+            operation is CollectionOperation.Enqueue or CollectionOperation.Dequeue or CollectionOperation.PeekFront;
+
+        public static bool IsAddition(CollectionOperation operation) =>
+            operation is CollectionOperation.Push or CollectionOperation.Enqueue;
+
+        public static bool IsRemoval(CollectionOperation operation) =>
+            operation is CollectionOperation.Pop or CollectionOperation.Dequeue;
+
+        public static bool IsPeek(CollectionOperation operation) =>
+            operation is CollectionOperation.Peek or CollectionOperation.PeekFront;
+
+        public int CardIndex(CollectionOperation operation) => IsAddition(operation) ? Added : ReadIndex;
+
+        public bool ContainsCard(int index) => Count > 0 && index >= FirstIndex && index <= LastIndex;
+
+        public bool CanAttempt(CollectionOperation operation) =>
+            !Finished && (operation == Lesson || (IsPeek(Lesson) && operation == Removal));
+
+        public void Apply(CollectionOperation operation)
+        {
+            if (!CanAttempt(operation)) return;
+            switch (operation)
+            {
+                case CollectionOperation.Push:
+                case CollectionOperation.Enqueue:
+                    Added++;
+                    break;
+                case CollectionOperation.Pop:
+                case CollectionOperation.Dequeue:
+                    if (RejectsRemoval) { Mistakes++; break; }
+                    Removed++;
+                    EndWasRead = false;
+                    break;
+                case CollectionOperation.Peek:
+                case CollectionOperation.PeekFront:
+                    if (!EndWasRead) Reads++;
+                    EndWasRead = true;
+                    break;
+            }
+        }
+    }
+}

@@ -47,6 +47,43 @@ namespace AlgoVenture.Features.Learning
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
+            CollectionOperation? collection = request?.LessonId switch
+            {
+                "stack-push" => CollectionOperation.Push,
+                "stack-pop" => CollectionOperation.Pop,
+                "stack-peek" => CollectionOperation.Peek,
+                "queue-enqueue" => CollectionOperation.Enqueue,
+                "queue-dequeue" => CollectionOperation.Dequeue,
+                "queue-peek" => CollectionOperation.PeekFront,
+                _ => null
+            };
+            if (collection.HasValue)
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                string topic = CollectionExercise.IsQueue(collection.Value) ? "Queue" : "Stack";
+                var screen = BubbleLessonView.Rect(transform, topic + " " + request.Title);
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<CollectionLesson>().Open(services, collection.Value, request.Mode,
+                    bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
+            if (TreeLessonRound.TryGetLesson(request?.LessonId, out TreeLessonKind tree))
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(transform, request.Title);
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<TreeLesson>().Open(services, tree, request, bubbleHeading, bubbleBody,
+                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
+            if (GraphLessonData.TryGetLesson(request?.LessonId, out GraphLessonKind graph))
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(transform, request.Title);
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<GraphLesson>().Open(services, graph, request, bubbleHeading, bubbleBody, Back);
+                return;
+            }
             if(request!=null)
             {
                 if(lessonTitle)lessonTitle.text=request.Title;

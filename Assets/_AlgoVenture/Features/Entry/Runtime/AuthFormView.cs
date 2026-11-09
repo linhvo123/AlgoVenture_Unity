@@ -1,4 +1,5 @@
 using System;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,6 +17,10 @@ namespace AlgoVenture.Features.Entry
         [SerializeField] private TMP_Text message;
         [SerializeField] private Button back;
         [SerializeField] private Button switchMode;
+        [SerializeField] private ReferenceStage formStage;
+        [SerializeField] private RectTransform errorBox;
+        [SerializeField] private RectTransform submitArrow;
+        [SerializeField] private RectTransform spinner;
         public event Action Submitted;
         public event Action BackRequested;
         public event Action SwitchRequested;
@@ -24,10 +29,26 @@ namespace AlgoVenture.Features.Entry
         public string Password => password.text;
         public string Confirmation => confirmation ? confirmation.text : "";
         private string _normalLabel;
+        private UnityEngine.UI.LayoutElement _panelLayout;
+        private RectTransform _submitRect;
+        private RectTransform _switchRect;
+        private Vector2 _submitRest;
+        private Vector2 _switchRest;
+        private float _panelRestHeight;
+        private float _messageWidth;
 
         private void Awake()
         {
             _normalLabel = submitLabel.text;
+            if (formStage && errorBox && TryGetComponent(out _panelLayout))
+            {
+                _submitRect = (RectTransform)submit.transform;
+                _switchRect = (RectTransform)switchMode.transform;
+                _submitRest = _submitRect.anchoredPosition;
+                _switchRest = _switchRect.anchoredPosition;
+                _panelRestHeight = _panelLayout.preferredHeight;
+            }
+            RefreshSubmitIcon(false);
             submit.onClick.AddListener(() => Submitted?.Invoke());
             back.onClick.AddListener(() => BackRequested?.Invoke());
             switchMode.onClick.AddListener(() => SwitchRequested?.Invoke());
@@ -37,7 +58,41 @@ namespace AlgoVenture.Features.Entry
             if (confirmation) confirmation.onValueChanged.AddListener(_ => ShowMessage(""));
         }
 
-        public void ShowMessage(string text) => message.text = text ?? "";
+        public void ShowMessage(string text)
+        {
+            string next = text ?? "";
+            if (message.text == next) return;
+            message.text = next;
+            RefreshMessageLayout();
+        }
+
+        private void LateUpdate()
+        {
+            if (_panelLayout && errorBox.gameObject.activeSelf && _messageWidth != message.rectTransform.rect.width)
+                RefreshMessageLayout();
+            if (spinner && spinner.gameObject.activeSelf)
+                spinner.Rotate(0, 0, -450f * Time.unscaledDeltaTime);
+        }
+
+        private void RefreshMessageLayout()
+        {
+            if (!_panelLayout) return;
+            bool visible = !string.IsNullOrEmpty(message.text);
+            errorBox.gameObject.SetActive(visible);
+            _messageWidth = message.rectTransform.rect.width;
+            float extra = 0;
+            if (visible)
+            {
+                float textHeight = message.GetPreferredValues(message.text, Mathf.Max(1, _messageWidth), 0).y;
+                float boxHeight = Mathf.Ceil(textHeight) + 12;
+                errorBox.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, boxHeight);
+                extra = boxHeight + 9;
+            }
+            _submitRect.anchoredPosition = _submitRest + Vector2.down * extra;
+            _switchRect.anchoredPosition = _switchRest + Vector2.down * extra;
+            _panelLayout.preferredHeight = _panelRestHeight + extra;
+            formStage.Refresh(force: true);
+        }
 
         public void ClearSecrets()
         {
@@ -52,6 +107,18 @@ namespace AlgoVenture.Features.Entry
             email.interactable = password.interactable = submit.interactable = back.interactable = switchMode.interactable = !busy;
             if (confirmation) confirmation.interactable = !busy;
             submitLabel.text = busy ? "Đang xử lý…" : (_normalLabel ?? submitLabel.text);
+            RefreshSubmitIcon(busy);
+        }
+
+        private void RefreshSubmitIcon(bool busy)
+        {
+            if (!submitArrow || !spinner) return;
+            RectTransform icon = busy ? spinner : submitArrow;
+            submitArrow.gameObject.SetActive(!busy);
+            spinner.gameObject.SetActive(busy);
+            spinner.localRotation = Quaternion.identity;
+            float labelWidth = submitLabel.GetPreferredValues().x;
+            icon.anchoredPosition = new Vector2(labelWidth * .5f + 9 + icon.rect.width * .5f, 2);
         }
     }
 }

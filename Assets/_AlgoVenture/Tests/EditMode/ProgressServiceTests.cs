@@ -73,5 +73,71 @@ namespace AlgoVenture.Tests
             progress.CompleteBubbleLevel(2);
             Assert.That(new ProgressService(store).CompletedCount, Is.EqualTo(1));
         }
+
+        [Test]
+        public void StackDifficultiesPersistIndependentlyAndOnlyHardCompletesALesson()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.CompleteCollectionLevel(CollectionOperation.Push, 0, true);
+            progress.CompleteCollectionLevel(CollectionOperation.Push, 1, true);
+            progress = new ProgressService(store);
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Push), Is.EqualTo(2));
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Pop), Is.Zero);
+            Assert.That(progress.CompletedCount, Is.Zero);
+            progress.CompleteCollectionLevel(CollectionOperation.Push, 2, true);
+            progress.CompleteCollectionLevel(CollectionOperation.Push, 2, true);
+            Assert.That(new ProgressService(store).CompletedCount, Is.EqualTo(1));
+            Assert.That(progress.GuestProfile.PracticeDays.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ServerStackWinsPreserveLocalDifficulties()
+        {
+            var progress = new ProgressService(new Store());
+            progress.CompleteCollectionLevel(CollectionOperation.Peek, 0, false);
+            Assert.Throws<InvalidOperationException>(() => progress.CompleteCollectionLevel(CollectionOperation.Peek, 2, false));
+            progress.ApplyServerCompletions(new[] { "stack-peek" });
+            Assert.That(progress.IsCollectionLevelCompleted(CollectionOperation.Peek, 0), Is.True);
+            Assert.That(progress.IsCollectionLevelCompleted(CollectionOperation.Peek, 2), Is.True);
+            Assert.That(progress.IsCollectionLevelCompleted(CollectionOperation.Pop, 2), Is.False);
+        }
+
+        [Test]
+        public void QueueDifficultiesPersistWithoutTouchingOtherQueueOrStackLessons()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.CompleteCollectionLevel(CollectionOperation.Push, 0, true);
+            progress.CompleteCollectionLevel(CollectionOperation.Enqueue, 0, true);
+            progress.CompleteCollectionLevel(CollectionOperation.Enqueue, 1, true);
+            progress = new ProgressService(store);
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Enqueue), Is.EqualTo(2));
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Dequeue), Is.Zero);
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Push), Is.EqualTo(1));
+            Assert.That(progress.CompletedCount, Is.Zero);
+            Assert.Throws<InvalidOperationException>(() => progress.CompleteCollectionLevel(CollectionOperation.Enqueue, 2, false));
+            progress.ApplyServerCompletions(new[] { "queue-enqueue" });
+            Assert.That(progress.IsCollectionLevelCompleted(CollectionOperation.Enqueue, 2), Is.True);
+            Assert.That(progress.IsCollectionLevelCompleted(CollectionOperation.Enqueue, 1), Is.True);
+            Assert.That(progress.IsCollectionLevelCompleted(CollectionOperation.Push, 2), Is.False);
+        }
+
+        [Test]
+        public void GraphPracticeIsIndependentAndTheLastLevelUsesLessonCompletion()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.CompleteGraphPractice(GraphLessonKind.Bfs, 0);
+            progress.CompleteGraphPractice(GraphLessonKind.Bfs, 1);
+            progress = new ProgressService(store);
+            Assert.That(progress.NextGraphLevel(GraphLessonKind.Bfs), Is.EqualTo(2));
+            Assert.That(progress.NextGraphLevel(GraphLessonKind.Dfs), Is.Zero);
+            Assert.That(progress.IsCompleted("bfs"), Is.False);
+            progress.ApplyServerCompletions(new[] { "graph-basics", "bfs" });
+            Assert.That(progress.IsGraphLevelCompleted(GraphLessonKind.Bfs, 1), Is.True);
+            Assert.That(progress.IsGraphLevelCompleted(GraphLessonKind.Bfs, 2), Is.True);
+            Assert.That(progress.IsGraphLevelCompleted(GraphLessonKind.Dfs, 2), Is.False);
+        }
     }
 }

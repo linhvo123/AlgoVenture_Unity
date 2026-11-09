@@ -20,6 +20,10 @@ namespace AlgoVenture.Features.WorldMap
         [Range(-1,5)] public int expandedTopic=-1;
         private Vector2 _size=new Vector2(-1,-1);
         private int _expanded=-2;
+        private int _selection=-2;
+        private int _closingTopic=-1;
+        private float _reveal=1f;
+        private int VisibleTopic => expandedTopic >= 0 ? expandedTopic : _closingTopic;
         public bool Portrait => stage && stage.rect.width<700;
         private void OnEnable()
         {
@@ -42,16 +46,74 @@ namespace AlgoVenture.Features.WorldMap
         }
 #endif
         private void OnValidate(){_size=new Vector2(-1,-1);}
-        private void Update()=>Refresh();
+        private void Update()
+        {
+            Refresh();
+            if (!Application.isPlaying || VisibleTopic < 0) return;
+
+            bool opening = expandedTopic >= 0;
+            if (opening && _reveal == 1f) return;
+
+            float duration = opening ? .48f : .26f;
+            _reveal = Mathf.MoveTowards(_reveal, opening ? 1f : 0f, Time.unscaledDeltaTime / duration);
+            if (!opening && _reveal == 0f)
+            {
+                _closingTopic = -1;
+                Refresh();
+            }
+            else
+                ApplyReveal();
+        }
+
         private void OnRectTransformDimensionsChange()=>Refresh();
-        public void SetExpanded(int index){expandedTopic=index;Refresh();}
+        public void SetExpanded(int index, bool animate = false)
+        {
+            bool transition = animate && Application.isPlaying;
+            if (transition && index == expandedTopic) return;
+
+            if (transition)
+            {
+                if (index < 0)
+                {
+                    // Keep the outgoing geometry and scroll space until the branches retract.
+                    _closingTopic = expandedTopic;
+                }
+                else
+                {
+                    if (index != _closingTopic) _reveal = 0f;
+                    _closingTopic = -1;
+                }
+            }
+            else
+            {
+                _closingTopic = -1;
+                _reveal = 1f;
+            }
+
+            expandedTopic = index;
+            Refresh();
+            ApplyReveal();
+        }
+
+        private void ApplyReveal()
+        {
+            if (!Application.isPlaying || groups == null || branches == null ||
+                VisibleTopic < 0 || VisibleTopic >= branches.Length) return;
+
+            Transform visibleBranch = branches[VisibleTopic].transform;
+            foreach (var group in groups)
+                if (group.transform.parent == visibleBranch)
+                    group.SetReveal(_reveal, expandedTopic >= 0);
+        }
+
         public void Refresh()
         {
             if(!isActiveAndEnabled)return;
             if(!stage||!content||topics==null||topics.Length!=6||groups==null)return;
-            if(_size==stage.rect.size&&_expanded==expandedTopic)return;
-            bool changedSelection=_expanded!=expandedTopic;
-            _size=stage.rect.size;_expanded=expandedTopic;
+            int visibleTopic = VisibleTopic;
+            if (_size == stage.rect.size && _expanded == visibleTopic && _selection == expandedTopic) return;
+            bool changedSelection = _expanded != visibleTopic;
+            _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;
             bool portrait=Portrait;
             float header=portrait?230:100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
@@ -61,7 +123,7 @@ namespace AlgoVenture.Features.WorldMap
             const float portraitTopicWidth = 116;
             for(int i=0;i<6;i++)
             {
-                bool open=i==expandedTopic;
+                bool open = i == visibleTopic;
                 if (branches[i].transform.GetSiblingIndex() > topics[i].GetSiblingIndex())
                     branches[i].transform.SetSiblingIndex(topics[i].GetSiblingIndex());
                 branches[i].SetActive(open);
@@ -78,7 +140,7 @@ namespace AlgoVenture.Features.WorldMap
                 else
                 {
                     // Leave room for Start above the Search heading at short viewport heights.
-                    float minimumY=expandedTopic==0?Mathf.Max(3*row+24,2*row+134):3*row+24;
+                    float minimumY=visibleTopic==0?Mathf.Max(3*row+24,2*row+134):3*row+24;
                     topicY=Mathf.Max(_size.y*.5f-header-36,minimumY);
                     MapBranchView.Box(topics[i],42+230*i,topicY,184,72);
                 }
@@ -93,7 +155,7 @@ namespace AlgoVenture.Features.WorldMap
                     group.Layout(portrait,portrait?130:215,row);
                 }
                 var label=topics[i].Find("Label").GetComponent<TMPro.TMP_Text>();label.fontSize=portrait?18:26;
-                topics[i].Find("Toggle").GetComponent<Image>().sprite=open?expandedToggle:collapsedToggle;
+                topics[i].Find("Toggle").GetComponent<Image>().sprite=i==expandedTopic?expandedToggle:collapsedToggle;
                 var badge = (RectTransform)topics[i].Find("CountBadge");
                 MapBranchView.Box(badge, portrait ? portraitTopicWidth - 28 : 139, -7, 37, 24);
                 badge.GetComponentInChildren<TMPro.TMP_Text>().fontSize = 14;
@@ -121,11 +183,11 @@ namespace AlgoVenture.Features.WorldMap
             }
             else
             {
-                bool arrayOpen = expandedTopic == 0;
+                bool arrayOpen = visibleTopic == 0;
                 float expandedStartY = first - 2 * row - 170;
                 MapBranchView.Box(startTent,arrayOpen?45:96,arrayOpen?expandedStartY:first-163,markerWidth,markerHeight);
                 MapBranchView.Box(startLabel,arrayOpen?125:83,arrayOpen?expandedStartY+(markerHeight-captionHeight)/2:first-99,captionWidth,captionHeight);
-                startConnector.gameObject.SetActive(expandedTopic!=0);MapBranchView.Box(startConnector,132,first-68,4,24);
+                startConnector.gameObject.SetActive(!arrayOpen);MapBranchView.Box(startConnector,132,first-68,4,24);
                 MapBranchView.Box(finishFlag,1443,first-82,markerWidth,markerHeight);
                 MapBranchView.Box(finishNode,1446,first-12,30,33);
                 MapBranchView.Box(finishCaption,1412,first+26,captionWidth,captionHeight);
@@ -138,6 +200,7 @@ namespace AlgoVenture.Features.WorldMap
             position.x=0;
             if(changedSelection||!portrait)position.y=0;
             content.anchoredPosition=position;
+            ApplyReveal();
         }
     }
 }

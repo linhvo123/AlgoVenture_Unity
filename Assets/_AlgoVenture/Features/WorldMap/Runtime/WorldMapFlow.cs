@@ -179,8 +179,9 @@ namespace AlgoVenture.Features.WorldMap
             _services.Audio.PlayTap();
             _selectedTopic = _selectedTopic == index ? -1 : index;
             if (topicPopup) topicPopup.SetActive(false);
-            if (journeyLayout) journeyLayout.SetExpanded(_selectedTopic);
-            if (topicBranches != null)
+            if (lessonPopup) lessonPopup.Hide();
+            if (journeyLayout) journeyLayout.SetExpanded(_selectedTopic, animate: true);
+            else if (topicBranches != null)
                 for (int i = 0; i < topicBranches.Length; i++)
                 {
                     if (topicBranches[i]) topicBranches[i].SetActive(i == _selectedTopic);
