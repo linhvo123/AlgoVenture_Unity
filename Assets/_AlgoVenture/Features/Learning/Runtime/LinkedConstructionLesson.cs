@@ -1,0 +1,300 @@
+using System;
+using System.Linq;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using static AlgoVenture.Features.Learning.BubbleLessonView;
+
+namespace AlgoVenture.Features.Learning
+{
+    public sealed partial class LinkedConstructionLesson : MonoBehaviour
+    {
+        private static readonly string[] Names = { "Nút", "data", "next", "HEAD", "TAIL", "NULL" };
+        private static readonly string[] Narration =
+        {
+            "Tìm hiểu các thành phần của danh sách liên kết.",
+            "Mỗi nút gồm dữ liệu và con trỏ next.",
+            "Data là giá trị được lưu trong nút.",
+            "Next trỏ tới nút tiếp theo, không phải con số bên trong nút.",
+            "HEAD trỏ tới nút đầu tiên của danh sách.",
+            "TAIL đánh dấu nút cuối của danh sách.",
+            "NULL nghĩa là không trỏ tới nút nào.",
+            "Đã khám phá đủ sáu thành phần. Đến lượt bạn thử!"
+        };
+        private static readonly float[] Speeds = { 1, 1.5f, 2 };
+        private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
+        private const float TimeLimit = 300;
+        private ApplicationServices _services;
+        private IAccountGame _account;
+        private string _assignmentId;
+        private BubbleLessonView _ui;
+        private LessonResultView _result;
+        private LinkedConstruction _round;
+        private Guid _attempt;
+        private bool _demo, _auto, _demoPaused, _focused = true, _timeout, _queued;
+        private int _step, _speed, _clockSeconds, _dragPointer = int.MinValue;
+        private float _elapsed, _beat, _feedbackFor, _celebration;
+        private LinkedConcept? _selected, _dragged;
+        private Target _highlight, _wrong;
+        private AudioSource _audio;
+        private AudioClip _tap, _correct, _retry, _wave;
+
+        private bool Paused => !_focused || _settings.gameObject.activeSelf;
+        private bool Interactive => !_demo && !Paused && !_timeout && !_round.Finished;
+        private bool DemoDone => _step == Narration.Length - 1;
+
+        public void Open(ApplicationServices services, LessonLaunch launch, TMP_FontAsset heading, TMP_FontAsset body,
+            Sprite happy, Sprite encouraging, Action back)
+        {
+            _services = services;
+            _account = services.Account;
+            _assignmentId = launch.AssignmentId;
+            _ui = new BubbleLessonView((RectTransform)transform, heading, body, "Linked List");
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            _tap = Resources.Load<AudioClip>("Bubble/sfx-scan");
+            _correct = Resources.Load<AudioClip>("Bubble/sfx-correct");
+            _retry = Resources.Load<AudioClip>("Bubble/sfx-retry");
+            _wave = Resources.Load<AudioClip>("Bubble/sfx-finish");
+            Build(back, happy, encouraging);
+            if (_account != null) _account.SyncChanged += SyncResult;
+            _services.Progress.Changed += SyncResult;
+            Begin(launch.Mode == LearningMode.Demo ? 1 : _services.Progress.NextLinkedConstructionStage,
+                launch.Mode == LearningMode.Demo);
+        }
+
+        private void Begin(int stage, bool demo = false)
+        {
+            _demo = demo;
+            _round = new LinkedConstruction(stage);
+            _attempt = Guid.NewGuid();
+            _auto = _demoPaused = _timeout = _queued = false;
+            _step = 0;
+            _elapsed = _beat = _celebration = _feedbackFor = 0;
+            _clockSeconds = -1;
+            _selected = null;
+            _highlight = _wrong = null;
+            CancelDrag();
+            _result.Hide();
+            _result.Sync = "";
+            Layout();
+        }
+
+        private void Update()
+        {
+            if (_round == null) return;
+            if (_size != ((RectTransform)transform).rect.size) Layout();
+            if (Paused || _result.IsOpen) return;
+            float dt = Time.unscaledDeltaTime;
+            if (_demo)
+            {
+                if (_demoPaused || !_auto && _beat >= 2.1f) return;
+                _beat = Mathf.Min(2.1f, _beat + dt * Speeds[_speed]);
+                if (_auto && _beat >= 2.1f) Step(1, true);
+                if (_step > 0 && !DemoDone) PositionBoard();
+                return;
+            }
+
+            if (_round.Finished)
+            {
+                _celebration += dt;
+                if (_celebration >= .65f) ShowWin();
+                return;
+            }
+
+            _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+            RenderClock();
+            if (_feedbackFor > 0 && (_feedbackFor -= dt) <= 0)
+            {
+                _highlight = _wrong = null;
+                Render();
+            }
+            if (_elapsed < TimeLimit) return;
+            _timeout = true;
+            CancelDrag();
+            Sound(_retry);
+            _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+            Render();
+        }
+
+        private void Step(int delta, bool keepPlaying = false)
+        {
+            _auto = keepPlaying;
+            _demoPaused = false;
+            _step = Mathf.Clamp(_step + delta, 0, Narration.Length - 1);
+            _beat = 0;
+            if (DemoDone) _auto = false;
+            if (_step > 0 && !DemoDone) Sound(_tap);
+            Render();
+        }
+
+        private void TogglePlayback()
+        {
+            if (DemoDone) { Begin(_services.Progress.NextLinkedConstructionStage); return; }
+            _auto = !_auto;
+            _demoPaused = !_auto;
+            if (_auto && _step == 0) Step(1, true);
+            Render();
+        }
+
+        private void TapTarget(Target target)
+        {
+            if (!Interactive || _dragged.HasValue) return;
+            if (_round.Explore)
+            {
+                _round.Discover(target.Concept);
+                _highlight = target;
+                _feedbackFor = 1.1f;
+                Sound(_tap);
+                Render();
+            }
+            else if (_selected is LinkedConcept tag) Place(tag, target);
+        }
+
+        private void Place(LinkedConcept tag, Target target)
+        {
+            if (!Interactive) return;
+            _selected = null;
+            bool correct = _round.Place(tag, target.Concept, target.Index);
+            _wrong = correct ? null : target;
+            _highlight = correct ? target : null;
+            _feedbackFor = .65f;
+            Sound(correct ? _correct : _retry);
+            Render();
+        }
+
+        internal bool BeginDrag(LinkedConcept tag, PointerEventData data)
+        {
+            if (!Interactive || _round.Explore || _dragged.HasValue || _round.Placement(tag) >= 0) return false;
+            _dragged = tag;
+            _selected = null;
+            _dragPointer = data.pointerId;
+            _dragText.text = Names[(int)tag];
+            _dragBadge.gameObject.SetActive(true);
+            Drag(data);
+            return true;
+        }
+
+        internal void Drag(PointerEventData data)
+        {
+            if (data.pointerId != _dragPointer || !_dragged.HasValue) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_ui.Stage, data.position, data.pressEventCamera, out var local)) return;
+            Box(_dragBadge.rectTransform, local.x - _ui.Stage.rect.xMin - 29, _ui.Stage.rect.yMax - local.y - 35, 58, 70);
+        }
+
+        internal void EndDrag(PointerEventData data)
+        {
+            if (data.pointerId != _dragPointer || !_dragged.HasValue) return;
+            var tag = _dragged.Value;
+            var hit = _targets.LastOrDefault(target => target.Button.gameObject.activeInHierarchy &&
+                target.Button.interactable && RectTransformUtility.RectangleContainsScreenPoint(
+                    RectOf(target.Button), data.position, data.pressEventCamera));
+            CancelDrag();
+            if (hit != null) Place(tag, hit);
+            else Render();
+        }
+
+        private void CancelDrag()
+        {
+            _dragged = null;
+            _dragPointer = int.MinValue;
+            if (_dragBadge) _dragBadge.gameObject.SetActive(false);
+        }
+
+        private void ShowWin()
+        {
+            Sound(_wave);
+            try
+            {
+                if (_account?.IsSignedIn == true)
+                {
+                    _account.QueueCompletion(_attempt, "linked-list", _assignmentId, _round.Stage);
+                    _queued = true;
+                    _ = _account.SyncAsync();
+                }
+                else _services.Progress.CompleteGuestLinkedConstructionStage(_round.Stage);
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Could not save Linked List progress (" + error.GetType().Name + ").");
+                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
+            }
+
+            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            _result.Show(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!",
+                _elapsed, stars, _round.Stage < 3, note: string.Join(" → ", _round.Values) + " → NULL",
+                statistics: new[] { (_round.Explore ? "Thành phần đã khám phá" : "Thẻ đúng", _round.Found.ToString()),
+                    ("Lỗi cần sửa", _round.Mistakes.ToString()) });
+            SyncResult();
+        }
+
+        private void NextStage()
+        {
+            if (_round.Stage < 3 && _services.Progress.IsLinkedConstructionStageCompleted(_round.Stage))
+                Begin(_round.Stage + 1);
+        }
+
+        private void SyncResult()
+        {
+            if (_round == null || !_result.IsOpen || !_round.Finished) return;
+            bool accepted = _services.Progress.IsLinkedConstructionStageCompleted(_round.Stage);
+            _result.SetNextInteractable(accepted);
+            if (_queued)
+                _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." :
+                    _account.SyncStatus ?? "Đang chờ xác nhận chặng từ máy chủ…";
+        }
+
+        private void Settings(bool open)
+        {
+            _settings.gameObject.SetActive(open);
+            if (open) { CancelDrag(); _audio.Stop(); }
+            Render();
+        }
+
+        private void ToggleSound()
+        {
+            try
+            {
+                _services.Progress.SetSoundEnabled(!_services.Progress.SoundEnabled);
+                _services.Audio.Enabled = _services.Progress.SoundEnabled;
+                if (!_services.Audio.Enabled) _audio.Stop();
+                Render();
+            }
+            catch (Exception error) { Debug.LogWarning(error.GetType().Name); }
+        }
+
+        private void Sound(AudioClip clip)
+        {
+            if (clip && _services.Progress.SoundEnabled) _audio.PlayOneShot(clip);
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _focused = focused;
+            if (_round == null) return;
+            if (!focused) { CancelDrag(); _audio.Stop(); }
+            Render();
+        }
+
+        private void OnDestroy()
+        {
+            if (_services == null) return;
+            if (_account != null) _account.SyncChanged -= SyncResult;
+            _services.Progress.Changed -= SyncResult;
+        }
+    }
+
+    internal sealed class LinkedConstructionTagInput : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        internal LinkedConstructionLesson Lesson;
+        internal LinkedConcept Tag;
+        public void OnBeginDrag(PointerEventData data)
+        {
+            if (data.button == PointerEventData.InputButton.Left) Lesson.BeginDrag(Tag, data);
+        }
+        public void OnDrag(PointerEventData data) => Lesson.Drag(data);
+        public void OnEndDrag(PointerEventData data) => Lesson.EndDrag(data);
+    }
+}

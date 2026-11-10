@@ -19,7 +19,7 @@ namespace AlgoVenture.Core
         {
             _round = round;
             _demo = demo;
-            _reference = demo ? Reference(40, 20, 60, 10, 30, 50, 70) :
+            _reference = demo ? Reference(40, 20, 60, 10, 30) :
                 Randomized(Enumerable.Range(0, round == 0 ? 3 : 7), random);
             if (round != 1) return;
             _labeling = true;
@@ -43,7 +43,10 @@ namespace AlgoVenture.Core
 
         public override IEnumerable<int> OpenSlots => _labeling ? Array.Empty<int>() : Board.Count == 0
             ? new[] { 0 }
-            : Board.Keys.SelectMany(slot => new[] { Left(slot), Right(slot) }).Where(slot => !Board.ContainsKey(slot));
+            : Board.Keys.SelectMany(slot => new[] { Left(slot), Right(slot) })
+                .Where(slot => !Board.ContainsKey(slot) && (!_demo || _reference.ContainsKey(slot)));
+
+        public override IEnumerable<int> LayoutSlots => _demo ? _reference.Keys : base.LayoutSlots;
 
         public override TreeMove Expected
         {

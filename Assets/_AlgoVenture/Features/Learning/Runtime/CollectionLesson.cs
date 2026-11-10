@@ -9,7 +9,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed class CollectionLesson : MonoBehaviour
     {
         private const float TimeLimit = 300;
-        private static readonly string[] Levels = { "Dễ", "Vừa", "Khó" };
+        private const float DemoApproachDuration = .36f;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedLabels = { "1x", "1.5x", "2x" };
 
@@ -18,12 +18,13 @@ namespace AlgoVenture.Features.Learning
         private CollectionLessonView _view;
         private CollectionExercise _state;
         private CollectionOperation _lesson;
-        private CollectionOperation? _action;
+        private CollectionOperation? _action, _lastDemoAction;
         private AudioSource _audio;
         private AudioClip _moveClip, _peekClip, _errorClip, _waveClip, _finishClip, _enqueueClip, _dequeueClip;
         private Guid _attemptId;
         private int[] _deck;
         private Vector2 _lastSize;
+        private float _lastCanvasScale;
         private int _level, _cursor, _speed, _clockSeconds, _waveSound;
         private float _elapsed, _motion, _demoDelay, _wave = -1;
         private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
@@ -83,6 +84,7 @@ namespace AlgoVenture.Features.Learning
             _view.HideResult();
             Layout();
             RenderClock();
+            _view.RenderLevelMarks(level);
             Notice();
         }
 
@@ -102,7 +104,7 @@ namespace AlgoVenture.Features.Learning
         private void Update()
         {
             if (_view == null) return;
-            if (_lastSize != ((RectTransform)transform).rect.size) Layout();
+            if (_lastSize != ((RectTransform)transform).rect.size || _lastCanvasScale != _view.CanvasScale) Layout();
             if (_view.SettingsOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 _view.ShowSettings(false);
             if (Paused)
@@ -134,11 +136,21 @@ namespace AlgoVenture.Features.Learning
                 delta *= Speeds[_speed];
             }
 
-            if (_action.HasValue)
+            if (_action is CollectionOperation action)
             {
-                _motion = Mathf.Min(1, _motion + delta / MotionDuration(_action.Value));
-                if (_motion >= 1) Land(_action.Value);
-                else _view.Motion(_action.Value, _state, _deck, _wrong, _motion);
+                bool approaching = _motion < 0;
+                _motion = Mathf.Min(1, _motion + delta / MotionDuration(action));
+                if (approaching && _motion >= 0)
+                {
+                    RenderBoard();
+                    PlayActionSound(action);
+                }
+                if (_motion >= 1) Land(action);
+                else
+                {
+                    if (_motion >= 0) _view.Motion(action, _state, _deck, _wrong, _motion);
+                    if (_demo) RenderDemoHand();
+                }
             }
             else if (_wave >= 0 && _wave < WaveDuration)
             {
@@ -167,9 +179,16 @@ namespace AlgoVenture.Features.Learning
         {
             _action = action;
             _wrong = CollectionExercise.IsRemoval(action) && _state.RejectsRemoval;
-            _motion = 0;
+            _motion = _demo ? -DemoApproachDuration / MotionDuration(action) : 0;
             RenderBoard();
+            if (_demo) return;
             _view.Motion(action, _state, _deck, _wrong, 0);
+            PlayActionSound(action);
+        }
+
+        private void PlayActionSound(CollectionOperation action)
+        {
+            if (_wrong) return;
             if (!Queue) _services.Audio.PlayTap();
             else if (!CollectionExercise.IsPeek(action))
                 Sound(action == CollectionOperation.Enqueue ? _enqueueClip : _dequeueClip);
@@ -177,7 +196,7 @@ namespace AlgoVenture.Features.Learning
 
         private float MotionDuration(CollectionOperation action)
         {
-            if (_wrong) return Queue ? 2.3f : 1.38f;
+            if (_wrong) return .28f;
             if (CollectionExercise.IsPeek(action)) return .65f;
             return Queue ? 1.1f : .72f;
         }
@@ -187,8 +206,6 @@ namespace AlgoVenture.Features.Learning
             _state.Apply(action);
             _action = null;
             RenderBoard();
-            Notice(_wrong ? Queue ? "Hãy PEEK ở Front trước khi DEQUEUE.  −25 điểm" :
-                "Hãy PEEK thẻ ở Top trước khi POP.  −25 điểm" : null);
             Sound(_wrong ? _errorClip : CollectionExercise.IsPeek(action) ? _peekClip : _moveClip);
             _demoDelay = .34f;
             if (_state.Finished)
@@ -202,7 +219,11 @@ namespace AlgoVenture.Features.Learning
                     SaveWin();
                 }
             }
-            if (_demo) RenderDemo();
+            if (_demo)
+            {
+                _lastDemoAction = action;
+                RenderDemo();
+            }
         }
 
         private void SaveWin()
@@ -277,20 +298,26 @@ namespace AlgoVenture.Features.Learning
         private void RestoreDemo(int step)
         {
             _action = null;
+            _lastDemoAction = null;
             _wave = -1;
             _state = new CollectionExercise(_lesson, _deck.Length);
-            for (int i = 0; i < step; i++) _state.Apply(_state.NextDemoOperation);
+            for (int i = 0; i < step; i++)
+            {
+                var action = _state.NextDemoOperation;
+                _state.Apply(action);
+                _lastDemoAction = action;
+            }
         }
 
         private void CycleSpeed()
         {
-            if (Paused) return;
+            if (!_demo || Paused) return;
             _speed = (_speed + 1) % Speeds.Length;
             _services.Audio.PlayTap();
             RenderDemo();
         }
 
-        private void Notice(string feedback = null)
+        private void Notice()
         {
             string rule = _lesson switch
             {
@@ -301,24 +328,41 @@ namespace AlgoVenture.Features.Learning
                 CollectionOperation.PeekFront => _demo ? "PEEK đọc thẻ ở Front và giữ nguyên hàng đợi." : $"PEEK đủ {_state.Size} thẻ. Đọc Front trước khi DEQUEUE.",
                 _ => _demo ? "PEEK đọc thẻ ở Top và giữ nguyên ngăn xếp." : $"PEEK đủ {_state.Size} thẻ. Đọc Top trước khi POP."
             };
-            _view.Notice(feedback ?? (_demo ? rule : Levels[_level] + "  ·  " + rule));
+            _view.Notice(rule);
         }
 
         private void Layout()
         {
             _lastSize = ((RectTransform)transform).rect.size;
+            _lastCanvasScale = _view.CanvasScale;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             _view.Layout(_lastSize, _state.Size, _demo);
             RenderBoard();
-            if (_action.HasValue) _view.Motion(_action.Value, _state, _deck, _wrong, _motion);
+            if (_action.HasValue && _motion >= 0) _view.Motion(_action.Value, _state, _deck, _wrong, _motion);
             if (_wave >= 0) _view.Wave(_wave);
             if (_demo) RenderDemo();
         }
 
-        private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && !_ended && !_action.HasValue, _action);
+        private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && !_ended && !_action.HasValue,
+            _wrong || _motion < 0 ? null : _action);
 
-        private void RenderDemo() => _view.DemoControls(_cursor, _state.TotalSteps, _playing,
-            _state.Finished, _wave >= WaveDuration, SpeedLabels[_speed]);
+        private void RenderDemo()
+        {
+            _view.DemoControls(_cursor, _state.TotalSteps, _state.Steps, _playing, _state.Finished, _wave >= WaveDuration, SpeedLabels[_speed]);
+            RenderDemoHand();
+        }
+
+        private void RenderDemoHand()
+        {
+            if (_state.Finished)
+            {
+                _view.HideDemoHand();
+                return;
+            }
+            var action = _action ?? _state.NextDemoOperation;
+            float time = _action.HasValue ? _motion * MotionDuration(action) : -DemoApproachDuration;
+            _view.DemoHand(action, _lastDemoAction, Mathf.InverseLerp(-DemoApproachDuration, 0, time), time);
+        }
 
         private void RenderClock()
         {

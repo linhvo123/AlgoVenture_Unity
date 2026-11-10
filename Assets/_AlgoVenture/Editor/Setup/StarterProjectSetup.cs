@@ -143,7 +143,9 @@ namespace AlgoVenture.Editor
             var result = ScriptableObject.CreateInstance<CurriculumCatalog>();
             result.topics = seed.topics.Select(t => new TopicDefinition { id = t.id, title = t.title,
                 lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites,
-                    hasPlayableContent = l.id is "bubble" or "selection" or "insertion" or "merge" or "quick"
+                    hasPlayableContent = l.id is "linked-list" or LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId
+                        or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId
+                        or "linear" or "binary" or "bubble" or "selection" or "insertion" or "merge" or "quick"
                         or "stack-push" or "stack-pop" or "stack-peek"
                         or "queue-enqueue" or "queue-dequeue" or "queue-peek" || TreeLessonRound.TryGetLesson(l.id, out _)
                         || GraphLessonData.TryGetLesson(l.id, out _) }).ToArray() }).ToArray();

@@ -9,43 +9,43 @@ namespace AlgoVenture.Features.Learning
         private readonly QueueTubeGraphic _queueTube;
         private float _queueCenterY, _queueTubeWidth;
 
-        private void LayoutQueue(bool demo, bool portrait)
+        private void LayoutQueue(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)
         {
-            const float buttonHeight = 44;
-            float start = demo ? 115 : 138;
-            float end = _height - (demo ? DemoFooterInset + 12 : 30);
-            float available = end - start;
-            float gap = portrait ? 5 : 10;
-            float rowGap = Mathf.Clamp(available * .18f, 32, 60);
-            // Reserve space beyond both mouths for the card to travel outside the tube.
-            float widthLimit = (_width - 56 - gap * (_size - 1)) / (_size + 1.3f);
-            float heightLimit = (available - 87 - rowGap) / 2.14f;
-            _tile = Mathf.Min(portrait ? 52 : 68, Mathf.Min(widthLimit, heightLimit));
-            _tileHeight = _tile * 1.07f;
+            float gap = narrow ? (_size == 4 ? 10 : 6) : shortScreen ? (_size == 4 ? 16 : 6) : 18;
+            float trayPadding = narrow ? 22 : shortScreen ? 34 : 40;
+            const float rimOverhang = 20;
+            float tubePadding = shortScreen ? 24 : 34;
+            float rowGap = shortScreen ? 33 : narrow ? 56 : 68;
+            float railOffset = shortScreen ? 8 : 12;
+            float actionOffset = shortScreen ? 18 : 47;
+            const float labelRoom = 18;
+            // Fit the full card outside each mouth during an enqueue or dequeue.
+            float widthLimit = (_width - 16 - trayPadding - rimOverhang - gap * (_size - 1)) / (_size + 2.16f);
+            float fixedHeight = labelRoom + tubePadding + rowGap + actionOffset + ActionHeight;
+            float heightLimit = (boardBottom - boardTop - fixedHeight) / 2;
+            float cardLimit = shortScreen ? (_size == 4 ? 34 : 38) :
+                narrow ? Mathf.Clamp(_width * .095f, 28, 50) : _size == 4 ? 64 : 68;
+            _tile = Mathf.Min(cardLimit * _boardScale, Mathf.Min(widthLimit, heightLimit));
             _pitch = _tile + gap;
             _tubeX = _width / 2;
-            _queueTubeWidth = (_size - 1) * _pitch + _tile + 22;
-            float contentHeight = 2 * _tileHeight + rowGap + 87;
-            float top = start + (available - contentHeight) / 2;
-            _queueCenterY = top + 25 + _tileHeight / 2;
-            float tubeHeight = _tileHeight + 17;
-            Box(_queueTube.rectTransform, _tubeX - _queueTubeWidth / 2, _queueCenterY - tubeHeight / 2,
-                _queueTubeWidth, tubeHeight);
+            float railWidth = (_size - 1) * _pitch + _tile + trayPadding;
+            _queueTubeWidth = railWidth + rimOverhang;
+            float tubeHeight = _tile + tubePadding;
+            float contentHeight = 2 * _tile + fixedHeight;
+            float center = _height / 2 + (demo ? -34 : _remove ? 69 : 54);
+            float top = Mathf.Clamp(center - contentHeight / 2 - labelRoom / 2, boardTop, boardBottom - contentHeight);
+            float tubeTop = top + labelRoom;
+            _queueCenterY = tubeTop + tubeHeight / 2;
+            Box(_queueTube.rectTransform, _tubeX - _queueTubeWidth / 2, tubeTop, _queueTubeWidth, tubeHeight);
 
-            float tubeBottom = _queueCenterY + _tileHeight / 2;
-            _railY = tubeBottom + rowGap + _tileHeight;
-            Box(_rail.rectTransform, _tubeX - _queueTubeWidth / 2, _railY + 3, _queueTubeWidth, 3);
+            float tubeBottom = tubeTop + tubeHeight;
+            _railY = tubeBottom + rowGap + _tile;
+            Box(_rail.rectTransform, _tubeX - railWidth / 2, _railY + railOffset, railWidth, 3 * _boardScale);
             Box(_trayLabel.rectTransform, _tubeX - 80, tubeBottom + (rowGap - 18) / 2, 160, 18);
-            float buttonY = _railY + 18;
-            if (_remove)
-            {
-                float buttonWidth = portrait ? 135 : 162;
-                Box(RectOf(_mainAction), _tubeX - buttonWidth - 5, buttonY, buttonWidth, buttonHeight);
-                Box(RectOf(_remove), _tubeX + 5, buttonY, buttonWidth, buttonHeight);
-            }
-            else Box(RectOf(_mainAction), _tubeX - 99, buttonY, 198, buttonHeight);
+            LayoutActions(_tubeX, _railY + actionOffset, Mathf.Min(260 * _boardScale, _width - 32),
+                Mathf.Min(460 * _boardScale, _width - (demo ? 56 : 32)), narrow || shortScreen);
 
-            _top.fontSize = _bottom.fontSize = portrait ? 13 : 15;
+            _top.fontSize = _bottom.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
             _top.alignment = _bottom.alignment = TextAlignmentOptions.Center;
         }
 
@@ -64,7 +64,7 @@ namespace AlgoVenture.Features.Learning
         {
             const float width = 100;
             Box(label.rectTransform, Mathf.Clamp(x - width / 2, 4, _width - width - 4),
-                _queueCenterY - _tileHeight / 2 - 32, width, 23);
+                _queueCenterY - _queueTube.rectTransform.rect.height / 2 - 25, width, 23);
         }
 
         private Vector2 QueuePath(Vector2 source, Vector2 target, bool add, float progress)

@@ -21,17 +21,15 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _tiles = new Image[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly Image[] _levelMarks = new Image[3];
-        private readonly Image[] _stars = new Image[3];
         private ApplicationServices _services;
         private BubbleLessonView _view;
         private AudioSource _audio;
-        private RectTransform _host, _board, _guide, _footer, _settings, _result;
+        private RectTransform _host, _board, _guide, _footer, _settings;
+        private LessonResultView _result;
         private Button _back, _restart, _gear, _previous, _play, _next, _speed, _sound, _closeSettings;
-        private Button _retry, _harder, _map;
         private TextMeshProUGUI _title, _narration, _clock, _stats, _complexity, _steps, _relation, _ghostNumber;
         private TextMeshProUGUI _instruction, _challengeStatus;
-        private TextMeshProUGUI _resultTitle, _resultTime, _resultAccuracy, _resultStats, _resultValues, _resultNote;
-        private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _fox, _playIcon, _soundIcon;
+        private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon, _soundIcon;
         private Image _focusCorners, _dropOutline;
         private BubbleSort _model;
         private BubbleAttempt _attempt;
@@ -154,27 +152,8 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_sound), 20, 76, 260, 50);
             _settings.gameObject.SetActive(false);
 
-            _result = Modal("Result modal");
-            var panel = _view.Art(_result, "Result panel", "panel", true).rectTransform;
-            _resultTitle = _view.Text(panel, "Result title", "", 27, true);
-            _fox = Rect(panel, "Cáo").gameObject.AddComponent<Image>();
-            _fox.preserveAspect = true;
-            _fox.raycastTarget = false;
-            for (int i = 0; i < _stars.Length; i++) _stars[i] = _view.Art(panel, "Star " + (i + 1), "icon-star");
-            _resultTime = _view.Text(panel, "Time spent", "", 16, true);
-            _resultAccuracy = _view.Text(panel, "Accuracy", "", 20, true);
-            _resultStats = _view.Text(panel, "Result statistics", "Bước đã thực hiện\nBước đúng / sai\nCặp đã so sánh\nLượt so sánh", 14);
-            _resultValues = _view.Text(panel, "Result values", "", 14, true);
-            _resultNote = _view.Text(panel, "Result note", "", 14);
-            _resultTime.alignment = _resultAccuracy.alignment = _resultStats.alignment = _resultNote.alignment = TextAlignmentOptions.Left;
-            _resultValues.alignment = TextAlignmentOptions.Right;
-            _resultStats.lineSpacing = _resultValues.lineSpacing = 9;
-            _retry = _view.Action(panel, "Retry", "Chơi lại", null, () => StartChallenge(_level));
-            _harder = _view.Action(panel, "Increase difficulty", "Tăng độ khó", null, () => StartChallenge(_level + 1));
-            _map = _view.Action(panel, "Continue to map", "Đi tiếp cùng Cáo", null, () => { Sound("tap"); back(); });
-            _map.image.sprite = _view.Sprite("button-hint");
-            Label(_retry).fontSize = Label(_harder).fontSize = Label(_map).fontSize = ActionLabelSize;
-            _result.gameObject.SetActive(false);
+            _result = new LessonResultView(_view, _foxHappy, _foxEncouraging,
+                () => StartChallenge(_level), () => StartChallenge(_level + 1), () => { Sound("tap"); back(); });
         }
 
         private RectTransform Modal(string name)
@@ -273,7 +252,7 @@ namespace AlgoVenture.Features.Learning
             _guide.gameObject.SetActive(false);
             _demoWave = false;
             _finished = _timedOut = false;
-            _result.gameObject.SetActive(false);
+            _result.Hide();
             _settings.gameObject.SetActive(false);
             _hoveredTile = -1;
             CancelDrag();
@@ -303,7 +282,7 @@ namespace AlgoVenture.Features.Learning
                 RenderClock();
             }
             if (!_demo || !_motionPaused) UpdateFlight(delta);
-            if (_demoWave || (_finished && !_timedOut && !_result.gameObject.activeSelf)) UpdateWave(delta);
+            if (_demoWave || (_finished && !_timedOut && !_result.IsOpen)) UpdateWave(delta);
         }
 
         private void Layout()
@@ -367,36 +346,12 @@ namespace AlgoVenture.Features.Learning
             CancelDrag();
             _footer.gameObject.SetActive(_demo);
             if (_demo) _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
-            LayoutResult();
+            _result.Layout();
             RenderTiles();
             if (_demo) RenderDemo();
         }
 
-        private void LayoutResult()
-        {
-            var panel = (RectTransform)_resultTitle.transform.parent;
-            float width = Mathf.Min(620, _width - 26);
-            float height = Mathf.Min(475, _height - 24);
-            Center(panel, 0, 0, width, height);
-            float unit = height / 475;
-            Box(_resultTitle.rectTransform, 12, 16 * unit, width - 24, 45 * unit);
-            _resultTitle.fontSize = width < 400 ? 22 : 27;
-            for (int i = 0; i < _stars.Length; i++) Box(_stars[i].rectTransform, width / 2 - 102 + i * 72, 64 * unit, 60, 64 * unit);
-            float foxWidth = width < 400 ? 76 : 96;
-            float details = foxWidth + 40;
-            Box(_fox.rectTransform, 21, 148 * unit, foxWidth, 130 * unit);
-            Box(_resultTime.rectTransform, details, 141 * unit, width - details - 25, 28 * unit);
-            Box(_resultAccuracy.rectTransform, details, 169 * unit, width - details - 25, 31 * unit);
-            Box(_resultStats.rectTransform, details, 202 * unit, width - details - 25, 121 * unit);
-            Box(_resultValues.rectTransform, details, 202 * unit, width - details - 25, 121 * unit);
-            Box(_resultNote.rectTransform, details, 326 * unit, width - details - 25, 27 * unit);
-            _resultNote.fontSize = width < 400 ? 12 : 14;
-            _resultStats.fontSize = _resultValues.fontSize = width < 400 ? 13 : 14;
-            float actionWidth = _harder.gameObject.activeSelf ? (width - 62) / 2 : width - 48;
-            Box(RectOf(_retry), 24, 358 * unit, actionWidth, 49 * unit);
-            Box(RectOf(_harder), width - 24 - actionWidth, 358 * unit, actionWidth, 49 * unit);
-            Box(RectOf(_map), 24, 414 * unit, width - 48, 49 * unit);
-        }
+
 
         private void RenderTiles()
         {
@@ -670,21 +625,21 @@ namespace AlgoVenture.Features.Learning
             if (_finished) return;
             _finished = true;
             ResetWave();
-            _resultNote.text = "Bạn đã sắp xếp xong dãy số!";
+            _result.Note = "Bạn đã sắp xếp xong dãy số!";
             bool serverWin = _level == 2 && _attempt != null;
             bool queued = EndAttempt("completed");
             if (serverWin)
             {
                 _reportAccountWin = queued;
                 if (queued) RenderAccountResult();
-                else _resultNote.text = "Đã thắng màn. Chưa lưu được lượt chơi để đồng bộ.";
+                else _result.Note = "Đã thắng màn. Chưa lưu được lượt chơi để đồng bộ.";
                 return;
             }
             try { _services.Progress.CompleteBubbleLevel(_level, recordGuestPractice: _services.Account?.IsSignedIn != true); }
             catch (Exception error)
             {
                 Debug.LogException(error);
-                _resultNote.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+                _result.Note = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
             RenderLevelMarks();
         }
@@ -693,7 +648,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
-            _resultNote.text = string.IsNullOrEmpty(status) && _services.Progress.IsBubbleLevelCompleted(2)
+            _result.Note = string.IsNullOrEmpty(status) && _services.Progress.IsBubbleLevelCompleted(2)
                 ? "Đã đồng bộ tiến độ tài khoản."
                 : status ?? "Chưa đồng bộ được tiến độ.";
         }
@@ -770,25 +725,19 @@ namespace AlgoVenture.Features.Learning
             RenderTiles();
             _audio.Stop();
             Sound("retry");
-            _resultNote.text = "Thử lại để hoàn thành dãy trong thời gian quy định.";
+            _result.Note = "Thử lại để hoàn thành dãy trong thời gian quy định.";
             ShowResult();
         }
 
         private void ShowResult()
         {
-            _resultTitle.text = _timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!";
-            _fox.sprite = _timedOut && _foxEncouraging ? _foxEncouraging : _foxHappy;
-            _fox.enabled = _fox.sprite;
             int stars = _timedOut ? 0 : _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            for (int i = 0; i < _stars.Length; i++) _stars[i].sprite = _view.Sprite(i < stars ? "icon-star" : "icon-star-empty");
-            _resultTime.text = "Thời gian: " + Clock(Mathf.FloorToInt(_elapsed));
-            _resultAccuracy.text = "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%";
-            _resultValues.text = _model.Steps + "\n" + _model.Swaps + " / " + _model.Mistakes +
-                "\n" + _model.Comparisons + "\n" + _model.PassesCompared;
-            _harder.gameObject.SetActive(!_timedOut && _level < 2);
-            _retry.image.sprite = _view.Sprite(_harder.gameObject.activeSelf ? "button-primary" : "button");
-            LayoutResult();
-            _result.gameObject.SetActive(true);
+            _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", _elapsed, stars,
+                !_timedOut && _level < 2, "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
+                ("Bước đã thực hiện", _model.Steps.ToString()),
+                ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
+                ("Cặp đã so sánh", _model.Comparisons.ToString()),
+                ("Lượt so sánh", _model.PassesCompared.ToString()));
         }
 
         private void ShowSettings()

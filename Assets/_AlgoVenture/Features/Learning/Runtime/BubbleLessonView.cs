@@ -84,11 +84,15 @@ namespace AlgoVenture.Features.Learning
             TextMeshProUGUI complexity, TextMeshProUGUI position, Image track, Button previous, Button play,
             Button next, Button speed)
         {
+            LayoutDemoFooter(footer, compact, position, track, previous, play, next, speed);
+            LayoutDemoSummary(stats, complexity, footer.rect.width, compact, 24);
+        }
+
+        internal void LayoutDemoFooter(RectTransform footer, bool compact, TextMeshProUGUI position,
+            Image track, Button previous, Button play, Button next, Button speed)
+        {
             float width = Mathf.Min(600, Stage.rect.width - 32);
             Box(footer, (Stage.rect.width - width) / 2, Stage.rect.height - DemoFooterInset, width, 150);
-            stats.fontSize = complexity.fontSize = compact ? 11 : 14;
-            Box(stats.rectTransform, 0, 0, width / 2, 24);
-            Box(complexity.rectTransform, width / 2, 0, width / 2, 24);
             Box(RectOf(previous), 0, 30, 60, 60);
             Box(RectOf(play), 70, 28, width - 140, 64);
             Box(RectOf(next), width - 60, 30, 60, 60);
@@ -106,6 +110,77 @@ namespace AlgoVenture.Features.Learning
             var rect = track.rectTransform;
             fill.gameObject.SetActive(fraction > 0);
             Box(fill.rectTransform, rect.anchoredPosition.x, -rect.anchoredPosition.y, rect.rect.width * fraction, rect.rect.height);
+        }
+
+        internal float FitWebStage(Vector2 available, float canvasScale)
+        {
+            float scale = Mathf.Min(1 / canvasScale, Mathf.Min(available.x / 320, available.y / 400));
+            Center(Stage, 0, 0, available.x / scale, available.y / scale);
+            Stage.localScale = Vector3.one * scale;
+            return scale;
+        }
+
+        internal float LayoutWebHeader(TextMeshProUGUI title, Button back, Button restart, Button settings,
+            bool demo, bool graph, float maxWidth)
+        {
+            float width = Stage.rect.width;
+            bool narrow = width <= 650, shortScreen = Stage.rect.height <= 500;
+            bool compact = narrow || shortScreen;
+            float size = compact ? 44 : 50;
+            float height = compact ? 46 : 50;
+            float x = (width - Mathf.Min(width, maxWidth)) / 2 + (narrow ? 12 : maxWidth == 1200 ? 24 : 28);
+            float y = shortScreen ? 6 : narrow ? (graph && !demo ? 15 : 11) : graph && !demo ? 7 : 16;
+            float right = graph && !demo && !narrow ? Mathf.Max(x, (width - Mathf.Min(1120, width - 2 * x)) / 2) : x;
+            Box(RectOf(back), x, y, size, height);
+            Box(RectOf(settings), width - right - size, y, size, height);
+            Box(RectOf(restart), width - right - size * 2 - (compact ? 6 : 12), y, size, height);
+            restart.gameObject.SetActive(!demo);
+            float inset = Mathf.Max(x, right) + size + (demo ? 8 : size + 16);
+            float titleWidth = Mathf.Max(120, width - 2 * inset);
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.fontSize = compact ? 23 : graph && !demo ? 26 : 32;
+            title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, title.GetPreferredValues(title.text).x));
+            Box(title.rectTransform, (width - titleWidth) / 2 - (narrow && !demo ? 20 : 0), y, titleWidth, height);
+            return graph && !demo ? (narrow ? 76 : shortScreen ? 58 : 64) : shortScreen ? 58 : narrow ? 68 : 82;
+        }
+
+        internal static string DemoStepTotal(int operations) => $"Tổng số bước: <b>{operations}</b> bước";
+
+        internal static void LayoutDemoSummary(TextMeshProUGUI stats, TextMeshProUGUI complexity, float width, bool compact, float height)
+        {
+            stats.fontSize = complexity.fontSize = compact ? 11 : 14;
+            Box(stats.rectTransform, 0, 0, width / 2, height);
+            Box(complexity.rectTransform, width / 2, 0, width / 2, height);
+        }
+
+        internal void LayoutWebDemoFooter(RectTransform footer, TextMeshProUGUI stats, TextMeshProUGUI complexity, TextMeshProUGUI position,
+            Image track, Button previous, Button play, Button next, Button speed)
+        {
+            float height = Stage.rect.height;
+            bool shortScreen = height <= 500, compact = shortScreen || Stage.rect.width <= 650;
+            float inset = shortScreen ? 118 : compact ? 138 : 156;
+            float width = Mathf.Min(500, Stage.rect.width - 32);
+            float playY = shortScreen ? 26 : compact ? 32 : 36;
+            float playHeight = compact ? 44 : 50;
+            float progressY = playY + playHeight + 5;
+            Box(footer, (Stage.rect.width - width) / 2, height - inset, width, inset);
+            LayoutDemoSummary(stats, complexity, width, compact, 23);
+            Box(RectOf(previous), 0, playY + (playHeight - 44) / 2, 44, 44);
+            Box(RectOf(play), 52, playY, width - 104, playHeight);
+            Box(RectOf(next), width - 44, playY + (playHeight - 44) / 2, 44, 44);
+            Label(play).fontSize = compact ? 15 : 17;
+            Box(position.rectTransform, 0, progressY, 52, 36);
+            Box(track.rectTransform, 54, progressY + 12, width - 100, 12);
+            Box(RectOf(speed), width - 39, progressY, 39, 36);
+            Label(speed).fontSize = 15;
+        }
+
+        internal void WebDemoPlay(Button button, string label, bool playing, bool finished)
+        {
+            Label(button).text = label;
+            var icon = button.transform.Find("Icon").GetComponent<Image>();
+            icon.sprite = Sprite(finished ? "icon-next" : playing ? "icon-pause" : "icon-play");
+            CenterButtonContent(button, icon, 17);
         }
 
         internal Sprite Sprite(string name)

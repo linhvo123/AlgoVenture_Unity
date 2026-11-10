@@ -1,0 +1,93 @@
+using System;
+using AlgoVenture.Core;
+using NUnit.Framework;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class LinkedTraversalTests
+    {
+        [TestCase(1, 5, 2)]
+        [TestCase(2, 6, 5)]
+        [TestCase(3, 7, 9)]
+        public void DemosAndChallengesShareTheWebSequence(int stage, int count, int tail)
+        {
+            var round = new LinkedTraversal(stage);
+            Assert.That(round.Values, Is.EqualTo(new ArraySegment<int>(new[] { 8, 3, 6, 1, 2, 5, 9 }, 0, count)));
+            Assert.That(round.Values[count - 1], Is.EqualTo(tail));
+            var demo = round.Demo();
+            Assert.That(demo.Count, Is.EqualTo(count * 3 + 2));
+            for (int i = 0; i < count; i++)
+            {
+                Assert.That(demo[1 + i * 3].Revealed, Is.EqualTo(i));
+                Assert.That(demo[2 + i * 3].Revealed, Is.EqualTo(i + 1));
+                Assert.That(demo[3 + i * 3].Phase, Is.EqualTo(TraversalPhase.Next));
+                Assert.That(round.Visit(i), Is.EqualTo(TraversalVisit.Revealed));
+                Assert.That(round.Finished, Is.EqualTo(i == count - 1));
+            }
+            Assert.That(demo[demo.Count - 1].Phase, Is.EqualTo(TraversalPhase.Null));
+            Assert.That(demo[demo.Count - 1].Operations, Is.EqualTo(1 + count * 2));
+        }
+
+        [Test]
+        public void InvalidTapsLeaveTheVisitedPrefixIntact()
+        {
+            var round = new LinkedTraversal(1);
+            Assert.That(round.Visit(2), Is.EqualTo(TraversalVisit.StartAtHead));
+            Assert.That(round.Visited, Is.Zero);
+            Assert.That(round.Visit(0), Is.EqualTo(TraversalVisit.Revealed));
+            Assert.That(round.Visit(0), Is.EqualTo(TraversalVisit.Ignored));
+            Assert.That(round.Visit(2), Is.EqualTo(TraversalVisit.Skipped));
+            Assert.That(round.Visit(1), Is.EqualTo(TraversalVisit.Revealed));
+            Assert.That(round.Visit(0), Is.EqualTo(TraversalVisit.Backward));
+            Assert.That(round.Visit(5), Is.EqualTo(TraversalVisit.Ignored));
+            Assert.That(round.Visited, Is.EqualTo(2));
+            Assert.That(round.Mistakes, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void TraversalStagesStayIndependentOfConstructionAndRestoreFromServer()
+        {
+            const string id = LinkedTraversal.LessonId;
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.CompleteGuestLinkedConstructionStage(1);
+            Assert.Throws<InvalidOperationException>(() => progress.CompleteGuestLinkedStage(id, 2));
+            progress.CompleteGuestLinkedStage(id, 1);
+            progress = new ProgressService(store);
+            Assert.That(progress.NextLinkedStage(id), Is.EqualTo(2));
+            progress.CompleteGuestLinkedStage(id, 2);
+            Assert.That(progress.IsCompleted(id), Is.False);
+            progress.CompleteGuestLinkedStage(id, 3);
+            Assert.That(progress.IsCompleted(id), Is.True);
+            Assert.That(progress.NextLinkedConstructionStage, Is.EqualTo(2));
+
+            progress.ApplyServerCompletions(new[] { "linked-list" }, new[] { 1, 2, 3 }, new[] { 1, 2 });
+            Assert.That(progress.IsCompleted(id), Is.False);
+            Assert.That(progress.NextLinkedStage(id), Is.EqualTo(3));
+            progress.ApplyServerCompletions(new[] { "linked-list", id }, new[] { 1, 2, 3 }, new[] { 1, 2, 3 });
+            Assert.That(progress.IsCompleted(id), Is.True);
+            Assert.That(progress.NextLinkedStage(id), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ServerCanUnpublishTraversalOrRequireAnotherPrerequisite()
+        {
+            const string id = LinkedTraversal.LessonId;
+            var progress = new ProgressService(new Store());
+            progress.ApplyServerCompletions(new[] { "linked-list" });
+            progress.ApplySearchRules(new[] { new SearchLessonRule { Id = id, Published = false } });
+            Assert.That(progress.CanPlayLesson(id, new[] { "linked-list" }), Is.False);
+            progress.ApplySearchRules(new[] { new SearchLessonRule { Id = id, Published = true, Prerequisites = new[] { "linear" } } });
+            Assert.That(progress.CanPlayLesson(id, new[] { "linked-list" }), Is.False);
+            progress.ApplyServerCompletions(new[] { "linked-list", "linear" });
+            Assert.That(progress.CanPlayLesson(id, new[] { "linked-list" }), Is.True);
+        }
+
+        private sealed class Store : IProgressStore
+        {
+            private ProgressSnapshot _snapshot = new ProgressSnapshot();
+            public ProgressSnapshot Load() => _snapshot.Copy();
+            public void Save(ProgressSnapshot snapshot) => _snapshot = snapshot.Copy();
+        }
+    }
+}

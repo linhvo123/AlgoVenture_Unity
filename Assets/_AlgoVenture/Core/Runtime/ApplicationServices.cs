@@ -12,8 +12,15 @@ namespace AlgoVenture.Core
         public string LessonId { get; }
         public string Title { get; }
         public LearningMode Mode { get; }
-        public LessonLaunch(string lessonId,string title,LearningMode mode)
-        { LessonId=lessonId;Title=title;Mode=mode; }
+        public string AssignmentId { get; }
+
+        public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null)
+        {
+            LessonId = lessonId;
+            Title = title;
+            Mode = mode;
+            AssignmentId = assignmentId;
+        }
     }
 
     public interface ISceneNavigator
@@ -49,7 +56,8 @@ namespace AlgoVenture.Core
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
         public bool OpenLoginOnEntry { get; set; }
-        public void SelectLesson(string id,string title,LearningMode mode) => PendingLesson = new LessonLaunch(id,title,mode);
+        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null) =>
+            PendingLesson = new LessonLaunch(id, title, mode, assignmentId);
 
         public ApplicationServices(ProgressService progress, ISceneNavigator navigation,
             IAuthenticationService authentication, IAudioService audio)

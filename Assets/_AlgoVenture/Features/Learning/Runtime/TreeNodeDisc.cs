@@ -13,6 +13,7 @@ namespace AlgoVenture.Features.Learning
         internal static readonly Color32 Empty = new(198, 189, 252, 255);
         private Color32 _fill = Gold;
         private bool _ring;
+        internal bool GraphVertex { get; set; }
 
         internal void Paint(Color32 fill, bool ring = false)
         {
@@ -28,22 +29,109 @@ namespace AlgoVenture.Features.Learning
             var bounds = rectTransform.rect;
             float radius = Mathf.Min(bounds.width, bounds.height) / 2;
             if (radius <= 3) return;
-            const int sides = 48;
-            Color32 edge = _ring ? _fill : Ink;
-            Color32 center = _ring ? new Color32(_fill.r, _fill.g, _fill.b, 0) : _fill;
-            mesh.AddVert(bounds.center, center, Vector2.zero);
+            if (_ring)
+            {
+                Arc(mesh, bounds.center, radius - 1.2f, 2.4f, 0, 360, _fill, 96);
+                return;
+            }
+            if (!GraphVertex && _fill.Equals(Empty))
+            {
+                for (int i = 0; i < 20; i++)
+                    Arc(mesh, bounds.center, radius * .92f, Mathf.Clamp(radius * .055f, 1, 2), i * 18, i * 18 + 10,
+                        new Color32(85, 72, 135, 255), 3);
+                return;
+            }
+
+            var (face, shade, shine) = Palette();
+            float stroke = Mathf.Clamp(radius * .064f, 1, 2.7f);
+            float edgeRadius = radius * .89f;
+            Vector2 top = bounds.center + new Vector2(0, radius * .078f);
+            Vector2 baseCenter = top - new Vector2(0, radius * .145f);
+            CourseMesh.Disc(mesh, baseCenter, edgeRadius, Ink);
+            CourseMesh.Disc(mesh, baseCenter, edgeRadius - stroke, shade);
+            CourseMesh.Disc(mesh, top, edgeRadius, Ink);
+            CourseMesh.Disc(mesh, top, edgeRadius - stroke, face);
+            Arc(mesh, top, radius * .73f, stroke * 1.3f, 48, 143, shine, 24);
+        }
+
+        private (Color32 Face, Color32 Shadow, Color32 Shine) Palette()
+        {
+            if (_fill.Equals(Gold)) return GraphVertex
+                ? (new(255, 219, 59, 255), new(216, 161, 23, 255), new(255, 243, 165, 255))
+                : (new(255, 225, 59, 255), new(213, 164, 24, 255), new(255, 243, 166, 255));
+            if (_fill.Equals(Mint)) return (new(72, 209, 139, 255), new(35, 151, 92, 255), new(176, 245, 208, 255));
+            if (_fill.Equals(Red)) return (new(255, 168, 188, 255), new(191, 91, 120, 255), new(255, 212, 223, 255));
+            if (_fill.b > _fill.r) return (_fill, new(139, 116, 198, 255), new(228, 218, 255, 255));
+            return (_fill, new(191, 122, 34, 255), new(255, 238, 177, 255));
+        }
+
+        private static void Arc(VertexHelper mesh, Vector2 center, float radius, float width, float from, float to,
+            Color32 color, int segments)
+        {
+            int first = mesh.currentVertCount;
+            for (int i = 0; i <= segments; i++)
+            {
+                Vector2 direction = Direction(Mathf.Lerp(from, to, (float)i / segments));
+                CourseMesh.StrokeSection(mesh, center + direction * radius, direction, width, color);
+                if (i > 0) CourseMesh.Join(mesh, first + (i - 1) * 4, 4);
+            }
+            if (to - from >= 360) return;
+            CourseMesh.Disc(mesh, center + Direction(from) * radius, width / 2, color);
+            CourseMesh.Disc(mesh, center + Direction(to) * radius, width / 2, color);
+        }
+
+        private static Vector2 Direction(float degrees) => new(Mathf.Cos(degrees * Mathf.Deg2Rad), Mathf.Sin(degrees * Mathf.Deg2Rad));
+    }
+
+    // Tree and Graph use pixel-sized canvas coordinates. A translucent fringe smooths mesh edges on overlay canvases.
+    internal static class CourseMesh
+    {
+        internal const float Feather = .6f;
+
+        internal static Color32 Clear(Color32 color) => new(color.r, color.g, color.b, 0);
+
+        internal static void StrokeSection(VertexHelper mesh, Vector2 center, Vector2 normal, float width, Color32 color)
+        {
+            float outer = width / 2 + Feather;
+            float inner = Mathf.Max(0, width / 2 - Feather);
+            var clear = Clear(color);
+            mesh.AddVert(center - normal * outer, clear, Vector2.zero);
+            mesh.AddVert(center - normal * inner, color, Vector2.zero);
+            mesh.AddVert(center + normal * inner, color, Vector2.zero);
+            mesh.AddVert(center + normal * outer, clear, Vector2.zero);
+        }
+
+        internal static void Join(VertexHelper mesh, int previous, int count)
+        {
+            for (int i = previous; i < previous + count - 1; i++)
+            {
+                mesh.AddTriangle(i, i + count, i + 1);
+                mesh.AddTriangle(i + 1, i + count, i + count + 1);
+            }
+        }
+
+        internal static void Disc(VertexHelper mesh, Vector2 center, float radius, Color32 color, float halfStraight = 0)
+        {
+            if (radius <= 0) return;
+            int arc = Mathf.Clamp(Mathf.CeilToInt(radius * 1.3f), 6, 56);
+            int sides = 2 * (arc + 1);
+            int first = mesh.currentVertCount;
+            mesh.AddVert(center, color, Vector2.zero);
+            var clear = Clear(color);
+            float inner = Mathf.Max(0, radius - Feather);
             for (int i = 0; i <= sides; i++)
             {
-                float angle = i * Mathf.PI * 2 / sides;
+                int corner = i % sides;
+                bool left = corner > arc;
+                float angle = (corner % (arc + 1) / (float)arc - .5f + (left ? 1 : 0)) * Mathf.PI;
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                mesh.AddVert(bounds.center + direction * radius, edge, Vector2.zero);
-                mesh.AddVert(bounds.center + direction * (radius - 2.4f), edge, Vector2.zero);
-                mesh.AddVert(bounds.center + direction * (radius - 2.4f), center, Vector2.zero);
+                var origin = center + Vector2.right * (left ? -halfStraight : halfStraight);
+                mesh.AddVert(origin + direction * inner, color, Vector2.zero);
+                mesh.AddVert(origin + direction * (radius + Feather), clear, Vector2.zero);
                 if (i == 0) continue;
-                int previous = 1 + (i - 1) * 3;
-                mesh.AddTriangle(previous, previous + 1, previous + 4);
-                mesh.AddTriangle(previous, previous + 4, previous + 3);
-                if (!_ring) mesh.AddTriangle(0, previous + 5, previous + 2);
+                int previous = first + 2 * i - 1;
+                mesh.AddTriangle(first, previous + 2, previous);
+                Join(mesh, previous, 2);
             }
         }
     }

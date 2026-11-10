@@ -51,6 +51,26 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void GraphCurriculumRespectsPublicationAndServerPrerequisites()
+        {
+            var progress = new ProgressService(new Store());
+            Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.True);
+            progress.ApplyGraphRules(new[]
+            {
+                new SearchLessonRule { Id = "bfs", Published = true, Prerequisites = new[] { "graph-basics" } },
+                new SearchLessonRule { Id = "dfs", Published = false }
+            });
+            Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.False);
+            progress.CompleteLesson("graph-basics");
+            Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.True);
+            Assert.That(progress.LessonPublished("dfs"), Is.False);
+            Assert.That(progress.LessonPublished("dijkstra"), Is.False);
+            progress.ApplyGraphRules(null);
+            Assert.That(progress.LessonPublished("dfs"), Is.False);
+            Assert.That(progress.CanPlayLesson("linear", Array.Empty<string>()), Is.True);
+        }
+
+        [Test]
         public void GuestNameIsValidatedAndTrimmed()
         {
             var progress = new ProgressService(new Store());

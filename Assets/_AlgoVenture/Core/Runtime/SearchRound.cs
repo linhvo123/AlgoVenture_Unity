@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace AlgoVenture.Core
+{
+    public enum SearchKind { Linear, Binary }
+    public enum SearchAction { Ignored, Reveal, Wrong, Compare, Move, Found, Missed }
+    public enum SearchBound { Left, Right }
+
+    public sealed class SearchRound
+    {
+        private static readonly int[] LinearCounts = { 5, 8, 10 };
+        private static readonly int[] BinaryCounts = { 7, 9, 11 };
+        private int _confirmed;
+
+        public SearchKind Kind { get; }
+        public IReadOnlyList<int> Values { get; }
+        public int Target { get; }
+        public int TargetIndex { get; }
+        public int Low { get; private set; }
+        public int High { get; private set; }
+        public int Cursor { get; private set; } = -1;
+        public int Revealed { get; private set; } = -1;
+        public int Middle { get; private set; } = -1;
+        public int Found { get; private set; } = -1;
+        public int Missed { get; private set; } = -1;
+        public int Comparisons { get; private set; }
+        public int Mistakes { get; private set; }
+        public bool Finished => Found >= 0 || Missed >= 0;
+        public bool HasBoundaryMove => Middle >= 0 && !Finished;
+        public string LessonId => Kind == SearchKind.Linear ? "linear" : "binary";
+
+        public SearchRound(SearchKind kind, IEnumerable<int> values, int target)
+        {
+            Kind = kind;
+            var cards = values.ToArray();
+            TargetIndex = Array.IndexOf(cards, target);
+            if (TargetIndex < 0 || cards.Length > 30) throw new ArgumentException("Invalid search deck.", nameof(values));
+            if (kind == SearchKind.Binary && cards.Where((card, i) => i > 0 && card <= cards[i - 1]).Any())
+                throw new ArgumentException("Binary search requires a strictly increasing deck.", nameof(values));
+            Values = Array.AsReadOnly(cards);
+            Target = target;
+            High = cards.Length - 1;
+        }
+
+        public static SearchRound Create(SearchKind kind, int level, Func<int, int, int> range)
+        {
+            if (level < 0 || level >= LinearCounts.Length) throw new ArgumentOutOfRangeException(nameof(level));
+            if (kind == SearchKind.Linear)
+            {
+                int count = LinearCounts[level];
+                int target = range(1, 20);
+                var cards = new int[count];
+                for (int i = 0; i < count; i++)
+                {
+                    int value = range(1, 19);
+                    cards[i] = value < target ? value : value + 1;
+                }
+                cards[range((count + 1) / 2, count)] = target;
+                return new SearchRound(kind, cards, target);
+            }
+
+            var pool = Enumerable.Range(1, 19).ToArray();
+            for (int i = pool.Length - 1; i > 0; i--)
+            {
+                int j = range(0, i + 1);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+            }
+            var sorted = pool.Take(BinaryCounts[level]).OrderBy(value => value).ToArray();
+            var candidates = Enumerable.Range(0, sorted.Length)
+                .Where(index => MinimumComparisons(index, 0, sorted.Length - 1) >= 3).ToArray();
+            return new SearchRound(kind, sorted, sorted[candidates[range(0, candidates.Length)]]);
+        }
+
+        private static int MinimumComparisons(int targetIndex, int low, int high)
+        {
+            int left = (low + high) / 2;
+            int right = (low + high + 1) / 2;
+            if (targetIndex >= left && targetIndex <= right) return 1;
+            int Next(int mid) => targetIndex < mid
+                ? MinimumComparisons(targetIndex, low, mid - 1)
+                : MinimumComparisons(targetIndex, mid + 1, high);
+            return 1 + (left == right ? Next(left) : Math.Min(Next(left), Next(right)));
+        }
+
+        public SearchRound Snapshot() => (SearchRound)MemberwiseClone();
+        public bool InRange(int index) => index >= Low && index <= High;
+        public bool IsMiddle(int index) => index == (Low + High) / 2 || index == (Low + High + 1) / 2;
+        public bool IsOpen(int index) => index == Revealed || (_confirmed & (1 << index)) != 0;
+
+        public void Cover()
+        {
+            if (!Finished && !HasBoundaryMove) Revealed = -1;
+        }
+
+        public SearchAction Tap(int index)
+        {
+            if (Finished || !InRange(index) || HasBoundaryMove) return SearchAction.Ignored;
+            if (Kind == SearchKind.Linear)
+            {
+                if (index == Cursor + 1)
+                {
+                    if (Cursor == TargetIndex) return Miss(Cursor);
+                    Cursor = Revealed = index;
+                    Comparisons++;
+                    return SearchAction.Reveal;
+                }
+                if (index != Cursor) return Wrong();
+                if (Revealed != index)
+                {
+                    Revealed = index;
+                    return SearchAction.Reveal;
+                }
+                return index == TargetIndex ? Win(index) : Miss(index);
+            }
+
+            if (Revealed != index)
+            {
+                Revealed = index;
+                return SearchAction.Reveal;
+            }
+            if (!IsMiddle(index)) return Wrong();
+            Comparisons++;
+            Middle = index;
+            _confirmed |= 1 << index;
+            return Values[index] == Target ? Win(index) : SearchAction.Compare;
+        }
+
+        public SearchAction Move(SearchBound bound, int index)
+        {
+            if (!HasBoundaryMove || index < 0 || index >= Values.Count) return SearchAction.Ignored;
+            bool moveLeft = Values[Middle] < Target;
+            if (moveLeft && bound == SearchBound.Left && index == Middle + 1) Low = index;
+            else if (!moveLeft && bound == SearchBound.Right && index == Middle - 1) High = index;
+            else return Wrong();
+            Revealed = Middle = -1;
+            return SearchAction.Move;
+        }
+
+        private SearchAction Wrong()
+        {
+            Mistakes++;
+            return SearchAction.Wrong;
+        }
+
+        private SearchAction Miss(int index)
+        {
+            Missed = Revealed = index;
+            return SearchAction.Missed;
+        }
+
+        private SearchAction Win(int index)
+        {
+            Found = index;
+            return SearchAction.Found;
+        }
+    }
+}

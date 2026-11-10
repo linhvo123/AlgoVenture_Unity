@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using static AlgoVenture.Features.Learning.BubbleLessonView;
+
+namespace AlgoVenture.Features.Learning
+{
+    public sealed partial class LinkedTraversalLesson : MonoBehaviour
+    {
+        private const float FlipDuration = .32f, RevealTime = .12f, HideWrongAt = .9f, FinishDelay = .38f;
+        private const float WaveGap = .15f, WavePulse = .52f, DemoInterval = .9f, TimeLimit = 300;
+        private static readonly float[] Speeds = { 1, 1.5f, 2 };
+
+        private ProgressService _progress;
+        private IAudioService _gameAudio;
+        private IAccountGame _account;
+        private string _lessonId, _assignmentId;
+        private BubbleLessonView _ui;
+        private LessonResultView _result;
+        private LinkedTraversal _round;
+        private IReadOnlyList<(TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note)> _frames;
+        private Guid _attempt;
+        private bool _demo, _playing, _demoMotionPaused, _focused = true, _appPaused, _timedOut, _queued;
+        private int _step, _speed, _clockSeconds, _turning, _wrong, _waveTone;
+        private float _elapsed, _frameTime, _autoTime, _turnTime, _pulseTime, _waveTime;
+        private float _cursorFrom;
+        private AudioSource _audio;
+        private AudioClip _visit, _retry, _wave, _finish, _reset;
+
+        private bool Paused => !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool CanVisit => !_demo && !IntroActive && !Paused && !_timedOut && !_round.Finished;
+        private bool Interactive => CanVisit && _turning < 0;
+        private bool DemoDone => _demo && _step == _frames.Count - 1;
+        private bool IsSearch => _lessonId == LinkedTraversal.SearchLessonId;
+        private int LaunchStage => _progress.NextLinkedStage(_lessonId);
+        private float WaveDuration => _round.Endpoint * WaveGap + WavePulse;
+        private (TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note) Frame => _frames[_step];
+
+        internal static string TitleFor(string lessonId) => lessonId == LinkedTraversal.SearchLessonId
+            ? "Linked List Search" : "Linked List Traversal";
+
+        public void Open(ApplicationServices services, LessonLaunch launch, TMP_FontAsset heading, TMP_FontAsset body,
+            Sprite happy, Sprite encouraging, Action back)
+        {
+            _progress = services.Progress;
+            _gameAudio = services.Audio;
+            _account = services.Account;
+            _lessonId = launch.LessonId;
+            _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
+            _ui = new BubbleLessonView((RectTransform)transform, heading, body, TitleFor(_lessonId));
+            _audio = gameObject.AddComponent<AudioSource>();
+            _audio.playOnAwake = false;
+            _visit = Resources.Load<AudioClip>("LinkedTraversal/sfx-step");
+            _reset = Resources.Load<AudioClip>("LinkedTraversal/sfx-reset");
+            _retry = Resources.Load<AudioClip>("Bubble/sfx-retry");
+            _wave = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
+            _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
+            Build(back, happy, encouraging);
+            _progress.Changed += SyncResult;
+            if (_account != null) _account.SyncChanged += SyncResult;
+            Begin(LaunchStage, launch.Mode == LearningMode.Demo);
+        }
+
+        private void Begin(int stage, bool demo = false)
+        {
+            _audio.Stop();
+            _demo = demo;
+            _round = new LinkedTraversal(stage, IsSearch);
+            _frames = demo ? _round.Demo() : null;
+            _attempt = Guid.NewGuid();
+            _playing = _demoMotionPaused = _timedOut = _queued = false;
+            _step = _waveTone = 0;
+            _turning = _wrong = _clockSeconds = -1;
+            _elapsed = _frameTime = _autoTime = _turnTime = _pulseTime = _waveTime = _cursorFrom = 0;
+            _introTime = IsSearch && !demo ? 0 : IntroDuration;
+            _result.Hide();
+            _result.Sync = "";
+            Layout();
+        }
+
+        private void Replay()
+        {
+            Begin(_round.Stage, _demo);
+            Sound(_reset);
+        }
+
+        private void Update()
+        {
+            if (_round == null) return;
+            if (_size != ((RectTransform)transform).rect.size || _canvasScale != _canvas.scaleFactor) Layout();
+            if (Paused || _result.IsOpen || _demo && _demoMotionPaused) return;
+            float dt = Time.unscaledDeltaTime;
+            if (IntroActive)
+            {
+                AdvanceSearchIntro(dt);
+                return;
+            }
+            _pulseTime += dt;
+            if (_demo)
+            {
+                _frameTime += dt * Speeds[_speed];
+                if (_playing && (_autoTime += dt * Speeds[_speed]) >= DemoInterval) Step(1, true);
+                if (DemoDone) AdvanceWave(dt);
+                RenderBoard();
+                return;
+            }
+
+            if (!_round.Finished || !IsSearch && _waveTime == 0)
+            {
+                _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+                RenderClock();
+                if (_elapsed >= TimeLimit)
+                {
+                    _timedOut = true;
+                    _turning = _wrong = -1;
+                    Sound(_retry);
+                    _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+                    Render();
+                    return;
+                }
+            }
+
+            _turnTime += dt;
+            if (_wrong >= 0)
+            {
+                if (_turnTime >= HideWrongAt + FlipDuration)
+                {
+                    _wrong = _turning = -1;
+                    Render();
+                }
+            }
+            else if (_turnTime >= FlipDuration) _turning = -1;
+
+            if (_round.Finished && (IsSearch || _turnTime >= FinishDelay))
+            {
+                AdvanceWave(dt);
+                if (_waveTime >= WaveDuration) ShowWin();
+            }
+            RenderBoard();
+        }
+
+        private void Visit(int index)
+        {
+            if (!Interactive) return;
+            var visit = _round.Visit(index);
+            if (visit == TraversalVisit.Ignored) return;
+            if (visit == TraversalVisit.Confirmed)
+            {
+                Render();
+                return;
+            }
+
+            _turning = index;
+            _turnTime = _pulseTime = 0;
+            _wrong = visit == TraversalVisit.Revealed ? -1 : index;
+            Sound(_wrong >= 0 ? _retry : _visit);
+            Render();
+        }
+
+        private void AdvanceWave(float dt)
+        {
+            if (_waveTime >= WaveDuration) return;
+            _waveTime = Mathf.Min(_waveTime + dt, WaveDuration);
+            while (_waveTone <= _round.Endpoint && _waveTime >= _waveTone * WaveGap)
+            {
+                Sound(_wave);
+                _waveTone++;
+            }
+            if (DemoDone && _waveTime >= WaveDuration) Sound(_finish);
+        }
+
+        private void Step(int direction, bool auto = false)
+        {
+            _playing = auto;
+            _demoMotionPaused = false;
+            _cursorFrom = IsSearch ? Mathf.Max(0, Frame.Cursor) : DemoCursor;
+            _step = Mathf.Clamp(_step + direction, 0, _frames.Count - 1);
+            _frameTime = _autoTime = _pulseTime = _waveTime = 0;
+            _waveTone = 0;
+            if (DemoDone) _playing = false;
+            Sound(_step == 0 ? _reset : _visit);
+            Render();
+        }
+
+        private void TogglePlayback()
+        {
+            if (DemoDone) { Begin(LaunchStage); return; }
+            _playing = !_playing;
+            _demoMotionPaused = !_playing;
+            Render();
+        }
+
+        private void ShowWin()
+        {
+            Sound(_finish);
+            string route = string.Join(" → ", _round.Values) + " → NULL";
+            int stars = _elapsed <= TimeLimit * .4f ? 3 : _elapsed <= TimeLimit * .8f ? 2 : 1;
+            _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", _elapsed, stars, _round.Stage < 3, metric: route,
+                note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {LinkedTraversal.SearchTarget}, ở chỉ số {_round.Endpoint}."
+                    : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",
+                statistics: new[] { ("Lỗi cần sửa", _round.Mistakes.ToString()) });
+
+            try
+            {
+                if (_account?.IsSignedIn == true)
+                {
+                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage);
+                    _queued = true;
+                    _ = _account.SyncAsync();
+                }
+                else if (string.IsNullOrEmpty(_assignmentId)) _progress.CompleteGuestLinkedStage(_lessonId, _round.Stage);
+                else _result.Sync = "Đăng nhập lại để gửi kết quả bài được giao.";
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"Could not save {_lessonId} progress ({error.GetType().Name}).");
+                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
+            }
+            SyncResult();
+        }
+
+        private void NextStage()
+        {
+            if (_round.Finished && !_timedOut && _round.Stage < 3 && _progress.IsLinkedStageCompleted(_lessonId, _round.Stage))
+                Begin(_round.Stage + 1);
+        }
+
+        private void SyncResult()
+        {
+            if (_round == null || _timedOut || !_result.IsOpen || !_round.Finished) return;
+            string status = _account?.SyncStatus;
+            bool accepted = _progress.IsLinkedStageCompleted(_lessonId, _round.Stage);
+            _result.SetNextInteractable(accepted);
+            if (_queued)
+                _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." :
+                    status ?? "Đang chờ xác nhận chặng từ máy chủ…";
+        }
+
+        private void Settings(bool open)
+        {
+            _settings.gameObject.SetActive(open);
+            if (open) Suspend();
+            Render();
+        }
+
+        private void ToggleSound()
+        {
+            try
+            {
+                _progress.SetSoundEnabled(!_progress.SoundEnabled);
+                _gameAudio.Enabled = _progress.SoundEnabled;
+                if (!_gameAudio.Enabled) _audio.Stop();
+                Render();
+            }
+            catch (Exception error) { Debug.LogWarning(error.GetType().Name); }
+        }
+
+        private void Sound(AudioClip clip, float volume = 1)
+        {
+            if (clip && _progress.SoundEnabled) _audio.PlayOneShot(clip, volume);
+        }
+
+        private void Suspend()
+        {
+            if (_demo && _playing)
+            {
+                _playing = false;
+                _demoMotionPaused = true;
+            }
+            _audio.Stop();
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _focused = focused;
+            if (_round == null) return;
+            if (!focused) Suspend();
+            Render();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            _appPaused = paused;
+            if (_round == null) return;
+            if (paused) Suspend();
+            Render();
+        }
+
+        private void OnDestroy()
+        {
+            if (_progress != null) _progress.Changed -= SyncResult;
+            if (_account != null) _account.SyncChanged -= SyncResult;
+        }
+    }
+}

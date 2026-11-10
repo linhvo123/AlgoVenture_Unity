@@ -169,7 +169,7 @@ namespace AlgoVenture.Features.WorldMap
                     foreach (TopicDefinition topic in catalog.topics)
                         foreach (LessonDefinition lesson in topic.lessons)
                             if (lesson.id == view.lessonId)
-                                view.SetState(_services.Progress.IsCompleted(lesson.id), lesson.hasPlayableContent && _services.Progress.CanPlay(lesson.prerequisites), i + 1, _selectedLesson == lesson.id);
+                                view.SetState(_services.Progress.IsCompleted(lesson.id), lesson.hasPlayableContent && _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites), i + 1, _selectedLesson == lesson.id);
                 }
         }
 
@@ -196,7 +196,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 string state = _services.Progress.IsCompleted(lesson.id) ? "Đã hoàn thành"
                     : !lesson.hasPlayableContent ? "Sắp ra mắt"
-                    : _services.Progress.CanPlay(lesson.prerequisites) ? "Có thể chơi" : "Chưa mở khóa";
+                    : _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites) ? "Có thể chơi" : "Chưa mở khóa";
                 text.Append(lesson.title).Append("  ·  ").AppendLine(state);
             }
             details.text = text.ToString();
@@ -208,12 +208,13 @@ namespace AlgoVenture.Features.WorldMap
                 foreach (LessonDefinition lesson in topic.lessons)
                     if (lesson.id == id)
                     {
-                        bool playable = lesson.hasPlayableContent && _services.Progress.CanPlay(lesson.prerequisites);
+                        bool playable = lesson.hasPlayableContent && _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites);
                         _services.Audio.Play(playable ? AudioCue.IslandSelect : AudioCue.Locked);
                         _selectedLesson = id;
                         Refresh();
                         string status = !lesson.hasPlayableContent ? "Bài học đang được phát triển."
-                            : !_services.Progress.CanPlay(lesson.prerequisites) ? "Hoàn thành bài tiên quyết để mở khóa bài này." : "";
+                            : !_services.Progress.LessonPublished(lesson.id) ? "Bài học hiện chưa được mở."
+                            : !_services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites) ? "Hoàn thành bài tiên quyết để mở khóa bài này." : "";
                         var anchor=Array.Find(lessonButtons,b=>b.name=="Lesson_"+id);
                         if(lessonPopup&&anchor)lessonPopup.ShowLesson(lesson.title,status,playable,(RectTransform)anchor.transform);
                         return;
@@ -235,7 +236,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task OpenLesson(LessonDefinition lesson, LearningMode mode)
         {
-            if (_services.Navigation.IsLoading || !lesson.hasPlayableContent || !_services.Progress.CanPlay(lesson.prerequisites)) return;
+            if (_services.Navigation.IsLoading || !lesson.hasPlayableContent || !_services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites)) return;
             _services.Audio.PlayTap();
             _services.SelectLesson(lesson.id, lesson.title, mode);
             if (lessonPopup) lessonPopup.Hide();

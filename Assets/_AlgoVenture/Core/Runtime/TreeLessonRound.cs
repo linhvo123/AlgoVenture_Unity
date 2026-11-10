@@ -32,6 +32,8 @@ namespace AlgoVenture.Core
         public IReadOnlyList<int> Lit => Path;
         public IReadOnlyList<int> Output => Result;
         public virtual IReadOnlyList<int> Pending => Array.Empty<int>();
+        public virtual IReadOnlyList<int> VisitFrontier => Pending;
+        public virtual IReadOnlyList<int> PendingAfterVisit(TreeMove move) => Pending;
         public virtual IReadOnlyList<int> Supply => Array.Empty<int>();
         public virtual IEnumerable<int> LayoutSlots => Nodes.Keys.Concat(OpenSlots);
         public virtual IEnumerable<int> OpenSlots => Array.Empty<int>();
@@ -42,8 +44,11 @@ namespace AlgoVenture.Core
         public bool Finished { get; protected set; }
         public abstract string Title { get; }
         public abstract string Instruction { get; }
+        public virtual string Objective => Title;
+        public virtual int? ComparisonValue => null;
         public abstract TreeMove Expected { get; }
         public virtual bool ConcealValues => false;
+        public virtual bool IsValueRevealed(int slot) => !ConcealValues || Lit.Contains(slot);
 
         protected TreeLessonRound(Dictionary<int, int> nodes) => Board = nodes;
 
@@ -74,7 +79,7 @@ namespace AlgoVenture.Core
         }
 
         public static int RoundCount(TreeLessonKind lesson, bool demo) =>
-            demo && (lesson is TreeLessonKind.Basics or TreeLessonKind.Bfs or TreeLessonKind.Search or TreeLessonKind.Insert) ? 1 : 3;
+            demo ? 1 : 3;
 
         public static TreeLessonRound Create(TreeLessonKind lesson, int round, bool demo, Random random)
         {

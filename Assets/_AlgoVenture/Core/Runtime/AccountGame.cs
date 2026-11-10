@@ -17,8 +17,15 @@ namespace AlgoVenture.Core
         Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation);
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
         void Queue(BubbleAttempt attempt);
-        void QueueCompletion(Guid attemptId, string lessonId);
+        void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1);
         Task SyncAsync(bool refresh = false);
+    }
+
+    public sealed class SearchLessonRule
+    {
+        public string Id { get; set; }
+        public bool Published { get; set; }
+        public string[] Prerequisites { get; set; }
     }
 
     public sealed class GameServiceException : Exception

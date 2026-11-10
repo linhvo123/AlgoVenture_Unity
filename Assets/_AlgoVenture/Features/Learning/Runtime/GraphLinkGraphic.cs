@@ -6,21 +6,34 @@ namespace AlgoVenture.Features.Learning
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class GraphLinkGraphic : MaskableGraphic
     {
-        private const int Segments = 20;
+        private const int Segments = 32;
         private Vector2 _from, _control, _to;
-        private bool _arrow;
+        private bool _arrow, _dashed;
         private Color32 _ink;
-        private float _width;
+        private Color32? _rim;
+        private Vector2? _dashPattern;
+        private float _width, _arrowScale;
 
-        internal void Draw(Vector2 from, Vector2 to, Vector2 control, float trim, Color32 ink, float width, bool arrow)
+        internal void Draw(Vector2 from, Vector2 to, Vector2 control, float trim, Color32 ink, float width, bool arrow,
+            Color32? rim = null, bool dashed = false, float arrowScale = 1, Vector2? dashPattern = null)
         {
-            _from = from + (control - from).normalized * trim;
-            _to = to + (control - to).normalized * trim;
+            _from = Trim(from, control, trim);
+            _to = Trim(to, control, trim);
             _control = control;
             _ink = ink;
             _width = width;
             _arrow = arrow;
+            _arrowScale = arrowScale;
+            _rim = rim;
+            _dashed = dashed || dashPattern.HasValue;
+            _dashPattern = dashPattern;
             SetVerticesDirty();
+        }
+
+        private static Vector2 Trim(Vector2 end, Vector2 control, float trim)
+        {
+            Vector2 offset = control - end;
+            return end + Vector2.ClampMagnitude(offset * .98f, trim);
         }
 
         internal Vector2 PointAt(float t)
@@ -49,33 +62,81 @@ namespace AlgoVenture.Features.Learning
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
+            if ((_to - _from).sqrMagnitude < .01f) return;
+            if (_dashed)
+            {
+                DrawDashes(mesh);
+                return;
+            }
+            if (_rim is Color32 rim) DrawStroke(mesh, _width, rim);
+            DrawStroke(mesh, _rim.HasValue ? _width * .62f : _width, _ink);
+            if (_arrow) DrawArrow(mesh);
+        }
+
+        private void DrawStroke(VertexHelper mesh, float width, Color32 color)
+        {
+            int first = mesh.currentVertCount;
             for (int i = 0; i <= Segments; i++)
             {
                 float t = (float)i / Segments;
                 Vector2 tangent = Vector2.Lerp(_control - _from, _to - _control, t).normalized;
-                Vector2 normal = new(-tangent.y, tangent.x);
-                Vector2 point = PointAt(t);
-                Vertex(mesh, point + normal * _width / 2);
-                Vertex(mesh, point - normal * _width / 2);
-                if (i == 0) continue;
-                int index = (i - 1) * 2;
-                mesh.AddTriangle(index, index + 2, index + 1);
-                mesh.AddTriangle(index + 1, index + 2, index + 3);
+                CourseMesh.StrokeSection(mesh, Local(PointAt(t)), new Vector2(-tangent.y, -tangent.x), width, color);
+                if (i > 0) CourseMesh.Join(mesh, first + (i - 1) * 4, 4);
             }
-            if (!_arrow) return;
-            Vector2 forward = (_to - _control).normalized;
-            Vector2 side = new(-forward.y, forward.x);
-            int tip = mesh.currentVertCount;
-            Vertex(mesh, _to);
-            Vertex(mesh, _to - forward * 11 + side * 4.5f);
-            Vertex(mesh, _to - forward * 11 - side * 4.5f);
-            mesh.AddTriangle(tip, tip + 1, tip + 2);
+            CourseMesh.Disc(mesh, Local(_from), width / 2, color);
+            if (!_arrow) CourseMesh.Disc(mesh, Local(_to), width / 2, color);
         }
 
-        private void Vertex(VertexHelper mesh, Vector2 point)
+        private void DrawDashes(VertexHelper mesh)
+        {
+            Vector2 delta = _to - _from;
+            float length = delta.magnitude;
+            Vector2 direction = delta / length;
+            var normal = new Vector2(-direction.y, -direction.x);
+            Vector2 pattern = _dashPattern ?? new Vector2(6, 5);
+            for (float start = 0; start < length; start += pattern.x + pattern.y)
+            {
+                Vector2 a = Local(_from + direction * start);
+                Vector2 b = Local(_from + direction * Mathf.Min(length, start + pattern.x));
+                int index = mesh.currentVertCount;
+                CourseMesh.StrokeSection(mesh, a, normal, _width, _ink);
+                CourseMesh.StrokeSection(mesh, b, normal, _width, _ink);
+                CourseMesh.Join(mesh, index, 4);
+                if (!_dashPattern.HasValue)
+                {
+                    CourseMesh.Disc(mesh, a, _width / 2, _ink);
+                    CourseMesh.Disc(mesh, b, _width / 2, _ink);
+                }
+            }
+        }
+
+        private void DrawArrow(VertexHelper mesh)
+        {
+            Vector2 forward = (_to - _control).normalized;
+            Vector2 side = new(-forward.y, forward.x);
+            var tip = Local(_to);
+            var left = Local(_to + (-forward * 11 + side * 4.5f) * _arrowScale);
+            var right = Local(_to + (-forward * 11 - side * 4.5f) * _arrowScale);
+            var center = (tip + left + right) / 3;
+            int first = mesh.currentVertCount;
+            AddArrowCorner(mesh, tip, center);
+            AddArrowCorner(mesh, left, center);
+            AddArrowCorner(mesh, right, center);
+            AddArrowCorner(mesh, tip, center);
+            mesh.AddTriangle(first, first + 2, first + 4);
+            for (int i = 0; i < 3; i++) CourseMesh.Join(mesh, first + i * 2, 2);
+        }
+
+        private void AddArrowCorner(VertexHelper mesh, Vector2 corner, Vector2 center)
+        {
+            mesh.AddVert(corner, _ink, Vector2.zero);
+            mesh.AddVert(corner + (corner - center).normalized * CourseMesh.Feather, CourseMesh.Clear(_ink), Vector2.zero);
+        }
+
+        private Vector2 Local(Vector2 point)
         {
             Rect rect = rectTransform.rect;
-            mesh.AddVert(new Vector2(rect.xMin + point.x, rect.yMax - point.y), _ink, Vector2.zero);
+            return new Vector2(rect.xMin + point.x, rect.yMax - point.y);
         }
     }
 }

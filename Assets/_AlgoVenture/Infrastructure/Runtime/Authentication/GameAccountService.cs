@@ -88,6 +88,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string directory = Path.Combine(_saveRoot, "accounts", server, userId);
             var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json")));
             ApplyState(progress, state);
+            progress.ApplyGraphRules(await LoadGraphRulesAsync(session, cancellation));
             cancellation.ThrowIfCancellationRequested();
             _directory = directory;
             _progress = progress;
@@ -164,17 +165,24 @@ namespace AlgoVenture.Infrastructure.Authentication
             WritePending(id.ToString() + ".pending.json", attempt);
         }
 
-        public void QueueCompletion(Guid attemptId, string lessonId)
+        public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1)
         {
             if (attemptId == Guid.Empty || string.IsNullOrWhiteSpace(lessonId))
                 throw new ArgumentException("A completion requires an attempt and lesson ID.");
+            if (!ValidCompletionStage(lessonId, stage)) throw new ArgumentOutOfRangeException(nameof(stage));
             WritePending(attemptId.ToString() + ".completion.pending.json", new LessonCompletion
             {
                 ClientAttemptId = attemptId.ToString(),
                 LessonId = lessonId,
-                Stage = 1
+                Stage = stage,
+                AssignmentId = assignmentId
             });
         }
+
+        private static bool ValidCompletionStage(string lessonId, int stage) =>
+            stage == 1 || (lessonId is "linked-list" or LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId
+                or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId)
+                && stage is 2 or 3;
 
         private void WritePending(string filename, object payload)
         {
@@ -234,7 +242,12 @@ namespace AlgoVenture.Infrastructure.Authentication
                         rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
                     }
                 }
-                if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
+                if (refresh)
+                {
+                    await UpdateStateAsync(session, "GET", "/me/state");
+                    var rules = await LoadGraphRulesAsync(session);
+                    if (ReferenceEquals(_session, session)) _progress.ApplyGraphRules(rules);
+                }
                 if (ReferenceEquals(_session, session))
                     SetStatus(Directory.Exists(directory) && Directory.GetFiles(directory, "*.pending.json").Length != 0
                         ? "Đang chờ đồng bộ…" : rejection);
@@ -251,6 +264,26 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
         }
 
+        private async Task<SearchLessonRule[]> LoadGraphRulesAsync(AuthSession session, CancellationToken cancellation = default)
+        {
+            try
+            {
+                var curriculum = await SendAsync<GameCurriculum>("GET", "/curriculum", session, null, cancellation);
+                return curriculum?.Lessons?.Where(lesson => lesson != null && GraphLessonData.TryGetLesson(lesson.Id, out _))
+                    .Select(lesson => new SearchLessonRule
+                    {
+                        Id = lesson.Id,
+                        Published = lesson.Status == "Published",
+                        Prerequisites = lesson.Config?.Prerequisites
+                    }).ToArray();
+            }
+            catch (GameServiceException error) when (error.StatusCode != 401 && error.StatusCode != 403)
+            {
+                // Keep the last curriculum, or the bundled Graph route on a fresh login.
+                return null;
+            }
+        }
+
         private async Task UploadPendingAsync(AuthSession session, string file)
         {
             string payload = File.ReadAllText(file);
@@ -258,7 +291,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var completion = JsonConvert.DeserializeObject<LessonCompletion>(payload, Json);
                 if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
-                    id == Guid.Empty || string.IsNullOrWhiteSpace(completion.LessonId) || completion.Stage != 1)
+                    id == Guid.Empty || string.IsNullOrWhiteSpace(completion.LessonId) || !ValidCompletionStage(completion.LessonId, completion.Stage))
                     throw new JsonSerializationException("Missing completion data.");
                 await UpdateStateAsync(session, "POST", "/me/completions", completion);
                 return;
@@ -302,7 +335,17 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (state.Completed == null || state.Profile == null || string.IsNullOrWhiteSpace(state.Profile.Name))
                 throw new GameServiceException("Máy chủ trả về hồ sơ không hợp lệ.");
-            progress.ApplyServerCompletions(state.Completed.Where(pair => pair.Value).Select(pair => pair.Key));
+            int[] construction = null, traversal = null, linkedSearch = null, linkedInsertion = null, linkedDeletion = null, linkedReversal = null;
+            state.LinkedLevels?.TryGetValue("linked-list", out construction);
+            state.LinkedLevels?.TryGetValue(LinkedTraversal.LessonId, out traversal);
+            state.LinkedLevels?.TryGetValue(LinkedTraversal.SearchLessonId, out linkedSearch);
+            state.LinkedLevels?.TryGetValue(LinkedInsertion.LessonId, out linkedInsertion);
+            state.LinkedLevels?.TryGetValue(LinkedInsertion.DeletionLessonId, out linkedDeletion);
+            state.LinkedLevels?.TryGetValue(LinkedReversal.LessonId, out linkedReversal);
+            progress.ApplyServerCompletions(state.Completed.Where(pair => pair.Value).Select(pair => pair.Key),
+                construction ?? Array.Empty<int>(), traversal ?? Array.Empty<int>(), linkedSearch ?? Array.Empty<int>(),
+                linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>());
+            progress.ApplySearchRules(state.LessonRules);
         }
 
         private async Task UpdateStateAsync(AuthSession session, string method, string path, object body = null,
@@ -399,7 +442,19 @@ namespace AlgoVenture.Infrastructure.Authentication
         private sealed class GameState
         {
             public Dictionary<string, bool> Completed { get; set; }
+            public Dictionary<string, int[]> LinkedLevels { get; set; }
+            public SearchLessonRule[] LessonRules { get; set; }
             public ProfileResponse Profile { get; set; }
+        }
+        private sealed class GameCurriculum
+        {
+            public CurriculumLesson[] Lessons { get; set; }
+        }
+        private sealed class CurriculumLesson
+        {
+            public string Id { get; set; }
+            public string Status { get; set; }
+            public SearchLessonRule Config { get; set; }
         }
         private sealed class ProfileResponse
         {
@@ -414,6 +469,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string ClientAttemptId { get; set; }
             public string LessonId { get; set; }
             public int Stage { get; set; }
+            public string AssignmentId { get; set; }
         }
         private sealed class ApiError { public string Message { get; set; } }
     }

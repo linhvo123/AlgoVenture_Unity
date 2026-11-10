@@ -52,6 +52,8 @@ namespace AlgoVenture.Tests
             }
             Assert.That(run.Visited, Is.EqualTo(order.ToCharArray()));
             Assert.That(run.Finished, Is.True);
+            if (kind == GraphLessonKind.Bfs && level == 2)
+                Assert.That(run.PathFromStart('G'), Is.EqualTo("ABEG".ToCharArray()));
         }
 
         [Test]
@@ -122,18 +124,28 @@ namespace AlgoVenture.Tests
             Assert.That(run.FinalPath(), Is.EqualTo("ACG".ToCharArray()));
         }
 
-        [TestCase(GraphLessonKind.Basics, 12)]
-        [TestCase(GraphLessonKind.Bfs, 14)]
-        [TestCase(GraphLessonKind.Dfs, 8)]
-        [TestCase(GraphLessonKind.Dijkstra, 31)]
-        public void DemoSnapshotsMatchTheDraftLength(GraphLessonKind kind, int count)
+        [TestCase(GraphLessonKind.Basics, 12, 6)]
+        [TestCase(GraphLessonKind.Bfs, 14, 31)]
+        [TestCase(GraphLessonKind.Dfs, 8, 34)]
+        [TestCase(GraphLessonKind.Dijkstra, 31, 12)]
+        public void DemoTracksOperationsSeparatelyFromSnapshots(GraphLessonKind kind, int count, int operations)
         {
             var frames = GraphDemo.Create(kind);
             Assert.That(frames.Count, Is.EqualTo(count));
+            Assert.That(frames[0].Operations, Is.Zero);
+            Assert.That(frames.Last().Operations, Is.EqualTo(operations));
+            Assert.That(frames.Select(frame => frame.Operations), Is.Ordered);
             if (kind == GraphLessonKind.Dijkstra)
             {
                 var comparison = frames.First(frame => frame.Beat == GraphBeat.Compare && frame.Relaxation?.Candidate == 3);
                 Assert.That(comparison.Distance['B'], Is.EqualTo(6));
+                var landing = frames.First(frame => frame.Beat == GraphBeat.Land && frame.Relaxation?.Candidate == 3);
+                var travel = frames.First(frame => frame.Beat == GraphBeat.Travel && frame.Relaxation?.Candidate == 3);
+                Assert.That(comparison.Operations, Is.EqualTo(travel.Operations + 1));
+                Assert.That(landing.Operations, Is.EqualTo(comparison.Operations));
+                Assert.That(landing.Distance['B'], Is.EqualTo(6), "The original distance is visible until the card lands.");
+                Assert.That(frames[frames.ToList().IndexOf(landing) + 1].Distance['B'], Is.EqualTo(3));
+                Assert.That(frames[frames.Count - 2].Wave, Is.True);
                 Assert.That(frames.Last().Path, Is.EqualTo("ACEG".ToCharArray()));
             }
         }

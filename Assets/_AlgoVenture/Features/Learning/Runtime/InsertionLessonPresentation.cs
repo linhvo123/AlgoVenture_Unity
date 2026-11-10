@@ -9,14 +9,15 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class InsertionLesson
     {
-        private readonly Image[] _tiles = new Image[8], _levels = new Image[3], _stars = new Image[3];
+        private readonly Image[] _tiles = new Image[8], _levels = new Image[3];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly Button[] _tileButtons = new Button[8];
-        private RectTransform _board, _guide, _footer, _settings, _result;
+        private RectTransform _board, _guide, _footer, _settings;
+        private LessonResultView _result;
         private TextMeshProUGUI _title, _narration, _clock, _instruction, _feedback, _tempText, _ghostNumber, _relation;
-        private TextMeshProUGUI _stats, _complexity, _position, _resultTitle, _resultTime, _score, _summary, _sync;
-        private Image _temp, _hole, _ghost, _focusCorners, _dropOutline, _badge, _track, _fill, _playIcon, _fox;
-        private Button _back, _restart, _gear, _previous, _play, _next, _speedButton, _sound, _retry, _harder, _map;
+        private TextMeshProUGUI _stats, _complexity, _position;
+        private Image _temp, _hole, _ghost, _focusCorners, _dropOutline, _badge, _track, _fill, _playIcon;
+        private Button _back, _restart, _gear, _previous, _play, _next, _speedButton, _sound;
         private SortGuideArrow _arrow;
         private Sprite _happy, _encouraging;
         private float _width, _height, _tile, _tileHeight, _pitch, _row, _boardWidth, _centerOffset;
@@ -138,22 +139,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BuildResult(Action back)
         {
-            var panel = Modal("Insertion result", out _result);
-            _resultTitle = _view.Text(panel, "Result title", "", 27, true);
-            _fox = Rect(panel, "Cáo").gameObject.AddComponent<Image>();
-            _fox.preserveAspect = true;
-            _fox.raycastTarget = false;
-            for (int i = 0; i < _stars.Length; i++) _stars[i] = _view.Art(panel, "Star " + (i + 1), "icon-star");
-            _resultTime = _view.Text(panel, "Time spent", "", 16, true);
-            _score = _view.Text(panel, "Score", "", 20, true);
-            _summary = _view.Text(panel, "Move summary", "", 16);
-            _sync = _view.Text(panel, "Sync status", "", 13);
-            _retry = _view.Action(panel, "Retry", "Chơi lại", null, () => StartChallenge(_level));
-            _harder = _view.Action(panel, "Increase difficulty", "Tăng độ khó", null, () => StartChallenge(_level + 1));
-            _map = _view.Action(panel, "Continue to map", "Đi tiếp cùng Cáo", null, back);
-            _harder.image.sprite = _map.image.sprite = _view.Sprite("button-hint");
-            Label(_retry).fontSize = Label(_harder).fontSize = Label(_map).fontSize = ActionLabelSize;
-            _result.gameObject.SetActive(false);
+            _result = new LessonResultView(_view, _happy, _encouraging,
+                () => StartChallenge(_level), () => StartChallenge(_level + 1), back);
         }
 
         private void Layout()
@@ -219,7 +206,7 @@ namespace AlgoVenture.Features.Learning
             else _guide.gameObject.SetActive(false);
             if (_motion >= 0) CompleteMotion();
             else RenderBoard();
-            LayoutResult();
+            _result.Layout();
         }
 
         private Vector2 TilePoint(int position)
@@ -354,7 +341,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderDemoControls()
         {
             _narration.text = Frame.Narration;
-            _stats.text = $"Tổng số bước: <b>{_cursor}</b> bước";
+            _stats.text = DemoStepTotal(Frame.Operations);
             _position.text = $"{_cursor + 1} / {_frames.Count}";
             RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));
             _previous.interactable = _cursor > 0;
@@ -394,47 +381,25 @@ namespace AlgoVenture.Features.Learning
         private void RenderSync()
         {
             if (_reportSync)
-                _sync.text = _progress.IsInsertionLevelCompleted(2) ? "Đã đồng bộ tiến độ tài khoản."
+                _result.Sync = _progress.IsInsertionLevelCompleted(2) ? "Đã đồng bộ tiến độ tài khoản."
                     : _account.SyncStatus ?? "Đang đồng bộ tiến độ…";
         }
 
-        private void LayoutResult()
-        {
-            var panel = (RectTransform)_resultTitle.transform.parent;
-            float width = Mathf.Min(510, _width - 26);
-            Center(panel, 0, 0, width, 390);
-            _resultTitle.fontSize = width < 400 ? 22 : 27;
-            Box(_resultTitle.rectTransform, 12, 14, width - 24, 43);
-            for (int i = 0; i < _stars.Length; i++)
-                Box(_stars[i].rectTransform, width / 2 - 90 + i * 63, 60, 54, 54);
-            Box(_fox.rectTransform, 20, 123, 92, 124);
-            Box(_resultTime.rectTransform, 115, 123, width - 130, 26);
-            Box(_score.rectTransform, 115, 152, width - 130, 27);
-            Box(_summary.rectTransform, 115, 179, width - 130, 76);
-            Box(_sync.rectTransform, 12, 252, width - 24, 30);
-            float actionWidth = _harder.gameObject.activeSelf ? (width - 56) / 2 : width - 44;
-            Box(RectOf(_retry), 22, 287, actionWidth, 44);
-            Box(RectOf(_harder), width - 22 - actionWidth, 287, actionWidth, 44);
-            Box(RectOf(_map), 22, 337, width - 44, 44);
-        }
+
 
         private void ShowResult()
         {
-            _resultTitle.text = _timedOut ? "Hết giờ!" : "Xếp xong rồi!";
-            _fox.sprite = _timedOut ? _encouraging : _happy;
-            _fox.enabled = _fox.sprite;
-            int stars = _timedOut ? 0 : _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            for (int i = 0; i < _stars.Length; i++)
-                _stars[i].sprite = _view.Sprite(i < stars ? "icon-star" : "icon-star-empty");
-            _resultTime.text = "Thời gian: " + Clock(Mathf.FloorToInt(_elapsed));
-            _score.text = _timedOut ? "" : $"{Mathf.Max(0, _state.Moves * 100 - _mistakes * 25)} điểm";
-            _summary.text = _timedOut ? "Thử lại nhé! Đưa số cần chèn vào ô tạm trước."
-                : $"Bước đã thực hiện: {_state.Moves}\nLần dịch số: {_state.Shifts}\nLần thử lại: {_mistakes}";
-            _harder.gameObject.SetActive(!_timedOut && _level < 2);
-            _retry.image.sprite = _view.Sprite(_harder.gameObject.activeSelf ? "button-primary" : "button-hint");
-            Label(_map).text = _timedOut ? "Về bản đồ" : "Đi tiếp cùng Cáo";
-            LayoutResult();
-            _result.gameObject.SetActive(true);
+            if (_timedOut)
+            {
+                _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại nhé! Đưa số cần chèn vào ô tạm trước.");
+                return;
+            }
+            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            _result.Show("Xếp xong rồi!", _elapsed, stars, _level < 2, $"{Mathf.Max(0, _state.Moves * 100 - _mistakes * 25)} điểm",
+                "Bạn đã sắp xếp xong dãy số!",
+                ("Bước đã thực hiện", _state.Moves.ToString()),
+                ("Lần dịch số", _state.Shifts.ToString()),
+                ("Lần thử lại", _mistakes.ToString()));
         }
 
         private static string Clock(int seconds) => $"{seconds / 60:00}:{seconds % 60:00}";

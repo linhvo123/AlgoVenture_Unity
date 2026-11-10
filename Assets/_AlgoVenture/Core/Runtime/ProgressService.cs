@@ -17,6 +17,13 @@ namespace AlgoVenture.Core
         public int insertionLevels;
         public int mergeLevels;
         public int quickLevels;
+        public int searchLevels;
+        public int linkedConstructionStages;
+        public int linkedTraversalStages;
+        public int linkedSearchStages;
+        public int linkedInsertionStages;
+        public int linkedDeletionStages;
+        public int linkedReversalStages;
         // Two local difficulty bits per operation. Hard is stored as a lesson completion.
         public int stackLevels;
         public int queueLevels;
@@ -35,6 +42,13 @@ namespace AlgoVenture.Core
             insertionLevels = insertionLevels,
             mergeLevels = mergeLevels,
             quickLevels = quickLevels,
+            searchLevels = searchLevels,
+            linkedConstructionStages = linkedConstructionStages,
+            linkedTraversalStages = linkedTraversalStages,
+            linkedSearchStages = linkedSearchStages,
+            linkedInsertionStages = linkedInsertionStages,
+            linkedDeletionStages = linkedDeletionStages,
+            linkedReversalStages = linkedReversalStages,
             stackLevels = stackLevels,
             queueLevels = queueLevels,
             graphLevels = graphLevels,
@@ -48,7 +62,10 @@ namespace AlgoVenture.Core
             if (guestName == null || guestName.Length > 24 || completedLessonIds == null ||
                 bubbleLevels < 0 || bubbleLevels > 7 || selectionLevels < 0 || selectionLevels > 7 ||
                 insertionLevels < 0 || insertionLevels > 7 || mergeLevels < 0 || mergeLevels > 7 ||
-                quickLevels < 0 || quickLevels > 7 || stackLevels < 0 || stackLevels > 63 ||
+                quickLevels < 0 || quickLevels > 7 || searchLevels < 0 || searchLevels > 15 ||
+                linkedConstructionStages is < 0 or > 7 || linkedTraversalStages is < 0 or > 7 ||
+                linkedSearchStages is < 0 or > 7 || linkedInsertionStages is < 0 or > 7 ||
+                linkedDeletionStages is < 0 or > 7 || linkedReversalStages is < 0 or > 7 || stackLevels < 0 || stackLevels > 63 ||
                 queueLevels < 0 || queueLevels > 63 || graphLevels < 0 || graphLevels > 63)
                 throw new FormatException("Invalid progress data.");
             if (!PlayerProfile.IsValidAvatar(guestAvatarImage) ||
@@ -70,6 +87,8 @@ namespace AlgoVenture.Core
     {
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
+        private SearchLessonRule[] _searchRules;
+        private Dictionary<string, SearchLessonRule> _graphRules;
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
             _snapshot.guestName, "fox", _snapshot.guestAvatarImage, _snapshot.guestPracticeDays);
@@ -124,6 +143,163 @@ namespace AlgoVenture.Core
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             return (_snapshot.quickLevels & (1 << level)) != 0;
+        }
+
+        public int NextSearchLevel(SearchKind kind) => !IsSearchLevelCompleted(kind, 0) ? 0 :
+            !IsSearchLevelCompleted(kind, 1) ? 1 : !IsSearchLevelCompleted(kind, 2) ? 2 : 0;
+
+        public bool IsSearchLevelCompleted(SearchKind kind, int level)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            return level == 2 ? IsCompleted(kind == SearchKind.Linear ? "linear" : "binary")
+                : (_snapshot.searchLevels & (1 << ((int)kind * 2 + level))) != 0;
+        }
+
+        public void CompleteSearchLevel(SearchKind kind, int level, bool guest)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            if (level == 2)
+            {
+                if (!guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+                CompleteLesson(kind == SearchKind.Linear ? "linear" : "binary", recordGuestPractice: true);
+                return;
+            }
+            if (IsSearchLevelCompleted(kind, level)) return;
+            var next = _snapshot.Copy();
+            next.searchLevels |= 1 << ((int)kind * 2 + level);
+            Commit(next);
+        }
+
+        public void ApplySearchRules(SearchLessonRule[] rules)
+        {
+            if (rules == null) return;
+            var linear = Array.Find(rules, rule => rule?.Id == "linear");
+            var binary = Array.Find(rules, rule => rule?.Id == "binary");
+            var construction = Array.Find(rules, rule => rule?.Id == "linked-list");
+            var traversal = Array.Find(rules, rule => rule?.Id == LinkedTraversal.LessonId);
+            var linkedSearch = Array.Find(rules, rule => rule?.Id == LinkedTraversal.SearchLessonId);
+            var linkedInsertion = Array.Find(rules, rule => rule?.Id == LinkedInsertion.LessonId);
+            var linkedDeletion = Array.Find(rules, rule => rule?.Id == LinkedInsertion.DeletionLessonId);
+            var linkedReversal = Array.Find(rules, rule => rule?.Id == LinkedReversal.LessonId);
+            var updated = new[] { linear, binary, construction, traversal, linkedSearch, linkedInsertion, linkedDeletion, linkedReversal };
+            bool changed = _searchRules == null;
+            if (!changed)
+                for (int i = 0; i < updated.Length; i++)
+                {
+                    var before = _searchRules[i];
+                    var after = updated[i];
+                    changed |= before?.Published != after?.Published ||
+                        !System.Linq.Enumerable.SequenceEqual(before?.Prerequisites ?? Array.Empty<string>(),
+                            after?.Prerequisites ?? Array.Empty<string>());
+                }
+            _searchRules = updated;
+            if (changed) Changed?.Invoke();
+        }
+
+        public void ApplyGraphRules(SearchLessonRule[] rules)
+        {
+            if (rules == null) return;
+            var next = new Dictionary<string, SearchLessonRule>(StringComparer.Ordinal);
+            foreach (var rule in rules)
+                if (rule != null && GraphLessonData.TryGetLesson(rule.Id, out _)) next[rule.Id] = rule;
+            bool changed = _graphRules == null || _graphRules.Count != next.Count;
+            if (!changed)
+                foreach (var (id, rule) in next)
+                {
+                    changed |= !_graphRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
+                        !System.Linq.Enumerable.SequenceEqual(rule.Prerequisites ?? Array.Empty<string>(),
+                            previous.Prerequisites ?? Array.Empty<string>());
+                }
+            _graphRules = next;
+            if (changed) Changed?.Invoke();
+        }
+
+        public bool LessonPublished(string id) => GraphLessonData.TryGetLesson(id, out _)
+            ? _graphRules == null || _graphRules.GetValueOrDefault(id)?.Published == true
+            : SearchLessonPublished(id);
+
+        public bool SearchLessonPublished(string id) => _searchRules == null || id switch
+        {
+            "linear" => _searchRules[0]?.Published == true,
+            "binary" => _searchRules[1]?.Published == true,
+            "linked-list" => _searchRules[2]?.Published == true,
+            LinkedTraversal.LessonId => _searchRules[3]?.Published == true,
+            LinkedTraversal.SearchLessonId => _searchRules[4]?.Published == true,
+            LinkedInsertion.LessonId => _searchRules[5]?.Published == true,
+            LinkedInsertion.DeletionLessonId => _searchRules[6]?.Published == true,
+            LinkedReversal.LessonId => _searchRules[7]?.Published == true,
+            _ => true
+        };
+
+        public bool CanPlayLesson(string id, IEnumerable<string> prerequisites)
+        {
+            if (!LessonPublished(id) || !CanPlay(prerequisites)) return false;
+            var rule = id switch
+            {
+                "linear" => _searchRules?[0],
+                "binary" => _searchRules?[1],
+                "linked-list" => _searchRules?[2],
+                LinkedTraversal.LessonId => _searchRules?[3],
+                LinkedTraversal.SearchLessonId => _searchRules?[4],
+                LinkedInsertion.LessonId => _searchRules?[5],
+                LinkedInsertion.DeletionLessonId => _searchRules?[6],
+                LinkedReversal.LessonId => _searchRules?[7],
+                _ when GraphLessonData.TryGetLesson(id, out _) => _graphRules?.GetValueOrDefault(id),
+                _ => null
+            };
+            return rule?.Prerequisites == null || CanPlay(rule.Prerequisites);
+        }
+
+        public bool IsLinkedConstructionStageCompleted(int stage) => IsLinkedStageCompleted("linked-list", stage);
+        public int NextLinkedConstructionStage => NextLinkedStage("linked-list");
+        public void CompleteGuestLinkedConstructionStage(int stage) => CompleteGuestLinkedStage("linked-list", stage);
+
+        public bool IsLinkedStageCompleted(string lessonId, int stage)
+        {
+            if (stage < 1 || stage > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            int stages = lessonId switch
+            {
+                "linked-list" => _snapshot.linkedConstructionStages,
+                LinkedTraversal.LessonId => _snapshot.linkedTraversalStages,
+                LinkedTraversal.SearchLessonId => _snapshot.linkedSearchStages,
+                LinkedInsertion.LessonId => _snapshot.linkedInsertionStages,
+                LinkedInsertion.DeletionLessonId => _snapshot.linkedDeletionStages,
+                LinkedReversal.LessonId => _snapshot.linkedReversalStages,
+                _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
+            };
+            return IsCompleted(lessonId) || (stages & (1 << (stage - 1))) != 0;
+        }
+
+        public int NextLinkedStage(string lessonId)
+        {
+            for (int stage = 1; stage <= 3; stage++)
+                if (!IsLinkedStageCompleted(lessonId, stage)) return stage;
+            return 1;
+        }
+
+        public void CompleteGuestLinkedStage(string lessonId, int stage)
+        {
+            if (IsLinkedStageCompleted(lessonId, stage)) return;
+            if (stage > 1 && !IsLinkedStageCompleted(lessonId, stage - 1))
+                throw new InvalidOperationException("The previous stage must be complete.");
+            var next = _snapshot.Copy();
+            int bit = 1 << (stage - 1);
+            int stages = lessonId switch
+            {
+                LinkedTraversal.LessonId => next.linkedTraversalStages |= bit,
+                LinkedTraversal.SearchLessonId => next.linkedSearchStages |= bit,
+                LinkedInsertion.LessonId => next.linkedInsertionStages |= bit,
+                LinkedInsertion.DeletionLessonId => next.linkedDeletionStages |= bit,
+                LinkedReversal.LessonId => next.linkedReversalStages |= bit,
+                _ => next.linkedConstructionStages |= bit
+            };
+            if (stages == 7)
+            {
+                next.completedLessonIds.Add(lessonId);
+                string day = PlayerProfile.DayKey(DateTime.Now);
+                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
+            }
+            Commit(next);
         }
 
         public bool IsCollectionLevelCompleted(CollectionOperation lesson, int level)
@@ -255,12 +431,21 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        public void ApplyServerCompletions(IEnumerable<string> lessonIds)
+        public void ApplyServerCompletions(IEnumerable<string> lessonIds, IEnumerable<int> linkedConstructionStages = null,
+            IEnumerable<int> linkedTraversalStages = null, IEnumerable<int> linkedSearchStages = null,
+            IEnumerable<int> linkedInsertionStages = null, IEnumerable<int> linkedDeletionStages = null,
+            IEnumerable<int> linkedReversalStages = null)
         {
             var completed = new List<string>(lessonIds);
             completed.Sort(StringComparer.Ordinal);
             var next = _snapshot.Copy();
             next.completedLessonIds = completed;
+            next.linkedConstructionStages = ServerStages("linked-list", linkedConstructionStages, next.linkedConstructionStages);
+            next.linkedTraversalStages = ServerStages(LinkedTraversal.LessonId, linkedTraversalStages, next.linkedTraversalStages);
+            next.linkedSearchStages = ServerStages(LinkedTraversal.SearchLessonId, linkedSearchStages, next.linkedSearchStages);
+            next.linkedInsertionStages = ServerStages(LinkedInsertion.LessonId, linkedInsertionStages, next.linkedInsertionStages);
+            next.linkedDeletionStages = ServerStages(LinkedInsertion.DeletionLessonId, linkedDeletionStages, next.linkedDeletionStages);
+            next.linkedReversalStages = ServerStages(LinkedReversal.LessonId, linkedReversalStages, next.linkedReversalStages);
             // The server stores the lesson completion, while the first two difficulties are device-local.
             next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
             next.selectionLevels = (next.selectionLevels & 3) | (completed.Contains("selection") ? 4 : 0);
@@ -272,9 +457,25 @@ namespace AlgoVenture.Core
                 next.insertionLevels == _snapshot.insertionLevels &&
                 next.mergeLevels == _snapshot.mergeLevels &&
                 next.quickLevels == _snapshot.quickLevels &&
+                next.linkedConstructionStages == _snapshot.linkedConstructionStages &&
+                next.linkedTraversalStages == _snapshot.linkedTraversalStages &&
+                next.linkedSearchStages == _snapshot.linkedSearchStages &&
+                next.linkedInsertionStages == _snapshot.linkedInsertionStages &&
+                next.linkedDeletionStages == _snapshot.linkedDeletionStages &&
+                next.linkedReversalStages == _snapshot.linkedReversalStages &&
                 _snapshot.completedLessonIds.Count == completed.Count &&
                 _snapshot.completedLessonIds.TrueForAll(completed.Contains)) return;
             Commit(next);
+
+            int ServerStages(string id, IEnumerable<int> stages, int previous)
+            {
+                if (completed.Contains(id)) return 7;
+                if (stages == null) return previous;
+                int mask = 0;
+                foreach (int stage in stages)
+                    if (stage is >= 1 and <= 3) mask |= 1 << (stage - 1);
+                return mask;
+            }
         }
 
         public void CompleteSelectionLevel(int level, bool guest)

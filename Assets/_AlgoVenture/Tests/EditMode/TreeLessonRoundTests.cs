@@ -49,7 +49,15 @@ namespace AlgoVenture.Tests
             Assert.That(state.Pending, Is.Empty);
             foreach (int slot in order)
             {
-                Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, slot)), Is.True);
+                int count = state.Output.Count;
+                foreach (int other in state.Nodes.Keys.Where(node => node != slot))
+                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, other)), Is.False, $"Slot {other} before {slot}");
+                Assert.That(state.Output.Count, Is.EqualTo(count));
+                Assert.That(state.VisitFrontier.Last(), Is.EqualTo(slot));
+                var move = new TreeMove(TreeMoveKind.Visit, slot);
+                var next = state.PendingAfterVisit(move);
+                Assert.That(state.TryApply(move), Is.True);
+                Assert.That(state.Pending, Is.EqualTo(next));
                 Assert.That(state.Output.Last(), Is.EqualTo(state.Nodes[slot]));
                 Assert.That(state.Pending.Distinct().Count(), Is.EqualTo(state.Pending.Count));
                 if (!state.Finished) Assert.That(state.Pending.Last(), Is.EqualTo(state.Expected.Slot));
@@ -57,19 +65,83 @@ namespace AlgoVenture.Tests
             Assert.That(state.Output, Is.EqualTo(order.Select(slot => state.Nodes[slot])));
         }
 
+        [TestCase(TreeLessonKind.Delete, 0)]
+        [TestCase(TreeLessonKind.Delete, 1)]
+        [TestCase(TreeLessonKind.Delete, 2)]
+        [TestCase(TreeLessonKind.Insert, 0)]
+        [TestCase(TreeLessonKind.Insert, 1)]
+        [TestCase(TreeLessonKind.Insert, 2)]
+        public void BstEditsRevealOnlyVisitedAndPlacedValues(TreeLessonKind lesson, int round)
+        {
+            var state = TreeLessonRound.Create(lesson, round, false, new Random(8));
+            var revealed = new HashSet<int>();
+            Assert.That(state.ConcealValues, Is.True);
+            Assert.That(state.Nodes.Keys.Any(state.IsValueRevealed), Is.False);
+            while (!state.Finished)
+            {
+                var move = state.Expected;
+                if (move.Kind == TreeMoveKind.Visit)
+                {
+                    int wrong = state.Nodes.Keys.First(slot => slot != move.Slot);
+                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, wrong)), Is.False);
+                    revealed.Add(state.Nodes[move.Slot]);
+                }
+                if (move.Kind == TreeMoveKind.Replace)
+                {
+                    Assert.That(state.IsValueRevealed(move.Slot), Is.False);
+                    revealed.Add(state.Nodes[move.Item]);
+                }
+                if (move.Kind == TreeMoveKind.Place)
+                {
+                    Assert.That(state.IsValueRevealed(move.Slot), Is.False);
+                    revealed.Add(move.Item);
+                }
+                Assert.That(state.TryApply(move), Is.True);
+                foreach (var (slot, value) in state.Nodes)
+                    Assert.That(state.IsValueRevealed(slot), Is.EqualTo(revealed.Contains(value)));
+            }
+
+            if (round < TreeLessonRound.RoundCount(lesson, true))
+            {
+                var demo = TreeLessonRound.Create(lesson, round, true, new Random(8));
+                Assert.That(demo.Nodes.Keys.All(demo.IsValueRevealed), Is.True);
+            }
+        }
+
         [TestCase(0, 3)]
         [TestCase(1, 5)]
         [TestCase(2, 7)]
-        public void BfsVisitsFrontBeforeLaterNodes(int round, int size)
+        public void BfsAcceptsAnyUnvisitedNodeInTheCurrentLevel(int round, int size)
         {
             var state = TreeLessonRound.Create(TreeLessonKind.Bfs, round, false, new Random(8));
-            for (int i = 0; i < size; i++)
+            var visited = new List<int>();
+            var levels = Enumerable.Range(0, size).GroupBy(BinaryTreeSlots.Depth);
+            foreach (var level in levels)
+            foreach (int slot in level.Reverse())
             {
-                if (i + 1 < size) Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, i + 1)), Is.False);
-                Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, i)), Is.True);
-                if (!state.Finished) Assert.That(state.Pending[0], Is.EqualTo(i + 1));
+                var eligible = level.Except(visited).ToArray();
+                Assert.That(state.VisitFrontier, Is.EqualTo(eligible));
+                foreach (int deeper in state.Nodes.Keys.Where(node => BinaryTreeSlots.Depth(node) > level.Key))
+                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, deeper)), Is.False);
+                var move = new TreeMove(TreeMoveKind.Visit, slot);
+                var pendingAfter = state.PendingAfterVisit(move);
+                Assert.That(state.VisitFrontier, Is.EqualTo(eligible), "Preview must leave the active level unchanged.");
+                Assert.That(state.TryApply(move), Is.True);
+                Assert.That(state.TryApply(move), Is.False);
+                Assert.That(state.Pending, Is.EqualTo(pendingAfter));
+                visited.Add(slot);
             }
-            Assert.That(state.Output, Is.EqualTo(Enumerable.Range(0, size).Select(slot => state.Nodes[slot])));
+            Assert.That(state.Finished, Is.True);
+            Assert.That(state.Output, Is.EqualTo(visited.Select(slot => state.Nodes[slot])));
+        }
+
+        [Test]
+        public void BfsDemoKeepsItsLeftToRightExample()
+        {
+            var state = TreeLessonRound.Create(TreeLessonKind.Bfs, 0, true, new Random(8));
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, 0)), Is.True);
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, 2)), Is.False);
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, 1)), Is.True);
         }
 
         [Test]
@@ -108,6 +180,48 @@ namespace AlgoVenture.Tests
             Assert.That(state.Finished, Is.True);
             Assert.That(state.Nodes[9], Is.EqualTo(child));
             Assert.That(state.Nodes.ContainsKey(20), Is.False);
+        }
+
+        [TestCase(TreeLessonKind.Basics)]
+        [TestCase(TreeLessonKind.Dfs)]
+        [TestCase(TreeLessonKind.Bfs)]
+        [TestCase(TreeLessonKind.Search)]
+        [TestCase(TreeLessonKind.Insert)]
+        [TestCase(TreeLessonKind.Delete)]
+        public void DemoCuesReplayOneExampleWithoutApplyingThePreviewSteps(TreeLessonKind kind)
+        {
+            Assert.That(TreeLessonRound.RoundCount(kind, true), Is.EqualTo(1));
+            Assert.That(TreeLessonRound.RoundCount(kind, false), Is.EqualTo(3));
+            var sample = TreeLessonRound.Create(kind, 0, true, new Random(1));
+            var replay = TreeLessonRound.Create(kind, 0, true, new Random(2));
+            var steps = TreeDemoStep.Build(kind, sample);
+
+            Assert.That(steps.Any(step => !step.Commits), Is.True);
+            foreach (var step in steps)
+            {
+                Assert.That(replay.Finished, Is.False);
+                Assert.That(replay.Expected.Matches(step.Move), Is.True);
+                if (step.Commits)
+                {
+                    int expected = kind == TreeLessonKind.Basics && step.Move.Kind == TreeMoveKind.Place
+                        ? BinaryTreeSlots.Depth(step.Move.Slot) + 1 : 1;
+                    Assert.That(step.Operations, Is.EqualTo(expected));
+                    Assert.That(replay.TryApply(step.Move), Is.True);
+                }
+                else Assert.That(step.Operations, Is.Zero);
+            }
+            Assert.That(replay.Finished, Is.True);
+            Assert.That(replay.Nodes, Is.EquivalentTo(sample.Nodes));
+            Assert.That(replay.Output, Is.EqualTo(sample.Output));
+        }
+
+        [Test]
+        public void DfsDemoShowsTheReturnThroughParentsWithoutRecordingThemAgain()
+        {
+            var sample = TreeLessonRound.Create(TreeLessonKind.Dfs, 0, true, new Random(1));
+            var steps = TreeDemoStep.Build(TreeLessonKind.Dfs, sample);
+            Assert.That(steps.Any(step => step.Cue == TreeDemoCue.Follow && step.From == 1 && step.To == 0), Is.True);
+            Assert.That(sample.Output, Is.EqualTo(new[] { 40, 20, 10, 30, 60 }));
         }
 
         private static void AssertBst(IReadOnlyDictionary<int, int> nodes, int slot, int low, int high)

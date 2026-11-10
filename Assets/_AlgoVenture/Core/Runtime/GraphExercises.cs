@@ -60,11 +60,21 @@ namespace AlgoVenture.Core
         private readonly Queue<char> _discovering = new();
         public IReadOnlyList<char> Waiting => _waiting;
         public IReadOnlyList<char> Visited => _visited;
+        public int Operations { get; private set; }
         public char Current { get; private set; }
         public char Next => _waiting.Count == 0 ? '\0' : DepthFirst ? _waiting[_waiting.Count - 1] : _waiting[0];
         public bool Finished => _visited.Count == Board.Vertices.Count;
         public bool HasDiscovery => _discovering.Count > 0;
         public char ParentOf(char id) => _parent.GetValueOrDefault(id);
+        public string[] DiscoveryEdges() => Board.Edges.Where(edge =>
+            ParentOf(edge.To) == edge.From || ParentOf(edge.From) == edge.To).Select(edge => edge.Id).ToArray();
+
+        public char[] PathFromStart(char vertex)
+        {
+            var path = new Stack<char>();
+            for (char at = vertex; at != '\0'; at = ParentOf(at)) path.Push(at);
+            return path.Count > 0 && path.Peek() == 'A' ? path.ToArray() : Array.Empty<char>();
+        }
 
         public char[] RouteTo(char target)
         {
@@ -96,12 +106,19 @@ namespace AlgoVenture.Core
             _waiting.RemoveAt(DepthFirst ? _waiting.Count - 1 : 0);
             _visited.Add(id);
             Current = id;
-            var neighbors = Board.From(id).Select(edge => edge.Other(id)).Where(next => !_visited.Contains(next));
+            Operations++;
+            var neighbors = new List<char>();
+            foreach (var edge in Board.From(id))
+            {
+                Operations++;
+                char next = edge.Other(id);
+                if (!_visited.Contains(next)) neighbors.Add(next);
+            }
             if (DepthFirst)
             {
-                var found = neighbors.Reverse().ToArray();
-                _waiting.RemoveAll(found.Contains);
-                foreach (char next in found) AddWaiting(next);
+                neighbors.Reverse();
+                _waiting.RemoveAll(neighbors.Contains);
+                foreach (char next in neighbors) AddWaiting(next);
             }
             else
                 foreach (char next in neighbors.Where(next => !_waiting.Contains(next)))
@@ -121,6 +138,7 @@ namespace AlgoVenture.Core
         {
             _waiting.Add(next);
             _parent[next] = Current;
+            Operations++;
         }
     }
 

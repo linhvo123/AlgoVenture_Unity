@@ -83,8 +83,8 @@ namespace AlgoVenture.Features.Learning
             CancelPointer();
             _audio.Stop();
             _settings.gameObject.SetActive(false);
-            _result.gameObject.SetActive(false);
-            _sync.text = "";
+            _result.Hide();
+            _result.Sync = "";
             Layout();
         }
 
@@ -370,7 +370,7 @@ namespace AlgoVenture.Features.Learning
             catch (Exception error)
             {
                 Debug.LogWarning("Could not save Quick Sort progress (" + error.GetType().Name + ").");
-                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
         }
 

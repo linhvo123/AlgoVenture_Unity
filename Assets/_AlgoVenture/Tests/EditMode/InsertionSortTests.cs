@@ -15,10 +15,20 @@ namespace AlgoVenture.Tests
             Assert.That(frames[3].Guide, Is.EqualTo(InsertionGuide.Lift));
             Assert.That(frames[5].Guide, Is.EqualTo(InsertionGuide.Shift));
             Assert.That(frames[7].Guide, Is.EqualTo(InsertionGuide.Insert));
+            Assert.That(frames.Take(9).Select(frame => frame.Operations), Is.EqualTo(new[] { 0, 1, 1, 1, 2, 2, 3, 3, 4 }));
+            Assert.That(frames.Last().Operations, Is.EqualTo(24));
             Assert.That(frames[0].State.Items.Select(item => item.Value.Value), Is.EqualTo(new[] { 8, 3, 6, 2, 5 }));
             Assert.That(frames.Last().State.Items.Select(item => item.Value.Value), Is.EqualTo(new[] { 2, 3, 5, 6, 8 }));
             var duplicates = InsertionSort.Demonstrate(new[] { 3, 3, -2, 0, -2, 1 }).Last().State;
             Assert.That(duplicates.Items.Select(item => item.Value.Id), Is.EqualTo(new[] { 2, 4, 3, 5, 0, 1 }));
+        }
+
+        [Test]
+        public void DemoCountsOnlyComparisonsForAlreadySortedInput()
+        {
+            var frames = InsertionSort.Demonstrate(new[] { 1, 2, 2, 3 });
+            Assert.That(frames.Last().Operations, Is.EqualTo(3));
+            Assert.That(frames.Last().State.Moves, Is.Zero);
         }
 
         [Test]

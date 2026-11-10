@@ -91,9 +91,10 @@ namespace AlgoVenture.Features.Learning
             _rebuildAfterLanding = _movingLayers = false;
             _hover = _selected = _wrong = -1;
             ClearDrag();
-            _feedback.text = _sync.text = "";
+            _feedback.text = "";
+            _result.Sync = "";
             _settings.gameObject.SetActive(false);
-            _result.gameObject.SetActive(false);
+            _result.Hide();
             BuildChallengeGroups();
             Layout();
         }
@@ -343,7 +344,7 @@ namespace AlgoVenture.Features.Learning
             catch (Exception error)
             {
                 Debug.LogWarning("Could not save Merge Sort progress (" + error.GetType().Name + ").");
-                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
         }
 

@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using static AlgoVenture.Features.Learning.BubbleLessonView;
+
+namespace AlgoVenture.Features.Learning
+{
+    internal sealed class LessonResultView
+    {
+        private readonly BubbleLessonView _ui;
+        private readonly RectTransform _overlay, _panel;
+        private readonly TextMeshProUGUI _title, _time, _metric, _note, _sync;
+        private readonly Image _fox;
+        private readonly Image[] _stars = new Image[3];
+        private readonly Button _retry, _next, _map;
+        private readonly Sprite _happy, _encouraging;
+        private readonly bool _companionOnSuccess;
+        private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Value)> _rows = new();
+        private int _rowCount;
+
+        internal bool IsOpen => _overlay.gameObject.activeSelf;
+        internal string Note
+        {
+            get => _note.text;
+            set
+            {
+                _note.text = value ?? "";
+                if (IsOpen) Layout();
+            }
+        }
+
+        internal string Sync
+        {
+            set
+            {
+                _sync.text = value ?? "";
+                if (IsOpen) Layout();
+            }
+        }
+
+        internal LessonResultView(BubbleLessonView ui, Sprite happy, Sprite encouraging,
+            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool companionOnSuccess = true)
+        {
+            _ui = ui;
+            _happy = happy;
+            _encouraging = encouraging;
+            _companionOnSuccess = companionOnSuccess;
+            _overlay = Rect(ui.Stage.parent, "Kết quả");
+            Stretch(_overlay);
+            _overlay.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
+            _panel = ui.Art(_overlay, "Khung kết quả", "panel", true).rectTransform;
+            _title = Text("Tiêu đề kết quả", 28, bold: true);
+            _title.alignment = TextAlignmentOptions.Center;
+            _time = Text("Thời gian", 16);
+            _metric = Text("Điểm hoặc độ chính xác", 21, bold: true);
+            _note = Text("Thông báo", 15);
+            _sync = Text("Đồng bộ", 13);
+            _sync.alignment = TextAlignmentOptions.Center;
+            _fox = Rect(_panel, "Cáo").gameObject.AddComponent<Image>();
+            _fox.raycastTarget = false;
+            _fox.preserveAspect = true;
+            for (int i = 0; i < _stars.Length; i++)
+                _stars[i] = ui.Art(_panel, $"Sao {i + 1}", "icon-star");
+            _retry = ui.Action(_panel, "Chơi lại", "Chơi lại", "icon-replay", retry);
+            _next = ui.Action(_panel, nextLabel, nextLabel, "icon-next", next);
+            _map = ui.Action(_panel, "Về bản đồ", "Về bản đồ", "icon-back", back);
+            Hide();
+        }
+
+        private TextMeshProUGUI Text(string name, float size, bool bold = false)
+        {
+            var label = _ui.Text(_panel, name, "", size, bold);
+            label.color = Color.black;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            return label;
+        }
+
+        internal void Show(string title, float elapsed, int stars, bool next, string metric = null, string note = null,
+            params (string Label, string Value)[] statistics)
+        {
+            _title.text = title;
+            int seconds = Mathf.FloorToInt(elapsed);
+            _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
+            _metric.text = metric ?? "";
+            _note.text = note ?? "";
+            _fox.sprite = stars > 0 || !_encouraging ? _happy : _encouraging;
+            _fox.enabled = _fox.sprite && (stars == 0 || _companionOnSuccess);
+            for (int i = 0; i < _stars.Length; i++)
+                _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
+
+            _rowCount = statistics.Length;
+            while (_rows.Count < _rowCount)
+            {
+                var value = Text("Giá trị", 15, bold: true);
+                value.alignment = TextAlignmentOptions.MidlineRight;
+                _rows.Add((Text("Thống kê", 15), value));
+            }
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var row = _rows[i];
+                bool visible = i < _rowCount;
+                row.Label.gameObject.SetActive(visible);
+                row.Value.gameObject.SetActive(visible);
+                if (!visible) continue;
+                row.Label.text = statistics[i].Label;
+                row.Value.text = statistics[i].Value;
+            }
+
+            Label(_retry).text = stars > 0 ? "Chơi lại" : "Thử lại";
+            _next.gameObject.SetActive(next);
+            _next.interactable = true;
+            _overlay.gameObject.SetActive(true);
+            Layout();
+        }
+
+        internal void Hide() => _overlay.gameObject.SetActive(false);
+        internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
+
+        internal void Layout()
+        {
+            if (!IsOpen) return;
+            Vector2 available = _overlay.rect.size;
+            if (available.x <= 0 || available.y <= 24) return;
+            bool portrait = available.x / available.y < .95f;
+            float layoutWidth = portrait ? 390 : Mathf.Clamp(available.x, 740, 1440);
+            float scale = Mathf.Min(available.x / layoutWidth, available.y / (portrait ? 565 : 440));
+            float layoutHeight = available.y / scale;
+            float width = Mathf.Min(620, layoutWidth - 28);
+            bool compact = width < 400;
+            float edge = compact ? 18 : 27;
+            float bodyTop = compact ? 142 : 151;
+            float detailX = compact ? 99 : 142;
+            float detailWidth = width - detailX - edge;
+            _title.fontSize = compact ? 22 : 28;
+            Box(_title.rectTransform, 16, 18, width - 32, 48);
+            float star = compact ? 46 : 57;
+            for (int i = 0; i < _stars.Length; i++)
+                Box(_stars[i].rectTransform, width / 2 - star * 1.5f - 12 + (star + 12) * i, 78, star, star);
+            Box(_fox.rectTransform, edge, bodyTop + 26, compact ? 66 : 86, compact ? 90 : 116);
+            Box(_time.rectTransform, detailX, bodyTop, detailWidth, 28);
+            float y = bodyTop + 28;
+            _metric.gameObject.SetActive(!string.IsNullOrEmpty(_metric.text));
+            if (_metric.gameObject.activeSelf)
+                y += LayoutMessage(_metric, detailX, y, detailWidth, 32) + 4;
+            for (int i = 0; i < _rowCount; i++)
+            {
+                var row = _rows[i];
+                float valueWidth = Mathf.Clamp(row.Value.GetPreferredValues(row.Value.text).x + 4, 32, detailWidth * .4f);
+                float height = Mathf.Max(24, row.Label.GetPreferredValues(row.Label.text,
+                    detailWidth - valueWidth - 8, float.PositiveInfinity).y + 4);
+                Box(row.Label.rectTransform, detailX, y, detailWidth - valueWidth - 8, height);
+                Box(row.Value.rectTransform, detailX + detailWidth - valueWidth, y, valueWidth, height);
+                y += height;
+            }
+            if (!string.IsNullOrEmpty(_note.text))
+            {
+                y += 10;
+                y += LayoutMessage(_note, detailX, y, detailWidth);
+            }
+            float buttonsTop = Mathf.Max(compact ? 316 : 358, y + 20);
+            if (!string.IsNullOrEmpty(_sync.text))
+            {
+                y = Mathf.Max(y + 8, bodyTop + (compact ? 115 : 135));
+                buttonsTop = Mathf.Max(buttonsTop, y + LayoutMessage(_sync, edge, y, width - 2 * edge) + 10);
+            }
+
+            float heightWithActions = buttonsTop + 154;
+            Center(_panel, 0, 0, width, heightWithActions);
+            _panel.localScale = Vector3.one * (scale * Mathf.Min(1, (layoutHeight - 24) / heightWithActions));
+            float buttonWidth = width - 2 * edge;
+            float half = (buttonWidth - 12) / 2;
+            LayoutButton(_retry, edge, buttonsTop, _next.gameObject.activeSelf ? half : buttonWidth, 51);
+            LayoutButton(_next, edge + half + 12, buttonsTop, half, 51);
+            LayoutButton(_map, edge, buttonsTop + 63, buttonWidth, 56, leftAligned: true);
+        }
+
+        private static float LayoutMessage(TextMeshProUGUI label, float x, float y, float width, float minimumHeight = 24)
+        {
+            float height = Mathf.Max(minimumHeight, label.GetPreferredValues(label.text, width, float.PositiveInfinity).y + 4);
+            Box(label.rectTransform, x, y, width, height);
+            return height;
+        }
+
+        private static void LayoutButton(Button button, float x, float y, float width, float height, bool leftAligned = false)
+        {
+            const float iconSize = 20, gap = 8, fontSize = 16;
+            float padding = width < 180 ? 6 : 14;
+            Box(RectOf(button), x, y, width, height);
+            var label = Label(button);
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            label.fontSize = fontSize;
+            float available = width - padding * 2 - iconSize - gap;
+            float preferred = label.GetPreferredValues(label.text).x;
+            if (preferred + 2 > available)
+                label.fontSize = Mathf.Max(12, fontSize * (available - 2) / preferred);
+            float textWidth = Mathf.Min(label.GetPreferredValues(label.text).x + 2, available);
+            float left = leftAligned ? padding + 6 : (width - iconSize - gap - textWidth) / 2;
+            Box((RectTransform)button.transform.Find("Icon"), left, (height - iconSize) / 2 - 2, iconSize, iconSize);
+            Box(label.rectTransform, left + iconSize + gap, 0, textWidth, height - 4);
+        }
+    }
+}
+

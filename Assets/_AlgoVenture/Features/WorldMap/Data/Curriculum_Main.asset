@@ -20,13 +20,13 @@ MonoBehaviour:
       title: Linear Search
       branch: Search
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: binary
       title: Binary Search
       branch: Search
       prerequisites:
       - linear
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: bubble
       title: Bubble Sort
       branch: Sort
@@ -69,20 +69,20 @@ MonoBehaviour:
       title: Construction
       branch: Basics
       prerequisites: []
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: linked-traversal
       title: Traversal
       branch: Basics
       prerequisites:
       - linked-list
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: linked-search
       title: Search
       branch: Basics
       prerequisites:
       - linked-list
       - linked-traversal
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: linked-insertion
       title: Insertion
       branch: Operations
@@ -90,7 +90,7 @@ MonoBehaviour:
       - linked-list
       - linked-traversal
       - linked-search
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: linked-deletion
       title: Deletion
       branch: Operations
@@ -99,7 +99,7 @@ MonoBehaviour:
       - linked-traversal
       - linked-search
       - linked-insertion
-      hasPlayableContent: 0
+      hasPlayableContent: 1
     - id: linked-reversal
       title: Reversal
       branch: Operations
@@ -109,7 +109,7 @@ MonoBehaviour:
       - linked-search
       - linked-insertion
       - linked-deletion
-      hasPlayableContent: 0
+      hasPlayableContent: 1
   - id: stack
     title: Stack
     lessons:

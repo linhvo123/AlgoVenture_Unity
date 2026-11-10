@@ -13,6 +13,7 @@ namespace AlgoVenture.Core
         private readonly bool _demo;
         private readonly int _round;
         private readonly int[] _targets, _layout;
+        private readonly HashSet<int> _revealedValues;
         private int _task, _pathIndex, _hole = -1, _successor, _replacement;
         private bool _replaceWithSuccessor;
         private Phase _phase;
@@ -28,16 +29,27 @@ namespace AlgoVenture.Core
             _demo = demo;
             _targets = plan.Targets;
             _layout = plan.Layout;
+            if (!demo && (lesson is TreeLessonKind.Insert or TreeLessonKind.Delete)) _revealedValues = new HashSet<int>();
         }
 
         private int Target => _targets[_task];
-        public override bool ConcealValues => _lesson == TreeLessonKind.Search && !_demo;
+        private int DeletionCase => _demo ? 2 : _round;
+        public override bool ConcealValues => !_demo;
+        public override bool IsValueRevealed(int slot) => _revealedValues == null ? base.IsValueRevealed(slot) :
+            Board.TryGetValue(slot, out int value) && _revealedValues.Contains(value);
         public override string Title => _lesson switch
         {
             TreeLessonKind.Search => "Tìm " + Target,
             TreeLessonKind.Insert => "Thêm " + Target,
-            _ => _round switch { 0 => "Xóa nút lá", 1 => "Xóa nút có một con", _ => "Xóa nút có hai con" }
+            _ => DeletionCase switch { 0 => "Xóa nút lá", 1 => "Xóa nút có một con", _ => "Xóa nút có hai con" }
         };
+        public override string Objective => _lesson switch
+        {
+            TreeLessonKind.Insert => $"Thêm {Target} · {_task + 1}/{_targets.Length}",
+            TreeLessonKind.Delete => $"Xóa {Target} · {(DeletionCase == 0 ? "Nút lá" : DeletionCase == 1 ? "Nút có một con" : "Nút có hai con")}",
+            _ => Title
+        };
+        public override int? ComparisonValue => _phase == Phase.Search ? Target : null;
 
         public override string Instruction => _phase switch
         {
@@ -56,6 +68,7 @@ namespace AlgoVenture.Core
         public override IEnumerable<int> LayoutSlots => _layout.Concat(base.LayoutSlots).Distinct();
         public override IEnumerable<int> OpenSlots => _phase switch
         {
+            Phase.Insert when _demo => new[] { Expected.Slot },
             Phase.Insert => new[] { Left(Cursor), Right(Cursor) }.Where(slot => !Board.ContainsKey(slot)),
             Phase.Successor or Phase.Replace => new[] { _hole },
             _ => Array.Empty<int>()
@@ -80,6 +93,8 @@ namespace AlgoVenture.Core
                     break;
                 case TreeMoveKind.Place:
                     Board.Add(move.Slot, move.Item);
+                    _revealedValues?.Add(move.Item);
+                    if (_demo) Path.Add(move.Slot);
                     Cursor = move.Slot;
                     if (_task == _targets.Length - 1) Finish();
                     else
@@ -104,6 +119,7 @@ namespace AlgoVenture.Core
         {
             Cursor = slot;
             Path.Add(slot);
+            _revealedValues?.Add(Board[slot]);
             if (_phase == Phase.Successor)
             {
                 if (Board.ContainsKey(Left(slot))) _successor = Left(slot);
@@ -145,6 +161,8 @@ namespace AlgoVenture.Core
 
         private void Replace(int source)
         {
+            // A revealed value stays visible when the node moves to a different slot.
+            _revealedValues?.Add(Board[source]);
             if (!_replaceWithSuccessor)
             {
                 Promote(Board, source, _hole);
@@ -177,9 +195,7 @@ namespace AlgoVenture.Core
                 var sample = Reference(50, 25, 75, 10, 35, 60, 90);
                 if (lesson == TreeLessonKind.Search) return (sample, new[] { 35 }, sample.Keys.ToArray());
                 if (lesson == TreeLessonKind.Insert) return (sample, new[] { 30 }, sample.Keys.Concat(new[] { 9, 10 }).ToArray());
-                if (round >= 1) sample.Remove(3);
-                if (round == 2) Promote(sample, 4, 1);
-                return (sample, new[] { new[] { 10, 25, 50 }[round] }, sample.Keys.ToArray());
+                return (sample, new[] { 50 }, sample.Keys.ToArray());
             }
 
             int[] shape, extra = Array.Empty<int>();

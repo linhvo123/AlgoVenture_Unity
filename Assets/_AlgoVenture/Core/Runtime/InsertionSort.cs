@@ -13,13 +13,15 @@ namespace AlgoVenture.Core
         public string Narration { get; }
         public InsertionGuide Guide { get; }
         public bool Moved { get; }
+        public int Operations { get; }
 
-        internal InsertionFrame(InsertionSort state, string narration, InsertionGuide guide, bool moved)
+        internal InsertionFrame(InsertionSort state, string narration, InsertionGuide guide, bool moved, int operations)
         {
             State = state;
             Narration = narration;
             Guide = guide;
             Moved = moved;
+            Operations = operations;
         }
     }
 
@@ -143,11 +145,13 @@ namespace AlgoVenture.Core
         {
             var sort = new InsertionSort(input, false);
             var frames = new List<InsertionFrame>();
+            int comparisons = 0;
             void Add(string text, InsertionGuide guide = InsertionGuide.None, bool moved = false) =>
-                frames.Add(new InsertionFrame(new InsertionSort(sort), text, guide, moved));
+                frames.Add(new InsertionFrame(new InsertionSort(sort), text, guide, moved, comparisons + sort.Moves));
 
             void Compare(BubbleItem left, BubbleItem key)
             {
+                comparisons++;
                 Add($"So sánh {left.Value} với {key.Value}.", InsertionGuide.Compare);
                 Add(left.Value > key.Value ? "Số bên trái lớn hơn. Dịch sang phải để nhường chỗ."
                     : "Số bên trái nhỏ hơn hoặc bằng. Có thể giữ nguyên thứ tự.", InsertionGuide.Explain);

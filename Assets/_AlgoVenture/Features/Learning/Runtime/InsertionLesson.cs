@@ -77,9 +77,9 @@ namespace AlgoVenture.Features.Learning
             ClearDrag();
             Array.Clear(_green, 0, _green.Length);
             _feedback.text = "";
-            _sync.text = "";
+            _result.Sync = "";
             _settings.gameObject.SetActive(false);
-            _result.gameObject.SetActive(false);
+            _result.Hide();
             Layout();
             if (_state.Finished) CompleteMotion();
             else Sound("tap");
@@ -330,7 +330,7 @@ namespace AlgoVenture.Features.Learning
             catch (Exception error)
             {
                 Debug.LogWarning("Could not save Insertion Sort progress (" + error.GetType().Name + ").");
-                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
         }
 

@@ -82,9 +82,9 @@ namespace AlgoVenture.Features.Learning
             _landed = _model.Finished ? _model.SettledCount : 0;
             _selected = _wrong = _hover = -1;
             ClearDrag();
-            _sync.text = "";
+            _result.Sync = "";
             _settings.gameObject.SetActive(false);
-            _result.gameObject.SetActive(false);
+            _result.Hide();
             _guide.gameObject.SetActive(false);
             Layout();
             if (_model.Finished) Win();
@@ -359,14 +359,14 @@ namespace AlgoVenture.Features.Learning
             catch (Exception error)
             {
                 Debug.LogWarning("Could not save Selection Sort progress (" + error.GetType().Name + ").");
-                _sync.text = "Đã thắng màn. Chưa lưu được tiến độ.";
+                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
         }
 
         private void RenderSync()
         {
             if (!_reportSync) return;
-            _sync.text = _services.Account.SyncStatus ??
+            _result.Sync = _services.Account.SyncStatus ??
                 (_progress.IsSelectionLevelCompleted(2) ? "Đã đồng bộ tiến độ tài khoản." : "Chưa đồng bộ được tiến độ.");
         }
 
