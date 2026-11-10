@@ -11,17 +11,19 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutQueue(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)
         {
+            bool lowDemo = demo && _height < 450;
             float gap = narrow ? (_size == 4 ? 10 : 6) : shortScreen ? (_size == 4 ? 16 : 6) : 18;
             float trayPadding = narrow ? 22 : shortScreen ? 34 : 40;
             const float rimOverhang = 20;
-            float tubePadding = shortScreen ? 24 : 34;
-            float rowGap = shortScreen ? 33 : narrow ? 56 : 68;
+            float tubePadding = lowDemo ? 16 : shortScreen ? 24 : 34;
+            float rowGap = lowDemo ? 26 : shortScreen ? 33 : narrow ? 56 : 68;
             float railOffset = shortScreen ? 8 : 12;
-            float actionOffset = shortScreen ? 18 : 47;
+            float actionOffset = lowDemo ? 14 : shortScreen ? 18 : 47;
+            float actionHeight = lowDemo ? 44 : ActionHeight;
             const float labelRoom = 18;
             // Fit the full card outside each mouth during an enqueue or dequeue.
             float widthLimit = (_width - 16 - trayPadding - rimOverhang - gap * (_size - 1)) / (_size + 2.16f);
-            float fixedHeight = labelRoom + tubePadding + rowGap + actionOffset + ActionHeight;
+            float fixedHeight = labelRoom + tubePadding + rowGap + actionOffset + actionHeight;
             float heightLimit = (boardBottom - boardTop - fixedHeight) / 2;
             float cardLimit = shortScreen ? (_size == 4 ? 34 : 38) :
                 narrow ? Mathf.Clamp(_width * .095f, 28, 50) : _size == 4 ? 64 : 68;
@@ -43,7 +45,7 @@ namespace AlgoVenture.Features.Learning
             Box(_rail.rectTransform, _tubeX - railWidth / 2, _railY + railOffset, railWidth, 3 * _boardScale);
             Box(_trayLabel.rectTransform, _tubeX - 80, tubeBottom + (rowGap - 18) / 2, 160, 18);
             LayoutActions(_tubeX, _railY + actionOffset, Mathf.Min(260 * _boardScale, _width - 32),
-                Mathf.Min(460 * _boardScale, _width - (demo ? 56 : 32)), narrow || shortScreen);
+                Mathf.Min(460 * _boardScale, _width - (demo ? 56 : 32)), actionHeight, narrow || shortScreen);
 
             _top.fontSize = _bottom.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
             _top.alignment = _bottom.alignment = TextAlignmentOptions.Center;

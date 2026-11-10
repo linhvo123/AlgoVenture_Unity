@@ -46,6 +46,8 @@ namespace AlgoVenture.Features.Learning
         internal bool IsDijkstra => _lesson == GraphLessonKind.Dijkstra;
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
+        internal int RoadBudget => _roads.Budget;
+        private int LaunchLevel => IsBasics && _assignmentId != null ? 0 : _services.Progress.NextGraphLevel(_lesson);
         private bool Paused => !_focused || _background || _view.SettingsOpen;
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
@@ -75,7 +77,7 @@ namespace AlgoVenture.Features.Learning
                 _demoFrames = GraphDemo.Create(lesson);
                 Layout();
             }
-            else StartChallenge(services.Progress.NextGraphLevel(lesson));
+            else StartChallenge(LaunchLevel);
         }
 
         private void StartChallenge(int level)
@@ -92,10 +94,13 @@ namespace AlgoVenture.Features.Learning
             _seconds = -1;
             _selected = _moving = '\0';
             _comparison = "";
-            var board = GraphLessonData.Challenge(_lesson, level);
-            if (IsBasics) _roads = new GraphRoadMission();
-            else if (IsDijkstra) _dijkstra = new DijkstraExercise(board);
-            else _traversal = new GraphTraversalExercise(board, DepthFirst);
+            if (IsBasics) _roads = new GraphRoadMission(level);
+            else
+            {
+                var board = GraphLessonData.Challenge(_lesson, level);
+                if (IsDijkstra) _dijkstra = new DijkstraExercise(board);
+                else _traversal = new GraphTraversalExercise(board, DepthFirst);
+            }
             ClearWire();
             _view.Sync("");
             _view.HideResult();
@@ -286,7 +291,7 @@ namespace AlgoVenture.Features.Learning
             if (_dragFrom == '\0' || _pointer != input.pointerId) return;
             var point = _view.Pointer(input.position, input.pressEventCamera);
             char target = _view.VertexAt(point);
-            _view.Wire(_dragFrom, point, target, GraphRoadMission.RoadCost(_dragFrom, target));
+            _view.Wire(_dragFrom, point, target, _roads.RoadCost(_dragFrom, target));
         }
 
         internal void DropWire(PointerEventData input)
@@ -319,8 +324,12 @@ namespace AlgoVenture.Features.Learning
             string id = GraphLessonData.LessonId(_lesson);
             try
             {
-                if (_assignmentId == null && !IsBasics && _level < 2) _services.Progress.CompleteGraphPractice(_lesson, _level);
-                else if (_services.Account?.IsSignedIn == true)
+                if (_assignmentId == null && _level < 2)
+                {
+                    _services.Progress.CompleteGraphPractice(_lesson, _level);
+                    return;
+                }
+                if (_services.Account?.IsSignedIn == true)
                 {
                     _services.Account.QueueCompletion(_attempt, id, _assignmentId);
                     _syncQueued = true;
@@ -328,6 +337,7 @@ namespace AlgoVenture.Features.Learning
                     _ = SyncWin();
                 }
                 else _services.Progress.CompleteLesson(id, recordGuestPractice: true);
+                if (IsBasics && _assignmentId == null) _services.Progress.CompleteGraphPractice(_lesson, _level);
             }
             catch (Exception error)
             {
@@ -357,10 +367,11 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            bool next = _assignmentId == null && !IsBasics && _level < 2;
+            bool next = _assignmentId == null && _level < 2;
             if (IsBasics)
-                _view.ShowResult("Hoàn thành Graph Basics!", _elapsed, stars, next, "A đi được tới B, C, D và E.",
-                    ("Đỉnh đã nối", "5"), ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/10 xu"));
+                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", _elapsed, stars, next,
+                    "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
+                    ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"));
             else if (IsDijkstra)
                 _view.ShowResult("Đường ngắn nhất!", _elapsed, stars, next,
                     string.Join(" → ", _dijkstra.FinalPath()) + " = " + _dijkstra.Distance['G']);
@@ -380,7 +391,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void Advance()
         {
-            if (!_demo && _won && _ended && _assignmentId == null && _level < 2 && !IsBasics) StartChallenge(_level + 1);
+            if (!_demo && _won && _ended && _assignmentId == null && _level < 2) StartChallenge(_level + 1);
         }
 
         private void UpdateDemo()
@@ -427,7 +438,7 @@ namespace AlgoVenture.Features.Learning
             if (!_demo || Paused) return;
             if (DemoFinished)
             {
-                StartChallenge(_services.Progress.NextGraphLevel(_lesson));
+                StartChallenge(LaunchLevel);
                 return;
             }
             _playing = !_playing;
@@ -477,7 +488,7 @@ namespace AlgoVenture.Features.Learning
                 return new GraphFrame { Board = _roads.Board, Focus = new[] { _selected },
                     Wave = _activity == Activity.Celebrate,
                     Visited = _won ? _roads.Board.Vertices.Select(vertex => vertex.Id).ToArray() : Array.Empty<char>(),
-                    Narration = "Nối A tới mọi đỉnh với tối đa 10 xu. Chạm cạnh để tháo." };
+                    Narration = $"Nối A tới mọi đỉnh trong {RoadBudget} xu. Chạm cạnh hoặc ô chi phí để tháo." };
 
             char rejected = _activity == Activity.Reject ? _moving : '\0';
             if (IsTraversal)

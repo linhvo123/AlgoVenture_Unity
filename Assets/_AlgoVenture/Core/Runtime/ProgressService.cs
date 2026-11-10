@@ -66,7 +66,7 @@ namespace AlgoVenture.Core
                 linkedConstructionStages is < 0 or > 7 || linkedTraversalStages is < 0 or > 7 ||
                 linkedSearchStages is < 0 or > 7 || linkedInsertionStages is < 0 or > 7 ||
                 linkedDeletionStages is < 0 or > 7 || linkedReversalStages is < 0 or > 7 || stackLevels < 0 || stackLevels > 63 ||
-                queueLevels < 0 || queueLevels > 63 || graphLevels < 0 || graphLevels > 63)
+                queueLevels < 0 || queueLevels > 63 || graphLevels < 0 || graphLevels > 511)
                 throw new FormatException("Invalid progress data.");
             if (!PlayerProfile.IsValidAvatar(guestAvatarImage) ||
                 (guestPracticeDays != null && !guestPracticeDays.TrueForAll(PlayerProfile.IsPracticeDay)))
@@ -346,11 +346,18 @@ namespace AlgoVenture.Core
 
         public bool IsGraphLevelCompleted(GraphLessonKind lesson, int level)
         {
-            if (level == 2 || lesson == GraphLessonKind.Basics) return IsCompleted(GraphLessonData.LessonId(lesson));
+            if (lesson == GraphLessonKind.Basics)
+            {
+                bool completed = IsCompleted(GraphLessonData.LessonId(lesson));
+                bool won = (_snapshot.graphLevels & GraphLevelBit(lesson, level)) != 0;
+                // Older versions awarded the lesson completion after the original first board.
+                return level == 0 ? won || completed : level == 1 ? won : won && completed;
+            }
+            if (level == 2) return IsCompleted(GraphLessonData.LessonId(lesson));
             return (_snapshot.graphLevels & GraphLevelBit(lesson, level)) != 0;
         }
 
-        public int NextGraphLevel(GraphLessonKind lesson) => lesson == GraphLessonKind.Basics ? 0 :
+        public int NextGraphLevel(GraphLessonKind lesson) =>
             !IsGraphLevelCompleted(lesson, 0) ? 0 : !IsGraphLevelCompleted(lesson, 1) ? 1 :
             !IsGraphLevelCompleted(lesson, 2) ? 2 : 0;
 
@@ -365,6 +372,11 @@ namespace AlgoVenture.Core
 
         private static int GraphLevelBit(GraphLessonKind lesson, int level)
         {
+            if (lesson == GraphLessonKind.Basics)
+            {
+                if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+                return 1 << (6 + level);
+            }
             if (lesson < GraphLessonKind.Bfs || lesson > GraphLessonKind.Dijkstra) throw new ArgumentOutOfRangeException(nameof(lesson));
             if (level < 0 || level > 1) throw new ArgumentOutOfRangeException(nameof(level));
             return 1 << (((int)lesson - 1) * 2 + level);

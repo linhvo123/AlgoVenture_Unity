@@ -182,13 +182,13 @@ namespace AlgoVenture.Core
         private static string Name(int? value) => value?.ToString() ?? "NULL";
 
         public string Instruction() => Finished
-            ? "Đã đảo đúng toàn bộ liên kết! Làn sóng sẽ đi từ nút đầu mới tới NULL."
-            : "Kéo cụm thẻ để đặt curr vào nút cần đảo.";
+            ? "Đã đảo hết các liên kết. Nút cuối cũ trở thành HEAD, nút đầu cũ trỏ tới NULL."
+            : "Đặt curr ở nút cần đảo và nối next của nút đó về prev.";
 
         public static IReadOnlyList<Frame> Demo(int stage)
         {
             var state = new LinkedReversal(stage);
-            var frames = new List<Frame> { new Frame(state, null, "curr bắt đầu ở HEAD. Kéo bất kỳ thẻ nào để di chuyển cả cụm.", 0) };
+            var frames = new List<Frame> { new Frame(state, null, "Đảo chiều các mũi tên next. Từ HEAD, nối nút hiện tại (curr) về nút trước (prev).", 0) };
             int steps = 0;
             void Apply(Move move, string note)
             {
@@ -202,13 +202,12 @@ namespace AlgoVenture.Core
             foreach (int current in state.Values)
             {
                 int? successor = state.At(Pointer.Next), previous = state.At(Pointer.Prev);
-                string connect = previous.HasValue ? $"Kéo mũi tên của {current} tới nút {previous}, nơi prev đang ở."
-                    : $"Ở HEAD, prev là NULL. Kéo mũi tên của {current} về ô NULL bên trái.";
+                string connect = previous.HasValue ? $"Cho next của {current} trỏ về {previous}. Đây là nút trước (prev)."
+                    : $"Đặt next của {current} thành NULL. Nút đầu cũ sẽ là nút cuối mới.";
                 Apply(new Move(current, previous), connect);
                 if (successor is int next)
                 {
-                    string advance = next == state.Values[^1] ? $"Kéo cụm tới nút cuối {next}. next sẽ xếp chồng với curr."
-                        : $"Kéo cụm thẻ tới nút {next}. prev và next tự theo curr.";
+                    string advance = $"Chuyển curr sang {next}. Nút vừa đảo {current} trở thành prev.";
                     Apply(new Move(Pointer.Curr, next), advance);
                 }
             }

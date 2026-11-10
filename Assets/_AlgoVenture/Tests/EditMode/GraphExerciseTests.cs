@@ -31,6 +31,23 @@ namespace AlgoVenture.Tests
             Assert.That(mission.Cost, Is.EqualTo(9));
         }
 
+        [TestCase(1, 12, "AB BC CE BD DF", 11)]
+        [TestCase(2, 14, "AC AB CE DE EG FG", 14)]
+        public void NewRoadMissionsAcceptNetworksWithinTheirOwnBudgets(int level, int budget, string edges, int cost)
+        {
+            var mission = new GraphRoadMission(level);
+            Assert.That(mission.Budget, Is.EqualTo(budget));
+            Assert.That(mission.Board.Vertices.Count, Is.EqualTo(5 + level));
+            Assert.That(GraphLessonData.Challenge(GraphLessonKind.Basics, level).Vertices, Is.EqualTo(mission.Board.Vertices));
+            foreach (var a in mission.Board.Vertices)
+                foreach (var b in mission.Board.Vertices.Where(vertex => vertex.Id != a.Id))
+                    Assert.That(mission.RoadCost(a.Id, b.Id), Is.Positive.And.EqualTo(mission.RoadCost(b.Id, a.Id)));
+            foreach (string edge in edges.Split(' ')) Assert.That(mission.Connect(edge[0], edge[1]), Is.True);
+            Assert.That(mission.Reachable().Count, Is.EqualTo(5 + level));
+            Assert.That(mission.Cost, Is.EqualTo(cost));
+            Assert.That(mission.Finished, Is.True);
+        }
+
         [TestCase(GraphLessonKind.Bfs, 0, "ABCD")]
         [TestCase(GraphLessonKind.Bfs, 1, "ABCEG")]
         [TestCase(GraphLessonKind.Bfs, 2, "ABCDEFG")]

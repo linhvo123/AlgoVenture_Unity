@@ -449,19 +449,25 @@ namespace AlgoVenture.Features.Learning
         {
             if (_state.Finished)
             {
-                if (Traversal) return _state.Title;
-                if (_lesson == TreeLessonKind.Search) return "Đã tìm thấy nút";
-                if (_lesson == TreeLessonKind.Insert) return $"Đã chèn {_state.Nodes[_state.Cursor]}";
-                return "Hoàn thành bài mẫu";
+                return _lesson switch
+                {
+                    TreeLessonKind.Basics => "Đã dựng cây và gắn nhãn. Độ sâu là số cạnh tính từ gốc.",
+                    TreeLessonKind.Dfs => "Đã ghi các nút theo thứ tự Preorder.",
+                    TreeLessonKind.Bfs => "Đã ghi các nút từ tầng trên xuống tầng dưới.",
+                    TreeLessonKind.Search => $"Đã tìm thấy {_state.Nodes[_state.Cursor]}. Dừng khi hai số bằng nhau.",
+                    TreeLessonKind.Insert => $"Đã chèn {_state.Nodes[_state.Cursor]} vào nhánh trống.",
+                    _ => "Đã thay nút cần xóa. Cây vẫn giữ đúng thứ tự BST."
+                };
             }
             if (_demoPosition > 0) return _demoSteps[_demoPosition - 1].Caption;
             return _lesson switch
             {
-                TreeLessonKind.Basics => "Dựng cây và gắn nhãn",
-                TreeLessonKind.Dfs => "Preorder · Gốc → Trái → Phải",
-                TreeLessonKind.Bfs => "BFS · Từng tầng, từ trái sang phải",
-                TreeLessonKind.Delete => "Xóa nút 50 · Hai con",
-                _ => _state.Title
+                TreeLessonKind.Basics => "Dựng cây từ các thẻ số. Sau đó gắn nhãn gốc, cha, lá và độ sâu.",
+                TreeLessonKind.Dfs => "Duyệt cây theo chiều sâu. Với Preorder, chọn gốc rồi đến nhánh trái, nhánh phải.",
+                TreeLessonKind.Bfs => "Duyệt cây từ tầng trên xuống. Trong mỗi tầng, chọn nút từ trái sang phải.",
+                TreeLessonKind.Search => $"Tìm nút {_state.ComparisonValue}. Từ gốc, nhỏ đi trái, lớn đi phải.",
+                TreeLessonKind.Insert => $"Chèn {_state.ComparisonValue} vào cây. So sánh từ gốc để tìm nhánh trống.",
+                _ => $"Xóa nút {_state.ComparisonValue} có hai con. Lấy nút nhỏ nhất ở cây con phải để thế chỗ."
             };
         }
 
@@ -484,7 +490,7 @@ namespace AlgoVenture.Features.Learning
             if (_demo && _demoPosition > 0 && _demoSteps[_demoPosition - 1] is { Cue: TreeDemoCue.Pick, To: < 0 } cue)
                 selection = cue.Move.Item;
             _view.Render(_state, selection, _selectedNode, CanInteract, removable);
-            string prompt = _lesson == TreeLessonKind.Dfs ? _state.Instruction : Traversal || IsBasics ? "" : _state.Objective;
+            string prompt = Traversal || IsBasics ? _state.Instruction : _state.Objective;
             string text = _demo ? DemoNarration() : _feedback ?? prompt;
             _view.Notice(text);
             if (_demo)

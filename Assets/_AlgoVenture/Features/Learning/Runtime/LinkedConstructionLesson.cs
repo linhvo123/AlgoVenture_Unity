@@ -14,14 +14,14 @@ namespace AlgoVenture.Features.Learning
         private static readonly string[] Names = { "Nút", "data", "next", "HEAD", "TAIL", "NULL" };
         private static readonly string[] Narration =
         {
-            "Tìm hiểu các thành phần của danh sách liên kết.",
+            "Tìm hiểu danh sách liên kết. Lần theo mũi tên từ HEAD đến NULL.",
             "Mỗi nút gồm dữ liệu và con trỏ next.",
             "Data là giá trị được lưu trong nút.",
-            "Next trỏ tới nút tiếp theo, không phải con số bên trong nút.",
-            "HEAD trỏ tới nút đầu tiên của danh sách.",
-            "TAIL đánh dấu nút cuối của danh sách.",
-            "NULL nghĩa là không trỏ tới nút nào.",
-            "Đã khám phá đủ sáu thành phần. Đến lượt bạn thử!"
+            "Mũi tên next cho biết nút nào đứng tiếp theo.",
+            "HEAD trỏ tới nút đầu. Đây là nơi bắt đầu lần theo các liên kết next.",
+            "TAIL trỏ tới nút cuối, giúp tìm ngay chỗ nối thêm nút.",
+            "NULL ở next của nút cuối báo đã đi hết danh sách.",
+            "Khi thử, xác định nút đầu, nút cuối và mũi tên dẫn tới nút tiếp theo."
         };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);

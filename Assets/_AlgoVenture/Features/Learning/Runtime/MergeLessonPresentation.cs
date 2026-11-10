@@ -317,8 +317,11 @@ namespace AlgoVenture.Features.Learning
             _pitch = _tile + gap;
         }
 
+        private static float SplitButtonSize(float tile) => Mathf.Clamp(tile * .85f, 24, 45);
+
         private void PlanChallenge()
         {
+            const float splitClearance = 6;
             var visible = new HashSet<MergeGroup>();
             int depth = _model.Depth;
             if (!Done)
@@ -331,27 +334,34 @@ namespace AlgoVenture.Features.Learning
             float gap = _compact ? 6 : 12;
             float rowGap = _compact ? 25 : 33;
             float widthLimit = (_width - (_compact ? 24 : 56) - (_model.Input.Count - 1) * gap) / _model.Input.Count;
+            float maxTile = Mathf.Min(widthLimit, _compact ? 64 : 112);
             if (Done)
             {
-                Measure(Mathf.Min(widthLimit, _compact ? 64 : 112), gap);
+                Measure(maxTile, gap);
                 PlanFinal(_model.Root.Items);
                 _instruction.text = "Xếp xong rồi!";
                 return;
             }
             int min = visible.Min(group => group.Depth), rows = visible.Max(group => group.Depth) - min + 1;
             float area = _boardBottom - _boardTop;
+            if (_model.Phase == MergePhase.Split)
+                rowGap = SplitButtonSize(maxTile) + 2 * splitClearance;
             float heightLimit = (area - (rows - 1) * rowGap - 14) * 96 / (rows * 104);
-            Measure(Mathf.Min(widthLimit, heightLimit, _compact ? 64 : 112), gap);
+            Measure(Mathf.Min(maxTile, heightLimit), gap);
             float y = _boardTop + (area - rows * _tileHeight - (rows - 1) * rowGap) / 2;
             float x = (_width - RowWidth(_model.Input.Count)) / 2;
+            float splitTop = _tileHeight + splitClearance;
+            float splitSize = SplitButtonSize(_tile);
             foreach (var group in visible)
             {
                 var view = _groups[group.Id];
                 float gx = x + group.Start * _pitch, gy = y + (group.Depth - min) * (_tileHeight + rowGap);
                 float width = RowWidth(group.Count);
+                bool split = view.Split && _model.CanSplit(group);
                 view.Target = new Vector2(gx, gy);
                 Box(view.Rect, gx, gy, width, _tileHeight + 10);
-                Box(view.Line.rectTransform, 0, _tileHeight + 7, width, 3);
+                float lineY = split ? splitTop + (splitSize - 3) / 2 : _tileHeight + 7;
+                Box(view.Line.rectTransform, 0, lineY, width, 3);
                 bool destination = group.Depth == (_model.Phase == MergePhase.Split ? depth + 1 : depth);
                 bool occupied = false;
                 for (int i = 0; i < group.Count; i++)
@@ -367,13 +377,9 @@ namespace AlgoVenture.Features.Learning
                 }
                 view.Line.gameObject.SetActive(destination || occupied);
                 if (!view.Split) continue;
-                bool split = _model.CanSplit(group);
                 view.Split.gameObject.SetActive(split);
                 if (split)
-                {
-                    float size = Mathf.Clamp(_tile * .85f, 24, 45);
-                    Box(RectOf(view.Split), (width - size) / 2, _tileHeight + 8 - size / 2, size, size);
-                }
+                    Box(RectOf(view.Split), (width - splitSize) / 2, splitTop, splitSize, splitSize);
             }
             _instruction.text = _model.Phase == MergePhase.Split
                 ? "Chia số xuống hai nhóm con. Giữ nguyên thứ tự."

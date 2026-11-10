@@ -197,7 +197,7 @@ namespace AlgoVenture.Core
             frames.Add(new MergeFrame
             {
                 Kind = MergeFrameKind.Intro, Groups = groups,
-                Narration = "Chia dãy thành các nhóm nhỏ, rồi ghép lại theo thứ tự."
+                Narration = "Xếp dãy tăng dần. Chia đôi đến khi mỗi nhóm còn một thẻ, rồi ghép lại."
             });
             while (groups.Any(group => !group.Leaf))
             {
@@ -206,7 +206,7 @@ namespace AlgoVenture.Core
                 frames.Add(new MergeFrame
                 {
                     Kind = MergeFrameKind.Split, Groups = groups, PreviousGroups = previous,
-                    Narration = groups.All(group => group.Leaf) ? "Mỗi số đã đứng riêng và tự nó có thứ tự."
+                    Narration = groups.All(group => group.Leaf) ? "Nhóm một số đã có thứ tự. Bắt đầu ghép các nhóm này."
                         : "Chia đôi từng nhóm, giữ nguyên thứ tự các số."
                 });
             }
@@ -231,11 +231,11 @@ namespace AlgoVenture.Core
                     if (pair)
                     {
                         steps++;
-                        Add(MergeFrameKind.Compare, $"So sánh hai số đứng đầu: {first.Value.Value} và {second.Value.Value}.");
+                        Add(MergeFrameKind.Compare, $"Hai nhóm đã tăng dần. Chỉ cần so hai số đầu {first.Value.Value} và {second.Value.Value}.");
                     }
-                    string text = !pair ? "Một nhóm đã hết. Lấy tiếp số đầu của nhóm còn lại."
-                        : first.Value.Value == second.Value.Value ? "Hai số bằng nhau. Lấy số bên trái trước."
-                        : $"Đưa số nhỏ hơn ({chosen.Value}) vào ô trống tiếp theo.";
+                    string text = !pair ? "Nhóm còn lại đã tăng dần, nên lấy lần lượt từ đầu nhóm."
+                        : first.Value.Value == second.Value.Value ? "Hai số bằng nhau. Lấy bên trái trước để giữ thứ tự ban đầu."
+                        : $"{chosen.Value} là số nhỏ nhất còn lại, nên đứng tiếp theo trong kết quả.";
                     Add(MergeFrameKind.Direct, text, chosen.Id);
                     if (first?.Id == chosen.Id) a++;
                     else b++;
@@ -243,12 +243,12 @@ namespace AlgoVenture.Core
                     steps++;
                     Add(MergeFrameKind.Place, $"Đã đưa {chosen.Value} vào nhóm kết quả.", chosen.Id);
                 }
-                Add(MergeFrameKind.Complete, "Ghép xong một nhóm tăng dần!");
+                Add(MergeFrameKind.Complete, "Nhóm vừa ghép đã tăng dần. Có thể dùng nó cho lượt ghép lớn hơn.");
                 return output.ToArray();
             }
             var sorted = Merge(model.Root);
             frames.Add(new MergeFrame { Kind = MergeFrameKind.Done, Output = sorted, Steps = steps,
-                Narration = "Xếp xong rồi! Chia đôi rồi ghép giúp Merge Sort đạt O(n log n)." });
+                Narration = "Dãy đã tăng dần. Khi ghép hai nhóm, luôn lấy số nhỏ hơn ở đầu hai nhóm." });
             return frames.AsReadOnly();
         }
     }

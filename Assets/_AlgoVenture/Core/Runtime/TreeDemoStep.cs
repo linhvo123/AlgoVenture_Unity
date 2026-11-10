@@ -53,13 +53,14 @@ namespace AlgoVenture.Core
                             for (int i = 1; i < route.Length; i++)
                             {
                                 int from = route[i - 1], to = route[i];
-                                Add(TreeDemoCue.Follow, to == Parent(from) ? "Quay lên nút cha" : "Xuống nhánh " + Side(to), from, to);
+                                Add(TreeDemoCue.Follow, to == Parent(from) ? "Nhánh này đã duyệt hết. Quay lên nút cha."
+                                    : "Đi sâu tiếp theo nhánh " + Side(to) + ".", from, to);
                             }
                         }
                         else if (cursor >= 0 && cursor != slot)
                         {
                             string caption = kind == TreeLessonKind.Bfs
-                                ? (Depth(slot) == Depth(cursor) ? "Sang phải trong cùng tầng" : "Xuống tầng tiếp theo")
+                                ? (Depth(slot) == Depth(cursor) ? "Còn nút cùng tầng. Duyệt tiếp từ trái sang phải." : "Tầng này đã xong. Xuống tầng kế tiếp.")
                                 : "Theo nhánh " + Side(slot);
                             Add(TreeDemoCue.Follow, caption, cursor, slot);
                         }
@@ -69,22 +70,29 @@ namespace AlgoVenture.Core
                         else if (sample.ComparisonValue is int target)
                         {
                             string sign = target < value ? "<" : target > value ? ">" : "=";
-                            string decision = target < value ? "Đi trái" : target > value ? "Đi phải" :
+                            string decision = target < value ? "Nhỏ hơn nút này nên đi trái." : target > value ? "Lớn hơn nút này nên đi phải." :
                                 kind == TreeLessonKind.Search ? "Tìm thấy" : "Đúng nút cần xóa";
                             Add(TreeDemoCue.Inspect, decision, to: slot, card: $"{target} {sign} {value}");
                         }
                         else
                         {
                             bool hasLeft = sample.Nodes.ContainsKey(Left(slot));
-                            Add(TreeDemoCue.Inspect, hasLeft ? "Còn nút bên trái" : "Nhỏ nhất ở cây con phải",
+                            Add(TreeDemoCue.Inspect, hasLeft ? "Còn nút bên trái, nên vẫn có số nhỏ hơn." : "Hết nhánh trái. Đây là số nhỏ nhất ở cây con phải.",
                                 to: slot, card: hasLeft ? "← Trái" : $"Min = {value}");
                         }
                         break;
                     case TreeMoveKind.Place:
                         Add(TreeDemoCue.Pick, $"Chọn thẻ {move.Item}");
                         if (slot > 0)
-                            Add(TreeDemoCue.Follow, "Nhánh " + Side(slot) + " còn trống", Parent(slot), slot);
-                        Add(TreeDemoCue.Edit, slot == 0 ? "Đặt vào gốc" : "Thả vào ô trống");
+                        {
+                            int parent = Parent(slot);
+                            string side = Side(slot);
+                            string caption = kind == TreeLessonKind.Basics
+                                ? $"{move.Item} {(slot == Left(parent) ? "nhỏ" : "lớn")} hơn {sample.Nodes[parent]}. Chọn nhánh {side}."
+                                : $"Nhánh {side} còn trống";
+                            Add(TreeDemoCue.Follow, caption, parent, slot);
+                        }
+                        Add(TreeDemoCue.Edit, slot == 0 ? $"Dùng {move.Item} làm nút gốc." : $"Đặt {move.Item} vào nhánh {Side(slot)}.");
                         break;
                     case TreeMoveKind.Label:
                         string label = sample.ItemText(move.Item);
@@ -108,11 +116,11 @@ namespace AlgoVenture.Core
                         break;
                     case TreeMoveKind.Remove:
                         Add(TreeDemoCue.Pick, "Nút cần xóa có hai con", to: slot, card: "2 con");
-                        Add(TreeDemoCue.Edit, "Kéo vào thùng rác");
+                        Add(TreeDemoCue.Edit, $"Bỏ nút {sample.Nodes[slot]}, giữ lại hai cây con.");
                         break;
                     case TreeMoveKind.Replace:
-                        Add(TreeDemoCue.Pick, "Chọn nút thế chỗ", to: move.Item);
-                        Add(TreeDemoCue.Edit, "Kéo vào chỗ trống");
+                        Add(TreeDemoCue.Pick, $"Chọn {sample.Nodes[move.Item]} làm nút thế chỗ.", to: move.Item);
+                        Add(TreeDemoCue.Edit, $"Đặt {sample.Nodes[move.Item]} vào vị trí vừa xóa.");
                         break;
                 }
 

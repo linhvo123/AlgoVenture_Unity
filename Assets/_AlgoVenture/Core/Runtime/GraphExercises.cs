@@ -6,17 +6,34 @@ namespace AlgoVenture.Core
 {
     public sealed class GraphRoadMission
     {
-        public const int Budget = 10;
-        private static readonly Dictionary<string, GraphEdge> Roads = GraphLessonData
-            .Edges("AB2 AC6 AD6 AE9 BC2 BD3 BE7 CD1 CE6 DE4").ToDictionary(edge => edge.Id);
+        private static readonly (int Budget, Dictionary<string, GraphEdge> Roads)[] Levels =
+        {
+            (10, RoadOptions("AB2 AC6 AD6 AE9 BC2 BD3 BE7 CD1 CE6 DE4")),
+            (12, RoadOptions("AB2 AC6 AD7 AE8 AF9 BC2 BD3 BE6 BF8 CD5 CE2 CF7 DE4 DF2 EF3")),
+            (14, RoadOptions("AB3 AC2 AD7 AE9 AF8 AG12 BC5 BD3 BE4 BF9 BG8 CD7 CE2 CF3 CG9 DE2 DF5 DG6 EF4 EG3 FG2"))
+        };
         private readonly List<GraphEdge> _roads = new();
-        public GraphBoard Board => GraphLessonData.BasicsBoard(_roads);
+        private readonly Dictionary<string, GraphEdge> _options;
+        public int Budget { get; }
+        public GraphBoard Board { get; }
         public int Cost => _roads.Sum(edge => edge.Weight);
         public bool Finished { get; private set; }
 
-        public static int RoadCost(char a, char b) => TryGetRoad(a, b, out var edge) ? edge.Weight : 0;
-        private static bool TryGetRoad(char a, char b, out GraphEdge edge) =>
-            Roads.TryGetValue(a < b ? string.Concat(a, b) : string.Concat(b, a), out edge);
+        public GraphRoadMission(int level = 0)
+        {
+            if (level < 0 || level >= Levels.Length) throw new ArgumentOutOfRangeException(nameof(level));
+            var setup = Levels[level];
+            Budget = setup.Budget;
+            _options = setup.Roads;
+            Board = GraphLessonData.RoadBoard(level, _roads.AsReadOnly());
+        }
+
+        private static Dictionary<string, GraphEdge> RoadOptions(string edges) =>
+            GraphLessonData.Edges(edges).ToDictionary(edge => edge.Id);
+
+        public int RoadCost(char a, char b) => TryGetRoad(a, b, out var edge) ? edge.Weight : 0;
+        private bool TryGetRoad(char a, char b, out GraphEdge edge) =>
+            _options.TryGetValue(a < b ? string.Concat(a, b) : string.Concat(b, a), out edge);
 
         public bool Connect(char from, char to)
         {

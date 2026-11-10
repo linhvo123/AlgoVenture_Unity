@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace AlgoVenture.Features.WorldMap
@@ -11,12 +12,12 @@ namespace AlgoVenture.Features.WorldMap
 
         private const float EntryEnd = .18f;
         private const float TrunkEnd = .65f;
-        private MapRouteGraphic _entryRoute;
-        private CanvasGroup _titleFade;
-        private CanvasGroup[] _lessonFades;
-        private float[] _forkStarts;
-        private Vector2[] _lessonPositions;
-        private bool _portrait;
+        [NonSerialized] private MapRouteGraphic _entryRoute;
+        [NonSerialized] private CanvasGroup _titleFade;
+        [NonSerialized] private CanvasGroup[] _lessonFades;
+        [NonSerialized] private float[] _forkStarts;
+        [NonSerialized] private Vector2[] _lessonPositions;
+        [NonSerialized] private bool _portrait;
 
         public void Layout(bool portrait,float width,float row)
         {
@@ -28,14 +29,16 @@ namespace AlgoVenture.Features.WorldMap
             const float touchPadding = 6;
             int count=lessons.Length;float height=count*row,referenceHeight=count*49;
             _portrait = portrait;
-            if (Application.isPlaying && _lessonFades == null)
+            bool animate = Application.IsPlaying(gameObject);
+            if (animate)
             {
                 _titleFade = GetFadeGroup(title);
-                _lessonFades = new CanvasGroup[count];
-                _forkStarts = new float[count];
-                _lessonPositions = new Vector2[count];
-                for (int i = 0; i < count; i++)
-                    _lessonFades[i] = GetFadeGroup(lessons[i].transform);
+                if (_lessonFades?.Length != count)
+                {
+                    _lessonFades = new CanvasGroup[count];
+                    _forkStarts = new float[count];
+                    _lessonPositions = new Vector2[count];
+                }
             }
             // Leave space for the gold connector beside each diamond on narrow screens.
             float mobileSpineX = upper ? 120f : 80f;
@@ -108,8 +111,9 @@ namespace AlgoVenture.Features.WorldMap
                 Box(lessonRect, leafX + touchLeft,
                     y / referenceHeight * height - diamondHeight / 2 - touchPadding,
                     touchRight - touchLeft, labelTop + labelSize.y + 2 * touchPadding);
-                if (_lessonFades != null)
+                if (animate)
                 {
+                    _lessonFades[i] = GetFadeGroup(lessonRect);
                     _lessonPositions[i] = lessonRect.anchoredPosition;
                     float reach = trunk.ParameterAtY(fork.start.y);
                     _forkStarts[i] = portrait
@@ -132,7 +136,7 @@ namespace AlgoVenture.Features.WorldMap
 
         internal void SetReveal(float progress, bool opening)
         {
-            if (_lessonFades == null) return;
+            if (!Application.IsPlaying(gameObject) || _lessonFades?.Length != lessons.Length) return;
 
             float stem = Phase(progress, _portrait ? EntryEnd : 0f, TrunkEnd);
             if (_portrait)

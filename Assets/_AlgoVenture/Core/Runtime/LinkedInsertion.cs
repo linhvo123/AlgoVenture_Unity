@@ -209,33 +209,34 @@ namespace AlgoVenture.Core
                 void Show(Gesture motion, string note, float seconds = 2, int source = HeadSource, int? target = null) =>
                     frames.Add(new DemoFrame(shown, value, source, operations, target, motion, note, seconds));
 
-                Show(Gesture.PointHead, $"Chèn nút {value} trước HEAD hiện tại. Giữ nút để kéo nút. Giữ chấm tím để kéo mũi tên.");
-                Show(Gesture.PointNode, $"Nút mới {value} chưa được nối vào danh sách.");
-                Show(Gesture.GripNode, $"Nắm nút {value} để kéo vào danh sách.", 1.6f);
-                Show(Gesture.DragNode, $"Kéo {value} vào trước nút đầu.", 2.4f);
+                Show(Gesture.PointHead, $"Chèn {value} trước nút đầu {successor}. Nối next của nút mới trước, rồi cập nhật HEAD.");
+                string place = $"Đặt nút mới {value} trước {successor}. {successor} sẽ đứng ngay sau {value}.";
+                Show(Gesture.PointNode, place);
+                Show(Gesture.GripNode, place, 1.6f);
+                Show(Gesture.DragNode, place, 2.4f);
                 round.Place(value, 0);
                 shown = new LinkedInsertion(round);
                 operations++;
-                Show(Gesture.DropNode, $"Thả nút {value}. Nút đã vào chỗ nhưng chưa nối mũi tên.");
+                string linkNext = $"Cho next của {value} trỏ tới {successor} để giữ phần danh sách cũ.";
+                Show(Gesture.DropNode, linkNext);
 
-                void MoveLink(int source, int target, string pointer)
+                void MoveLink(int source, int target, string instruction, string result)
                 {
-                    Show(Gesture.GripLink, $"Nắm chấm tím của {pointer} để kéo mũi tên.", 1.6f, source);
-                    Show(Gesture.Detach, $"Kéo mũi tên của {pointer} ra khỏi chỗ cũ.", 1.7f, source);
-                    Show(Gesture.DragLink, $"Kéo mũi tên tới chấm tím của {target}.", 2.2f, source, target);
+                    Show(Gesture.GripLink, instruction, 1.6f, source);
+                    Show(Gesture.Detach, instruction, 1.7f, source);
+                    Show(Gesture.DragLink, instruction, 2.2f, source, target);
                     round.Connect(source, target);
                     shown = new LinkedInsertion(round);
                     operations++;
-                    Show(Gesture.DropLink, source == HeadSource
-                        ? $"Thả để nối HEAD → {target}. Đã thêm nút mới."
-                        : $"Thả để nối {source} → {target}. Đã giữ được phần phía sau.", 2, source, target);
+                    Show(Gesture.DropLink, result, 2, source, target);
                 }
 
-                Show(Gesture.PointLink, $"Tìm chấm tím của {value} để nối tới {successor}.", source: value);
-                MoveLink(value, successor, value.ToString());
-                Show(Gesture.PointHead, $"Tiếp theo, nối HEAD tới nút mới {value}.");
-                MoveLink(HeadSource, value, "HEAD");
-                Show(Gesture.Complete, $"Hoàn tất: {string.Join(" → ", round.Slots)} → NULL. Các nút lần lượt chuyển xanh.", 2.6f);
+                Show(Gesture.PointLink, linkNext, source: value);
+                MoveLink(value, successor, linkNext, $"Từ {value} đã đi tiếp được tới {successor}. Bây giờ đổi HEAD.");
+                string linkHead = $"Cho HEAD trỏ tới {value} để nút mới đứng đầu danh sách.";
+                Show(Gesture.PointHead, linkHead);
+                MoveLink(HeadSource, value, linkHead, $"HEAD đã trỏ tới {value}. Nút đầu cũ {successor} đứng ngay sau.");
+                Show(Gesture.Complete, $"Kiểm tra từ HEAD. Thứ tự mới là {string.Join(" → ", round.Slots)} → NULL.", 2.6f);
             }
             return frames.AsReadOnly();
         }
@@ -251,24 +252,26 @@ namespace AlgoVenture.Core
             void Show(Gesture motion, string note, float seconds = 2, int? target = null) =>
                 frames.Add(new DemoFrame(shown, value, HeadSource, operations, target, motion, note, seconds));
 
-            Show(Gesture.PointLink, $"Xóa nút {value} mà vẫn giữ phần còn lại. Nối lại mũi tên trước, rồi kéo nút vào thùng rác.");
+            Show(Gesture.PointLink, $"Xóa nút đầu {value}. Trước hết, cho HEAD trỏ tới nút kế tiếp {successor}.");
             operations++;
-            Show(Gesture.PointNode, $"Theo mũi tên tới {value}. Đây là nút cần xóa.");
-            Show(Gesture.GripLink, "Nắm chấm tím của HEAD để kéo mũi tên.", 1.6f);
-            Show(Gesture.Detach, $"Gỡ mũi tên đang trỏ vào {value}.", 1.7f);
-            Show(Gesture.DragLink, $"Kéo mũi tên của HEAD tới chấm tím vừa hiện ở nút {successor}.", 2.2f, successor);
+            Show(Gesture.PointNode, $"HEAD đang trỏ tới {value}. Nút liền sau nó là {successor}.");
+            string bypass = $"Đổi HEAD từ {value} sang {successor} để giữ phần danh sách phía sau.";
+            Show(Gesture.GripLink, bypass, 1.6f);
+            Show(Gesture.Detach, bypass, 1.7f);
+            Show(Gesture.DragLink, bypass, 2.2f, successor);
             round.Connect(HeadSource, successor);
             shown = new LinkedInsertion(round);
             operations++;
-            Show(Gesture.DropLink, $"Thả để nối HEAD → {successor}, bỏ qua {value}.", target: successor);
-            Show(Gesture.PointNode, $"Không còn mũi tên trỏ vào {value}. Có thể xóa nút này.");
-            Show(Gesture.GripNode, $"Nắm nút {value} để kéo vào thùng rác.", 1.6f);
-            Show(Gesture.DragNode, $"Kéo nút {value} vào thùng rác.", 2.4f);
+            Show(Gesture.DropLink, $"HEAD đã trỏ tới {successor}. Có thể bỏ nút {value}.", target: successor);
+            string remove = $"Bỏ nút {value}. Danh sách đã bắt đầu từ {successor}.";
+            Show(Gesture.PointNode, remove);
+            Show(Gesture.GripNode, remove, 1.6f);
+            Show(Gesture.DragNode, remove, 2.4f);
             round.Discard(value);
             shown = new LinkedInsertion(round);
             operations++;
             Show(Gesture.DropNode, $"Đã xóa {value}. Các nút còn lại vẫn nối liền.");
-            Show(Gesture.Complete, $"Hoàn tất: {string.Join(" → ", round.Slots)} → NULL. Các nút lần lượt chuyển xanh.", 2.6f);
+            Show(Gesture.Complete, $"Kiểm tra từ HEAD. Danh sách còn {string.Join(" → ", round.Slots)} → NULL.", 2.6f);
             return frames.AsReadOnly();
         }
     }

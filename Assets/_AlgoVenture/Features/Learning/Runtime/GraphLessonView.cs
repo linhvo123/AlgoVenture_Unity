@@ -41,8 +41,8 @@ namespace AlgoVenture.Features.Learning
             _notice = _ui.Text(stage, "Graph instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 15);
-            _levelOn = Resources.Load<Sprite>("Search/level-on");
-            _levelOff = Resources.Load<Sprite>("Search/level-off");
+            _levelOn = _ui.Sprite("fill");
+            _levelOff = _ui.Sprite("level");
             for (int i = 0; i < _levels.Length; i++) _levels[i] = Line(stage, "Difficulty mark " + i);
             BuildBoard(stage);
 
@@ -91,32 +91,28 @@ namespace AlgoVenture.Features.Learning
             bool narrow = _width <= 650, shortScreen = _height <= 500;
             ((RectTransform)_sound.transform.parent).localScale = Vector3.one * scale;
             _result.Layout();
-            float header = _ui.LayoutWebHeader(_title, _back, _restart, _gear, demo, true, 1440);
-            float captionWidth = Mathf.Min(900, _width - 28);
-            Box(_notice.rectTransform, (_width - captionWidth) / 2, header + 5, captionWidth, shortScreen ? 40 : narrow ? 62 : 56);
-            _notice.fontSize = narrow || shortScreen ? 14 : 18;
-            _notice.gameObject.SetActive(demo);
-            int count = _lesson.IsBasics ? 1 : 3;
-            float markWidth = Mathf.Min(44, _width * .07f);
-            float markY = header + (shortScreen ? 3 : 4);
+            float header;
             for (int i = 0; i < _levels.Length; i++)
             {
-                _levels[i].gameObject.SetActive(!demo && i < count);
-                Box(_levels[i].rectTransform, _width / 2 + (i - (count - 1) * .5f) * (markWidth + 8) - markWidth / 2,
-                    markY, markWidth, 12);
+                _levels[i].gameObject.SetActive(!demo);
                 _levels[i].sprite = i <= level ? _levelOn : _levelOff;
                 _levels[i].color = Color.white;
             }
             _clock.gameObject.SetActive(!demo);
-            _clock.fontSize = 14;
-            Box(_clock.rectTransform, 0, markY + 14, _width, 25);
             _footer.gameObject.SetActive(demo);
             if (demo)
             {
+                header = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear);
+                float captionWidth = Mathf.Min(900, _width - 28);
+                Box(_notice.rectTransform, (_width - captionWidth) / 2, header + 5, captionWidth, shortScreen ? 40 : narrow ? 62 : 56);
+                _notice.fontSize = narrow || shortScreen ? 14 : 18;
                 _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
                 if ((_lesson.IsTraversal && ShortLandscape) || (_lesson.IsDijkstra && _height <= 410 && _width >= 440))
                     LayoutCompactDemoControls();
             }
+            else
+                header = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
+                    _levels, _clock, _notice).InstructionBottom;
             LayoutBoard(demo, narrow, shortScreen, header);
         }
 

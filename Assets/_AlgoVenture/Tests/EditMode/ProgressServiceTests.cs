@@ -159,5 +159,30 @@ namespace AlgoVenture.Tests
             Assert.That(progress.IsGraphLevelCompleted(GraphLessonKind.Bfs, 2), Is.True);
             Assert.That(progress.IsGraphLevelCompleted(GraphLessonKind.Dfs, 2), Is.False);
         }
+
+        [Test]
+        public void GraphBasicsResumesTheNewStagesWithoutRequiringLegacyPlayersToReplayTheFirst()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            var basics = GraphLessonKind.Basics;
+            Assert.That(progress.NextGraphLevel(basics), Is.Zero);
+            progress.CompleteGraphPractice(basics, 0);
+            Assert.That(progress.NextGraphLevel(basics), Is.EqualTo(1));
+            Assert.That(progress.IsCompleted("graph-basics"), Is.False);
+            store = new Store();
+            progress = new ProgressService(store);
+            progress.ApplyServerCompletions(new[] { "graph-basics" });
+            progress = new ProgressService(store);
+            Assert.That(progress.IsGraphLevelCompleted(basics, 0), Is.True);
+            Assert.That(progress.IsGraphLevelCompleted(basics, 2), Is.False);
+            Assert.That(progress.NextGraphLevel(basics), Is.EqualTo(1));
+            progress.CompleteGraphPractice(basics, 1);
+            Assert.That(progress.NextGraphLevel(basics), Is.EqualTo(2));
+            progress.CompleteGraphPractice(basics, 2);
+            progress = new ProgressService(store);
+            Assert.That(progress.IsGraphLevelCompleted(basics, 2), Is.True);
+            Assert.That(progress.NextGraphLevel(GraphLessonKind.Bfs), Is.Zero);
+        }
     }
 }

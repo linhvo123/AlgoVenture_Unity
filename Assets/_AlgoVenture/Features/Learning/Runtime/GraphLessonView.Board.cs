@@ -25,7 +25,7 @@ namespace AlgoVenture.Features.Learning
         private sealed class LinkControl
         {
             public GraphLinkGraphic Art;
-            public UnityEngine.UI.Button Button;
+            public UnityEngine.UI.Button Button, WeightButton;
             public TextMeshProUGUI Weight;
             public GraphCostBadge WeightBadge;
         }
@@ -139,21 +139,9 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                if (_lesson.IsDijkstra)
-                {
-                    top = header + (shortScreen ? 35 : 48);
-                    bottom = _height - Mathf.Clamp(_height * .1f, 40, 100);
-                }
-                else if (_lesson.IsBasics)
-                {
-                    top = header + (shortScreen ? 73 : narrow ? 96 : 86);
-                    bottom = _height - 12;
-                }
-                else
-                {
-                    top = header + (shortScreen ? 39 : narrow ? 56 : 54);
-                    bottom = _height - (shortScreen ? 120 : narrow ? 160 : 198);
-                }
+                top = header + (_lesson.IsBasics ? 34 : 6);
+                bottom = _lesson.IsDijkstra ? _height - Mathf.Clamp(_height * .1f, 40, 100) :
+                    _lesson.IsBasics ? _height - 12 : _height - (shortScreen ? 120 : narrow ? 160 : 198);
                 _graphHeight = Mathf.Max(65, bottom - top);
                 _railTop = _height - (shortScreen ? 80 : narrow ? 126 : 150);
                 _railStep = shortScreen ? 44 : narrow ? 75 : 88;
@@ -258,7 +246,9 @@ namespace AlgoVenture.Features.Learning
             {
                 var link = Link(edge.Id);
                 link.Art.gameObject.SetActive(true);
-                link.Button.interactable = link.Art.raycastTarget = interactive && roads;
+                bool editable = interactive && roads;
+                link.Button.interactable = link.Art.raycastTarget = editable;
+                if (link.WeightButton) link.WeightButton.interactable = link.WeightBadge.raycastTarget = editable;
                 Vector2 from = _points[edge.From], to = _points[edge.To];
                 bool path = OnPath(frame.Path, edge);
                 bool focus = frame.Highlight.Contains(edge.Id) ||
@@ -388,10 +378,19 @@ namespace AlgoVenture.Features.Learning
             button.onClick.AddListener(() => _lesson.Edge(id));
             var cover = Rect(_weights, "Weight " + id).gameObject.AddComponent<GraphCostBadge>();
             cover.raycastTarget = false;
+            UnityEngine.UI.Button weightButton = null;
+            if (_lesson.IsBasics)
+            {
+                weightButton = cover.gameObject.AddComponent<UnityEngine.UI.Button>();
+                weightButton.targetGraphic = cover;
+                weightButton.transition = UnityEngine.UI.Selectable.Transition.None;
+                weightButton.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+                weightButton.onClick.AddListener(() => _lesson.Edge(id));
+            }
             var weight = _ui.Text(cover.transform, "Weight value", "", 13, true);
             weight.color = new Color32(69, 48, 100, 255);
             Stretch(weight.rectTransform);
-            var entry = new LinkControl { Art = art, Button = button, Weight = weight, WeightBadge = cover };
+            var entry = new LinkControl { Art = art, Button = button, WeightButton = weightButton, Weight = weight, WeightBadge = cover };
             _linkControls.Add(id, entry);
             return entry;
         }
@@ -493,8 +492,10 @@ namespace AlgoVenture.Features.Learning
         internal void Wallet(int cost, int preview, bool visible)
         {
             _wallet.gameObject.SetActive(visible);
-            _wallet.text = preview > 0 ? $"{cost}/10 xu  ·  +{preview}" : $"{cost}/10 xu";
-            _wallet.color = cost > GraphRoadMission.Budget ? new Color32(139, 25, 53, 255) : Ink;
+            if (!visible) return;
+            int budget = _lesson.RoadBudget;
+            _wallet.text = preview > 0 ? $"{cost}/{budget} xu  ·  +{preview}" : $"{cost}/{budget} xu";
+            _wallet.color = cost > budget ? new Color32(139, 25, 53, 255) : Ink;
         }
 
         internal Vector2 Pointer(Vector2 screen, Camera camera)

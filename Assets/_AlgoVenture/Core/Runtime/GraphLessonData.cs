@@ -46,6 +46,11 @@ namespace AlgoVenture.Core
         {
             new('A', 38, 120), new('B', 138, 32), new('C', 138, 208), new('D', 240, 120), new('E', 322, 120)
         };
+        private static readonly GraphVertex[] RoadsMedium =
+        {
+            new('A', 38, 120), new('B', 125, 36), new('C', 125, 204),
+            new('D', 235, 36), new('E', 235, 204), new('F', 322, 120)
+        };
         private static readonly GraphVertex[] Traversal =
         {
             new('A', 38, 120), new('B', 130, 36), new('C', 130, 204), new('D', 230, 36),
@@ -81,10 +86,13 @@ namespace AlgoVenture.Core
         public static GraphBoard BasicsBoard(IReadOnlyList<GraphEdge> edges, GraphStyle style = GraphStyle.Weighted) =>
             new(Basics, edges, style);
 
+        internal static GraphBoard RoadBoard(int level, IReadOnlyList<GraphEdge> edges) =>
+            new(level == 0 ? Basics : level == 1 ? RoadsMedium : Traversal, edges, GraphStyle.Weighted);
+
         public static GraphBoard Challenge(GraphLessonKind lesson, int level)
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            if (lesson == GraphLessonKind.Basics) return BasicsBoard(Array.Empty<GraphEdge>());
+            if (lesson == GraphLessonKind.Basics) return RoadBoard(level, Array.Empty<GraphEdge>());
             if (lesson == GraphLessonKind.Dijkstra)
             {
                 var edges = level switch

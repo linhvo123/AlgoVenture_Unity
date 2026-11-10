@@ -120,28 +120,73 @@ namespace AlgoVenture.Features.Learning
             return scale;
         }
 
-        internal float LayoutWebHeader(TextMeshProUGUI title, Button back, Button restart, Button settings,
-            bool demo, bool graph, float maxWidth)
+        internal static (float Width, float Scale, bool Portrait) MeasureBubbleStage(Vector2 available, float canvasScale)
+        {
+            bool portrait = available.x / available.y < .9f;
+            float width = portrait ? 390 : Mathf.Clamp(available.x * canvasScale, 840, 1440);
+            float scale = Mathf.Min(available.x / width, available.y / (portrait ? 565 : 410));
+            return (width, scale, portrait);
+        }
+
+        internal (float HeaderBottom, float InstructionBottom) LayoutChallengeHeader(Vector2 available, float canvasScale,
+            TextMeshProUGUI title, Button back, Button restart, Button settings, Image[] marks,
+            TextMeshProUGUI clock, TextMeshProUGUI instruction)
+        {
+            var (referenceWidth, referenceScale, portrait) = MeasureBubbleStage(available, canvasScale);
+            float height = available.y / referenceScale;
+            float unit = referenceScale / Stage.localScale.x;
+            float width = referenceWidth * unit;
+            float left = (Stage.rect.width - width) / 2;
+            float margin = (portrait ? 12 : 28) * unit;
+            float button = (portrait ? 43 : height < 620 ? 44 : 50) * unit;
+            float top = (portrait ? 11 : height < 620 ? 6 : 16) * unit;
+            Box(RectOf(back), left + margin, top, button, button);
+            Box(RectOf(settings), left + width - margin - button, top, button, button);
+            if (restart)
+            {
+                restart.gameObject.SetActive(true);
+                Box(RectOf(restart), left + width - margin - 2 * button - 10 * unit, top, button, button);
+            }
+
+            float inset = margin + 2 * button;
+            float titleWidth = width - 2 * inset;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.fontSize = (portrait ? 18 : height < 620 ? 23 : 32) * unit;
+            title.fontSize *= Mathf.Min(1, (titleWidth - 20 * unit) / Mathf.Max(1, title.GetPreferredValues(title.text).x));
+            Box(title.rectTransform, left + inset, top, titleWidth, button - 2 * unit);
+            float header = top + button;
+            for (int i = 0; i < marks.Length; i++)
+                Box(marks[i].rectTransform, left + width / 2 + ((i - (marks.Length - 1) / 2f) * 52 - 22) * unit,
+                    header + 20 * unit, 44 * unit, 12 * unit);
+            clock.fontSize = (portrait ? 13 : 16) * unit;
+            Box(clock.rectTransform, left, header + 35 * unit, width, 30 * unit);
+            instruction.fontSize = InstructionSize(portrait) * unit;
+            instruction.fontWeight = FontWeight.Regular;
+            float captionHeight = (portrait ? 42 : 24) * unit;
+            float captionTop = header + 65 * unit;
+            Box(instruction.rectTransform, left + margin, captionTop, width - 2 * margin, captionHeight);
+            return (header, captionTop + captionHeight);
+        }
+
+        internal float LayoutWebDemoHeader(TextMeshProUGUI title, Button back, Button restart, Button settings)
         {
             float width = Stage.rect.width;
             bool narrow = width <= 650, shortScreen = Stage.rect.height <= 500;
             bool compact = narrow || shortScreen;
             float size = compact ? 44 : 50;
             float height = compact ? 46 : 50;
-            float x = (width - Mathf.Min(width, maxWidth)) / 2 + (narrow ? 12 : maxWidth == 1200 ? 24 : 28);
-            float y = shortScreen ? 6 : narrow ? (graph && !demo ? 15 : 11) : graph && !demo ? 7 : 16;
-            float right = graph && !demo && !narrow ? Mathf.Max(x, (width - Mathf.Min(1120, width - 2 * x)) / 2) : x;
+            float x = (width - Mathf.Min(width, 1440)) / 2 + (narrow ? 12 : 28);
+            float y = shortScreen ? 6 : narrow ? 11 : 16;
             Box(RectOf(back), x, y, size, height);
-            Box(RectOf(settings), width - right - size, y, size, height);
-            Box(RectOf(restart), width - right - size * 2 - (compact ? 6 : 12), y, size, height);
-            restart.gameObject.SetActive(!demo);
-            float inset = Mathf.Max(x, right) + size + (demo ? 8 : size + 16);
+            Box(RectOf(settings), width - x - size, y, size, height);
+            restart.gameObject.SetActive(false);
+            float inset = x + size + 8;
             float titleWidth = Mathf.Max(120, width - 2 * inset);
             title.textWrappingMode = TextWrappingModes.NoWrap;
-            title.fontSize = compact ? 23 : graph && !demo ? 26 : 32;
+            title.fontSize = compact ? 23 : 32;
             title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, title.GetPreferredValues(title.text).x));
-            Box(title.rectTransform, (width - titleWidth) / 2 - (narrow && !demo ? 20 : 0), y, titleWidth, height);
-            return graph && !demo ? (narrow ? 76 : shortScreen ? 58 : 64) : shortScreen ? 58 : narrow ? 68 : 82;
+            Box(title.rectTransform, (width - titleWidth) / 2, y, titleWidth, height);
+            return shortScreen ? 58 : narrow ? 68 : 82;
         }
 
         internal static string DemoStepTotal(int operations) => $"Tổng số bước: <b>{operations}</b> bước";

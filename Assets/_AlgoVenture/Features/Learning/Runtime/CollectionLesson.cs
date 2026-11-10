@@ -10,6 +10,7 @@ namespace AlgoVenture.Features.Learning
     {
         private const float TimeLimit = 300;
         private const float DemoApproachDuration = .36f;
+        private const float DemoReadingPause = 1.6f;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedLabels = { "1x", "1.5x", "2x" };
 
@@ -63,7 +64,6 @@ namespace AlgoVenture.Features.Learning
                 _deck = new[] { 1, 2, 3, 4 };
                 _state = new CollectionExercise(lesson, _deck.Length);
                 Layout();
-                Notice();
             }
             else StartChallenge(_progress.NextCollectionLevel(lesson));
         }
@@ -207,7 +207,6 @@ namespace AlgoVenture.Features.Learning
             _action = null;
             RenderBoard();
             Sound(_wrong ? _errorClip : CollectionExercise.IsPeek(action) ? _peekClip : _moveClip);
-            _demoDelay = .34f;
             if (_state.Finished)
             {
                 _playing = false;
@@ -221,6 +220,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (_demo)
             {
+                _demoDelay = DemoReadingPause;
                 _lastDemoAction = action;
                 RenderDemo();
             }
@@ -281,7 +281,6 @@ namespace AlgoVenture.Features.Learning
             {
                 _cursor = direction > 0 ? 0 : Mathf.Max(0, _cursor - 1);
                 RestoreDemo(_cursor);
-                Notice();
                 RenderBoard();
                 RenderDemo();
             }
@@ -321,12 +320,12 @@ namespace AlgoVenture.Features.Learning
         {
             string rule = _lesson switch
             {
-                CollectionOperation.Push => _demo ? "PUSH thêm thẻ vào Top. Thẻ vào sau sẽ ra trước." : $"PUSH lần lượt {_state.Size} thẻ vào ngăn xếp.",
-                CollectionOperation.Pop => _demo ? "POP lấy thẻ ở Top theo thứ tự vào sau, ra trước (LIFO)." : $"POP lần lượt {_state.Size} thẻ từ Top về khay.",
-                CollectionOperation.Enqueue => _demo ? "ENQUEUE thêm thẻ vào Rear. Thẻ mới chờ sau thẻ cũ." : $"ENQUEUE lần lượt {_state.Size} thẻ vào Rear.",
-                CollectionOperation.Dequeue => _demo ? "DEQUEUE lấy thẻ ở Front theo thứ tự vào trước, ra trước (FIFO)." : $"DEQUEUE lần lượt {_state.Size} thẻ từ Front về khay.",
-                CollectionOperation.PeekFront => _demo ? "PEEK đọc thẻ ở Front và giữ nguyên hàng đợi." : $"PEEK đủ {_state.Size} thẻ. Đọc Front trước khi DEQUEUE.",
-                _ => _demo ? "PEEK đọc thẻ ở Top và giữ nguyên ngăn xếp." : $"PEEK đủ {_state.Size} thẻ. Đọc Top trước khi POP."
+                CollectionOperation.Push => $"PUSH lần lượt {_state.Size} thẻ vào ngăn xếp.",
+                CollectionOperation.Pop => $"POP lần lượt {_state.Size} thẻ từ Top về khay.",
+                CollectionOperation.Enqueue => $"ENQUEUE lần lượt {_state.Size} thẻ vào Rear.",
+                CollectionOperation.Dequeue => $"DEQUEUE lần lượt {_state.Size} thẻ từ Front về khay.",
+                CollectionOperation.PeekFront => $"PEEK đủ {_state.Size} thẻ. Đọc Front trước khi DEQUEUE.",
+                _ => $"PEEK đủ {_state.Size} thẻ. Đọc Top trước khi POP."
             };
             _view.Notice(rule);
         }
@@ -348,8 +347,67 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemo()
         {
+            _view.Notice(DemoNarration());
             _view.DemoControls(_cursor, _state.TotalSteps, _state.Steps, _playing, _state.Finished, _wave >= WaveDuration, SpeedLabels[_speed]);
             RenderDemoHand();
+        }
+
+        private string DemoNarration()
+        {
+            if (_cursor == 0)
+                return _lesson switch
+                {
+                    CollectionOperation.Push => "Stack giống chồng đĩa. PUSH đặt thẻ lên trên cùng, ở vị trí gọi là Top.",
+                    CollectionOperation.Pop => "Stack chỉ lấy thẻ từ Top. Thẻ vào sau nằm trên cùng nên được lấy trước (LIFO).",
+                    CollectionOperation.Enqueue => "Queue giống hàng chờ mua vé. ENQUEUE thêm thẻ vào cuối hàng, gọi là Rear.",
+                    CollectionOperation.Dequeue => "Front là đầu hàng, nơi thẻ vào sớm nhất đang chờ. DEQUEUE luôn lấy thẻ từ đây.",
+                    CollectionOperation.PeekFront => "Muốn biết thẻ nào sẽ ra tiếp theo, dùng PEEK để đọc thẻ ở Front.",
+                    _ => "Muốn xem thẻ trên cùng mà vẫn giữ nguyên chồng thẻ, dùng PEEK ở Top."
+                };
+
+            if (_state.Finished)
+                return _lesson switch
+                {
+                    CollectionOperation.Push => $"Thẻ {_deck[^1]} vào sau cùng nên nằm ở Top và sẽ ra trước. Đó là LIFO.",
+                    CollectionOperation.Pop => $"Thẻ ra từ {_deck[^1]} đến {_deck[0]}, ngược thứ tự lúc vào. Stack đã rỗng.",
+                    CollectionOperation.Enqueue => $"Front là {_deck[0]}, Rear là {_deck[^1]}. Thẻ {_deck[0]} vào trước nên sẽ ra trước. Đó là FIFO.",
+                    CollectionOperation.Dequeue => $"Thẻ ra theo thứ tự {string.Join(" → ", _deck)}, đúng thứ tự lúc vào (FIFO). Queue đã rỗng.",
+                    CollectionOperation.PeekFront => $"PEEK đọc được {_deck[_state.ReadIndex]}. Queue vẫn còn một thẻ vì PEEK chỉ đọc.",
+                    _ => $"PEEK đọc được {_deck[_state.ReadIndex]}. Stack vẫn còn một thẻ vì PEEK chỉ đọc."
+                };
+
+            if (_action is not CollectionOperation action) return DemoResultNarration();
+
+            int value = _deck[_state.CardIndex(action)];
+            return action switch
+            {
+                CollectionOperation.Push when _state.Count == 0 => $"PUSH thẻ {value} vào Stack đang rỗng.",
+                CollectionOperation.Push => $"Thẻ {value} vào sau nên nằm trên thẻ {_deck[_state.ReadIndex]}.",
+                CollectionOperation.Pop when _lesson == CollectionOperation.Peek => $"Muốn xem thẻ bên dưới, trước hết phải POP thẻ {value}.",
+                CollectionOperation.Pop => $"Thẻ {value} được lấy trước vì đang nằm trên cùng.",
+                CollectionOperation.Enqueue when _state.Count == 0 => $"Thẻ {value} là thẻ đầu tiên vào hàng.",
+                CollectionOperation.Enqueue => $"Thẻ {value} đến sau {_deck[_state.LastIndex]} nên xếp ngay sau thẻ đó.",
+                CollectionOperation.Dequeue when _lesson == CollectionOperation.PeekFront => $"Muốn PEEK đọc thẻ kế tiếp, phải DEQUEUE thẻ {value} ở Front.",
+                CollectionOperation.Dequeue => $"Thẻ {value} đã chờ lâu nhất nên được lấy khỏi Front trước.",
+                CollectionOperation.PeekFront => $"PEEK đọc thẻ {value} ở Front. Thẻ này vẫn đứng đầu hàng.",
+                _ => $"PEEK đọc thẻ {value} ở Top. Thẻ này vẫn nằm trên cùng."
+            };
+        }
+
+        private string DemoResultNarration()
+        {
+            int end = _deck[_state.ReadIndex];
+            return _lastDemoAction switch
+            {
+                CollectionOperation.Push => $"Top giờ là {end}. Đây là thẻ sẽ được POP trước.",
+                CollectionOperation.Pop => $"Top chuyển sang {end}, thẻ ngay dưới thẻ vừa lấy ra.",
+                CollectionOperation.Enqueue when _state.Count == 1 => $"Chỉ có thẻ {end}, nên nó vừa là Front (đầu hàng), vừa là Rear (cuối hàng).",
+                CollectionOperation.Enqueue => $"Rear đổi thành {_deck[_state.LastIndex]}. Thẻ {end} vẫn ở Front vì đã vào trước.",
+                CollectionOperation.Dequeue when _state.Count == 1 => $"Chỉ còn thẻ {end}, nên Front và Rear cùng chỉ thẻ này.",
+                CollectionOperation.Dequeue => $"Front chuyển sang {end}, thẻ chờ lâu nhất còn lại. Rear giữ nguyên.",
+                CollectionOperation.PeekFront => $"PEEK trả về {end}. Front giữ nguyên và Queue vẫn có {_state.Count} thẻ.",
+                _ => $"PEEK trả về {end}. Top giữ nguyên và Stack vẫn có {_state.Count} thẻ."
+            };
         }
 
         private void RenderDemoHand()

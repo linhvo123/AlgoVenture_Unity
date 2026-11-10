@@ -53,7 +53,7 @@ namespace AlgoVenture.Core
             }
             return new[]
             {
-                Frame(BasicsBoard(Array.Empty<GraphEdge>(), GraphStyle.Undirected), "A", "", "A, B, C, D và E là năm đỉnh."),
+                Frame(BasicsBoard(Array.Empty<GraphEdge>(), GraphStyle.Undirected), "A", "", "Đồ thị có đỉnh và cạnh. Năm nút A đến E là các đỉnh ta sẽ nối với nhau."),
                 Frame(BasicsBoard(roads.Take(1).ToArray(), GraphStyle.Undirected), "AB", "AB", "Đường nối A với B là một cạnh."),
                 Frame(plain, "ABCD", "AB BC BD", "A, C và D kề với B vì có cạnh nối trực tiếp."),
                 Frame(plain, "C", "AC BC CD", "Có ba cạnh nối với C, nên C có bậc 3."),
@@ -64,7 +64,7 @@ namespace AlgoVenture.Core
                 Frame(directed, "DE", "DE", "Từ D đi được tới E. Các cạnh B → D và C → D đều đi vào D."),
                 Frame(weighted, "", "BD", "Số 3 trên cạnh B–D là trọng số của cạnh."),
                 Frame(weighted, "ABDE", "AB BD DE", "Đường A → B → D → E có tổng trọng số 2 + 3 + 4 = 9.", flow: true),
-                Frame(weighted, "", "", "Tự mình thử nối mạng từ A tới mọi đỉnh trong ngân sách 10 xu.", done: true)
+                Frame(weighted, "", "", "Chọn cạnh sao cho từ A đi được tới mọi đỉnh. Tổng chi phí tối đa 10 xu.", done: true)
             };
         }
 
@@ -81,21 +81,22 @@ namespace AlgoVenture.Core
                     Waiting = exercise.Waiting.ToArray(), Visited = exercise.Visited.ToArray(), From = from, To = to,
                     Highlight = exercise.DiscoveryEdges(), Operations = exercise.Operations });
             }
-            Add(depthFirst ? "A nằm trong Stack. DFS lấy đỉnh vào sau ra trước và đi sâu theo từng nhánh." :
-                "A ở đầu hàng đợi. BFS khám phá các đỉnh gần trước, rồi đi xa hơn.");
+            Add(depthFirst ? "DFS đi sâu từ A. Stack ưu tiên đỉnh vừa thêm, nên ta đi tiếp trên nhánh đang xét." :
+                "BFS xét đỉnh cách A ít cạnh trước. Queue giữ thứ tự phát hiện các đỉnh.");
             while (!exercise.Finished)
             {
                 char id = exercise.Next;
                 char parent = exercise.ParentOf(id);
                 exercise.BeginVisit(id);
-                string text = exercise.Finished ? "Thứ tự duyệt: " + string.Join(" → ", exercise.Visited) + "." :
-                    depthFirst ? $"Duyệt {id}; đưa đỉnh kề vào Stack theo thứ tự ngược. Đỉnh trên cùng tiếp theo là {exercise.Next}." :
-                    $"Lấy {id} ở đầu Queue, ghi vào kết quả rồi xét các cạnh kề.";
+                string text = exercise.Finished ? "Đã duyệt theo thứ tự " + string.Join(" → ", exercise.Visited) + "." :
+                    !depthFirst ? $"{id} đã đến đầu Queue. Duyệt {id} rồi tìm các đỉnh kề chưa được phát hiện." :
+                    exercise.ParentOf(exercise.Next) == id ? $"{exercise.Next} kề với {id} và ở trên cùng Stack. Đi sâu tiếp tới {exercise.Next}." :
+                    $"Hết đỉnh kề chưa duyệt từ {id}. Lấy {exercise.Next} trên Stack để tiếp tục nhánh còn lại.";
                 Add(text, depthFirst ? parent : '\0', id);
                 while (exercise.HasDiscovery)
                 {
                     char next = exercise.DiscoverNext();
-                    Add($"Phát hiện {next} từ {id}; thêm vào cuối Queue. Mỗi đỉnh chỉ thêm một lần.", id, next);
+                    Add($"Phát hiện {next} qua {id}. Thêm {next} vào cuối Queue để các đỉnh đã chờ được duyệt trước.", id, next);
                 }
             }
             return frames;
@@ -115,7 +116,7 @@ namespace AlgoVenture.Core
                     Rejected = wrong, Comparison = comparison, Path = path ?? Array.Empty<char>(), Wave = wave,
                     From = relaxation?.From ?? '\0', To = relaxation?.To ?? '\0', Operations = operations });
             }
-            Add("Tìm đường ít tốn nhất từ A đến G. Số trên cạnh là chi phí đi qua cạnh đó.", 3.6f, 'A');
+            Add("Tìm đường ít tốn nhất từ A đến G. Cộng các chi phí trên những cạnh đi qua.", 3.6f, 'A');
             while (!run.Finished)
             {
                 int best = run.Minimum.Value;
@@ -125,8 +126,10 @@ namespace AlgoVenture.Core
                 if (other != '\0')
                 {
                     int value = run.Distance[other];
-                    Add($"Chọn nhỏ nhất trên toàn đồ thị: {id} có {best}, còn {other} có {value}. Gặp đích vẫn chưa đủ để dừng.",
-                        3.2f, id, wrong: other, comparison: $"{value} > {best}");
+                    string reason = other == 'G'
+                        ? $"Đã thấy G, nhưng {id} có chi phí thấp hơn. Chỉ dừng khi chốt G."
+                        : $"Chọn đỉnh chưa chốt có chi phí nhỏ nhất. {id} có {best}, còn {other} có {value}.";
+                    Add(reason, 3.2f, id, wrong: other, comparison: $"{value} > {best}");
                 }
                 run.TrySettle(id);
                 operations++;
@@ -135,19 +138,26 @@ namespace AlgoVenture.Core
                     Add($"Chốt G ở khoảng cách {best}. Lần theo các đỉnh đứng trước để tìm đường.", 1, id, path: run.FinalPath(), wave: true);
                     break;
                 }
-                Add($"Chốt {id} ở khoảng cách {best}; từ đây giá trị này không đổi.", 2.2f, id);
+                string settled = id == 'A'
+                    ? "Vì cạnh có chi phí không âm, ta chốt đỉnh đang có chi phí nhỏ nhất."
+                    : $"Chốt chi phí đến {id} là {best}. Dùng nó để tính các đường đi tiếp qua {id}.";
+                Add(settled, id == 'A' ? 3.2f : 2.2f, id);
                 while (run.Pending is GraphRelaxation update)
                 {
-                    string narration = $"Qua {update.From} đến {update.To}: {update.Base} + {update.Weight} = {update.Candidate}. " +
-                        (update.Improves ? "Ghi lại đường ngắn hơn." : $"Giữ khoảng cách {update.Old}.");
-                    Add(narration, 1.3f, relaxation: update, beat: GraphBeat.Travel);
+                    Add($"Đi từ {update.From} sang {update.To}. Cộng thêm chi phí cạnh là {update.Weight}.",
+                        1.3f, relaxation: update, beat: GraphBeat.Travel);
                     operations++;
-                    Add(narration, 1.8f, relaxation: update, beat: GraphBeat.Compare);
-                    Add(narration, 1.1f, relaxation: update, beat: GraphBeat.Land);
+                    string compare = update.Old is int old
+                        ? $"Đường mới tốn {update.Candidate}. So với chi phí đã biết là {old}."
+                        : $"Đường này tốn {update.Candidate}. Đây là chi phí đầu tiên đến {update.To}.";
+                    Add(compare, 1.8f, relaxation: update, beat: GraphBeat.Compare);
+                    string result = update.Improves ? $"Ghi {update.Candidate} là chi phí tốt nhất đến {update.To}."
+                        : $"Giữ chi phí đến {update.To} là {update.Old}. Đường cũ vẫn tốt nhất.";
+                    Add(result, 1.1f, relaxation: update, beat: GraphBeat.Land);
                     run.ApplyRelaxation();
                 }
             }
-            Add("Đường ngắn nhất: A → C → E → G, giá 6.", 2, path: run.FinalPath());
+            Add("A → C → E → G có tổng chi phí 6. Khi thử, luôn chốt đỉnh có chi phí nhỏ nhất còn lại.", 2, path: run.FinalPath());
             return frames;
         }
     }

@@ -131,7 +131,7 @@ namespace AlgoVenture.Core
             void Add(QuickDemoStep kind, string text, int focus = -1, QuickLane target = QuickLane.Source) =>
                 frames.Add(new QuickDemoFrame(new QuickSort(board), kind, text, focus, target, steps));
 
-            Add(QuickDemoStep.Intro, "Quick Sort phân nhóm theo chốt, rồi xử lý riêng các nhóm còn lại.");
+            Add(QuickDemoStep.Intro, "Xếp dãy tăng dần. Chia thẻ thành nhóm nhỏ hơn, bằng hoặc lớn hơn số chốt.");
             while (!board.Finished)
             {
                 if (board.Partitions > 0)
@@ -147,7 +147,7 @@ namespace AlgoVenture.Core
                     if (id == pivot) continue;
                     var lane = board.Compare(id);
                     steps++;
-                    Add(QuickDemoStep.Compare, "Mỗi số được xếp nhóm theo quan hệ nhỏ hơn, bằng hoặc lớn hơn chốt.", id);
+                    Add(QuickDemoStep.Compare, $"So sánh {board.Items[id].Value} với chốt {board.Items[pivot].Value} để biết nó thuộc nhóm nào.", id);
                     Add(QuickDemoStep.Direct, lane switch
                     {
                         QuickLane.Small => "Nhóm nhỏ hơn sẽ nằm trước chốt.",
@@ -161,9 +161,9 @@ namespace AlgoVenture.Core
                 Add(QuickDemoStep.Return, "Nhóm nhỏ hơn, bằng, rồi lớn hơn tạo đúng thứ tự giữa các nhóm.");
                 steps += board.Count;
                 board.CommitPartition();
-                Add(QuickDemoStep.Settled, "Nhóm bằng chốt được cố định; hai nhóm còn lại tiếp tục được chia.");
+                Add(QuickDemoStep.Settled, "Nhóm bằng chốt đã đúng chỗ. Chỉ chia tiếp nhóm nhỏ hơn hoặc lớn hơn còn nhiều số.");
             }
-            Add(QuickDemoStep.Done, "Chốt chia càng đều thì Quick Sort càng hiệu quả; trung bình O(n log n).");
+            Add(QuickDemoStep.Done, "Dãy đã tăng dần. Nhóm bằng chốt đã đúng chỗ sau mỗi lượt chia.");
             return frames;
         }
     }

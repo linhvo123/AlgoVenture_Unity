@@ -24,6 +24,7 @@ namespace AlgoVenture.Features.Learning
         private ApplicationServices _services;
         private BubbleLessonView _view;
         private AudioSource _audio;
+        private Canvas _canvas;
         private RectTransform _host, _board, _guide, _footer, _settings;
         private LessonResultView _result;
         private Button _back, _restart, _gear, _previous, _play, _next, _speed, _sound, _closeSettings;
@@ -36,6 +37,7 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<BubbleStep> _frames;
         private IReadOnlyList<BubbleItem> _items;
         private Vector2 _lastSize;
+        private float _lastCanvasScale;
         private float _width, _height, _tile, _pitch, _boardWidth;
         private int _cursor, _speedIndex, _level, _clockSeconds;
         private float _elapsed, _nextFrame, _flight, _wave;
@@ -56,6 +58,7 @@ namespace AlgoVenture.Features.Learning
             _foxHappy = foxHappy;
             _foxEncouraging = foxEncouraging;
             _host = (RectTransform)transform;
+            _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _view = new BubbleLessonView(_host, heading, body);
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -264,7 +267,7 @@ namespace AlgoVenture.Features.Learning
         private void Update()
         {
             if (_view == null) return;
-            if (_lastSize != _host.rect.size) Layout();
+            if (_lastSize != _host.rect.size || _lastCanvasScale != _canvas.scaleFactor) Layout();
             if (Paused || _waitingForChallenge) return;
             float delta = Time.unscaledDeltaTime;
             if (_demo)
@@ -289,40 +292,37 @@ namespace AlgoVenture.Features.Learning
         {
             _lastSize = _host.rect.size;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
-            bool compact = _lastSize.x / _lastSize.y < .9f;
-            _width = compact ? 390 : Mathf.Clamp(Screen.width, 840, 1440);
-            float scale = Mathf.Min(_lastSize.x / _width, _lastSize.y / (compact ? 565 : 410));
+            _lastCanvasScale = _canvas.scaleFactor;
+            var (width, scale, compact) = MeasureBubbleStage(_lastSize, _lastCanvasScale);
+            _width = width;
             _height = _lastSize.y / scale;
             Center(_view.Stage, 0, 0, _width, _height);
             _view.Stage.localScale = Vector3.one * scale;
             float button = compact ? 43 : _height < 620 ? 44 : 50;
             float margin = compact ? 12 : 28;
             float top = compact ? 11 : _height < 620 ? 6 : 16;
-            Box(RectOf(_back), margin, top, button, button);
-            Box(RectOf(_gear), _width - margin - button, top, button, button);
-            Box(RectOf(_restart), _width - margin - button * 2 - 10, top, button, button);
-            _restart.gameObject.SetActive(!_demo);
-            _title.fontSize = compact ? (_demo ? 23 : 18) : _height < 620 ? 23 : 32;
-            Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button - 2);
+            if (_demo)
+            {
+                Box(RectOf(_back), margin, top, button, button);
+                Box(RectOf(_gear), _width - margin - button, top, button, button);
+                _restart.gameObject.SetActive(false);
+                _title.fontSize = compact || _height < 620 ? 23 : 32;
+                Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button - 2);
+            }
+            else
+                _view.LayoutChallengeHeader(_lastSize, _lastCanvasScale, _title, _back, _restart, _gear, _levelMarks, _clock, _instruction);
             Box(_narration.rectTransform, margin, top + button + (compact ? 30 : 18), _width - margin * 2, compact ? 53 : 48);
             _narration.fontSize = NarrationSize(compact, _height);
             _narration.gameObject.SetActive(_demo);
             bool showChallengeHeader = !_demo && !_waitingForChallenge;
             _clock.gameObject.SetActive(showChallengeHeader);
-            Box(_clock.rectTransform, 0, top + button + 35, _width, 30);
             _instruction.gameObject.SetActive(showChallengeHeader);
-            _instruction.fontSize = InstructionSize(compact);
-            Box(_instruction.rectTransform, margin, top + button + 65, _width - 2 * margin, 24);
             Box(_challengeStatus.rectTransform, margin, _height / 2 - 50, _width - margin * 2, 100);
             _challengeStatus.fontSize = compact ? 15 : 20;
-            _clock.fontSize = compact ? 13 : 16;
             _clockSeconds = -1;
             if (!_demo) RenderClock();
             for (int i = 0; i < _levelMarks.Length; i++)
-            {
                 _levelMarks[i].gameObject.SetActive(!_demo);
-                Box(_levelMarks[i].rectTransform, _width / 2 - 74 + i * 52, top + button + 20, 44, 12);
-            }
 
             int count = _items.Count;
             _tile = TileSize(_width, _height, count, compact, _demo, out float gap);
@@ -445,16 +445,16 @@ namespace AlgoVenture.Features.Learning
         {
             switch (frame.Kind)
             {
-                case BubbleStepKind.Introduction: return "So sánh từng cặp số cạnh nhau, từ trái sang phải.";
-                case BubbleStepKind.Compare: return "Hai số cạnh nhau đã đúng thứ tự chưa?";
+                case BubbleStepKind.Introduction: return "Xếp dãy tăng dần từ trái sang phải. Đổi chỗ hai thẻ kề nhau nếu số bên trái lớn hơn.";
+                case BubbleStepKind.Compare: return $"So sánh {frame.Left} với {frame.Right}. Số nhỏ hơn phải đứng bên trái.";
                 case BubbleStepKind.Explain:
                     if (frame.Left > frame.Right) return "Số lớn đứng trước. Đổi chỗ hai số nhé!";
                     return frame.Left == frame.Right ? "Hai số bằng nhau. Giữ nguyên vị trí nhé." : "Cặp này đúng thứ tự rồi. Giữ nguyên nhé.";
-                case BubbleStepKind.Swap: return "Số lớn hơn vừa tiến thêm một ô về cuối.";
-                case BubbleStepKind.Keep: return frame.SettledFrom == 0 ? "Các cặp đều đúng thứ tự. Dãy đã xếp xong!" : "Các ô đã chốt ở cuối có thể bỏ qua.";
+                case BubbleStepKind.Swap: return $"{frame.Right} đứng trước {frame.Left}. Cặp này đã đúng thứ tự.";
+                case BubbleStepKind.Keep: return "Cặp này đã đúng thứ tự. Giữ nguyên hai thẻ.";
                 case BubbleStepKind.PassFinished: return "Hết một lượt! Chốt số lớn nhất vừa đi về cuối.";
-                default: return frame.Early ? "Cả lượt không cần đổi chỗ. Dãy đã xếp xong!" :
-                    "Xếp xong rồi! Trường hợp xấu nhất cần O(n²) bước.";
+                default: return frame.Early ? "Cả lượt không cần đổi chỗ. Dãy đã tăng dần." :
+                    "Dãy đã tăng dần. Mỗi lượt chốt số lớn nhất còn lại ở cuối phần chưa xếp.";
             }
         }
 

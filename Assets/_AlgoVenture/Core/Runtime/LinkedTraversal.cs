@@ -70,8 +70,8 @@ namespace AlgoVenture.Core
             var frames = new List<(TraversalPhase, int, int, int, string)>
             {
                 (TraversalPhase.Intro, -1, 0, 0, IsSearch
-                    ? $"Tìm {SearchTarget}. Bắt đầu ở HEAD, dùng kính lúp mở từng nút theo mũi tên."
-                    : "Bắt đầu ở HEAD. Mở từng nút rồi đi theo mũi tên đến cuối danh sách.")
+                    ? $"Tìm số {SearchTarget}. Từ HEAD, so từng giá trị rồi theo next nếu chưa thấy."
+                    : "Duyệt toàn bộ danh sách. Đọc từng nút từ HEAD rồi đi theo mũi tên next.")
             };
             int operations = 1;
             for (int i = 0; i <= Endpoint; i++)
@@ -82,9 +82,9 @@ namespace AlgoVenture.Core
                     : $"Đi theo mũi tên tới chỉ số {i}. Chỉ số được đếm từ 0."));
                 if (IsSearch)
                 {
-                    frames.Add((TraversalPhase.Press, i, i + 1, operations, $"Mở nút: số bên trong là {value}. So sánh với {SearchTarget}."));
+                    frames.Add((TraversalPhase.Press, i, i + 1, operations, $"So sánh giá trị {value} của nút này với số cần tìm {SearchTarget}."));
                     frames.Add((TraversalPhase.Compare, i, i + 1, ++operations, i == Endpoint
-                        ? $"Đúng số {SearchTarget}, ở chỉ số {i}. Nhấn nút lần nữa để chọn kết quả."
+                        ? $"Đúng số {SearchTarget}. Chọn nút ở chỉ số {i} làm kết quả."
                         : $"{value} khác {SearchTarget}. Đi theo mũi tên để tìm tiếp."));
                     if (i == Endpoint)
                     {
@@ -94,9 +94,9 @@ namespace AlgoVenture.Core
                     }
                 }
                 else frames.Add((TraversalPhase.Reveal, i, i + 1, ++operations,
-                    $"Mở nút: số bên trong là {value}. Đã xem {i + 1}/{Values.Count} nút."));
+                    $"Ghi nhận số {value} ở chỉ số {i}. Đã duyệt {i + 1}/{Values.Count} nút."));
                 frames.Add((TraversalPhase.Next, i, i + 1, ++operations, i == Values.Count - 1
-                    ? $"next của TAIL {value} là NULL: không còn nút kế tiếp."
+                    ? $"Nút cuối {value} trỏ tới NULL. Dừng duyệt tại đây."
                     : $"Theo mũi tên next của {value} để sang nút kế tiếp."));
             }
             frames.Add((TraversalPhase.Null, Endpoint, Values.Count, operations,

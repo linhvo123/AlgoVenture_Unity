@@ -63,8 +63,8 @@ namespace AlgoVenture.Features.Learning
             _notice = _ui.Text(stage, "Lesson instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 16);
-            _levelOn = Resources.Load<Sprite>("Search/level-on");
-            _levelOff = Resources.Load<Sprite>("Search/level-off");
+            _levelOn = _ui.Sprite("fill");
+            _levelOff = _ui.Sprite("level");
             for (int i = 0; i < _levelMarks.Length; i++)
             {
                 var mark = Rect(stage, $"Chặng {i + 1}").gameObject.AddComponent<UnityEngine.UI.Image>();
@@ -192,51 +192,47 @@ namespace AlgoVenture.Features.Learning
             _size = count;
             bool narrow = available.x * CanvasScale <= 650;
             // Undo the reference Canvas scale so the web-sized controls stay the same size at larger resolutions.
-            float scale = Mathf.Min(1 / CanvasScale, Mathf.Min(available.x / 320, available.y / 400));
-            _width = available.x / scale;
-            _height = available.y / scale;
+            float scale = _ui.FitWebStage(available, CanvasScale);
+            _width = _ui.Stage.rect.width;
+            _height = _ui.Stage.rect.height;
             bool shortScreen = _height <= 500;
             bool compactHeader = narrow || (shortScreen && demo);
-            Center(_ui.Stage, 0, 0, _width, _height);
-            _ui.Stage.localScale = Vector3.one * scale;
             ((RectTransform)_sound.transform.parent).localScale = Vector3.one * scale;
             _result.Layout();
-            float margin = (_width - Mathf.Min(_width, 1440)) / 2 + (narrow ? 12 : 28);
-            float buttonWidth = compactHeader ? 44 : 50;
-            float buttonHeight = compactHeader ? 46 : 50;
-            float headerY = shortScreen ? 6 : narrow ? 11 : 16;
-            Box(RectOf(_back), margin, headerY, buttonWidth, buttonHeight);
-            Box(RectOf(_gear), _width - margin - buttonWidth, headerY, buttonWidth, buttonHeight);
-            float titleInset = margin + buttonWidth + 6;
-            float titleWidth = _width - 2 * titleInset;
-            _title.fontSize = compactHeader ? 23 : 32;
-            float preferredTitleWidth = _title.GetPreferredValues(_title.text).x;
-            _title.fontSize *= Mathf.Min(1, titleWidth / preferredTitleWidth);
-            Box(_title.rectTransform, titleInset, headerY, titleWidth, buttonHeight);
             bool compact = narrow || shortScreen;
-            float marksY = headerY + buttonHeight + (shortScreen ? 5 : 15);
-            for (int i = 0; i < _levelMarks.Length; i++)
-            {
-                _levelMarks[i].gameObject.SetActive(!demo);
-                Box(_levelMarks[i].rectTransform, _width / 2 - 74 + i * 52, marksY, 44, 12);
-            }
-            _clock.fontSize = compact ? 13 : 16;
-            Box(_clock.rectTransform, 0, marksY + 14, _width, 26);
+            foreach (var mark in _levelMarks) mark.gameObject.SetActive(!demo);
             _clock.gameObject.SetActive(!demo);
-            _notice.fontSize = compact ? 14 : 16;
-            float noticeWidth = Mathf.Min(_width - 24, 580);
-            float noticeY = demo ? headerY + buttonHeight : marksY + 40;
-            const float noticeHeight = 38;
-            Box(_notice.rectTransform, (_width - noticeWidth) / 2, noticeY, noticeWidth, noticeHeight);
             _footer.gameObject.SetActive(demo);
-            if (!demo) HideDemoHand();
-            float boardTop = noticeY + noticeHeight + 2;
+            float boardTop;
             float boardBottom = _height - 22;
             if (demo)
             {
+                float margin = (_width - Mathf.Min(_width, 1440)) / 2 + (narrow ? 12 : 28);
+                float buttonWidth = compactHeader ? 44 : 50;
+                float buttonHeight = compactHeader ? 46 : 50;
+                float headerY = shortScreen ? 6 : narrow ? 11 : 16;
+                Box(RectOf(_back), margin, headerY, buttonWidth, buttonHeight);
+                Box(RectOf(_gear), _width - margin - buttonWidth, headerY, buttonWidth, buttonHeight);
+                float titleInset = margin + buttonWidth + 6;
+                float titleWidth = _width - 2 * titleInset;
+                _title.fontSize = compactHeader ? 23 : 32;
+                _title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, _title.GetPreferredValues(_title.text).x));
+                Box(_title.rectTransform, titleInset, headerY, titleWidth, buttonHeight);
+                _notice.fontSize = compact ? 14 : 16;
+                float noticeWidth = Mathf.Min(_width - 24, 680);
+                float noticeY = headerY + buttonHeight;
+                float noticeHeight = _width <= 440 ? 58 : 44;
+                Box(_notice.rectTransform, (_width - noticeWidth) / 2, noticeY, noticeWidth, noticeHeight);
+                boardTop = noticeY + noticeHeight + 2;
                 float footerInset = shortScreen ? 118 : narrow ? 138 : 156;
                 LayoutFooter(footerInset, compactHeader, shortScreen);
                 boardBottom = _height - footerInset - 8;
+            }
+            else
+            {
+                HideDemoHand();
+                boardTop = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, null, _gear,
+                    _levelMarks, _clock, _notice).InstructionBottom + 2;
             }
 
             // Enlarge the play area independently of the header and demo controls.
@@ -312,19 +308,19 @@ namespace AlgoVenture.Features.Learning
             float rowHeight = _tile + ((_size - 1) / 4) * _pitch;
             Box(_trayLabel.rectTransform, _railX - 80, _railY - rowHeight - 25, 160, 20);
             float actionY = Mathf.Min(_railY + (shortScreen ? 20 : narrow ? 26 : 36), boardBottom - ActionHeight);
-            LayoutActions(_railX, actionY, (narrow || shortScreen ? 140 : 180) * _boardScale, railWidth, narrow || shortScreen);
+            LayoutActions(_railX, actionY, (narrow || shortScreen ? 140 : 180) * _boardScale, railWidth, ActionHeight, narrow || shortScreen);
         }
 
-        private void LayoutActions(float center, float y, float singleWidth, float pairWidth, bool compact)
+        private void LayoutActions(float center, float y, float singleWidth, float pairWidth, float height, bool compact)
         {
             float gap = 12 * _boardScale;
             float availableWidth = 2 * (Mathf.Min(center, _width - center) - 8);
             float totalWidth = Mathf.Min(_remove ? pairWidth : singleWidth, availableWidth);
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
-            Box(RectOf(_mainAction), center - totalWidth / 2, y, width, ActionHeight);
+            Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
             Label(_mainAction).fontSize = (compact ? 15 : 18) * _boardScale;
             if (!_remove) return;
-            Box(RectOf(_remove), center + gap / 2, y, width, ActionHeight);
+            Box(RectOf(_remove), center + gap / 2, y, width, height);
             Label(_remove).fontSize = Label(_mainAction).fontSize;
         }
 

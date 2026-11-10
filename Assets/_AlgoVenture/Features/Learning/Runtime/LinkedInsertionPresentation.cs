@@ -45,7 +45,7 @@ namespace AlgoVenture.Features.Learning
         private Image _nullArt, _hand, _track, _fill;
         private Card _ghost;
         private LinkedConstructionWire _links, _heldWire;
-        private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _headLabel, _tailLabel, _newLabel, _handLabel;
+        private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _headLabel, _tailLabel, _newLabel;
         private Canvas _canvas;
         private Vector2 _size, _boardOrigin;
         private float _canvasScale, _width, _height, _boardScale, _boardWidth, _boardHeight;
@@ -182,8 +182,6 @@ namespace AlgoVenture.Features.Learning
                 Picture(_ghost.Root, "Chấm tím", _socket);
             }
             _hand = Picture(_board, "Tay demo", _openHand);
-            _handLabel = Text(_board, "Chú thích thao tác", "", 13, true);
-            _handLabel.color = Ink;
             if (IsDeletion) BuildDeletion();
 
             _footer = Rect(stage, "Điều khiển demo");

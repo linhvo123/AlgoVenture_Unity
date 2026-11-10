@@ -105,7 +105,7 @@ namespace AlgoVenture.Core
                     comparisons, sort.Swaps, narration, cue, seconds));
             }
 
-            Add(SelectionStepKind.Introduction, "Mỗi lượt, tìm số nhỏ nhất trong các ô còn lại.", "scan", 1.1f);
+            Add(SelectionStepKind.Introduction, "Xếp dãy tăng dần. Mỗi lượt, đưa số nhỏ nhất về đầu phần chưa xếp.", "scan", 1.1f);
             for (int start = 0; start < input.Count - 1; start++)
             {
                 int minimum = start;
@@ -128,8 +128,8 @@ namespace AlgoVenture.Core
                 bool done = start == input.Count - 2;
                 sort.SettledCount = done ? input.Count : start + 1;
                 Add(done ? SelectionStepKind.Finished : SelectionStepKind.Place,
-                    done ? "Xếp xong rồi! Trường hợp xấu nhất cần O(n²) bước."
-                    : "Chốt xong một ô! Tiếp tục với các ô còn lại.",
+                    done ? "Dãy đã tăng dần. Mỗi lượt chốt một số nhỏ nhất ở đầu phần chưa xếp."
+                    : "Ô này đã đúng chỗ. Tìm số nhỏ nhất trong phần còn lại.",
                     minimum == start ? "correct" : "bubble-swap", 1, start, minimum);
             }
             return frames.AsReadOnly();

@@ -446,7 +446,6 @@ namespace AlgoVenture.Features.Learning
         {
             var hand = _dragPoint;
             _hand.gameObject.SetActive(gesture.HasValue);
-            _handLabel.gameObject.SetActive(false);
             if (gesture is Move move)
             {
                 var before = _reversalFrames[_step - 1].State;

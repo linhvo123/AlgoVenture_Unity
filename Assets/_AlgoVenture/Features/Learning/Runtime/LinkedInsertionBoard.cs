@@ -465,7 +465,6 @@ namespace AlgoVenture.Features.Learning
             bool dragNode = _dragging && _pick == Pick.Node;
             _ghost.Root.gameObject.SetActive(demoNode || dragNode || DiscardAnimating);
             _hand.gameObject.SetActive(_demo && Frame.Motion != Gesture.Complete);
-            _handLabel.gameObject.SetActive(false);
             _heldWire.Clear();
             Vector2 hand = Vector2.zero;
             if (demoNode || dragNode)
@@ -525,18 +524,6 @@ namespace AlgoVenture.Features.Learning
             _hand.sprite = gripping ? _closedHand : _openHand;
             float size = Mathf.Clamp(47 / _boardScale, 54, 96);
             Box(_hand.rectTransform, hand.x - size * .32f, hand.y - size * .12f, size, size);
-            string hint = Frame.Motion switch
-            {
-                Gesture.GripNode or Gesture.GripLink => "Giữ",
-                Gesture.DragNode or Gesture.DragLink => "Kéo",
-                Gesture.Detach => "Gỡ dây",
-                Gesture.DropNode or Gesture.DropLink => "Thả",
-                _ => ""
-            };
-            _handLabel.text = hint;
-            _handLabel.gameObject.SetActive(hint.Length != 0);
-            _handLabel.fontSize = Mathf.Max(16, 11 / _boardScale);
-            Box(_handLabel.rectTransform, hand.x - 55, hand.y + size * .88f, 125, 31);
         }
 
         private Vector2 SourcePoint(int source) => source == HeadSource ? _headPoint : _drawn[source] + OutputOffset;
