@@ -58,6 +58,8 @@ Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượ
 
 Selection Sort mở sau khi hoàn thành Bubble Sort. Bài có Demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity gửi kết quả mức Khó qua API tiến độ, còn hai mức đầu lưu trên thiết bị. Chế độ khách lưu toàn bộ tiến độ trên thiết bị.
 
-Các bài còn lại và các công cụ Extra practice, Sandbox, Leaderboard và Classroom đang được phát triển.
+Mở **Sandbox** từ bản đồ để chạy 29 mô phỏng trên sáu nhóm cấu trúc dữ liệu. **Thiết lập Sandbox** cho phép chuyển giữa Thử nghiệm, So sánh trên cùng đầu vào và Thử thách dự đoán kết quả. Sandbox chạy cục bộ, dùng được cả khi chơi khách và không ghi tiến trình bài học. Xem [Sandbox.md](Documentation/Sandbox.md) để biết cú pháp dữ liệu và cách tính bộ đếm.
+
+Extra practice, Leaderboard và Classroom đang được phát triển.
 
 Giữ định hướng gameplay/tiến trình học của AlgoVenture. Chỉ thêm SDK hoặc hệ thống monetization khi có yêu cầu sản phẩm cụ thể.

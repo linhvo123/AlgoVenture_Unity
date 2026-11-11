@@ -41,6 +41,7 @@ namespace AlgoVenture.Features.WorldMap
         private ProgressService _initialProgress;
         private ProfileAvatarView _mapAvatar;
         private PlayerProfileScreen _profileScreen;
+        private SandboxScreen _sandbox;
 
         public void Initialize(ApplicationServices services)
         {
@@ -70,6 +71,11 @@ namespace AlgoVenture.Features.WorldMap
                 foreach (Button action in headerActions)
                 {
                     Button selected = action;
+                    if (selected.name == "Nav1" || selected.name == "Sandbox")
+                    {
+                        selected.onClick.AddListener(OpenSandbox);
+                        continue;
+                    }
                     selected.onClick.AddListener(() => {
                         _services.Audio.PlayTap();
                         if(lessonPopup)lessonPopup.ShowInformation(selected.GetComponentInChildren<TMP_Text>().text,"Tính năng đang được phát triển.",(RectTransform)selected.transform);
@@ -109,6 +115,21 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         private TMP_FontAsset HeadingFont => topicButtons[0].GetComponentInChildren<TMP_Text>(true).font;
+
+        private void OpenSandbox()
+        {
+            if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _sandbox && _sandbox.isActiveAndEnabled) return;
+            if (lessonPopup) lessonPopup.Hide();
+            _services.Audio.Play(AudioCue.UiOpen);
+            _sandbox = SandboxScreen.Create(transform, _services, HeadingFont, profile.font, () => {
+                journeyLayout.stage.gameObject.SetActive(true);
+                _services.Audio.Play(AudioCue.UiClose);
+                if (_sandbox) Destroy(_sandbox.gameObject);
+                _sandbox = null;
+            });
+            journeyLayout.stage.gameObject.SetActive(false);
+            _sandbox.Show();
+        }
 
         private void OpenProfile()
         {

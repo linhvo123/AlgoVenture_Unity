@@ -1,0 +1,110 @@
+using System;
+using System.Linq;
+using AlgoVenture.Core;
+using NUnit.Framework;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class SandboxModelTests
+    {
+        // Expected outcomes and metrics for the default-input timelines.
+        [TestCase("bubble", "2,3,5,6,8", 10, 48, 1)]
+        [TestCase("selection", "2,3,5,6,8", 10, 32, 1)]
+        [TestCase("insertion", "2,3,5,6,8", 9, 35, 1)]
+        [TestCase("merge", "2,3,5,6,8", 8, 64, 5)]
+        [TestCase("quick", "2,3,5,6,8", 6, 29, 3)]
+        [TestCase("linear", "4", 5, 5, 0)]
+        [TestCase("binary", "2", 1, 1, 0)]
+        [TestCase("linked-list", "8,3,6", 0, 5, 1)]
+        [TestCase("linked-traversal", "8,3,6", 0, 5, 1)]
+        [TestCase("linked-search", "1", 2, 3, 1)]
+        [TestCase("linked-insertion", "8,5,3,6", 0, 4, 2)]
+        [TestCase("linked-deletion", "8,6", 2, 5, 2)]
+        [TestCase("linked-reversal", "6,3,8", 0, 7, 3)]
+        [TestCase("stack-push", "10,20,30,40,50", 0, 5, 0)]
+        [TestCase("stack-pop", "50,40,30,20,10", 0, 5, 0)]
+        [TestCase("stack-peek", "50", 0, 1, 0)]
+        [TestCase("stack", "50,40,30,20,10", 0, 10, 0)]
+        [TestCase("queue-enqueue", "10,20,30,40,50", 0, 5, 0)]
+        [TestCase("queue-dequeue", "10,20,30,40,50", 0, 5, 0)]
+        [TestCase("queue-peek", "10", 0, 1, 0)]
+        [TestCase("queue", "10,20,30,40,50", 0, 10, 0)]
+        [TestCase("tree-basics", "10,20,30,40,50,60,70", 0, 7, 0)]
+        [TestCase("tree-dfs", "40,20,10,30,60,50,70", 0, 21, 3)]
+        [TestCase("tree-bfs", "40,20,60,10,30,50,70", 0, 34, 5)]
+        [TestCase("bst-search", "40,20", 2, 3, 2)]
+        [TestCase("bst-insert", "10,20,25,30,40,50,60,70", 3, 8, 2)]
+        [TestCase("bst-delete", "10,30,40,50,60,70", 2, 7, 3)]
+        [TestCase("graph-basics", "B,C", 0, 25, 0)]
+        [TestCase("bfs", "A,B,C,D,E,F,G", 0, 64, 11)]
+        [TestCase("dfs", "A,B,D,E,C,F,G", 0, 64, 14)]
+        [TestCase("dijkstra", "7", 30, 115, 21)]
+        public void DefaultTraceReportsExpectedOutputAndMetrics(string algorithm, string answer, int comparisons, int accesses, int peak)
+        {
+            var frames = SandboxModel.Create(algorithm, SandboxModel.DefaultInputs()[SandboxModel.Info(algorithm).Group]);
+            var last = frames.Last();
+            Assert.That(last.Done, Is.True);
+            Assert.That(string.Join(",", last.Output), Is.EqualTo(answer));
+            Assert.That((last.Comparisons, last.DataAccesses, last.PeakAuxiliarySlots), Is.EqualTo((comparisons, accesses, peak)));
+            for (int i = 1; i < frames.Count; i++) {
+                Assert.That(frames[i].Comparisons, Is.GreaterThanOrEqualTo(frames[i - 1].Comparisons));
+                Assert.That(frames[i].DataAccesses, Is.GreaterThanOrEqualTo(frames[i - 1].DataAccesses));
+                Assert.That(frames[i].PeakAuxiliarySlots, Is.GreaterThanOrEqualTo(frames[i - 1].PeakAuxiliarySlots));
+            }
+        }
+
+        [TestCase("bubble", "-1, 9, -1, 0", "-1,-1,0,9")]
+        [TestCase("linked-deletion", "-1, 2, -1; target=-1", "2,-1")]
+        [TestCase("linked-search", "-1, 2, -1; target=7", "-1")]
+        [TestCase("stack", "POP, PEEK, PUSH -2, POP, POP", "-2")]
+        [TestCase("queue", "FRONT, ENQUEUE -2, FRONT", "rỗng")]
+        [TestCase("bst-delete", "5, 2, 8, 6, 7; target=5", "2,6,7,8")]
+        [TestCase("graph-basics", "A>B:0, C>A:2; start=A", "B")]
+        [TestCase("dijkstra", "A>B:0, B>C:0, A>C:9; start=A; end=C", "0")]
+        [TestCase("dijkstra", "A-B:2; nodes=A,B,C; start=A; end=C", "∞")]
+        public void CustomTraceGradesAccordingToAppliedInput(string algorithm, string input, string answer)
+        {
+            var frames = SandboxModel.Create(algorithm, input);
+            Assert.That(SandboxModel.Grade(answer.ToLowerInvariant(), frames.Last().Output), Is.True);
+            Assert.That(SandboxModel.Grade(answer + ", 99", frames.Last().Output), Is.False);
+            Assert.That(frames.First().Done, Is.False);
+        }
+
+        [TestCase("bubble", "1,,2")]
+        [TestCase("bubble", "1, 100")]
+        [TestCase("linked-insertion", "1,2,3,4,5,6,7,8; index=8")]
+        [TestCase("stack-push", "PUSH 1, PEEK")]
+        [TestCase("stack", "PUSH 1, PUSH 2, PUSH 3, PUSH 4, PUSH 5, PUSH 6, PUSH 7, PUSH 8, PUSH 9")]
+        [TestCase("bst-insert", "4,2,8; value=2")]
+        [TestCase("bfs", "A-B:2, B>C:3")]
+        [TestCase("bfs", "A-B:2, B-A:3")]
+        [TestCase("dijkstra", "A-B:2; end=C")]
+        public void InvalidInputCannotBuildATimeline(string algorithm, string input) =>
+            Assert.Throws<ArgumentException>(() => SandboxModel.Create(algorithm, input));
+
+        [TestCase("stack-push", "PUSH", 5)]
+        [TestCase("stack-pop", "POP", 5)]
+        [TestCase("stack-peek", "PEEK", 1)]
+        [TestCase("queue-enqueue", "ENQUEUE", 5)]
+        [TestCase("queue-dequeue", "DEQUEUE", 5)]
+        [TestCase("queue-peek", "FRONT", 1)]
+        public void NamedCollectionTraceRunsOnlyItsOperation(string algorithm, string operation, int steps)
+        {
+            var frames = SandboxModel.Create(algorithm, "8, 8, -2, 4, 5");
+            Assert.That(frames.Skip(1).Take(steps).Select(frame => frame.CollectionAction), Is.All.EqualTo(operation));
+            Assert.That(frames.Count, Is.EqualTo(steps + 2));
+        }
+
+        [Test]
+        public void MixedCollectionTraceKeepsSupplyAndReceiptSlotsAcrossSteps()
+        {
+            var frames = SandboxModel.Create("stack", "PUSH 8, PUSH 8, POP, PEEK, PUSH -2");
+            Assert.That(frames[0].SupplyCards, Is.EqualTo(new[] { "8", "8", "-2" }));
+            Assert.That(frames.Select(frame => frame.SupplyStart), Is.EqualTo(new[] { 0, 1, 2, 2, 2, 3, 3 }));
+            Assert.That(frames[2].RemovedCards, Is.Empty);
+            Assert.That(frames[4].PeekValue, Is.EqualTo("8"));
+            Assert.That(frames[4].RemovedCards, Is.EqualTo(new[] { "8" }));
+            Assert.That(frames.Last().RemovedCards, Is.EqualTo(new[] { "8" }));
+        }
+    }
+}
