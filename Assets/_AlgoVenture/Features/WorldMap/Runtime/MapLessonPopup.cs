@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -67,8 +68,8 @@ namespace AlgoVenture.Features.WorldMap
             Vector3 low=parent.InverseTransformPoint(_corners[0]),high=parent.InverseTransformPoint(_corners[2]);
             float width=Mathf.Min(300,high.x-low.x-24);if(width<=28)return;
             float inner=width-28;
-            float titleHeight=Mathf.Ceil(title.GetPreferredValues(title.text,inner,float.PositiveInfinity).y);
-            float statusHeight=status.gameObject.activeSelf?Mathf.Ceil(status.GetPreferredValues(status.text,inner,float.PositiveInfinity).y):0;
+            float titleHeight=Mathf.Ceil(title.GetPreferredValues(GameLanguage.Text(title.text),inner,float.PositiveInfinity).y);
+            float statusHeight=status.gameObject.activeSelf?Mathf.Ceil(status.GetPreferredValues(GameLanguage.Text(status.text),inner,float.PositiveInfinity).y):0;
             float actionTop=14+titleHeight+(statusHeight>0?6+statusHeight:0)+12;
             float height=actionTop+(_information?28:48)+14;
             MapBranchView.Box(title.rectTransform,14,14,inner,titleHeight);

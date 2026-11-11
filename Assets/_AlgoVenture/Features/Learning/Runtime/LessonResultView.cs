@@ -147,8 +147,8 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _rowCount; i++)
             {
                 var row = _rows[i];
-                float valueWidth = Mathf.Clamp(row.Value.GetPreferredValues(row.Value.text).x + 4, 32, detailWidth * .4f);
-                float height = Mathf.Max(24, row.Label.GetPreferredValues(row.Label.text,
+                float valueWidth = Mathf.Clamp(row.Value.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(row.Value.text)).x + 4, 32, detailWidth * .4f);
+                float height = Mathf.Max(24, row.Label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(row.Label.text),
                     detailWidth - valueWidth - 8, float.PositiveInfinity).y + 4);
                 Box(row.Label.rectTransform, detailX, y, detailWidth - valueWidth - 8, height);
                 Box(row.Value.rectTransform, detailX + detailWidth - valueWidth, y, valueWidth, height);
@@ -178,7 +178,7 @@ namespace AlgoVenture.Features.Learning
 
         private static float LayoutMessage(TextMeshProUGUI label, float x, float y, float width, float minimumHeight = 24)
         {
-            float height = Mathf.Max(minimumHeight, label.GetPreferredValues(label.text, width, float.PositiveInfinity).y + 4);
+            float height = Mathf.Max(minimumHeight, label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text), width, float.PositiveInfinity).y + 4);
             Box(label.rectTransform, x, y, width, height);
             return height;
         }
@@ -194,10 +194,10 @@ namespace AlgoVenture.Features.Learning
             label.overflowMode = TextOverflowModes.Ellipsis;
             label.fontSize = fontSize;
             float available = width - padding * 2 - iconSize - gap;
-            float preferred = label.GetPreferredValues(label.text).x;
+            float preferred = label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text)).x;
             if (preferred + 2 > available)
                 label.fontSize = Mathf.Max(12, fontSize * (available - 2) / preferred);
-            float textWidth = Mathf.Min(label.GetPreferredValues(label.text).x + 2, available);
+            float textWidth = Mathf.Min(label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text)).x + 2, available);
             float left = leftAligned ? padding + 6 : (width - iconSize - gap - textWidth) / 2;
             Box((RectTransform)button.transform.Find("Icon"), left, (height - iconSize) / 2 - 2, iconSize, iconSize);
             Box(label.rectTransform, left + iconSize + gap, 0, textWidth, height - 4);

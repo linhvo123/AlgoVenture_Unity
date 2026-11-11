@@ -106,8 +106,9 @@ namespace AlgoVenture.Features.WorldMap
         }
         private void RebuildTimelines()
         {
-            _frames = SandboxModel.Create(_algorithm, _inputs[SandboxModel.Info(_algorithm).Group]);
-            _otherFrames = _mode == "compare" ? SandboxModel.Create(_other, _inputs[SandboxModel.Info(_other).Group]) : _frames;
+            string input = _inputs[SandboxModel.Info(_algorithm).InputKey];
+            _frames = SandboxModel.Create(_algorithm, input);
+            _otherFrames = _mode == "compare" ? SandboxModel.Create(_other, input) : _frames;
         }
         private void Update()
         {
@@ -184,13 +185,15 @@ namespace AlgoVenture.Features.WorldMap
             _right.Root.gameObject.SetActive(compare);
             _divider.gameObject.SetActive(compare);
             if (compare) Box(_divider.rectTransform, vertical ? w * .12f : w / 2 - 1, vertical ? h / 2 : h * .16f, vertical ? w * .76f : 2, vertical ? 2 : h * .68f);
-            float slotHeight = vertical ? (h - 20) / 2 : h, panelHeight = Mathf.Min(slotHeight, compare ? 410 : 485);
+            float slotHeight = vertical ? (h - 20) / 2 : h;
+            float panelHeight = _frames[0].Matrix != null ? slotHeight : Mathf.Min(slotHeight, compare ? 410 : 485);
             float panelWidth = compare && !vertical ? (w - 36) / 2 : w, offset = (slotHeight - panelHeight) / 2;
             Box(_left.Root, 0, offset, panelWidth, panelHeight);
             if (compare) Box(_right.Root, vertical ? 0 : (w + 36) / 2, (vertical ? (h + 20) / 2 : 0) + offset, panelWidth, panelHeight);
-            var input = SandboxModel.ParseNumbers(_inputs["array"], 2);
-            _left.Render(_frames[Math.Min(_cursor, _frames.Count - 1)], SandboxModel.Info(_algorithm), input.Min(), input.Max(), compare, animate, _speed);
-            if (compare) _right.Render(_otherFrames[Math.Min(_cursor, _otherFrames.Count - 1)], SandboxModel.Info(_other), input.Min(), input.Max(), true, animate, _speed);
+            var input = _frames[0].Values;
+            int min = input.Length == 0 ? 0 : input.Min(), max = input.Length == 0 ? 0 : input.Max();
+            _left.Render(_frames[Math.Min(_cursor, _frames.Count - 1)], SandboxModel.Info(_algorithm), min, max, compare, animate, _speed);
+            if (compare) _right.Render(_otherFrames[Math.Min(_cursor, _otherFrames.Count - 1)], SandboxModel.Info(_other), min, max, true, animate, _speed);
             UpdateControls();
         }
         private void UpdateControls()
@@ -210,7 +213,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             var image = SandboxShape.Outline(parent, name, new Color32(248, 244, 255, 255), Plum, 2, radius: 14); image.raycastTarget = true;
             var viewport = Rect(image.transform, "Text viewport"); Fill(viewport, 12); viewport.gameObject.AddComponent<RectMask2D>();
-            var text = Text(viewport, _body, "", 18, TextAlignmentOptions.TopLeft); Fill(text.rectTransform); text.richText = false;
+            var text = Text(viewport, _body, "", 18, TextAlignmentOptions.TopLeft, localize: false); Fill(text.rectTransform); text.richText = false;
             var field = image.gameObject.AddComponent<TMP_InputField>(); field.textViewport = viewport; field.textComponent = text; field.targetGraphic = image;
             field.lineType = multiline ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             field.characterLimit = 1200; field.text = value; return field;
@@ -226,14 +229,15 @@ namespace AlgoVenture.Features.WorldMap
             Box(number.rectTransform, x, 0, 130, 30);
             var checkIcon = ProfileUi.Art(_challenge, "Correct answers", "check"); Box(checkIcon.rectTransform, x + cw - 60, 6, 19, 19);
             var score = Text(_challenge, _heading, $"{_solved.Count}/2", 18); Box(score.rectTransform, x + cw - 40, 0, 40, 30);
-            var question = Text(_challenge, _heading, _question == 0 ? SandboxModel.Question(_algorithm) : $"Độ phức tạp thời gian trong trường hợp xấu nhất của {info.Name} là gì?", 19);
+            var question = Text(_challenge, _heading, _question == 0 ? SandboxModel.Question(_algorithm) : $"Độ phức tạp thời gian trong trường hợp xấu nhất của {info.Name} là gì?", info.InputKey.StartsWith("matrix", StringComparison.Ordinal) ? 17 : 19);
             Box(question.rectTransform, x, 40, cw, 62);
             float answerY = shortScreen ? 104 : Mathf.Max(225, h - 254), answerX = shortScreen ? w / 2 + 20 : x, aw = shortScreen ? w / 2 - 40 : cw;
             if (_question == 0) {
                 var visual = new SandboxBoard(_challenge, _heading, _body); visual.Challenge = true;
                 Box(visual.Root, shortScreen ? 0 : x, 100, shortScreen ? w / 2 - 20 : cw, shortScreen ? h - 170 : answerY - 108);
-                var input = SandboxModel.ParseNumbers(_inputs["array"], 2); var first = _frames[0];
-                visual.Render(first, info, input.Min(), input.Max(), false, false, 1);
+                var first = _frames[0];
+                int min = first.Values.Length == 0 ? 0 : first.Values.Min(), max = first.Values.Length == 0 ? 0 : first.Values.Max();
+                visual.Render(first, info, min, max, false, false, 1);
                 var label = Text(_challenge, _heading, "Đáp án của bạn", 16, TextAlignmentOptions.Left); Box(label.rectTransform, answerX, answerY, aw, 26);
                 _answer = Input(_challenge, "Đáp án", _answerText, false); Box((RectTransform)_answer.transform, answerX, answerY + 32, aw, 52);
                 _answer.onValueChanged.AddListener(s => { _answerText = s; _feedbackText = ""; _feedback.text = ""; });

@@ -134,7 +134,7 @@ namespace AlgoVenture.Features.WorldMap
             _avatar = ProfileAvatarView.Create(_avatarFrame, _heading, 64);
             Fill((RectTransform)_avatar.transform, 5);
             _photo = IconButton(_identity, "Change avatar", "camera", PickAvatar, circle: true, raised: false);
-            _name = Text(_identity, _heading, "", 28);
+            _name = Text(_identity, _heading, "", 28, localize: false);
             _name.richText = false;
             _name.enableAutoSizing = true;
             _name.fontSizeMin = 16;
@@ -191,7 +191,7 @@ namespace AlgoVenture.Features.WorldMap
             Fill(textArea, 5);
             textArea.gameObject.AddComponent<RectMask2D>();
             _nameInput.textViewport = textArea;
-            _nameInput.textComponent = Text(textArea, _bodyFont, "", 19, TextAlignmentOptions.MidlineLeft);
+            _nameInput.textComponent = Text(textArea, _bodyFont, "", 19, TextAlignmentOptions.MidlineLeft, localize: false);
             _nameInput.textComponent.richText = false;
             _nameInput.textComponent.textWrappingMode = TextWrappingModes.NoWrap;
             Fill(_nameInput.textComponent.rectTransform);

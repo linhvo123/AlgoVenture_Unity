@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace AlgoVenture.Core
+{
+    public enum MatrixPhase { Locate, Place, Traverse }
+    public enum MatrixAlgorithm { RowTraversal, Transpose, Spiral, BreadthFirst, DepthFirst }
+
+    /// <summary>Rules shared by challenge gestures and replayable demos.</summary>
+    public sealed class MatrixExercise
+    {
+        // Retain the original ID and its completion when extending the curriculum.
+        public const string LessonId = "matrix";
+        public static readonly string[] LessonIds = { LessonId, "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs" };
+        private readonly Random _random;
+        private readonly bool _demo;
+        private readonly int[] _values = new int[16], _targets = new int[3], _holes = new int[16];
+        private readonly int[] _distances = new int[16];
+        private readonly int[] _parents = new int[16];
+        private readonly bool[] _done = new bool[16], _walls = new bool[16];
+        private readonly List<int> _order = new List<int>();
+        private readonly List<WalkFrame> _frames = new List<WalkFrame>();
+        private int[] _depthWaiting = Array.Empty<int>();
+        private int[] _path = Array.Empty<int>();
+
+        private sealed class WalkFrame
+        {
+            internal int[] Frontier;
+            internal bool[] Seen, Done;
+            internal WalkFrame(List<int> frontier, bool[] seen, bool[] done)
+            {
+                Frontier = frontier.ToArray();
+                Seen = (bool[])seen.Clone();
+                Done = (bool[])done.Clone();
+            }
+        }
+
+        public MatrixAlgorithm Algorithm { get; }
+        public string Id => LessonIds[(int)Algorithm];
+        public string Title => Algorithm switch
+        {
+            MatrixAlgorithm.RowTraversal => "Row-by-row Traversal",
+            MatrixAlgorithm.Transpose => "Matrix Transpose",
+            MatrixAlgorithm.Spiral => "Spiral Traversal",
+            MatrixAlgorithm.BreadthFirst => "Grid BFS",
+            _ => "Grid DFS"
+        };
+        public int Stage { get; private set; }
+        public MatrixPhase Phase => Algorithm == MatrixAlgorithm.RowTraversal && !_demo ? (MatrixPhase)Stage :
+            Algorithm == MatrixAlgorithm.Transpose ? MatrixPhase.Place : MatrixPhase.Traverse;
+        public int Rows { get; private set; }
+        public int Columns { get; private set; }
+        public int SourceRows => Columns;
+        public int SourceColumns => Rows;
+        public int CellCount => Rows * Columns;
+        public int CardCount => Phase != MatrixPhase.Place ? 0 : IsTranspose ? CellCount : 3;
+        public bool IsTranspose => Algorithm == MatrixAlgorithm.Transpose;
+        public bool IsWalk => Algorithm == MatrixAlgorithm.BreadthFirst || Algorithm == MatrixAlgorithm.DepthFirst;
+        private bool IsDepthFirst => Algorithm == MatrixAlgorithm.DepthFirst;
+        private int DepthTop => _depthWaiting.Length == 0 ? -1 : _depthWaiting[_depthWaiting.Length - 1];
+        public int DepthCurrent => IsDepthFirst && _order.Count > 0 ? _order[_order.Count - 1] : -1;
+        public int Start => 0;
+        public int Goal => CellCount - 1;
+        public int CompletedActions { get; private set; }
+        // The number of DFS moves depends on the branches the learner chooses.
+        public int? RequiredActions => IsDepthFirst ? (PhaseComplete ? CompletedActions : null) : PlannedActions;
+        private int PlannedActions => Phase == MatrixPhase.Locate ? 3 : Phase == MatrixPhase.Place ? CardCount : _order.Count;
+        public int Mistakes { get; private set; }
+        public bool PhaseComplete => IsDepthFirst ? _done[Goal] || _depthWaiting.Length == 0 : CompletedActions == PlannedActions;
+        public bool Finished => PhaseComplete && (_demo || Stage == 2);
+        public bool NextReturnsToAncestor => !PhaseComplete && DepthCurrent >= 0 && DepthTop >= 0 && _parents[DepthTop] != DepthCurrent;
+        public IReadOnlyList<int> Frontier => IsDepthFirst ? _depthWaiting :
+            IsWalk ? _frames[CompletedActions].Frontier : Array.Empty<int>();
+        public IReadOnlyList<int> Path => PhaseComplete ? _path : Array.Empty<int>();
+        public IReadOnlyList<int> CurrentDepthPath => DepthCurrent >= 0 ? BuildPath(DepthCurrent) : Array.Empty<int>();
+        public int ExpectedCell => PhaseComplete ? -1 : Phase switch
+        {
+            MatrixPhase.Locate => _targets[CompletedActions],
+            MatrixPhase.Place => _holes[ExpectedCard],
+            _ when IsDepthFirst => DepthTop,
+            _ => _order[CompletedActions]
+        };
+        public int ExpectedCard
+        {
+            get { for (int i = 0; i < CardCount; i++) if (!IsCardPlaced(i)) return i; return -1; }
+        }
+
+        public static bool TryGetAlgorithm(string id, out MatrixAlgorithm algorithm)
+        {
+            int index = Array.IndexOf(LessonIds, id);
+            algorithm = index >= 0 ? (MatrixAlgorithm)index : MatrixAlgorithm.RowTraversal;
+            return index >= 0;
+        }
+
+        public MatrixExercise(int seed, MatrixAlgorithm algorithm = MatrixAlgorithm.RowTraversal, bool demo = false)
+        {
+            if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
+            Algorithm = algorithm;
+            _demo = demo;
+            _random = new Random(seed);
+            SetupStage();
+        }
+
+        internal MatrixExercise(MatrixAlgorithm algorithm, int rows, int columns, int[] values, bool[] walls)
+        {
+            Algorithm = algorithm;
+            _demo = true;
+            (Rows, Columns) = IsTranspose ? (columns, rows) : (rows, columns);
+            Array.Copy(values, _values, CellCount);
+            if (walls != null) Array.Copy(walls, _walls, CellCount);
+            InitializeBoard();
+        }
+
+        private void SetupStage()
+        {
+            CompletedActions = 0;
+            Array.Clear(_done, 0, _done.Length);
+            Array.Clear(_walls, 0, _walls.Length);
+            _order.Clear();
+            _frames.Clear();
+            _depthWaiting = _path = Array.Empty<int>();
+            Rows = Algorithm == MatrixAlgorithm.RowTraversal ? (Stage == 2 ? 3 : 2) : Stage == 0 ? 2 : 3;
+            Columns = Stage == 2 && Algorithm != MatrixAlgorithm.RowTraversal ? 4 : 3;
+            if (IsTranspose) (Rows, Columns) = (Columns, Rows);
+            if (IsWalk) { Rows = Stage == 0 ? 3 : 4; Columns = 4; }
+            if (_demo)
+                (Rows, Columns) = Algorithm switch
+                {
+                    MatrixAlgorithm.RowTraversal => (3, 3),
+                    MatrixAlgorithm.Transpose => (4, 2),
+                    _ => (4, 4)
+                };
+            var numbers = new int[99];
+            for (int i = 0; i < numbers.Length; i++) numbers[i] = i + 1;
+            Shuffle(numbers, _random); Array.Copy(numbers, _values, _values.Length);
+            var cells = new int[CellCount];
+            for (int i = 0; i < cells.Length; i++) cells[i] = i;
+            Shuffle(cells, _random); Array.Copy(cells, _targets, 3);
+            Shuffle(cells, _random); Array.Copy(cells, _holes, Math.Min(cells.Length, _holes.Length));
+            if (IsWalk) LoadLessonWalls();
+            InitializeBoard();
+        }
+
+        private void InitializeBoard()
+        {
+            if (IsTranspose)
+                for (int i = 0; i < CellCount; i++) _holes[i] = i % SourceColumns * Columns + i / SourceColumns;
+            if (IsWalk) BuildWalk();
+            else if (Algorithm == MatrixAlgorithm.Spiral)
+            {
+                int top = 0, bottom = Rows - 1, left = 0, right = Columns - 1;
+                while (top <= bottom && left <= right)
+                {
+                    for (int c = left; c <= right; c++) _order.Add(top * Columns + c);
+                    top++;
+                    for (int r = top; r <= bottom; r++) _order.Add(r * Columns + right);
+                    right--;
+                    if (top <= bottom) { for (int c = right; c >= left; c--) _order.Add(bottom * Columns + c); bottom--; }
+                    if (left <= right) { for (int r = bottom; r >= top; r--) _order.Add(r * Columns + left); left++; }
+                }
+            }
+            else for (int i = 0; i < CellCount; i++) _order.Add(i);
+        }
+
+        private void LoadLessonWalls()
+        {
+            // Identical BFS/DFS mazes enable comparison.
+            string[] maze = _demo ? new[] { "..#.", ".#..", "....", "...." } : Stage switch
+            {
+                0 => new[] { "....", ".#.#", "...." },
+                1 => new[] { "....", ".###", "....", ".#.." },
+                _ => new[] { "....", ".#.#", ".#..", "...." }
+            };
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Columns; c++) _walls[r * Columns + c] = maze[r][c] == '#';
+        }
+
+        private void BuildWalk()
+        {
+            for (int i = 0; i < CellCount; i++) _parents[i] = -1;
+            if (IsDepthFirst)
+            {
+                _depthWaiting = new[] { Start };
+                return;
+            }
+
+            var seen = new bool[CellCount];
+            var done = new bool[CellCount];
+            var frontier = new List<int> { Start };
+            seen[Start] = true;
+            _distances[Start] = 0;
+            _frames.Add(new WalkFrame(frontier, seen, done));
+            while (frontier.Count > 0)
+            {
+                int cell = frontier[0];
+                frontier.RemoveAt(0);
+                done[cell] = true;
+                if (cell != Goal)
+                    foreach (int neighbor in Neighbors(cell))
+                        if (!seen[neighbor])
+                        {
+                            seen[neighbor] = true;
+                            _parents[neighbor] = cell;
+                            _distances[neighbor] = _distances[cell] + 1;
+                            frontier.Add(neighbor);
+                        }
+                _order.Add(cell);
+                _frames.Add(new WalkFrame(frontier, seen, done));
+                if (cell == Goal) break;
+            }
+            if (seen[Goal]) _path = BuildPath(Goal);
+        }
+
+        private int[] BuildPath(int end)
+        {
+            var path = new Stack<int>();
+            for (int cell = end; cell >= 0; cell = _parents[cell]) path.Push(cell);
+            return path.ToArray();
+        }
+
+        // The learner may choose the order of siblings in the newest group.
+        // Candidates from shallower branches wait until that group is exhausted.
+        public bool CanVisitDepthCell(int cell) => IsDepthFirst && !PhaseComplete && DepthTop >= 0 &&
+            Array.IndexOf(_depthWaiting, cell) >= 0 && _parents[cell] == _parents[DepthTop];
+
+        private bool SelectDepthCell(int cell)
+        {
+            if (!CanVisitDepthCell(cell)) return false;
+
+            _done[cell] = true;
+            _order.Add(cell);
+            var waiting = new List<int>(_depthWaiting);
+            waiting.Remove(cell);
+            if (cell == Goal) _path = BuildPath(cell);
+            else
+            {
+                // Move an already waiting neighbor to the newest group without duplicating it.
+                // Reverse insertion preserves the demo's up, right, down, left order at the top.
+                foreach (int neighbor in Neighbors(cell).Reverse())
+                {
+                    if (_done[neighbor]) continue;
+                    waiting.Remove(neighbor);
+                    waiting.Add(neighbor);
+                    _parents[neighbor] = cell;
+                }
+            }
+            _depthWaiting = waiting.ToArray();
+            return true;
+        }
+
+        public IEnumerable<int> Neighbors(int cell)
+        {
+            int r = cell / Columns, c = cell % Columns;
+            if (r > 0 && !_walls[cell - Columns]) yield return cell - Columns;
+            if (c + 1 < Columns && !_walls[cell + 1]) yield return cell + 1;
+            if (r + 1 < Rows && !_walls[cell + Columns]) yield return cell + Columns;
+            if (c > 0 && !_walls[cell - 1]) yield return cell - 1;
+        }
+
+        public int ValueAt(int cell) => IsTranspose ? _values[cell % Columns * SourceColumns + cell / Columns] : _values[cell];
+        public int CardCell(int card) => _holes[card];
+        public int CardValue(int card) => IsTranspose ? _values[card] : _values[_holes[card]];
+        public bool IsDone(int cell) => Algorithm == MatrixAlgorithm.BreadthFirst ? _frames[CompletedActions].Done[cell] : _done[cell];
+        public bool IsDiscovered(int cell) => IsDepthFirst ? cell == Start || _parents[cell] >= 0 :
+            IsWalk && _frames[CompletedActions].Seen[cell];
+        public int DistanceFromStart(int cell) => Algorithm == MatrixAlgorithm.BreadthFirst && IsDiscovered(cell) ? _distances[cell] : -1;
+        public int ParentOf(int cell) => IsDiscovered(cell) ? _parents[cell] : -1;
+        public bool IsWall(int cell) => IsWalk && _walls[cell];
+        public bool IsPath(int cell) => PhaseComplete && Array.IndexOf(_path, cell) >= 0;
+        public bool IsEmpty(int cell) => Phase == MatrixPhase.Place && !_done[cell] && (IsTranspose || Array.IndexOf(_holes, cell, 0, 3) >= 0);
+        public bool IsCardPlaced(int card) => _done[_holes[card]];
+        public string Address(int cell) => $"A[{cell / Columns}][{cell % Columns}]";
+        public string Coordinate(int cell) => $"[{cell / Columns},{cell % Columns}]";
+        public IEnumerable<int> VisitedCells()
+        {
+            if (Phase != MatrixPhase.Traverse) yield break;
+            int count = IsDepthFirst ? _order.Count : CompletedActions;
+            for (int i = 0; i < count; i++) yield return _order[i];
+        }
+
+        public bool Select(int cell)
+        {
+            if (Phase == MatrixPhase.Place || PhaseComplete || cell < 0 || cell >= CellCount) return false;
+            bool correct = IsDepthFirst ? SelectDepthCell(cell) : cell == ExpectedCell;
+            if (!correct) { Mistakes++; return false; }
+            if (!IsDepthFirst) _done[cell] = true;
+            CompletedActions++;
+            return true;
+        }
+        public bool Place(int card, int cell)
+        {
+            if (Phase != MatrixPhase.Place || PhaseComplete || card < 0 || card >= CardCount ||
+                cell < 0 || cell >= CellCount || IsCardPlaced(card)) return false;
+            if (cell != _holes[card]) { Mistakes++; return false; }
+            _done[cell] = true; CompletedActions++; return true;
+        }
+        public bool Advance()
+        {
+            if (!PhaseComplete || Finished) return false;
+            Stage++; SetupStage(); return true;
+        }
+        public void StepCorrect()
+        {
+            if (PhaseComplete) Advance();
+            else if (Phase == MatrixPhase.Place) Place(ExpectedCard, ExpectedCell);
+            else Select(ExpectedCell);
+        }
+        public static int DemoSteps(MatrixAlgorithm algorithm)
+        {
+            var round = new MatrixExercise(42, algorithm, demo: true);
+            if (round.RequiredActions is int actions) return actions;
+            while (!round.Finished) round.StepCorrect();
+            return round.CompletedActions;
+        }
+        private static void Shuffle(int[] values, Random random)
+        {
+            for (int i = values.Length - 1; i > 0; i--)
+            {
+                int j = random.Next(i + 1); (values[i], values[j]) = (values[j], values[i]);
+            }
+        }
+    }
+}

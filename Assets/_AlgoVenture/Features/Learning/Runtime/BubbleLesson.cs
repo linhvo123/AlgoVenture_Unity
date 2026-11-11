@@ -153,6 +153,7 @@ namespace AlgoVenture.Features.Learning
             Label(_sound).fontSize = ActionLabelSize;
             _soundIcon = _sound.transform.Find("Icon").GetComponent<Image>();
             Box(RectOf(_sound), 20, 76, 260, 50);
+            _view.AddLanguageSwitch(settingsPanel);
             _settings.gameObject.SetActive(false);
 
             _result = new LessonResultView(_view, _foxHappy, _foxEncouraging,

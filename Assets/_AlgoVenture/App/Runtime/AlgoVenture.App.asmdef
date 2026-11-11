@@ -1,5 +1,5 @@
 {
   "name": "AlgoVenture.App",
   "rootNamespace": "AlgoVenture.App",
-  "references": ["AlgoVenture.Core", "AlgoVenture.Infrastructure"]
+  "references": ["AlgoVenture.Core", "AlgoVenture.Infrastructure", "AlgoVenture.UI"]
 }

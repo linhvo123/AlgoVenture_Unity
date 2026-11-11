@@ -156,6 +156,7 @@ namespace AlgoVenture.Features.Learning
             _sound = _view.Action(settings, "Toggle sound", "", "icon-sound", ToggleSound);
             Label(_sound).fontSize = ActionLabelSize;
             Box(RectOf(_sound), 20, 76, 260, 50);
+            _view.AddLanguageSwitch(settings);
 
             _result = new LessonResultView(_view, _happy, _encouraging,
                 () => StartChallenge(_level), () => StartChallenge(_level + 1), back);

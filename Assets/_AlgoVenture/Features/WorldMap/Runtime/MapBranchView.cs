@@ -6,6 +6,7 @@ namespace AlgoVenture.Features.WorldMap
     public sealed class MapBranchView : MonoBehaviour
     {
         public bool upper;
+        public bool sideBranch;
         public RectTransform title;
         public MapRouteGraphic trunk;
         public MapLessonView[] lessons;
@@ -19,7 +20,7 @@ namespace AlgoVenture.Features.WorldMap
         [NonSerialized] private Vector2[] _lessonPositions;
         [NonSerialized] private bool _portrait;
 
-        public void Layout(bool portrait,float width,float row)
+        public void Layout(bool portrait,float width,float row,float sideEntryOffset=0)
         {
             const float diamondSpriteWidth = 44;
             const float diamondSpriteHeight = 48;
@@ -42,7 +43,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             // Leave space for the gold connector beside each diamond on narrow screens.
             float mobileSpineX = upper ? 120f : 80f;
-            Box(title,0,-30,width,24);
+            Box(title,sideBranch&&!portrait?60:0,-30,width,24);
             Box(trunk.rectTransform,0,0,width,height);
             trunk.referenceSize=new Vector2(200,referenceHeight);
             if(portrait)
@@ -50,7 +51,7 @@ namespace AlgoVenture.Features.WorldMap
                 // The stem has a horizontal entry from the topic, then the vertical lesson spine.
                 // Render the entry on a separate curve so it shares the exact same junction.
                 trunk.start=new Vector2(mobileSpineX,19);trunk.control1=trunk.start;
-                trunk.end=new Vector2(mobileSpineX,referenceHeight-30);trunk.control2=trunk.end;
+                trunk.end=new Vector2(mobileSpineX,sideBranch && count==1?referenceHeight/2:referenceHeight-30);trunk.control2=trunk.end;
             }
             else
             {
@@ -58,19 +59,40 @@ namespace AlgoVenture.Features.WorldMap
                 trunk.start=new Vector2(100,upper?referenceHeight+36*49/row:0);
                 trunk.control1=new Vector2(96,referenceHeight*.62f);trunk.control2=new Vector2(104,referenceHeight*.38f);
                 trunk.end=new Vector2(100,upper?19:referenceHeight-30);
+                if (sideBranch)
+                {
+                    trunk.control1 = trunk.start;
+                    trunk.control2 = trunk.end;
+                }
             }
             trunk.raycastTarget=false;trunk.SetVerticesDirty();
             Transform entry=transform.Find("MobileEntry");
             if(entry)
             {
-                entry.gameObject.SetActive(portrait);
-                if(portrait)
+                entry.gameObject.SetActive(portrait || sideBranch);
+                if(portrait || sideBranch)
                 {
                     var route = _entryRoute = entry.GetComponent<MapRouteGraphic>();
                     Box(route.rectTransform,0,0,width,height);route.referenceSize=new Vector2(200,referenceHeight);
                     float edge=upper?200+8/width*200:-8/width*200;
-                    route.start=new Vector2(edge,referenceHeight/2);route.control1=new Vector2(upper?150:50,referenceHeight/2);
-                    route.control2=route.end=new Vector2(mobileSpineX,referenceHeight/2);route.SetVerticesDirty();
+                    float entryY = sideBranch ? sideEntryOffset * 49 / row : referenceHeight / 2;
+                    route.start=new Vector2(edge,entryY);route.control1=new Vector2(upper?150:50,entryY);
+                    route.control2=route.end=new Vector2(mobileSpineX,referenceHeight/2);
+                    if(sideBranch && portrait)
+                    {
+                        // Keep this entry in the clear lane beside Sort's labels.
+                        route.control1=route.control2=new Vector2(edge,referenceHeight/2);
+                    }
+                    else if(sideBranch)
+                    {
+                        // Continue from Sort's first junction, bend down to the right,
+                        // then join Matrix's own vertical stem (the teacher's branch sketch).
+                        route.start=new Vector2(100-230f/width*200,-1.65f*49+6);
+                        route.control1=new Vector2(route.start.x+90,route.start.y+20);
+                        route.control2=new Vector2(100,-60);
+                        route.end=new Vector2(100,0);
+                    }
+                    route.SetVerticesDirty();
                 }
             }
             // Layer the entry under the trunk and both purple paths under the gold joints.
@@ -118,7 +140,7 @@ namespace AlgoVenture.Features.WorldMap
                     float reach = trunk.ParameterAtY(fork.start.y);
                     _forkStarts[i] = portrait
                         ? Mathf.Lerp(EntryEnd, TrunkEnd, 2 * Mathf.Abs(reach - .5f))
-                        : TrunkEnd * reach;
+                        : sideBranch ? Mathf.Lerp(EntryEnd,TrunkEnd,reach) : TrunkEnd * reach;
                 }
                 var diamond = lesson.diamond.rectTransform;
                 Box(diamond, 0, 0, diamondSpriteWidth, diamondSpriteHeight);
@@ -138,7 +160,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (!Application.IsPlaying(gameObject) || _lessonFades?.Length != lessons.Length) return;
 
-            float stem = Phase(progress, _portrait ? EntryEnd : 0f, TrunkEnd);
+            float stem = Phase(progress, _portrait || sideBranch ? EntryEnd : 0f, TrunkEnd);
             if (_portrait)
             {
                 // On mobile, the entry connects the topic to the middle of the spine.
@@ -146,7 +168,10 @@ namespace AlgoVenture.Features.WorldMap
                 trunk.SetVisibleRange(.5f - stem * .5f, .5f + stem * .5f);
             }
             else
+            {
+                if(sideBranch && _entryRoute) _entryRoute.SetVisibleRange(0f, Phase(progress,0f,EntryEnd));
                 trunk.SetVisibleRange(0f, stem);
+            }
 
             _titleFade.alpha = Mathf.SmoothStep(0f, 1f, Phase(progress, .05f, .32f));
             for (int i = 0; i < lessons.Length; i++)

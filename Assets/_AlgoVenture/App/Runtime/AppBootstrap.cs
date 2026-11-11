@@ -89,7 +89,7 @@ namespace AlgoVenture.App
         // A fatal startup fallback only; normal game UI is authored as uGUI prefabs.
         private void OnGUI()
         {
-            if (!string.IsNullOrEmpty(_failure)) GUI.Label(new Rect(24, 24, Screen.width - 48, 100), _failure);
+            if (!string.IsNullOrEmpty(_failure)) GUI.Label(new Rect(24, 24, Screen.width - 48, 100), AlgoVenture.UI.GameLanguage.Text(_failure));
         }
     }
 }

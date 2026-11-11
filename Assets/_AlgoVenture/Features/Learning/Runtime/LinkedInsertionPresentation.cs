@@ -208,6 +208,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_ui.Action(_settingsPanel, "Đóng cài đặt", null, "icon-close", () => Settings(false))), 244, 12, 42, 42);
             _sound = _ui.Action(_settingsPanel, "Âm thanh", "", null, ToggleSound);
             Box(RectOf(_sound), 20, 77, 260, 50);
+            _ui.AddLanguageSwitch(_settingsPanel);
             _settings.gameObject.SetActive(false);
             _result = new LessonResultView(_ui, happy, encouraging, () => Begin(Stage), NextStage, back, "Màn tăng độ khó");
         }

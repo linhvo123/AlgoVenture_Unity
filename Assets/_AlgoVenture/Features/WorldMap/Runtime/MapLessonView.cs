@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using AlgoVenture.UI;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -23,7 +24,8 @@ namespace AlgoVenture.Features.WorldMap
             label.enableAutoSizing=false;
             label.textWrappingMode=TextWrappingModes.NoWrap;
             label.margin=Vector4.zero;
-            Vector2 textSize=label.GetPreferredValues(label.text,float.PositiveInfinity,float.PositiveInfinity);
+            string caption = Application.isPlaying ? GameLanguage.Text(label.text) : label.text;
+            Vector2 textSize=label.GetPreferredValues(caption,float.PositiveInfinity,float.PositiveInfinity);
             return new Vector2(Mathf.Ceil(textSize.x)+14,Mathf.Ceil(textSize.y)+6);
         }
         public void SetState(bool completed,bool playable,int order,bool selected)

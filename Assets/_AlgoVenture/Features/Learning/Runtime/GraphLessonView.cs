@@ -68,6 +68,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_ui.Action(settingsPanel, "Close settings", null, "icon-close", () => Settings(false))), 238, 12, 44, 44);
             _sound = _ui.Action(settingsPanel, "Toggle sound", "", null, _lesson.ToggleSound);
             Box(RectOf(_sound), 18, 78, 260, 50);
+            _ui.AddLanguageSwitch(settingsPanel);
             _settings.gameObject.SetActive(false);
 
             _result = new LessonResultView(_ui, happy, encouraging, _lesson.Restart, _lesson.Advance, back,

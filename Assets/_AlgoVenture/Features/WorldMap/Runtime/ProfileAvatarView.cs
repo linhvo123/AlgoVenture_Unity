@@ -15,16 +15,18 @@ namespace AlgoVenture.Features.WorldMap
         private Texture2D _texture;
         private string _imageData;
 
-        internal static ProfileAvatarView Create(Transform parent, TMP_FontAsset font, float fontSize)
+        internal static ProfileAvatarView Create(Transform parent, TMP_FontAsset font, float fontSize,
+            Color? background = null, float? cornerRadius = null)
         {
-            var circle = Surface(parent, "Player avatar", new Color32(201, 177, 239, 255), circle: true);
+            var circle = Surface(parent, "Player avatar", background ?? new Color32(201, 177, 239, 255),
+                circle: !cornerRadius.HasValue, radius: cornerRadius ?? 12);
             var mask = circle.gameObject.AddComponent<Mask>();
             mask.showMaskGraphic = true;
             var view = circle.gameObject.AddComponent<ProfileAvatarView>();
             view._photo = Art(circle.transform, "Photo", null);
             view._photo.gameObject.SetActive(false);
             Fill(view._photo.rectTransform);
-            view._initials = Text(circle.transform, font, "?", fontSize);
+            view._initials = Text(circle.transform, font, "?", fontSize, localize: false);
             view._initials.fontSizeMin = fontSize * .65f;
             view._initials.fontSizeMax = fontSize;
             view._initials.enableAutoSizing = true;
@@ -32,19 +34,28 @@ namespace AlgoVenture.Features.WorldMap
             return view;
         }
 
-        internal void Show(PlayerProfile profile)
+        internal void Show(PlayerProfile profile, Texture2D fallback = null)
         {
             var parts = profile.Name.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
             string initials = parts.Length > 1 ? StringInfo.GetNextTextElement(parts[parts.Length - 2]) : "";
             if (parts.Length > 0) initials += StringInfo.GetNextTextElement(parts[parts.Length - 1]);
             _initials.text = initials.Length == 0 ? "?" : initials.ToUpper(CultureInfo.GetCultureInfo("vi-VN"));
-            if (_imageData == profile.AvatarImage) return;
-            _imageData = profile.AvatarImage;
-            if (_texture) Destroy(_texture);
-            _texture = Decode(_imageData);
-            _photo.texture = _texture;
-            _photo.gameObject.SetActive(_texture);
-            _initials.gameObject.SetActive(!_texture);
+            if (_imageData != profile.AvatarImage)
+            {
+                _imageData = profile.AvatarImage;
+                if (_texture) Destroy(_texture);
+                _texture = Decode(_imageData);
+            }
+            _photo.texture = _texture ? _texture : fallback;
+            _photo.gameObject.SetActive(_photo.texture);
+            _initials.gameObject.SetActive(!_photo.texture);
+            if (fallback && _texture)
+            {
+                float side = Mathf.Min(_texture.width, _texture.height);
+                float width = side / _texture.width, height = side / _texture.height;
+                _photo.uvRect = new Rect((1 - width) / 2, (1 - height) / 2, width, height);
+            }
+            else _photo.uvRect = new Rect(0, 0, 1, 1);
         }
 
         private static Texture2D Decode(string data)

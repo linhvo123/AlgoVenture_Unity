@@ -152,7 +152,7 @@ namespace AlgoVenture.Features.Learning
             float titleWidth = width - 2 * inset;
             title.textWrappingMode = TextWrappingModes.NoWrap;
             title.fontSize = (portrait ? 18 : height < 620 ? 23 : 32) * unit;
-            title.fontSize *= Mathf.Min(1, (titleWidth - 20 * unit) / Mathf.Max(1, title.GetPreferredValues(title.text).x));
+            title.fontSize *= Mathf.Min(1, (titleWidth - 20 * unit) / Mathf.Max(1, title.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(title.text)).x));
             Box(title.rectTransform, left + inset, top, titleWidth, button - 2 * unit);
             float header = top + button;
             for (int i = 0; i < marks.Length; i++)
@@ -184,7 +184,7 @@ namespace AlgoVenture.Features.Learning
             float titleWidth = Mathf.Max(120, width - 2 * inset);
             title.textWrappingMode = TextWrappingModes.NoWrap;
             title.fontSize = compact ? 23 : 32;
-            title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, title.GetPreferredValues(title.text).x));
+            title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, title.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(title.text)).x));
             Box(title.rectTransform, (width - titleWidth) / 2, y, titleWidth, height);
             return shortScreen ? 58 : narrow ? 68 : 82;
         }
@@ -287,7 +287,26 @@ namespace AlgoVenture.Features.Learning
             label.alignment = TextAlignmentOptions.Center;
             label.raycastTarget = false;
             label.text = value;
+            AlgoVenture.UI.LocalizedText.Bind(label);
             return label;
+        }
+
+        internal void AddLanguageSwitch(RectTransform panel)
+        {
+            panel.sizeDelta = new Vector2(panel.sizeDelta.x, 196);
+            var track = Art(panel, "Game language", "panel", true);
+            Box(track.rectTransform, (panel.rect.width - 64) / 2, 144, 64, 28);
+            track.raycastTarget = true;
+            var toggle = track.gameObject.AddComponent<Toggle>();
+            toggle.targetGraphic = track;
+            var thumb = Art(track.transform, "Language thumb", "button", true).rectTransform;
+            Box(thumb, 3, 3, 27, 22);
+            var vietnamese = Text(panel, "Vietnamese", "Tiếng Việt", 15, heading: true);
+            var english = Text(panel, "English", "English", 15, heading: true);
+            Box(vietnamese.rectTransform, (panel.rect.width - 256) / 2, 134, 88, 48);
+            Box(english.rectTransform, (panel.rect.width + 80) / 2, 134, 88, 48);
+            track.gameObject.AddComponent<AlgoVenture.UI.LanguageSwitch>()
+                .Initialize(thumb, vietnamese, english, new Vector2(3, -3), new Vector2(34, -3));
         }
 
         internal Button Action(Transform parent, string name, string label, string icon, Action action)

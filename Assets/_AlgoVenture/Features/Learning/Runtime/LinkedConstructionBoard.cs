@@ -22,7 +22,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_width <= 0) return;
             int count = _round.Values.Count;
-            bool scattered = !_demo && _round.Stage == 3;
+            bool scattered = _demo ? DemoStep == ConstructionDemoStep.Storage && (_portrait || _height > 550) : _round.Stage == 3;
             float top = _demo ? 153 : _round.Explore ? 186 : (_portrait ? 241 : 273);
             float bottom = _demo ? _height - 171 : _height - 22;
             float room = Mathf.Max(130, bottom - top);
@@ -56,8 +56,11 @@ namespace AlgoVenture.Features.Learning
                     node.Position = new Vector2(Mathf.Max(14, _width * .465f - total / 2) + 68 + gap + i * (_nodeWidth + gap),
                         top + Mathf.Max(0, room / 2 - _nodeHeight / 2 - 16));
                 }
+                float removed = _demo && DemoStep == ConstructionDemoStep.Removed && i == 1 ? Ease(_beat / .6f) : 0;
+                node.Visibility.alpha = 1 - removed;
+                node.Position += (_portrait ? Vector2.left : Vector2.down) * (24 * removed);
                 node.Art.sprite = _portrait ? _verticalPair : _pair;
-                node.Art.color = _demo && _step == 1 && i == 0 ? new Color32(173, 255, 175, 255) : Color.white;
+                node.Art.color = _demo && DemoStep == ConstructionDemoStep.Node && i == 0 ? new Color32(173, 255, 175, 255) : Color.white;
                 Box(node.Art.rectTransform, node.Position.x, node.Position.y, _nodeWidth, _nodeHeight);
                 float split = _portrait ? _nodeHeight * .64f : _nodeWidth * .72f;
                 Box(RectOf(node.Data.Button), 0, 0, _portrait ? _nodeWidth : split, _portrait ? split : _nodeHeight);
@@ -135,6 +138,7 @@ namespace AlgoVenture.Features.Learning
                 }
                 _floating.gameObject.SetActive(!_demo);
                 _floating.text = Names[(int)focus.Concept];
+                _floating.fontSize = 18;
                 Box(_floating.rectTransform, point.x - 55, point.y - 52, 110, 25);
             }
             else
@@ -142,17 +146,30 @@ namespace AlgoVenture.Features.Learning
                 _hand.gameObject.SetActive(false);
                 _floating.gameObject.SetActive(false);
             }
+            if (_demo && DemoStep == ConstructionDemoStep.Removed)
+            {
+                var hole = _nodes[1].Position + (_portrait ? Vector2.right : Vector2.up) * (24 * Ease(_beat / .6f));
+                _floating.gameObject.SetActive(true);
+                _floating.text = "Nút 3 đã tháo";
+                _floating.fontSize = _portrait ? 13 : 15;
+                _floating.alpha = Ease(_beat / .6f);
+                Box(_floating.rectTransform, hole.x + _nodeWidth / 2 - 55, hole.y + _nodeHeight / 2 - 13, 110, 26);
+            }
+            else _floating.alpha = 1;
             DrawWires(scattered, focus);
         }
 
-        private Target DemoTarget() => _step switch
+        private Target DemoTarget() => DemoStep switch
         {
-            1 => _nodes[0].Data,
-            2 => _nodes[0].Data,
-            3 => _nodes[0].Next,
-            4 => _markers[0],
-            5 => _markers[1],
-            6 => _markers[2],
+            ConstructionDemoStep.Node or ConstructionDemoStep.Data => _nodes[0].Data,
+            ConstructionDemoStep.Next or ConstructionDemoStep.Bypass or ConstructionDemoStep.Inserted or
+                ConstructionDemoStep.MemoryCost => _nodes[0].Next,
+            ConstructionDemoStep.Head or ConstructionDemoStep.AccessHead => _markers[0],
+            ConstructionDemoStep.Tail => _markers[1],
+            ConstructionDemoStep.Null => _markers[2],
+            ConstructionDemoStep.AccessNext or ConstructionDemoStep.BeforeRemoval => _nodes[1].Data,
+            ConstructionDemoStep.AccessTarget => _nodes[2].Data,
+            ConstructionDemoStep.PrepareInsert => _nodes[1].Next,
             _ => null
         };
 
@@ -178,14 +195,51 @@ namespace AlgoVenture.Features.Learning
 
             for (int i = 0; i < count; i++)
             {
+                if (_demo && DemoStep == ConstructionDemoStep.Removed && i == 1) continue;
                 var dot = _nodes[i].Dot.rectTransform;
                 Vector2 from = CenterOf(dot) + (_portrait ? Vector2.up : Vector2.right) * (dot.rect.width / 2);
                 bool final = i == count - 1;
                 bool highlight = focus == _nodes[i].Next || final && focus == _markers[2];
                 var nullRect = RectOf(_markers[2].Button).rect;
+                int next = DemoBypassesSecond && i == 0 ? 2 : i + 1;
                 Vector2 end = final ? _nullPosition + (_portrait ? new Vector2(nullRect.width / 2, 0) : new Vector2(0, nullRect.height / 2))
-                    : _nodes[i + 1].Position + (_portrait ? new Vector2(_nodeWidth / 2, 0) : new Vector2(0, _nodeHeight * .46f));
-                if (scattered) DrawScattered(i, from, end, highlight);
+                    : _nodes[next].Position + (_portrait ? new Vector2(_nodeWidth / 2, 0) : new Vector2(0, _nodeHeight * .46f));
+                if (DemoBypassesSecond && i == 0)
+                {
+                    if (_portrait)
+                    {
+                        float lane = _nodes[0].Position.x + _nodeWidth + 26;
+                        _wires.Add(true, from, new Vector2(lane, from.y), new Vector2(lane, end.y - 12),
+                            new Vector2(end.x, end.y - 12), end);
+                    }
+                    else
+                    {
+                        float lane = _nodes[0].Position.y - 20;
+                        _wires.Add(true, from, new Vector2(from.x, lane), new Vector2(end.x - 12, lane),
+                            new Vector2(end.x - 12, end.y), end);
+                    }
+                }
+                else if (scattered && _demo && final)
+                {
+                    Vector2 nullBottom = _nullPosition + new Vector2(nullRect.width / 2, nullRect.height);
+                    var tailRect = RectOf(_markers[1].Button);
+                    if (_portrait)
+                    {
+                        float lane = tailRect.anchoredPosition.x + tailRect.rect.width + 12;
+                        _wires.Add(highlight, from, from + new Vector2(0, 26), new Vector2(lane, from.y + 26),
+                            new Vector2(lane, nullBottom.y + 42), new Vector2(nullBottom.x, nullBottom.y + 42), nullBottom);
+                    }
+                    else
+                    {
+                        float right = _nodes.Take(count).Max(node => node.Position.x) + _nodeWidth + 24;
+                        float bottom = -tailRect.anchoredPosition.y + tailRect.rect.height + 12;
+                        float left = Mathf.Min(tailRect.anchoredPosition.x - 18, nullBottom.x);
+                        _wires.Add(highlight, from, new Vector2(right, from.y), new Vector2(right, bottom),
+                            new Vector2(left, bottom), new Vector2(left, nullBottom.y + 24),
+                            new Vector2(nullBottom.x, nullBottom.y + 24), nullBottom);
+                    }
+                }
+                else if (scattered) DrawScattered(i, from, end, highlight);
                 else _wires.Add(highlight, from, end);
             }
             _wires.SetVerticesDirty();

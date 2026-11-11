@@ -195,6 +195,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_ui.Action(settingsPanel, "Close settings", null, "icon-close", () => Settings(false))), 238, 12, 44, 44);
             _sound = _ui.Action(settingsPanel, "Toggle sound", "", null, _lesson.ToggleSound);
             Box(RectOf(_sound), 18, 78, 260, 50);
+            _ui.AddLanguageSwitch(settingsPanel);
             _settings.gameObject.SetActive(false);
 
             _result = new LessonResultView(_ui, happy, encouraging, _lesson.Restart, _lesson.Advance, back,
@@ -352,7 +353,7 @@ namespace AlgoVenture.Features.Learning
             if (!_demo) DrawComparison(round, round.Cursor);
 
             string pendingLabel = _demo ? round.PendingName.Split('·')[0].Trim() :
-                _lesson.Kind == TreeLessonKind.Bfs ? "Cùng tầng" : "Ngăn xếp";
+                _lesson.Kind == TreeLessonKind.Bfs ? "Cùng tầng" : "Stack";
             DrawRail(_pending, _pendingName, _pendingLine, pendingLabel,
                 round.Pending.Select(slot => round.Nodes[slot]), _railY - _railStep, traversal);
             DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output, _railY, traversal);
@@ -673,7 +674,7 @@ namespace AlgoVenture.Features.Learning
             float step = width + gap;
             int count = Mathf.Min(columns, items.Count);
             _supplyLineCenter = new Vector2(center, y + height / 2 + 7);
-            _supplyLineRestWidth = (returnNodes ? Mathf.Max(1, count) : count) * step;
+            _supplyLineRestWidth = width + Mathf.Max(0, count - 1) * step;
             float maxWidth = 2 * Mathf.Min(center - 4, _width - center - 4);
             _supplyLineExpandedWidth = Mathf.Min(maxWidth, _supplyLineRestWidth + step);
             float halfTarget = Mathf.Min(maxWidth / 2, _supplyLineExpandedWidth / 2 + 12);
@@ -722,8 +723,9 @@ namespace AlgoVenture.Features.Learning
                     var nodes = _points.Where(pair => BinaryTreeSlots.Depth(pair.Key) == i).Select(pair => pair.Value).ToArray();
                     rect.gameObject.SetActive(nodes.Length > 0);
                     if (nodes.Length == 0) continue;
-                    float width = Mathf.Min(690, _width - 24);
-                    Box(rect, (_width - width) / 2, nodes[0].y + _nodeSize / 2 + 4, width, 2);
+                    float left = nodes.Min(point => point.x) - _nodeSize / 2;
+                    float right = nodes.Max(point => point.x) + _nodeSize / 2;
+                    Box(rect, left, nodes[0].y + _nodeSize / 2 + 4, right - left, 2);
                     image.color = new Color32(81, 71, 138, 255);
                     text.text = $"Tầng {i + 1}";
                     text.fontSize = _narrow || _shortScreen ? 10 : 13;
@@ -773,7 +775,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void RailLength(UnityEngine.UI.Image line, float y, float count) =>
-            Box(line.rectTransform, _railLeft - 4, y + _railSize * .42f, Mathf.Max(_railSize, count * (_railSize + 4)), 3);
+            Box(line.rectTransform, _railLeft, y + _railSize * .42f, _railSize + Mathf.Max(0, count - 1) * (_railSize + 4), 3);
 
         private static void HideRailTiles(List<RailTile> pool, int from)
         {
@@ -1121,7 +1123,7 @@ namespace AlgoVenture.Features.Learning
             }
             _comparison.fontSize = _narrow || _shortScreen ? 14 : 18;
             _comparison.text = cue;
-            var size = new Vector2(_comparison.GetPreferredValues(_comparison.text).x + 24, ComparisonHeight);
+            var size = new Vector2(_comparison.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(_comparison.text)).x + 24, ComparisonHeight);
             float radius = _nodeSize * .55f + 6;
             bool balancedBst = _lesson.Kind is TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete;
             Vector2 min = new(8 + size.x / 2, _hudBottom + 4 + size.y / 2);

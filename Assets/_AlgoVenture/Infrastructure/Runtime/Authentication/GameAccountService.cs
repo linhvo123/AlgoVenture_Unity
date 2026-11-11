@@ -33,6 +33,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private Task _sync;
         private bool _reauthenticate;
         public bool IsSignedIn => _session != null;
+        public bool LeaderboardEnabled { get; private set; } = true;
         public string SyncStatus { get; private set; }
         public PlayerProfile Profile { get; private set; }
         public event Action SyncChanged;
@@ -94,6 +95,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _progress = progress;
             _session = session;
             _reauthenticate = false;
+            SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
             SetProfile(state.Profile);
             SetStatus(null);
             return progress;
@@ -123,6 +125,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _reauthenticate = false;
             _directory = null;
             _progress = null;
+            SetLeaderboardEnabled(true);
             SetProfile(null);
             SetStatus(null);
             if (session == null) return;
@@ -157,6 +160,26 @@ namespace AlgoVenture.Infrastructure.Authentication
                 avatarImage = string.IsNullOrEmpty(avatarImage) ? null : avatarImage
             }, cancellation);
         }
+
+        public async Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Đăng nhập để xem bảng xếp hạng.", 401);
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            string query = period switch
+            {
+                LeaderboardPeriod.Weekly => "weekly",
+                LeaderboardPeriod.AllTime => "all-time",
+                _ => throw new ArgumentOutOfRangeException(nameof(period))
+            };
+            var result = await SendAsync<LeaderboardResult>("GET", "/leaderboard?period=" + query, session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (!ValidRanking(result.Player) || result.Entries == null || result.Entries.Any(entry => !ValidRanking(entry)))
+                throw new GameServiceException("Máy chủ trả về bảng xếp hạng không hợp lệ.");
+            return result;
+        }
+
+        private static bool ValidRanking(LeaderboardEntry entry) => entry != null && entry.Rank > 0 && entry.Score >= 0 &&
+            !string.IsNullOrWhiteSpace(entry.Id) && !string.IsNullOrWhiteSpace(entry.Name);
 
         public void Queue(BubbleAttempt attempt)
         {
@@ -321,6 +344,13 @@ namespace AlgoVenture.Infrastructure.Authentication
             SyncChanged?.Invoke();
         }
 
+        private void SetLeaderboardEnabled(bool enabled)
+        {
+            if (LeaderboardEnabled == enabled) return;
+            LeaderboardEnabled = enabled;
+            SyncChanged?.Invoke();
+        }
+
         private bool RequiresSignIn()
         {
             if (!_reauthenticate && _session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
@@ -359,6 +389,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var state = await SendAsync<GameState>(method, path, session, body, cancellation);
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 ApplyState(_progress, state);
+                if (state.LeaderboardEnabled.HasValue) SetLeaderboardEnabled(state.LeaderboardEnabled.Value);
                 SetProfile(state.Profile);
             }
             finally { _stateGate.Release(); }
@@ -441,6 +472,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private sealed class GameState
         {
+            public bool? LeaderboardEnabled { get; set; }
             public Dictionary<string, bool> Completed { get; set; }
             public Dictionary<string, int[]> LinkedLevels { get; set; }
             public SearchLessonRule[] LessonRules { get; set; }

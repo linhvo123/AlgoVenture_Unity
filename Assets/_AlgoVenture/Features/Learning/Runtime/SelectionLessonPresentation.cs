@@ -141,6 +141,7 @@ namespace AlgoVenture.Features.Learning
             _sound = _view.Action(panel, "Toggle sound", "Âm thanh bật", "icon-sound", ToggleSound);
             Label(_sound).fontSize = ActionLabelSize;
             Box(RectOf(_sound), 20, 76, 260, 50);
+            _view.AddLanguageSwitch(panel);
             _settings.gameObject.SetActive(false);
         }
 

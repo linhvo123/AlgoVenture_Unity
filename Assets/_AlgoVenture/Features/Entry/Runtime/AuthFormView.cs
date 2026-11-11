@@ -83,7 +83,7 @@ namespace AlgoVenture.Features.Entry
             float extra = 0;
             if (visible)
             {
-                float textHeight = message.GetPreferredValues(message.text, Mathf.Max(1, _messageWidth), 0).y;
+                float textHeight = message.GetPreferredValues(GameLanguage.Text(message.text), Mathf.Max(1, _messageWidth), 0).y;
                 float boxHeight = Mathf.Ceil(textHeight) + 12;
                 errorBox.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, boxHeight);
                 extra = boxHeight + 9;

@@ -66,7 +66,7 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         internal static TextMeshProUGUI Text(Transform parent, TMP_FontAsset font, string value, float size,
-            TextAlignmentOptions alignment = TextAlignmentOptions.Center)
+            TextAlignmentOptions alignment = TextAlignmentOptions.Center, bool localize = true)
         {
             var text = Rect(parent, "Text").gameObject.AddComponent<TextMeshProUGUI>();
             text.font = font;
@@ -75,6 +75,7 @@ namespace AlgoVenture.Features.WorldMap
             text.color = Ink;
             text.alignment = alignment;
             text.raycastTarget = false;
+            if (localize) AlgoVenture.UI.LocalizedText.Bind(text);
             return text;
         }
 

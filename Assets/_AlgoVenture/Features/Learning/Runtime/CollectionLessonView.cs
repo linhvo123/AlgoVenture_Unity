@@ -143,6 +143,7 @@ namespace AlgoVenture.Features.Learning
                 238, 12, 44, 44);
             _sound = _ui.Action(settingsPanel, "Toggle sound", "Âm thanh", null, toggleSound);
             Box(RectOf(_sound), 18, 78, 260, 50);
+            _ui.AddLanguageSwitch(settingsPanel);
             _settings.gameObject.SetActive(false);
 
             _result = new LessonResultView(_ui, happy, encouraging, retry, harder, back);
@@ -216,7 +217,7 @@ namespace AlgoVenture.Features.Learning
                 float titleInset = margin + buttonWidth + 6;
                 float titleWidth = _width - 2 * titleInset;
                 _title.fontSize = compactHeader ? 23 : 32;
-                _title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, _title.GetPreferredValues(_title.text).x));
+                _title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, _title.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(_title.text)).x));
                 Box(_title.rectTransform, titleInset, headerY, titleWidth, buttonHeight);
                 _notice.fontSize = compact ? 14 : 16;
                 float noticeWidth = Mathf.Min(_width - 24, 680);

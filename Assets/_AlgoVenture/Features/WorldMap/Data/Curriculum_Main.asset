@@ -62,6 +62,41 @@ MonoBehaviour:
       - insertion
       - merge
       hasPlayableContent: 1
+    - id: matrix
+      title: Row-by-row Traversal
+      branch: Matrix
+      prerequisites: []
+      hasPlayableContent: 1
+    - id: matrix-transpose
+      title: Matrix Transpose
+      branch: Matrix
+      prerequisites:
+      - matrix
+      hasPlayableContent: 1
+    - id: matrix-spiral
+      title: Spiral Traversal
+      branch: Matrix
+      prerequisites:
+      - matrix
+      - matrix-transpose
+      hasPlayableContent: 1
+    - id: matrix-bfs
+      title: Grid BFS
+      branch: Matrix
+      prerequisites:
+      - matrix
+      - matrix-transpose
+      - matrix-spiral
+      hasPlayableContent: 1
+    - id: matrix-dfs
+      title: Grid DFS
+      branch: Matrix
+      prerequisites:
+      - matrix
+      - matrix-transpose
+      - matrix-spiral
+      - matrix-bfs
+      hasPlayableContent: 1
   - id: linked
     title: Linked List
     lessons:

@@ -15,6 +15,9 @@ namespace AlgoVenture.Tests
         [TestCase("quick", "2,3,5,6,8", 6, 29, 3)]
         [TestCase("linear", "4", 5, 5, 0)]
         [TestCase("binary", "2", 1, 1, 0)]
+        [TestCase("matrix", "8,3,6,2,5,9", 0, 6, 0)]
+        [TestCase("matrix-transpose", "8,2,3,5,6,9", 0, 12, 6)]
+        [TestCase("matrix-spiral", "8,3,6,9,5,2", 0, 6, 0)]
         [TestCase("linked-list", "8,3,6", 0, 5, 1)]
         [TestCase("linked-traversal", "8,3,6", 0, 5, 1)]
         [TestCase("linked-search", "1", 2, 3, 1)]
@@ -41,7 +44,7 @@ namespace AlgoVenture.Tests
         [TestCase("dijkstra", "7", 30, 115, 21)]
         public void DefaultTraceReportsExpectedOutputAndMetrics(string algorithm, string answer, int comparisons, int accesses, int peak)
         {
-            var frames = SandboxModel.Create(algorithm, SandboxModel.DefaultInputs()[SandboxModel.Info(algorithm).Group]);
+            var frames = SandboxModel.Create(algorithm, SandboxModel.DefaultInputs()[SandboxModel.Info(algorithm).InputKey]);
             var last = frames.Last();
             Assert.That(last.Done, Is.True);
             Assert.That(string.Join(",", last.Output), Is.EqualTo(answer));
@@ -62,6 +65,11 @@ namespace AlgoVenture.Tests
         [TestCase("graph-basics", "A>B:0, C>A:2; start=A", "B")]
         [TestCase("dijkstra", "A>B:0, B>C:0, A>C:9; start=A; end=C", "0")]
         [TestCase("dijkstra", "A-B:2; nodes=A,B,C; start=A; end=C", "∞")]
+        [TestCase("matrix-transpose", "1,-2,3\n4,5,6", "1,4,-2,5,3,6")]
+        [TestCase("matrix-spiral", "4;3;2;1", "4,3,2,1")]
+        [TestCase("matrix-bfs", "..; ..", "A,B,C,D")]
+        [TestCase("matrix-dfs", "..; ..", "A,B,D")]
+        [TestCase("matrix-dfs", ".#; #.", "A")]
         public void CustomTraceGradesAccordingToAppliedInput(string algorithm, string input, string answer)
         {
             var frames = SandboxModel.Create(algorithm, input);
@@ -79,8 +87,41 @@ namespace AlgoVenture.Tests
         [TestCase("bfs", "A-B:2, B>C:3")]
         [TestCase("bfs", "A-B:2, B-A:3")]
         [TestCase("dijkstra", "A-B:2; end=C")]
+        [TestCase("matrix", "1,2;3")]
+        [TestCase("matrix-spiral", "1,2,3,4,5")]
+        [TestCase("matrix-transpose", "1;;2")]
+        [TestCase("matrix-bfs", "#.; ..")]
+        [TestCase("matrix-dfs", "..; ..; ..; ..; ..")]
         public void InvalidInputCannotBuildATimeline(string algorithm, string input) =>
             Assert.Throws<ArgumentException>(() => SandboxModel.Create(algorithm, input));
+
+        [Test]
+        public void MatrixFramesRetainTheOriginalShapeAndEachPartialTranspose()
+        {
+            var frames = SandboxModel.Create("matrix-transpose", "1,2,3;4,5,6");
+            Assert.That(frames[0].Matrix.Columns, Is.EqualTo(3));
+            Assert.That(frames[0].Matrix.Transposed, Is.EqualTo(new int?[6]));
+            Assert.That(frames[1].Matrix.Transposed, Is.EqualTo(new int?[] { 1, null, null, null, null, null }));
+            Assert.That(frames.Last().Matrix.Transposed, Is.EqualTo(new int?[] { 1, 4, 2, 5, 3, 6 }));
+        }
+
+        [Test]
+        public void MatrixGridComparisonReplaysPathsAndCanEndWithoutAGoal()
+        {
+            string input = SandboxModel.DefaultInputs()["matrix-grid"];
+            var bfs = SandboxModel.Create("matrix-bfs", input).Last();
+            var dfs = SandboxModel.Create("matrix-dfs", input).Last();
+            Assert.That(bfs.Matrix.Path.Count, Is.EqualTo(7));
+            Assert.That(dfs.Matrix.Path.Count, Is.EqualTo(9));
+            Assert.That(dfs.Matrix.Walls, Is.EqualTo(bfs.Matrix.Walls));
+            foreach (var id in new[] { "matrix-bfs", "matrix-dfs" })
+            {
+                var blocked = SandboxModel.Create(id, ".#; #.").Last();
+                Assert.That(blocked.Done, Is.True);
+                Assert.That(blocked.Matrix.Path, Is.Empty);
+                Assert.That(blocked.Output, Is.EqualTo(new[] { "A" }));
+            }
+        }
 
         [TestCase("stack-push", "PUSH", 5)]
         [TestCase("stack-pop", "POP", 5)]

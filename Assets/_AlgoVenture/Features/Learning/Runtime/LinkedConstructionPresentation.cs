@@ -22,6 +22,7 @@ namespace AlgoVenture.Features.Learning
         private sealed class Node
         {
             public Image Art, Dot;
+            public CanvasGroup Visibility;
             public Target Whole, Data, Next;
             public Vector2 Position;
         }
@@ -66,6 +67,13 @@ namespace AlgoVenture.Features.Learning
             if (!plaque) image.color = Color.clear;
             var target = new Target { Concept = concept, Index = index, Button = button };
             target.Label = plaque ? Label(button) : null;
+            if (concept is LinkedConcept.Head or LinkedConcept.Tail or LinkedConcept.Null)
+            {
+                target.Label.textWrappingMode = TextWrappingModes.NoWrap;
+                target.Label.enableAutoSizing = true;
+                target.Label.fontSizeMin = 11;
+                target.Label.fontSizeMax = 16;
+            }
             if (concept is LinkedConcept.Head or LinkedConcept.Tail)
                 target.Placeholder = ImageFor(button.transform, "Vị trí gắn thẻ", SpriteFor("marker"));
             button.onClick.AddListener(() => TapTarget(target));
@@ -86,7 +94,8 @@ namespace AlgoVenture.Features.Learning
             _gear = _ui.Action(stage, "Cài đặt", null, "icon-settings", () => Settings(true));
             _title = _ui.Text(stage, "Title", "Linked List Construction", 32, true);
             _clock = _ui.Text(stage, "Thời gian còn lại", "", 16);
-            _caption = _ui.Text(stage, "Hướng dẫn", "", 19, true);
+            _caption = _ui.Text(stage, "Hướng dẫn", "", 19);
+            _caption.fontWeight = FontWeight.Regular;
             _board = Rect(stage, "Danh sách liên kết");
             Stretch(_board);
             _wires = Rect(_board, "Mũi tên liên kết").gameObject.AddComponent<LinkedConstructionWire>();
@@ -96,13 +105,13 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _nodes.Length; i++)
             {
                 var art = ImageFor(_board, "Nút " + (i + 1), _pair);
-                var node = new Node { Art = art };
+                var node = new Node { Art = art, Visibility = art.gameObject.AddComponent<CanvasGroup>() };
                 node.Data = AddTarget(art.transform, LinkedConcept.Data, i);
                 node.Data.Label = _ui.Text(node.Data.Button.transform, "Data value", "", 37, true);
                 Stretch(node.Data.Label.rectTransform);
                 node.Next = AddTarget(art.transform, LinkedConcept.Next, i);
                 node.Dot = ImageFor(node.Next.Button.transform, "Điểm next", SpriteFor("dot"));
-                node.Whole = AddTarget(art.transform, LinkedConcept.Node, i, "Nút");
+                node.Whole = AddTarget(art.transform, LinkedConcept.Node, i, Names[(int)LinkedConcept.Node]);
                 _nodes[i] = node;
             }
             _wires.transform.SetAsLastSibling();
@@ -131,7 +140,7 @@ namespace AlgoVenture.Features.Learning
                 Stretch(_ui.Text(_attachments[i].transform, "Label", Names[i + 1], 10, true).rectTransform);
             }
 
-            _floating = _ui.Text(_board, "Khái niệm", "", 18, true);
+            _floating = _ui.Text(_board, "Khái niệm", "", 18);
             _hand = ImageFor(_board, "Tay hướng dẫn", Resources.Load<Sprite>("Search/tap-hand"));
             _hand.preserveAspect = true;
             _dragBadge = ImageFor(stage, "Thẻ đang kéo", _tag);
@@ -155,6 +164,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_ui.Action(panel, "Đóng cài đặt", null, "icon-close", () => Settings(false))), 245, 12, 42, 42);
             _sound = _ui.Action(panel, "Âm thanh", "", null, ToggleSound);
             Box(RectOf(_sound), 20, 77, 260, 50);
+            _ui.AddLanguageSwitch(panel);
             _settings.gameObject.SetActive(false);
             _result = new LessonResultView(_ui, happy, encouraging, () => Begin(_round.Stage), NextStage, back, "Tăng độ khó");
         }
@@ -181,7 +191,8 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < 3; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             Box(_clock.rectTransform, 0, levelTop + 13, _width, 27);
             _caption.fontSize = _portrait ? 15 : 19;
-            Box(_caption.rectTransform, 12, _demo ? levelTop + 4 : levelTop + 43, _width - 24, 47);
+            float captionTop = _demo ? levelTop + (_portrait ? 4 : -7) : levelTop + 43;
+            Box(_caption.rectTransform, 12, captionTop, _width - 24, _demo ? 65 : 47);
             float tagWidth = _portrait ? 47 : 49;
             for (int i = 0; i < _tags.Length; i++)
                 Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
@@ -201,21 +212,21 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].gameObject.SetActive(!_demo);
                 _levels[i].sprite = i < _round.Stage ? _levelOn : _levelOff;
             }
-            _caption.text = _demo ? Narration[_step] : _round.Explore
+            _caption.text = _demo ? DemoFrames[_step].Caption : _round.Explore
                 ? $"Thu thập đủ thành phần của 1 linked list ({_round.Found}/6)"
                 : _round.Stage == 3 ? "Theo mũi tên và kéo thẻ vào đúng thành phần." : "Kéo mỗi thẻ tới phần có cùng ý nghĩa trong hình.";
             _caption.color = Ink;
             Label(_sound).text = _services.Progress.SoundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
             if (_demo)
             {
-                _position.text = $"{_step + 1}/{Narration.Length}";
+                _position.text = $"{_step + 1}/{DemoFrames.Length}";
                 _prev.interactable = _step > 0;
                 Label(_play).text = DemoDone ? "Tự mình thử" : _auto ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
                 _play.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(_auto ? "icon-pause" : "icon-play");
                 CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), 20);
                 _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
                 Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
-                RenderDemoProgress(_track, _fill, (float)_step / (Narration.Length - 1));
+                RenderDemoProgress(_track, _fill, (float)_step / (DemoFrames.Length - 1));
             }
             else RenderClock();
 

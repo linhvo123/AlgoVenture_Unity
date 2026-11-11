@@ -31,7 +31,7 @@ namespace AlgoVenture.Core
         }
 
         public override string Title => _bfs ? "Level order · BFS" : new[] { "Preorder · DFS", "Inorder · DFS", "Postorder · DFS" }[_order];
-        public override string PendingName => _chooseWithinLevel ? "Cùng tầng" : _bfs ? "Hàng đợi · Front" : "Ngăn xếp · Top";
+        public override string PendingName => _chooseWithinLevel ? "Cùng tầng" : _bfs ? "Queue · Front" : "Stack · Top";
         public override string Instruction => _chooseWithinLevel ? "Duyệt hết tầng hiện tại rồi mới xuống tầng tiếp theo." :
             _bfs ? "Duyệt từng tầng, từ trái sang phải." : _order switch
         {

@@ -181,6 +181,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_view.Action(settingsPanel, "Đóng cài đặt", null, "icon-close", ToggleSettings)), 246, 12, 42, 42);
             _sound = _view.Action(settingsPanel, "Âm thanh", "", "icon-sound", ToggleSound);
             Box(RectOf(_sound), 20, 76, 260, 50);
+            _view.AddLanguageSwitch(settingsPanel);
             CenterButtonContent(_sound, _sound.transform.Find("Icon").GetComponent<Image>(), 22);
             RenderSound();
 

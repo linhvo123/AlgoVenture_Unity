@@ -46,6 +46,7 @@ namespace AlgoVenture.Features.Learning
         private const float TraversalDemoDiameter = 52 * 1.08f;
         private const float TraversalDemoSpanY = 168;
         private const float InlineRailLabelWidth = 64;
+        private const float RailGap = 5;
 
         private void BuildBoard(RectTransform stage)
         {
@@ -155,15 +156,14 @@ namespace AlgoVenture.Features.Learning
         private void LayoutRailWidths(bool demo, bool traversalDemo, bool narrow, bool shortScreen)
         {
             const int pendingSlots = 5, resultSlots = 7;
-            const float cardGap = 5;
             if (_inlineTraversalMemory)
             {
                 const float groupGap = 18, pendingExtra = 6;
                 float cardWidth = _width - 24 - 2 * InlineRailLabelWidth - groupGap - pendingSlots * pendingExtra;
-                _cell = Mathf.Min(38, cardWidth / (pendingSlots + resultSlots) - cardGap);
+                _cell = Mathf.Min(38, cardWidth / (pendingSlots + resultSlots) - RailGap);
                 _pendingCell = _cell + pendingExtra;
-                float pendingWidth = InlineRailLabelWidth + pendingSlots * (_pendingCell + cardGap);
-                float resultWidth = InlineRailLabelWidth + resultSlots * (_cell + cardGap);
+                float pendingWidth = InlineRailLabelWidth + pendingSlots * (_pendingCell + RailGap);
+                float resultWidth = InlineRailLabelWidth + resultSlots * (_cell + RailGap);
                 _pendingLeft = (_width - pendingWidth - groupGap - resultWidth) / 2 + InlineRailLabelWidth;
                 _railLeft = _pendingLeft + pendingWidth + groupGap;
                 return;
@@ -172,7 +172,7 @@ namespace AlgoVenture.Features.Learning
             float labelWidth = narrow ? (traversalDemo ? 65 : 71) : shortScreen ? 76 : 104;
             float outputLimit = traversalDemo ? (shortScreen ? 32 : 62) : shortScreen ? 24 : demo ? 42 : 54;
             float pendingLimit = traversalDemo ? (shortScreen ? 40 : 72) : shortScreen ? 30 : demo ? 54 : 60;
-            float targetWidth = traversalDemo ? labelWidth + resultSlots * (outputLimit + cardGap) + 12 : 680;
+            float targetWidth = traversalDemo ? labelWidth + resultSlots * (outputLimit + RailGap) + 12 : 680;
             float width = Mathf.Min(_width - (traversalDemo ? 24 : 32), targetWidth);
             _pendingLeft = _railLeft = (_width - width) / 2 + labelWidth;
             _cell = Mathf.Clamp((width - labelWidth - 30) / resultSlots, 15, outputLimit);
@@ -329,7 +329,7 @@ namespace AlgoVenture.Features.Learning
                 Rail(_waiting, _pendingName, _pendingLine, _lesson.DepthFirst ? "Stack" : "Queue", frame.Waiting, true);
                 Rail(_output, _outputName, _outputLine, "Đã duyệt", frame.Visited, false);
                 _endMarker.gameObject.SetActive(frame.Waiting.Length > 0);
-                _endMarker.text = _lesson.DepthFirst ? "Top" : "Đầu";
+                _endMarker.text = _lesson.DepthFirst ? "Top" : "Front";
                 int end = _lesson.DepthFirst ? frame.Waiting.Length - 1 : 0;
                 bool compactMarker = _demoBoard && _height <= 500;
                 float markerOffset = _demoBoard ? _pendingCell / 2 + (compactMarker ? 14 : 16) : _pendingCell * .52f + 12;
@@ -461,7 +461,7 @@ namespace AlgoVenture.Features.Learning
         {
             float size = pending ? _pendingCell : _cell;
             float left = pending ? _pendingLeft : _railLeft;
-            return new Vector2(left + size / 2 + index * (size + 5), pending ? _railTop : _railTop + _railStep);
+            return new Vector2(left + size / 2 + index * (size + RailGap), pending ? _railTop : _railTop + _railStep);
         }
 
         private void Rail(List<TextMeshProUGUI> pool, TextMeshProUGUI title, UnityEngine.UI.Image baseline,
@@ -486,7 +486,8 @@ namespace AlgoVenture.Features.Learning
             if (_inlineTraversalMemory) Box(title.rectTransform, left - InlineRailLabelWidth, y - 13, InlineRailLabelWidth - 5, 26);
             else Box(title.rectTransform, Mathf.Max(8, left - 117), y - 13, Mathf.Min(105, left - 12), 26);
             baseline.color = new Color32(85, 72, 135, 255);
-            Box(baseline.rectTransform, left - 3, y + size / 2 + 5, Mathf.Max(size, entries.Length * (size + 5)), 3);
+            float width = size + Mathf.Max(0, entries.Length - 1) * (size + RailGap);
+            Box(baseline.rectTransform, left, y + size / 2 + 5, width, 3);
         }
 
         internal void Wallet(int cost, int preview, bool visible)

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,6 +16,7 @@ namespace AlgoVenture.Features.WorldMap
         [SerializeField] private Button home;
         [SerializeField] private Button sound;
         [SerializeField] private TMP_Text soundLabel;
+        [SerializeField] private Sprite soundSpeaker;
         [SerializeField] private TMP_Text profile;
         [SerializeField] private TMP_Text details;
         [SerializeField] private Button[] topicButtons;
@@ -40,8 +43,15 @@ namespace AlgoVenture.Features.WorldMap
         private ApplicationServices _services;
         private ProgressService _initialProgress;
         private ProfileAvatarView _mapAvatar;
+        private Image _soundSlash;
         private PlayerProfileScreen _profileScreen;
         private SandboxScreen _sandbox;
+        private ReferenceStage _sandboxStage;
+        private (int Index, ReferenceStage.Placement SignedIn, ReferenceStage.Placement Guest) _sandboxLayout;
+        private bool _guestSandboxPositioned;
+        private LeaderboardScreen _leaderboard;
+        private Button _leaderboardAction;
+        private readonly List<Button> _accountActions = new();
 
         public void Initialize(ApplicationServices services)
         {
@@ -52,11 +62,18 @@ namespace AlgoVenture.Features.WorldMap
             if (_services.Account != null)
             {
                 _services.Account.SyncChanged += Refresh;
-                _services.Account.ProfileChanged += RefreshAvatar;
+                _services.Account.ProfileChanged += RefreshAccountHeader;
             }
             BindProfile();
             home.onClick.AddListener(GoHome);
             sound.onClick.AddListener(ToggleSound);
+            BindSoundIcon();
+            if (settingsOverlay && settingsOverlay.transform.Find("SettingsPanel") is RectTransform settingsPanel)
+            {
+                MapVolumeSlider.Add(settingsPanel, (RectTransform)sound.transform, HeadingFont, profile.font, _services.Audio);
+                MapLanguageSwitch.Add(settingsPanel, HeadingFont);
+                if (settingsClose) StyleSettingsButton(settingsClose, ProfileUi.Pale, ProfileUi.Plum, 11, 3);
+            }
             if (lessonPopup) { lessonPopup.Requested += StartLesson; lessonPopup.Hide(); }
             if (settingsButton) settingsButton.onClick.AddListener(() => { if(lessonPopup)lessonPopup.Hide(); _services.Audio.Play(AudioCue.UiOpen); settingsOverlay.SetActive(true); });
             if (settingsClose) settingsClose.onClick.AddListener(() => { _services.Audio.Play(AudioCue.UiClose); settingsOverlay.SetActive(false); });
@@ -71,12 +88,25 @@ namespace AlgoVenture.Features.WorldMap
                 foreach (Button action in headerActions)
                 {
                     Button selected = action;
+                    if (!selected) continue;
                     if (selected.name == "Nav1" || selected.name == "Sandbox")
                     {
                         selected.onClick.AddListener(OpenSandbox);
+                        BindSandboxPlacement((RectTransform)selected.transform);
+                        continue;
+                    }
+                    bool leaderboard = selected.name is "Nav2" or "Leaderboard";
+                    bool needsAccount = leaderboard || selected.name is "Nav0" or "Extra practice" or "Nav3" or "Classroom";
+                    if (needsAccount) _accountActions.Add(selected);
+                    if (leaderboard)
+                    {
+                        _leaderboardAction = selected;
+                        selected.GetComponentInChildren<TMP_Text>(true).text = "Xếp hạng";
+                        selected.onClick.AddListener(OpenLeaderboard);
                         continue;
                     }
                     selected.onClick.AddListener(() => {
+                        if (needsAccount && _services.Account?.IsSignedIn != true) return;
                         _services.Audio.PlayTap();
                         if(lessonPopup)lessonPopup.ShowInformation(selected.GetComponentInChildren<TMP_Text>().text,"Tính năng đang được phát triển.",(RectTransform)selected.transform);
                     });
@@ -116,6 +146,61 @@ namespace AlgoVenture.Features.WorldMap
 
         private TMP_FontAsset HeadingFont => topicButtons[0].GetComponentInChildren<TMP_Text>(true).font;
 
+        private void BindSoundIcon()
+        {
+            if (!soundSpeaker) return;
+
+            soundLabel.gameObject.SetActive(false);
+            StyleSettingsButton(sound, ProfileUi.Gold, ProfileUi.Ink, 14, 4);
+            var icon = ProfileUi.Rect(sound.transform, "Speaker icon");
+            icon.anchorMin = icon.anchorMax = icon.pivot = Vector2.one * .5f;
+            icon.sizeDelta = Vector2.one * 30;
+            var image = icon.gameObject.AddComponent<Image>();
+            image.sprite = soundSpeaker;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+
+            _soundSlash = ProfileUi.Surface(icon, "Mute slash", ProfileUi.Gold, radius: 3);
+            var slash = _soundSlash.rectTransform;
+            slash.anchorMin = slash.anchorMax = slash.pivot = Vector2.one * .5f;
+            slash.sizeDelta = new Vector2(36, 7);
+            slash.localRotation = Quaternion.Euler(0, 0, -45);
+            ProfileUi.Fill(ProfileUi.Surface(slash, "Stroke", ProfileUi.Ink, radius: 2).rectTransform, 2);
+        }
+
+        private static void StyleSettingsButton(Button button, Color fill, Color border, float radius, float depth)
+        {
+            var hit = button.GetComponent<Image>();
+            hit.color = Color.clear;
+            hit.canvasRenderer.cullTransparentMesh = false;
+            var frame = ProfileUi.Outline(button.transform, "Button frame", fill, border, 2, radius: radius, highlight: 2);
+            frame.transform.SetAsFirstSibling();
+            ProfileUi.Fill(frame.rectTransform);
+            ProfileUi.Depth(frame, border, depth);
+            button.targetGraphic = frame.transform.Find("Fill").GetComponent<Image>();
+        }
+
+        private void BindSandboxPlacement(RectTransform button)
+        {
+            if (!journeyLayout || !journeyLayout.stage || !_mapAvatar) return;
+            var stage = journeyLayout.stage.GetComponent<ReferenceStage>();
+            if (!stage) return;
+
+            var avatarFrame = _mapAvatar.transform.parent;
+            int index = System.Array.FindIndex(stage.placements, placement => placement.target == button);
+            int avatarIndex = System.Array.FindIndex(stage.placements, placement => placement.target == avatarFrame);
+            if (index < 0 || avatarIndex < 0) return;
+
+            var signedIn = stage.placements[index];
+            var avatar = stage.placements[avatarIndex];
+            var guest = signedIn;
+            guest.landscape.position = new Vector2(avatar.landscape.xMin - 12 - guest.landscape.width,
+                avatar.landscape.center.y - guest.landscape.height / 2);
+            guest.portrait.position = new Vector2(avatar.portrait.xMax - guest.portrait.width, avatar.portrait.yMax + 8);
+            _sandboxStage = stage;
+            _sandboxLayout = (index, signedIn, guest);
+        }
+
         private void OpenSandbox()
         {
             if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _sandbox && _sandbox.isActiveAndEnabled) return;
@@ -143,6 +228,23 @@ namespace AlgoVenture.Features.WorldMap
             _profileScreen.Show();
         }
 
+        private void OpenLeaderboard()
+        {
+            var account = _services.Account;
+            if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _leaderboard ||
+                account?.IsSignedIn != true || !account.LeaderboardEnabled) return;
+            if (lessonPopup) lessonPopup.Hide();
+            _services.Audio.Play(AudioCue.UiOpen);
+            _leaderboard = LeaderboardScreen.Create(transform, _services, HeadingFont, profile.font, () =>
+            {
+                journeyLayout.stage.gameObject.SetActive(true);
+                _services.Audio.Play(AudioCue.UiClose);
+                Destroy(_leaderboard.gameObject);
+                _leaderboard = null;
+            }, ToggleSound, OpenProfileAccount);
+            journeyLayout.stage.gameObject.SetActive(false);
+        }
+
         private void CloseProfile()
         {
             journeyLayout.stage.gameObject.SetActive(true);
@@ -159,14 +261,26 @@ namespace AlgoVenture.Features.WorldMap
             catch { _services.OpenLoginOnEntry = false; throw; }
         }
 
-        private void RefreshAvatar()
+        private void RefreshAccountHeader()
         {
             if (_mapAvatar) _mapAvatar.Show(_services.Profile);
+            var account = _services.Account;
+            bool signedIn = account?.IsSignedIn == true;
+            foreach (var action in _accountActions)
+                action.gameObject.SetActive(signedIn && (action != _leaderboardAction || account.LeaderboardEnabled));
+
+            bool guest = !signedIn;
+            if (_sandboxStage && _guestSandboxPositioned != guest)
+            {
+                _guestSandboxPositioned = guest;
+                _sandboxStage.placements[_sandboxLayout.Index] = guest ? _sandboxLayout.Guest : _sandboxLayout.SignedIn;
+                _sandboxStage.Refresh(force: true);
+            }
         }
 
         private void Refresh()
         {
-            RefreshAvatar();
+            RefreshAccountHeader();
             int total = 0;
             for (int i = 0; i < catalog.topics.Length; i++)
             {
@@ -182,7 +296,9 @@ namespace AlgoVenture.Features.WorldMap
                 ? $"<b>{_services.Progress.CompletedCount}</b> / {total} lessons"
                 : syncStatus == "Đang đồng bộ…" ? syncStatus : "Chưa đồng bộ";
             if (progressFill) progressFill.fillAmount = total > 0 ? (float)_services.Progress.CompletedCount / total : 0;
-            soundLabel.text = _services.Progress.SoundEnabled ? "Sound: On" : "Sound: Off";
+            bool soundEnabled = _services.Progress.SoundEnabled;
+            if (_soundSlash) _soundSlash.gameObject.SetActive(!soundEnabled);
+            else soundLabel.text = soundEnabled ? "Sound: On" : "Sound: Off";
             foreach (MapBranchView branch in GetComponentsInChildren<MapBranchView>(true))
                 for (int i = 0; i < branch.lessons.Length; i++)
                 {
@@ -272,7 +388,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_services.Account != null)
             {
                 _services.Account.SyncChanged -= Refresh;
-                _services.Account.ProfileChanged -= RefreshAvatar;
+                _services.Account.ProfileChanged -= RefreshAccountHeader;
             }
         }
 

@@ -6,6 +6,9 @@ namespace AlgoVenture.Infrastructure.Audio
     [DisallowMultipleComponent]
     public sealed class UiAudioService : MonoBehaviour, IAudioService
     {
+        private const string VolumeKey = "AlgoVenture.MasterVolume";
+        private const float DefaultVolume = .5f;
+        private const float SaveDelay = .4f;
         [SerializeField] private AudioSource uiSource;
         [SerializeField] private AudioClip tap;
         [SerializeField] private AudioClip islandSelect;
@@ -15,7 +18,62 @@ namespace AlgoVenture.Infrastructure.Audio
         [SerializeField] private AudioClip soundOn;
         [SerializeField, Range(0, 8)] private float effectsGain = 4f;
         private bool _enabled = true;
-        public bool Enabled { get => _enabled; set { _enabled = value; if (!value && uiSource) uiSource.Stop(); } }
+        private float _volume = DefaultVolume;
+        private float _saveAt = -1f;
+
+        public bool Enabled
+        {
+            get => _enabled;
+            set
+            {
+                _enabled = value;
+                if (!value && uiSource) uiSource.Stop();
+                ApplyVolume();
+            }
+        }
+
+        public float Volume
+        {
+            get => _volume;
+            set
+            {
+                float volume = ClampVolume(value);
+                if (_volume == volume) return;
+                _volume = volume;
+                ApplyVolume();
+                PlayerPrefs.SetFloat(VolumeKey, volume);
+                _saveAt = Time.unscaledTime + SaveDelay;
+            }
+        }
+
+        private void Awake()
+        {
+            _volume = ClampVolume(PlayerPrefs.GetFloat(VolumeKey, DefaultVolume));
+            ApplyVolume();
+        }
+
+        private void Update()
+        {
+            if (_saveAt >= 0 && Time.unscaledTime >= _saveAt) SaveVolume();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) SaveVolume();
+        }
+
+        private void OnApplicationQuit() => SaveVolume();
+
+        private void SaveVolume()
+        {
+            if (_saveAt < 0) return;
+            PlayerPrefs.Save();
+            _saveAt = -1;
+        }
+
+        private void ApplyVolume() => AudioListener.volume = _enabled ? _volume : 0f;
+
+        private static float ClampVolume(float value) => float.IsNaN(value) ? DefaultVolume : Mathf.Clamp01(value);
 
         public void PlayTap() => Play(AudioCue.Tap);
 

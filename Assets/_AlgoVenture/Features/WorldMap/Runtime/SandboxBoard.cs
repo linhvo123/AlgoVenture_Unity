@@ -10,7 +10,7 @@ using static AlgoVenture.Features.WorldMap.MapBranchView;
 
 namespace AlgoVenture.Features.WorldMap
 {
-    internal sealed class SandboxBoard
+    internal sealed partial class SandboxBoard
     {
         private const string CardSprite = "Bubble/tile";
         private const string ChevronSprite = "Sandbox/focus-chevron";
@@ -58,20 +58,25 @@ namespace AlgoVenture.Features.WorldMap
             _visible.Clear();
 
             float w = Root.rect.width, h = Root.rect.height;
+            bool matrix = frame.Kind == "matrix";
+            bool condensedMatrix = matrix && compact && h < 245;
             _name.gameObject.SetActive(!Challenge);
             _name.text = info.Name;
-            Box(_name.rectTransform, 0, 0, w, 32);
-            bool showContext = Challenge && (frame.Kind != "array" || info.Id is "linear" or "binary");
+            _name.fontSize = matrix && compact ? 16 : 21;
+            Box(_name.rectTransform, 0, 0, w, condensedMatrix ? 24 : 32);
+            bool showContext = Challenge ? frame.Kind != "array" || info.Id is "linear" or "binary" : matrix && !condensedMatrix;
             _context.gameObject.SetActive(showContext);
             if (showContext)
             {
-                _context.text = frame.Context;
-                Box(_context.rectTransform, 0, 0, w, 52);
+                _context.text = Challenge ? frame.Context : frame.Title;
+                _context.fontSize = matrix && compact ? 12 : 13;
+                Box(_context.rectTransform, 0, Challenge ? 0 : 30, w, matrix ? 28 : 52);
             }
             bool grid = compact || w < 440;
-            float metricHeight = Challenge ? 0 : compact ? 56 : grid ? 102 : 68;
+            float metricHeight = Challenge ? 0 : condensedMatrix ? 44 : compact ? 56 : grid ? 102 : 68;
             float diagramTop = Challenge ? (showContext ? 54 : 0) : 40;
-            float diagramHeight = Mathf.Max(36, h - diagramTop - metricHeight - (Challenge ? 0 : 12));
+            if (matrix) diagramTop = Challenge ? 28 : condensedMatrix ? 26 : 59;
+            float diagramHeight = Mathf.Max(36, h - diagramTop - metricHeight - (Challenge ? 0 : condensedMatrix ? 6 : 12));
             float diagramWidth = frame.Kind switch {
                 "array" => w,
                 "linked" => Mathf.Min(w, compact ? 575 : 830),
@@ -83,6 +88,7 @@ namespace AlgoVenture.Features.WorldMap
             switch (frame.Kind)
             {
                 case "array": DrawArray(frame, min, max, compact, animate, speed); break;
+                case "matrix": DrawMatrix(frame, info, compact); break;
                 case "linked": DrawLinked(frame, compact, animate, speed); break;
                 case "stack": case "queue": DrawCollection(frame, compact, animate, speed); break;
                 case "tree": case "graph": DrawNetwork(frame, compact, animate, speed); break;
@@ -395,6 +401,11 @@ namespace AlgoVenture.Features.WorldMap
                     var disc = node.gameObject.AddComponent<TreeNodeDisc>();
                     disc.GraphVertex = _kind == "graph";
                     disc.raycastTarget = false;
+                }
+                else if (_kind == "matrix")
+                {
+                    node = Rect(_drawing, id);
+                    node.gameObject.AddComponent<Image>().raycastTarget = false;
                 }
                 else
                 {

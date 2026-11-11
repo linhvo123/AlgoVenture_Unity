@@ -149,7 +149,7 @@ namespace AlgoVenture.Editor
             Character(character, null, true);
             Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", "Entry_Logo_Mobile_Form");
             portraitLogo.transform.localEulerAngles = logo.transform.localEulerAngles;
-            float height = register ? 588 : guest ? 430 : 425;
+            float height = register ? 575 : guest ? 430 : 425;
             var panelPlacement = Place(panel, new Rect(640, register ? 94 : guest ? 145 : 40, 450, height),
                 new Rect(20, register ? 150 : guest ? 190 : 136, 350, height));
             panelPlacement.fitPreferredHeight = !guest;
@@ -188,12 +188,10 @@ namespace AlgoVenture.Editor
                 if (register) { Field(panel.Find("FullNameField"), "Full name", "Your name", "Entry_Icon_UserRound_19", top); top += 76; }
                 Field(panel.Find("EmailField"), "Email", "you@example.com", "Entry_Icon_Mail_19", top);
                 Field(panel.Find("PasswordField"), "Password", "Enter password", "Entry_Icon_LockKeyhole_19", top + 78);
+                float lastField = top + (register ? 156 : 78);
                 if (register)
-                {
-                    Horizontal(panel.Find("PasswordHint"), 27, 27, top + 146, 18); Text(panel.Find("PasswordHint"), "6–72 characters, up to 72 UTF-8 bytes.", 10);
-                    Field(panel.Find("ConfirmField"), "Confirm password", "Repeat password", "Entry_Icon_ShieldCheck_19", top + 169);
-                }
-                float fieldsBottom = top + (register ? 169 : 78) + 68;
+                    Field(panel.Find("ConfirmField"), "Confirm password", "Repeat password", "Entry_Icon_ShieldCheck_19", lastField);
+                float fieldsBottom = lastField + 68;
                 float submitTop = fieldsBottom + (register ? 12 : 16);
                 Transform submit = panel.Find("Submit");
                 Horizontal(submit, 27, 27, submitTop, 50);
@@ -301,9 +299,11 @@ namespace AlgoVenture.Editor
                 Transform button=Rect(header,"Nav"+i); StyleButton(button,names[i],"Map_Header_Button_Yellow",15); Box(button,xs[i],18,widths[i],54);
                 ButtonIcon(button,"Map_Icon_Header_"+icons[i],23,-widths[i]/2+25);
                 nav.Add(button.GetComponent<Button>());
-                layout.Add(Place(button,new Rect(xs[i],18,widths[i],54),new Rect(i%2==0?14:200,i<2?72:130,176,48)));
+                var placement = Place(button,new Rect(xs[i],18,widths[i],54),new Rect(i%2==0?14:200,i<2?72:130,176,48));
+                placement.preserveVisibility = i != 1;
+                layout.Add(placement);
             }
-            Transform profile=panel.Find("Profile") ?? header.Find("Profile"); profile.SetParent(header,false); Text(profile,"0 / 29 lessons",15); Box(profile,1280,21,160,28);
+            Transform profile=panel.Find("Profile") ?? header.Find("Profile"); profile.SetParent(header,false); Text(profile,"0 / 34 lessons",15); Box(profile,1280,21,160,28);
             layout.Add(Place(profile,new Rect(1280,21,160,28),new Rect(14,188,146,24)));
             Image track=Art(header,"ProgressTrack","Map_Header_Progress_Track"); Box(track.transform,1280,54,164,10); track.preserveAspect=false;
             layout.Add(Place(track.transform,new Rect(1280,54,164,10),new Rect(168,195,208,9)));
@@ -324,7 +324,7 @@ namespace AlgoVenture.Editor
             Box(Art(journey,"StartConnector","Map_Journey_Start_Dotted_Connector").transform,132,146,4,24);
             journeyLayout.Add(Place(journey.Find("StartConnector"),new Rect(132,146,4,24),new Rect(),true));
             string[] topicIds={"array","linked","stack","queue","tree","graph"};
-            int[] totals={7,6,3,3,6,4};
+            int[] totals={12,6,3,3,6,4};
             var counts=new List<TMP_Text>(); var branches=new List<GameObject>(); var toggles=new List<Image>();
             for(int i=0;i<6;i++)
             {
@@ -350,13 +350,14 @@ namespace AlgoVenture.Editor
             Transform closePopup=Rect(popup,"Close"); TransparentButton(closePopup,"Close"); Box(closePopup,443,140,70,28);
             var closeRect=(RectTransform)closePopup;closeRect.anchorMin=closeRect.anchorMax=closeRect.pivot=new Vector2(1,0);closeRect.anchoredPosition=new Vector2(-18,8);closeRect.sizeDelta=new Vector2(70,28);
             Transform overlay=Rect(panel,"SettingsOverlay"); Stretch(overlay,0,0,0,0); Image dim=Get<Image>(overlay.gameObject); dim.color=new Color32(33,20,50,128); dim.raycastTarget=true;
-            Transform settingsPanel=Art(overlay,"SettingsPanel","Map_Settings_Panel").transform; Center(settingsPanel,0,0,442,308);
-            var settingsStage=Get<ReferenceStage>(settingsPanel.gameObject);settingsStage.landscapeSize=settingsStage.portraitSize=new Vector2(442,308);settingsStage.maximumScale=1;
-            TMP_Text settingsTitle=Label(settingsPanel,"Title","Settings",26,true); Box(settingsTitle.transform,30,25,320,44);
-            Transform sound=panel.Find("Sound"); if(!sound) sound=settingsPanel.Find("Sound"); sound.SetParent(settingsPanel,false); StyleButton(sound,"Sound: On","Map_Settings_Language_Normal",18); Box(sound,30,100,382,60);
-            Transform close=Rect(settingsPanel,"Close"); StyleButton(close,"","Map_Settings_Close_Button",15); Box(close,370,25,42,42); Box(Art(close,"Icon","Map_Icon_Settings_Close").transform,10,10,22,22);
+            Transform settingsPanel=Art(overlay,"SettingsPanel","Map_Settings_Panel").transform; Center(settingsPanel,0,0,520,286);
+            var settingsStage=Get<ReferenceStage>(settingsPanel.gameObject);settingsStage.landscapeSize=settingsStage.portraitSize=new Vector2(520,286);settingsStage.maximumScale=1;
+            TMP_Text settingsTitle=Label(settingsPanel,"Title","Settings",26,true); Box(settingsTitle.transform,80,25,360,44);
+            Transform sound=panel.Find("Sound"); if(!sound) sound=settingsPanel.Find("Sound"); sound.SetParent(settingsPanel,false); StyleButton(sound,"Sound: On","Map_Settings_Language_Normal",18); Box(sound,30,112,56,56);
+            Transform close=Rect(settingsPanel,"Close"); StyleButton(close,"","Map_Settings_Close_Button",15); Box(close,448,25,42,42); Box(Art(close,"Icon","Map_Icon_Settings_Close").transform,10,10,22,22);
             overlay.gameObject.SetActive(false);
             var flow=root.GetComponent<WorldMapFlow>();
+            Assign(flow,"soundSpeaker",Sprite("Map_Icon_Settings_SoundOn"));
             Assign(flow,"topicCounts",counts.ToArray()); Assign(flow,"topicToggles",toggles.ToArray()); Assign(flow,"topicBranches",branches.ToArray());
             Assign(flow,"collapsedToggle",Sprite("Map_Topic_Toggle_Collapsed")); Assign(flow,"expandedToggle",Sprite("Map_Topic_Toggle_Expanded"));
             Assign(flow,"progressFill",fill); Assign(flow,"settingsButton",settings.GetComponent<Button>()); Assign(flow,"settingsClose",close.GetComponent<Button>());

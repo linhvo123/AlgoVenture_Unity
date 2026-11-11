@@ -11,17 +11,34 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedConstructionLesson : MonoBehaviour
     {
-        private static readonly string[] Names = { "Nút", "data", "next", "HEAD", "TAIL", "NULL" };
-        private static readonly string[] Narration =
+        private static readonly string[] Names = { "Node", "data", "next", "HEAD", "TAIL", "NULL" };
+        private enum ConstructionDemoStep
         {
-            "Tìm hiểu danh sách liên kết. Lần theo mũi tên từ HEAD đến NULL.",
-            "Mỗi nút gồm dữ liệu và con trỏ next.",
-            "Data là giá trị được lưu trong nút.",
-            "Mũi tên next cho biết nút nào đứng tiếp theo.",
-            "HEAD trỏ tới nút đầu. Đây là nơi bắt đầu lần theo các liên kết next.",
-            "TAIL trỏ tới nút cuối, giúp tìm ngay chỗ nối thêm nút.",
-            "NULL ở next của nút cuối báo đã đi hết danh sách.",
-            "Khi thử, xác định nút đầu, nút cuối và mũi tên dẫn tới nút tiếp theo."
+            Overview, Node, Data, Next, Head, Tail, Null, Storage,
+            AccessHead, AccessNext, AccessTarget, BeforeRemoval, Bypass, Removed,
+            PrepareInsert, Inserted, MemoryCost, Summary
+        }
+
+        private static readonly (ConstructionDemoStep Step, string Caption)[] DemoFrames =
+        {
+            (ConstructionDemoStep.Overview, "Danh sách liên kết đơn gồm các nút nối qua next. Các liên kết xác định thứ tự của danh sách."),
+            (ConstructionDemoStep.Node, "Mỗi nút chứa data và next. next lưu địa chỉ của nút kế tiếp."),
+            (ConstructionDemoStep.Data, "Data lưu giá trị của nút. Nút đầu trong ví dụ này có data bằng 8."),
+            (ConstructionDemoStep.Next, "next của nút 8 trỏ tới nút 3. Vì vậy, nút 3 đứng sau nút 8 trong danh sách."),
+            (ConstructionDemoStep.Head, "HEAD trỏ tới nút đầu. Ta bắt đầu tại HEAD rồi duyệt lần lượt theo next."),
+            (ConstructionDemoStep.Tail, "Ở đây, TAIL trỏ tới nút cuối. Giữ TAIL giúp xác định ngay nơi nối thêm nút ở cuối danh sách."),
+            (ConstructionDemoStep.Null, "next của nút cuối bằng NULL, cho biết danh sách đã kết thúc."),
+            (ConstructionDemoStep.Storage, "Các nút có thể nằm ở những vùng nhớ khác nhau. Thứ tự 8, 3, 6, 1 vẫn do các liên kết next xác định."),
+            (ConstructionDemoStep.AccessHead, "Muốn tìm nút có giá trị 6, bắt đầu tại HEAD. Danh sách liên kết đơn cần duyệt lần lượt qua next."),
+            (ConstructionDemoStep.AccessNext, "Sau nút 8, duyệt nút 3 theo liên kết next. Mỗi lần duyệt chỉ biết nút kế tiếp qua liên kết này."),
+            (ConstructionDemoStep.AccessTarget, "Theo 3.next để đến nút 6. Tìm một vị trí có thể cần duyệt tối đa n nút, tức O(n)."),
+            (ConstructionDemoStep.BeforeRemoval, "Để xóa nút 3, cần biết nút đứng trước là 8. Nút kế tiếp của 3 là 6."),
+            (ConstructionDemoStep.Bypass, "Cập nhật 8.next = 6 để danh sách bỏ qua nút 3. Các giá trị data được giữ nguyên."),
+            (ConstructionDemoStep.Removed, "Sau khi tháo nút 3, các nút 6 và 1 giữ nguyên vị trí. Mảng lưu liền thường phải dồn phần tử để lấp chỗ trống."),
+            (ConstructionDemoStep.PrepareInsert, "Chèn lại nút 3 giữa 8 và 6. Trước hết gán 3.next = 6 để giữ liên kết với phần sau."),
+            (ConstructionDemoStep.Inserted, "Gán 8.next = 3 để nối lại nút 3. Khi đã biết nút đứng trước, cập nhật liên kết để chèn hoặc xóa tốn O(1)."),
+            (ConstructionDemoStep.MemoryCost, "Mỗi nút cần thêm bộ nhớ cho next. Khi chèn nút mới, ta cấp phát thêm một nút và cập nhật liên kết."),
+            (ConstructionDemoStep.Summary, "Liên kết giúp chèn, xóa linh hoạt. Đổi lại, tìm vị trí tốn O(n) và mỗi nút cần bộ nhớ cho next.")
         };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
@@ -43,7 +60,11 @@ namespace AlgoVenture.Features.Learning
 
         private bool Paused => !_focused || _settings.gameObject.activeSelf;
         private bool Interactive => !_demo && !Paused && !_timeout && !_round.Finished;
-        private bool DemoDone => _step == Narration.Length - 1;
+        private bool DemoDone => _step == DemoFrames.Length - 1;
+        private ConstructionDemoStep DemoStep => DemoFrames[_step].Step;
+        private float DemoReadingTime => Mathf.Clamp(3 + DemoFrames[_step].Caption.Length * .025f, 4.5f, 7);
+        private bool DemoBypassesSecond => _demo && DemoStep is ConstructionDemoStep.Bypass or
+            ConstructionDemoStep.Removed or ConstructionDemoStep.PrepareInsert;
 
         public void Open(ApplicationServices services, LessonLaunch launch, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
@@ -90,10 +111,7 @@ namespace AlgoVenture.Features.Learning
             float dt = Time.unscaledDeltaTime;
             if (_demo)
             {
-                if (_demoPaused || !_auto && _beat >= 2.1f) return;
-                _beat = Mathf.Min(2.1f, _beat + dt * Speeds[_speed]);
-                if (_auto && _beat >= 2.1f) Step(1, true);
-                if (_step > 0 && !DemoDone) PositionBoard();
+                TickDemo(dt);
                 return;
             }
 
@@ -119,11 +137,19 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
+        private void TickDemo(float delta)
+        {
+            if (_demoPaused || !_auto && _beat >= DemoReadingTime) return;
+            _beat = Mathf.Min(DemoReadingTime, _beat + delta * Speeds[_speed]);
+            if (_auto && _beat >= DemoReadingTime) Step(1, true);
+            if (_step > 0 && !DemoDone) PositionBoard();
+        }
+
         private void Step(int delta, bool keepPlaying = false)
         {
             _auto = keepPlaying;
             _demoPaused = false;
-            _step = Mathf.Clamp(_step + delta, 0, Narration.Length - 1);
+            _step = Mathf.Clamp(_step + delta, 0, DemoFrames.Length - 1);
             _beat = 0;
             if (DemoDone) _auto = false;
             if (_step > 0 && !DemoDone) Sound(_tap);

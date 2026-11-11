@@ -145,10 +145,10 @@ namespace AlgoVenture.Editor
                 lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites,
                     hasPlayableContent = l.id is "linked-list" or LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId
                         or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId
-                        or "linear" or "binary" or "bubble" or "selection" or "insertion" or "merge" or "quick"
+                        or "linear" or "binary" or "bubble" or "selection" or "insertion" or "merge" or "quick" or "matrix"
                         or "stack-push" or "stack-pop" or "stack-peek"
                         or "queue-enqueue" or "queue-dequeue" or "queue-peek" || TreeLessonRound.TryGetLesson(l.id, out _)
-                        || GraphLessonData.TryGetLesson(l.id, out _) }).ToArray() }).ToArray();
+                        || GraphLessonData.TryGetLesson(l.id, out _) || MatrixExercise.TryGetAlgorithm(l.id, out _) }).ToArray() }).ToArray();
             AssetDatabase.CreateAsset(result, path);
             return result;
         }
@@ -224,7 +224,6 @@ namespace AlgoVenture.Editor
             {
                 TMP_InputField confirm = Field(panel.transform, "Confirm", "Xác nhận mật khẩu", "Nhập lại mật khẩu");
                 confirm.contentType = TMP_InputField.ContentType.Password; confirm.characterLimit = 72; Assign(view, "confirmation", confirm);
-                Label(panel.transform, "PasswordHint", "Từ 6 đến 72 ký tự, tối đa 72 byte UTF-8.", 28, 48);
             }
             Assign(view, "message", Label(panel.transform, "Message", "", 32, 112));
             Button submit = Button(panel.transform, "Submit", register ? "Tạo tài khoản" : "Đăng nhập", 128);

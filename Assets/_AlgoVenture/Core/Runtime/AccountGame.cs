@@ -8,6 +8,7 @@ namespace AlgoVenture.Core
     public interface IAccountGame : IAuthenticationService
     {
         bool IsSignedIn { get; }
+        bool LeaderboardEnabled { get; }
         string SyncStatus { get; }
         PlayerProfile Profile { get; }
         event Action SyncChanged;
@@ -16,9 +17,31 @@ namespace AlgoVenture.Core
         Task CloseAsync();
         Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation);
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
+        Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation);
         void Queue(BubbleAttempt attempt);
         void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1);
         Task SyncAsync(bool refresh = false);
+    }
+
+    public enum LeaderboardPeriod { Weekly, AllTime }
+
+    public sealed class LeaderboardResult
+    {
+        public LeaderboardEntry[] Entries { get; set; }
+        public LeaderboardEntry Player { get; set; }
+    }
+
+    public sealed class LeaderboardEntry
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Avatar { get; set; }
+        public string AvatarImage { get; set; }
+        public string Color { get; set; }
+        public int Rank { get; set; }
+        public long Score { get; set; }
+        public int Climb { get; set; }
+        public bool IsPlayer { get; set; }
     }
 
     public sealed class SearchLessonRule

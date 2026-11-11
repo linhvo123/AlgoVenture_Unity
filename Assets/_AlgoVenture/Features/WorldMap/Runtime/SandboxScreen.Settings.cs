@@ -20,6 +20,7 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_Text _settingsError;
         private string _draftMode, _draftAlgorithm, _draftOther, _draftGroup;
         private Dictionary<string, string> _draftInputs;
+        private string DraftInputKey => SandboxModel.Info(_draftAlgorithm).InputKey;
         private void OpenSettings()
         {
             if (_modal) return;
@@ -44,13 +45,14 @@ namespace AlgoVenture.Features.WorldMap
         private void ApplySettings()
         {
             try {
-                var inputs = _draftMode == "challenge" ? _inputs : _draftInputs;
-                var frames = SandboxModel.Create(_draftAlgorithm, inputs[_draftGroup]);
-                var other = _draftMode == "compare" ? SandboxModel.Create(_draftOther, inputs[_draftGroup]) : frames;
-                bool changed = _draftMode != _mode || _draftAlgorithm != _algorithm || _draftOther != _other || inputs.Any(kv => _inputs[kv.Key] != kv.Value);
-                bool challengeChanged = _draftAlgorithm != _algorithm || _inputs[_draftGroup] != inputs[_draftGroup];
+                string inputKey = DraftInputKey;
+                string input = _draftMode == "challenge" ? _inputs[inputKey] : _draftInputs[inputKey];
+                var frames = SandboxModel.Create(_draftAlgorithm, input);
+                var other = _draftMode == "compare" ? SandboxModel.Create(_draftOther, input) : frames;
+                bool challengeChanged = _draftAlgorithm != _algorithm || _inputs[inputKey] != input;
+                bool changed = challengeChanged || _draftMode != _mode || _draftOther != _other;
                 if (changed) {
-                    _inputs = inputs; _mode = _draftMode; _algorithm = _draftAlgorithm; _other = _draftOther;
+                    _inputs[inputKey] = input; _mode = _draftMode; _algorithm = _draftAlgorithm; _other = _draftOther;
                     _frames = frames; _otherFrames = other; _cursor = 0;
                 }
                 if (challengeChanged) { _question = 0; _answerText = _choice = _feedbackText = ""; if (_answer) _answer.SetTextWithoutNotify(""); _solved.Clear(); }
@@ -78,6 +80,8 @@ namespace AlgoVenture.Features.WorldMap
             void Heading(string text) {
                 var label = Text(_settingsContent, _heading, text, narrow ? 16 : 19, TextAlignmentOptions.Left); Box(label.rectTransform, 0, y, contentWidth, 30); y += 34;
             }
+            MapLanguageSwitch.Add(_settingsContent, _heading, 0, y, Mathf.Min(460, contentWidth));
+            y += 54;
             Heading("Chế độ");
             string[] modes = { "explore", "compare", "challenge" }, names = { "Thử nghiệm", "So sánh", "Thử thách" };
             float modeW = narrow ? (contentWidth - 16) / 3 : 180;
@@ -103,28 +107,30 @@ namespace AlgoVenture.Features.WorldMap
             if (compare) y += 24;
             for (int p = 0; p < (compare ? 2 : 1); p++) {
                 bool right = p == 1;
+                var options = right ? algorithms.Where(a => a.InputKey == DraftInputKey).ToArray() : algorithms;
                 float pickerX = p * (pickerW + 14);
                 if (compare) {
                     var caption = Text(_settingsContent, _body, right ? "Thuật toán B" : "Thuật toán A", 14, TextAlignmentOptions.Left);
                     Box(caption.rectTransform, pickerX, y - 26, pickerW, 23);
                 }
-                for (int i = 0; i < algorithms.Length; i++) {
-                    var algo = algorithms[i]; string name = narrow ? algo.Name.Replace("Linked List ", "").Replace(" Sort", "") : algo.Name;
-                    var button = Button(_settingsContent, algo.Name + (compare ? right ? " B" : " A" : ""), name, () => {
-                        if (right) _draftOther = algo.Id; else _draftAlgorithm = algo.Id; LayoutSettings(true);
-                    }, (right ? _draftOther : _draftAlgorithm) == algo.Id);
+                for (int i = 0; i < options.Length; i++) {
+                    var algo = options[i]; string name = narrow ? algo.Name.Replace("Linked List ", "").Replace(" Sort", "") : algo.Name;
+                    var button = Button(_settingsContent, algo.Name + (compare ? right ? " B" : " A" : ""), name,
+                        () => SelectAlgorithm(algo, right), (right ? _draftOther : _draftAlgorithm) == algo.Id);
                     Label(button).fontSizeMax = narrow ? 15 : 16;
+                    if (algo.InputKey != algo.Group) Label(button).textWrappingMode = TextWrappingModes.Normal;
                     Box((RectTransform)button.transform, pickerX + i % algoCols * (algoW + 8), y + i / algoCols * row, algoW, row - 5);
                 }
             }
             y += Mathf.CeilToInt((float)algorithms.Length / algoCols) * row + 12;
             if (_draftMode != "challenge") {
+                string inputKey = DraftInputKey;
                 Heading(compare ? "Dữ liệu chung cho hai thuật toán" : "Dữ liệu đầu vào");
-                _draftField = Input(_settingsContent, "Nhập dữ liệu", _draftInputs[_draftGroup], true);
+                _draftField = Input(_settingsContent, "Nhập dữ liệu", _draftInputs[inputKey], true);
                 Box((RectTransform)_draftField.transform, 0, y, contentWidth, 85);
-                _draftField.onValueChanged.AddListener(value => { _draftInputs[_draftGroup] = value; _settingsError.text = ""; });
+                _draftField.onValueChanged.AddListener(value => { _draftInputs[inputKey] = value; _settingsError.text = ""; });
                 y += 88;
-                var help = Text(_settingsContent, _body, SandboxModel.Help(_draftGroup), 14, TextAlignmentOptions.TopLeft); help.richText = false;
+                var help = Text(_settingsContent, _body, SandboxModel.Help(inputKey), 14, TextAlignmentOptions.TopLeft); help.richText = false;
                 float helpHeight = narrow ? 64 : 38; Box(help.rectTransform, 0, y + 4, contentWidth, helpHeight); y += helpHeight + 10;
                 var presets = Presets(); int presetCols = narrow ? 2 : 4; float presetW = (contentWidth - 8 * (presetCols - 1)) / presetCols;
                 for (int i = 0; i < presets.Length; i++) {
@@ -156,9 +162,26 @@ namespace AlgoVenture.Features.WorldMap
             var available = SandboxModel.Algorithms.Where(a => a.Group == group).ToArray();
             _draftAlgorithm = available[0].Id; _draftOther = available[1].Id; LayoutSettings(true);
         }
+        private void SelectAlgorithm(SandboxAlgorithm algorithm, bool right)
+        {
+            if (right) _draftOther = algorithm.Id;
+            else
+            {
+                _draftAlgorithm = algorithm.Id;
+                if (SandboxModel.Info(_draftOther).InputKey != algorithm.InputKey)
+                    _draftOther = SandboxModel.Algorithms.First(a => a.InputKey == algorithm.InputKey && a.Id != algorithm.Id).Id;
+            }
+            LayoutSettings(true);
+        }
         private (string Name, Func<string> Value)[] Presets()
         {
             string RandomValues() => string.Join(", ", Enumerable.Range(0, 5).Select(i => UnityEngine.Random.Range(1, 90)).Distinct().Concat(new[] { 91, 92 }).Take(5));
+            if (DraftInputKey == "matrix") return new (string, Func<string>)[] {
+                ("Mặc định", () => SandboxModel.DefaultInputs()["matrix"]), ("Ma trận vuông", () => "1,2,3; 4,5,6; 7,8,9"),
+                ("Có số âm", () => "-5,0; 9,-2"), ("Một hàng", () => "9,6,3,1") };
+            if (DraftInputKey == "matrix-grid") return new (string, Func<string>)[] {
+                ("Mặc định", () => SandboxModel.DefaultInputs()["matrix-grid"]), ("Lưới trống", () => "...; ...; ..."),
+                ("Hành lang", () => "....; ###.; ...."), ("Đích bị cô lập", () => ".#; #.") };
             if (_draftGroup == "array") return new (string, Func<string>)[] {
                 ("Ngẫu nhiên", RandomValues), ("Đã sắp xếp", () => "1, 2, 3, 4, 5"), ("Đảo ngược", () => "5, 4, 3, 2, 1"), ("Có số trùng", () => "4, 2, 4, 1, 2") };
             if (_draftGroup == "graph") return new (string, Func<string>)[] {

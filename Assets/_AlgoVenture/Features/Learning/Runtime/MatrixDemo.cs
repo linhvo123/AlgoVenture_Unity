@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AlgoVenture.Core;
+
+namespace AlgoVenture.Features.Learning
+{
+    internal enum MatrixDemoFocus
+    {
+        None, Matrix, Row, Column, Coordinate, RowCell,
+        TransposeShape, TransposeCell, SpiralBorder, SpiralTop, SpiralRight, SpiralBottom, SpiralLeft,
+        GridNeighbors, WalkStart, BreadthParents, DeadEnd
+    }
+
+    internal readonly struct MatrixDemoFrame
+    {
+        internal readonly int Actions, Cell;
+        internal readonly MatrixDemoFocus Focus;
+        internal readonly string Caption;
+        internal readonly int[] ComparisonPath;
+
+        internal MatrixDemoFrame(int actions, MatrixDemoFocus focus, string caption, int cell = -1, int[] comparisonPath = null)
+        {
+            Actions = actions;
+            Focus = focus;
+            Caption = caption;
+            Cell = cell;
+            ComparisonPath = comparisonPath;
+        }
+    }
+
+    internal static class MatrixDemo
+    {
+        internal const int Seed = 42;
+
+        // Show the index swap with an off-diagonal cell before placing the rest in row order.
+        internal static int Card(MatrixExercise round) => round.CompletedActions switch
+        {
+            0 => 1,
+            1 => 0,
+            _ => round.CompletedActions
+        };
+
+        internal static MatrixDemoFrame[] Create(MatrixAlgorithm algorithm)
+        {
+            var round = new MatrixExercise(Seed, algorithm, demo: true);
+            return algorithm switch
+            {
+                MatrixAlgorithm.RowTraversal => RowTraversal(round),
+                MatrixAlgorithm.Transpose => Transpose(round),
+                MatrixAlgorithm.Spiral => Spiral(round),
+                MatrixAlgorithm.BreadthFirst => BreadthFirst(round),
+                _ => DepthFirst(round)
+            };
+        }
+
+        private static MatrixDemoFrame[] RowTraversal(MatrixExercise round)
+        {
+            var frames = new List<MatrixDemoFrame>
+            {
+                new(0, MatrixDemoFocus.Matrix,
+                    $"Ma trận là bảng các phần tử xếp theo hàng và cột. Bảng này có {round.Rows} hàng, {round.Columns} cột."),
+                new(0, MatrixDemoFocus.Row,
+                    "<b>Hàng</b> là dãy ô nằm ngang. Chỉ số hàng bắt đầu từ 0 và tăng từ trên xuống."),
+                new(0, MatrixDemoFocus.Column,
+                    "<b>Cột</b> là dãy ô nằm dọc. Chỉ số cột bắt đầu từ 0 và tăng từ trái sang phải."),
+                new(0, MatrixDemoFocus.Coordinate,
+                    "Trong <b>A[1][2]</b>, số 1 là chỉ số hàng và số 2 là chỉ số cột.")
+            };
+
+            while (!round.Finished)
+            {
+                int cell = round.ExpectedCell;
+                int row = cell / round.Columns, column = cell % round.Columns;
+                string instruction = cell == 0 ? "Duyệt hàng 0 theo thứ tự cột tăng dần." :
+                    column == 0 ? $"Hàng trước đã duyệt hết. Duyệt hàng {row} từ cột 0." :
+                    column == round.Columns - 1 ? $"Đây là ô cuối của hàng {row}. Duyệt hết hàng trước khi đổi hàng." :
+                    $"Tiếp tục duyệt hàng {row}, giữ chỉ số hàng và tăng chỉ số cột.";
+                round.StepCorrect();
+                frames.Add(new(round.CompletedActions, MatrixDemoFocus.RowCell,
+                    $"{instruction} Xét <b>{round.Address(cell)}</b>.", cell));
+            }
+
+            frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
+                $"Mỗi ô được xét đúng một lần. Với {round.Rows} hàng và {round.Columns} cột, ta duyệt {round.CellCount} ô."));
+            return frames.ToArray();
+        }
+
+        private static MatrixDemoFrame[] Transpose(MatrixExercise round)
+        {
+            var frames = new List<MatrixDemoFrame>
+            {
+                new(0, MatrixDemoFocus.TransposeShape,
+                    $"Chuyển vị đổi hàng thành cột. Bảng {round.SourceRows} × {round.SourceColumns} thành bảng {round.Rows} × {round.Columns}.")
+            };
+
+            while (!round.Finished)
+            {
+                int card = Card(round);
+                int row = card / round.SourceColumns, column = card % round.SourceColumns;
+                int target = round.CardCell(card);
+                string pair = $"<b>A[{row}][{column}] → A<sup>T</sup>[{column}][{row}]</b>";
+                string note = row == column ? "Hai chỉ số bằng nhau nên vị trí tương ứng giữ nguyên." :
+                    $"Hàng {row} của A trở thành cột {row} của A<sup>T</sup>. Giá trị của ô được giữ nguyên.";
+                round.Place(card, target);
+                frames.Add(new(round.CompletedActions, MatrixDemoFocus.TransposeCell, $"{pair}. {note}", card));
+            }
+
+            frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
+                "Mỗi hàng của A đã thành một cột. Chuyển vị lần nữa sẽ đưa các ô về vị trí ban đầu."));
+            return frames.ToArray();
+        }
+
+        private static MatrixDemoFrame[] Spiral(MatrixExercise round)
+        {
+            var frames = new List<MatrixDemoFrame>
+            {
+                new(0, MatrixDemoFocus.SpiralBorder,
+                    "Mỗi vòng duyệt bốn biên theo thứ tự trên, phải, dưới, trái. Hết vòng thì thu biên vào trong.")
+            };
+            int previous = -1, previousRing = -1;
+            while (!round.Finished)
+            {
+                int cell = round.ExpectedCell;
+                int row = cell / round.Columns, column = cell % round.Columns;
+                int ring = Math.Min(Math.Min(row, round.Rows - 1 - row), Math.Min(column, round.Columns - 1 - column));
+                bool newRing = ring > previousRing;
+                var focus = previous < 0 || newRing ? MatrixDemoFocus.SpiralTop :
+                    row == previous / round.Columns ? (cell > previous ? MatrixDemoFocus.SpiralTop : MatrixDemoFocus.SpiralBottom) :
+                    cell > previous ? MatrixDemoFocus.SpiralRight : MatrixDemoFocus.SpiralLeft;
+                if (previous >= 0 && newRing)
+                    frames.Add(new(round.CompletedActions, MatrixDemoFocus.SpiralBorder,
+                        $"Bốn biên của vòng {ring} đã duyệt xong. Thu mỗi biên vào một ô để xét vòng {ring + 1}.", cell));
+                string boundary = focus switch
+                {
+                    MatrixDemoFocus.SpiralTop => $"biên trên, hàng {row} cố định, cột tăng dần",
+                    MatrixDemoFocus.SpiralRight => $"biên phải, cột {column} cố định, hàng tăng dần",
+                    MatrixDemoFocus.SpiralBottom => $"biên dưới, hàng {row} cố định, cột giảm dần",
+                    _ => $"biên trái, cột {column} cố định, hàng giảm dần"
+                };
+                round.StepCorrect();
+                frames.Add(new(round.CompletedActions, focus,
+                    $"Vòng {ring + 1} duyệt {boundary}. Xét <b>{round.Address(cell)}</b>.", cell));
+                previous = cell;
+                previousRing = ring;
+            }
+
+            frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
+                $"Hai vòng đã duyệt đủ {round.CellCount} ô. Các góc của mỗi vòng chỉ được xét một lần."));
+            return frames.ToArray();
+        }
+
+        private static MatrixDemoFrame[] BreadthFirst(MatrixExercise round)
+        {
+            var frames = new List<MatrixDemoFrame>
+            {
+                new(0, MatrixDemoFocus.GridNeighbors,
+                    "Hai ô đi được là hàng xóm khi chung cạnh. BFS bắt đầu ở A và mở rộng theo từng lớp."),
+                new(0, MatrixDemoFocus.WalkStart,
+                    "<b>Queue</b> chứa A. Ô được thêm vào cuối hàng và lấy ra từ đầu hàng theo FIFO.")
+            };
+
+            while (!round.Finished)
+            {
+                int cell = round.ExpectedCell;
+                int alreadyWaiting = round.Frontier.Count - 1;
+                round.StepCorrect();
+                int layer = round.DistanceFromStart(cell);
+                string visit = $"Duyệt <b>{Name(cell)}</b> ở lớp {layer} theo thứ tự FIFO.";
+                if (round.Finished)
+                {
+                    frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
+                        $"{visit} Lần ngược các ô cha cho ra đường ngắn nhất, dài {round.Path.Count - 1} bước."));
+                    break;
+                }
+
+                var added = round.Frontier.Skip(alreadyWaiting).Select(Name).ToArray();
+                string update = added.Length == 0 ? "Các ô kề đã được phát hiện trước đó." :
+                    $"Các ô kề mới <b>{string.Join(", ", added)}</b> vào Queue ở lớp {layer + 1}.";
+                frames.Add(new(round.CompletedActions, MatrixDemoFocus.None, $"{visit} {update}"));
+                if (round.CompletedActions == 4)
+                    frames.Add(new(round.CompletedActions, MatrixDemoFocus.BreadthParents,
+                        "Đường xanh dương nối mỗi ô đã phát hiện với ô cha. Đánh dấu ngay lúc thêm vào Queue giúp tránh thêm trùng."));
+            }
+
+            return frames.ToArray();
+        }
+
+        private static MatrixDemoFrame[] DepthFirst(MatrixExercise round)
+        {
+            var frames = new List<MatrixDemoFrame>
+            {
+                new(0, MatrixDemoFocus.GridNeighbors,
+                    "DFS đi sâu theo một nhánh. Khi nhiều ô kề cùng chờ ở đầu Stack, ta có thể chọn thứ tự xét chúng."),
+                new(0, MatrixDemoFocus.WalkStart,
+                    "<b>Stack</b> chứa A. DFS lấy ô ở đỉnh ngăn xếp và ưu tiên những ô kề vừa thêm (LIFO).")
+            };
+
+            while (!round.Finished)
+            {
+                int cell = round.ExpectedCell;
+                int parent = round.ParentOf(cell);
+                bool backtrack = round.NextReturnsToAncestor;
+                round.StepCorrect();
+                string visit = backtrack ? $"Nhánh trước đã hết ô mới. Duyệt nhánh còn lại của <b>{Name(parent)}</b> qua <b>{Name(cell)}</b>." :
+                    $"Duyệt <b>{Name(cell)}</b> theo nhánh sâu nhất đang chờ trong Stack.";
+                var focus = MatrixDemoFocus.None;
+                string next;
+                if (round.Finished)
+                    next = "Đã đến đích. Đường xanh lá đi theo các ô cha.";
+                else if (round.NextReturnsToAncestor)
+                {
+                    focus = MatrixDemoFocus.DeadEnd;
+                    next = $"{Name(cell)} là ngõ cụt. Stack vẫn giữ {Name(round.ExpectedCell)} để xét tiếp.";
+                }
+                else
+                    next = $"Ưu tiên ô kề chưa duyệt <b>{Name(round.ExpectedCell)}</b> để tiếp tục nhánh này.";
+
+                frames.Add(new(round.CompletedActions, focus, $"{visit} {next}"));
+            }
+
+            var shortest = new MatrixExercise(Seed, MatrixAlgorithm.BreadthFirst, demo: true);
+            while (!shortest.Finished) shortest.StepCorrect();
+            frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
+                $"Đường DFS màu xanh lá dài {round.Path.Count - 1} bước. Đường ngắn nhất BFS màu xanh dương dài {shortest.Path.Count - 1} bước.",
+                comparisonPath: shortest.Path.ToArray()));
+            return frames.ToArray();
+        }
+
+        private static string Name(int cell) => ((char)('A' + cell)).ToString();
+    }
+}

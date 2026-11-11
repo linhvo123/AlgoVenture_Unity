@@ -7,7 +7,7 @@ Nền tảng dự án hybrid casual cho AlgoVenture, Unity **6000.6.0f1**, Unive
 1. Mở project bằng đúng phiên bản ghi trong `ProjectSettings/ProjectVersion.txt` và chờ Unity import/compile.
 2. Chọn **AlgoVenture → Setup → Create missing starter assets** nếu vừa clone hoặc cần khôi phục asset starter còn thiếu. Lệnh giữ nguyên prefab/scene/config đã có, không ghi đè chỉnh sửa thiết kế.
 3. Nhấn **Play**. Editor khởi động từ `00_Bootstrap` rồi chuyển đến trang chủ.
-4. Chọn **Chơi ngay**, nhập tên khách và vào bản đồ. Sáu chủ đề và 29 bài đã có dữ liệu cấu trúc; các bài chưa port hiển thị “Sắp ra mắt”.
+4. Chọn **Chơi ngay**, nhập tên khách và vào bản đồ. Bản đồ có sáu chủ đề và 34 bài, gồm nhánh Matrix trong Array.
 5. Chỉnh UI bằng prefab trong `Features/Entry/Prefabs` và `Features/WorldMap/Prefabs`; mở prefab để xem cây GameObject và Inspector. Không cần sửa code để di chuyển khung/nút/chữ.
 
 Nếu vào Play từ scene tính năng và không thấy dữ liệu: chạy menu Setup để đặt lại Play-mode start scene về Bootstrap. Không đặt thêm AppRoot vào Entry/WorldMap.
@@ -22,7 +22,7 @@ Assets/
     Infrastructure/       Lưu file, điều hướng scene, âm thanh, adapter tài khoản
     Features/
       Entry/              Trang chủ, hồ sơ khách, login/register
-      WorldMap/           Danh mục 6 chủ đề / 29 bài, view bản đồ ban đầu
+      WorldMap/           Danh mục 6 chủ đề / 34 bài, view bản đồ
       Learning/           Ranh giới scene dành cho gameplay từng bài
     Shared/               UI tái sử dụng, font, âm thanh, hiệu ứng
     Editor/               Công cụ setup/import/validation/build, không vào player
@@ -58,8 +58,20 @@ Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượ
 
 Selection Sort mở sau khi hoàn thành Bubble Sort. Bài có Demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity gửi kết quả mức Khó qua API tiến độ, còn hai mức đầu lưu trên thiết bị. Chế độ khách lưu toàn bộ tiến độ trên thiết bị.
 
-Mở **Sandbox** từ bản đồ để chạy 29 mô phỏng trên sáu nhóm cấu trúc dữ liệu. **Thiết lập Sandbox** cho phép chuyển giữa Thử nghiệm, So sánh trên cùng đầu vào và Thử thách dự đoán kết quả. Sandbox chạy cục bộ, dùng được cả khi chơi khách và không ghi tiến trình bài học. Xem [Sandbox.md](Documentation/Sandbox.md) để biết cú pháp dữ liệu và cách tính bộ đếm.
+Mở **Sandbox** từ bản đồ để chạy 36 mô phỏng trên sáu nhóm cấu trúc dữ liệu. Nhóm **Mảng** có thêm năm mô phỏng Matrix. **Thiết lập Sandbox** cho phép chuyển giữa Thử nghiệm, So sánh trên cùng đầu vào và Thử thách dự đoán kết quả. Sandbox chạy cục bộ, dùng được cả khi chơi khách và không ghi tiến trình bài học. Xem [Sandbox.md](Documentation/Sandbox.md) để biết cú pháp dữ liệu và cách tính bộ đếm.
 
-Extra practice, Leaderboard và Classroom đang được phát triển.
+Mở **Xếp hạng** trên bản đồ để xem Top 3, danh sách người chơi và hạng của bạn theo **Tuần này** hoặc **Tất cả**. Bảng xếp hạng yêu cầu tài khoản và dùng dữ liệu từ cùng API với bản web.
+
+Extra practice và Classroom đang được phát triển.
+
+**Array → Matrix** gồm năm bài mở Demo hoặc Thử thách theo thứ tự:
+
+1. **Duyệt theo hàng** (`matrix`): chọn tọa độ, kéo số vào ô, rồi duyệt từng hàng.
+2. **Chuyển vị** (`matrix-transpose`): kéo ô A[i][j] sang B[j][i], gồm cả bảng chữ nhật.
+3. **Duyệt xoắn ốc** (`matrix-spiral`): từ góc trên trái, theo chiều kim đồng hồ, mỗi ô một lần.
+4. **BFS trên lưới** (`matrix-bfs`): Queue, bốn hướng, chi phí mỗi bước bằng 1, hiện đường ngắn nhất.
+5. **DFS trên lưới** (`matrix-dfs`): Stack, đi sâu và quay lui; không chấm theo đường ngắn nhất.
+
+Mỗi bài có ba chặng, hướng dẫn ngắn và dùng chung asset Matrix. BFS/DFS dùng cùng các mê cung và xét ô kề theo thứ tự trên → phải → dưới → trái. Demo có lùi/tiến, phát/dừng và tốc độ, không ghi hoàn thành. Thử thách lưu riêng từng bài sau cả ba chặng, qua tiến độ khách hoặc hàng đợi tài khoản chờ máy chủ xác nhận. ID `matrix` được giữ để bảo toàn tiến độ cũ. Nhánh map cong từ Sort sang phải, đi xuống và có năm nút xen kẽ trên desktop; màn hình hẹp cuộn dọc. Backend cần khởi động lại để nạp danh mục và đăng ký bốn bài mới.
 
 Giữ định hướng gameplay/tiến trình học của AlgoVenture. Chỉ thêm SDK hoặc hệ thống monetization khi có yêu cầu sản phẩm cụ thể.

@@ -52,11 +52,13 @@ namespace AlgoVenture.Editor
             foreach(var topic in catalog.topics)
             {
                 Transform container=Find(journey,"Branch_"+topic.id);Stretch(container);
+                if(topic.id=="array" && topic.lessons.Any(l=>l.id=="matrix")) EnsureMatrix(container);
                 foreach(var data in topic.lessons.GroupBy(l=>l.branch))
                 {
                     Transform groupRoot=Rect(container,"Group_"+data.Key);
                     var group=Get<MapBranchView>(groupRoot.gameObject);groups.Add(group);
                     group.upper=topic.id!="queue"&&data.Key==topic.lessons[0].branch;
+                    group.sideBranch=topic.id=="array"&&data.Key=="Matrix";
                     Transform title=Find(container,"BranchTitle_"+data.Key);
                     Transform titleContainer=Rect(groupRoot,"TitlePlate");title.SetParent(titleContainer,false);Stretch(title);
                     Transform titleBackground=Rect(titleContainer,"Background");var titleImage=Get<Image>(titleBackground.gameObject);titleImage.color=new Color32(145,145,255,255);titleImage.raycastTarget=false;
@@ -95,11 +97,33 @@ namespace AlgoVenture.Editor
             layout.finishCaption.GetComponentInChildren<TMP_Text>().text="Finish";
             layout.arrows=Enumerable.Range(0,5).Select(i=>(RectTransform)Find(journey,"Arrow"+i)).ToArray();layout.expandedTopic=-1;
             so.FindProperty("journeyLayout").objectReferenceValue=layout;so.ApplyModifiedPropertiesWithoutUndo();
+            var lessonButtons=layout.branches.SelectMany(b=>b.GetComponentsInChildren<Button>(true)).ToArray();
+            var buttonsProperty=so.FindProperty("lessonButtons");buttonsProperty.arraySize=lessonButtons.Length;
+            for(int i=0;i<lessonButtons.Length;i++)buttonsProperty.GetArrayElementAtIndex(i).objectReferenceValue=lessonButtons[i];
+            so.ApplyModifiedPropertiesWithoutUndo();
             // The surrounding stage owns the header/popup only. The journey owns every map waypoint.
             var stage=panel.GetComponent<AlgoVenture.UI.ReferenceStage>();
             stage.placements=stage.placements.Where(p=>p.target&& !p.target.IsChildOf(journey)).ToArray();
             layout.Refresh();
             MapLessonPopupSetup.Configure(root);
+        }
+        private static void EnsureMatrix(Transform container)
+        {
+            // Reuse the authored Map artwork and label styling when upgrading an existing prefab.
+            CloneIfMissing("BranchTitle_Matrix", "BranchTitle_Sort");
+            Find(container,"BranchTitle_Matrix").GetComponent<TMP_Text>().text="Matrix";
+            CloneIfMissing("Route_Matrix", "Route_Sort");
+            foreach (string id in AlgoVenture.Core.MatrixExercise.LessonIds)
+            {
+                CloneIfMissing("Lesson_" + id, "Lesson_bubble");
+                CloneIfMissing("Fork_" + id, "Fork_bubble");
+            }
+            void CloneIfMissing(string name,string source)
+            {
+                if(container.GetComponentsInChildren<Transform>(true).Any(t=>t.name==name))return;
+                var copy=Object.Instantiate(Find(container,source).gameObject,container,false);
+                copy.name=name;
+            }
         }
         private static MapRouteGraphic Curve(Transform t)
         {

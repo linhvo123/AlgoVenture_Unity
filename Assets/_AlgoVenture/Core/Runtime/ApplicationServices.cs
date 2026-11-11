@@ -34,6 +34,7 @@ namespace AlgoVenture.Core
     public interface IAudioService
     {
         bool Enabled { get; set; }
+        float Volume { get; set; }
         void PlayTap();
         void Play(AudioCue cue);
     }

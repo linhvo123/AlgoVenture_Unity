@@ -20,6 +20,15 @@ namespace AlgoVenture.Features.Learning
             if (_services != null) return;
             _services = services;
             var request=services.PendingLesson;
+            if (MatrixExercise.TryGetAlgorithm(request?.LessonId, out _))
+            {
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(transform, "Matrix");
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<MatrixLesson>().Open(services, request, bubbleHeading, bubbleBody,
+                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
             if (request?.LessonId == "linked-list")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);

@@ -61,6 +61,50 @@
             "insertion",
             "merge"
           ]
+        },
+        {
+          "id": "matrix",
+          "title": "Row-by-row Traversal",
+          "branch": "Matrix",
+          "prerequisites": []
+        },
+        {
+          "id": "matrix-transpose",
+          "title": "Matrix Transpose",
+          "branch": "Matrix",
+          "prerequisites": [
+            "matrix"
+          ]
+        },
+        {
+          "id": "matrix-spiral",
+          "title": "Spiral Traversal",
+          "branch": "Matrix",
+          "prerequisites": [
+            "matrix",
+            "matrix-transpose"
+          ]
+        },
+        {
+          "id": "matrix-bfs",
+          "title": "Grid BFS",
+          "branch": "Matrix",
+          "prerequisites": [
+            "matrix",
+            "matrix-transpose",
+            "matrix-spiral"
+          ]
+        },
+        {
+          "id": "matrix-dfs",
+          "title": "Grid DFS",
+          "branch": "Matrix",
+          "prerequisites": [
+            "matrix",
+            "matrix-transpose",
+            "matrix-spiral",
+            "matrix-bfs"
+          ]
         }
       ]
     },
