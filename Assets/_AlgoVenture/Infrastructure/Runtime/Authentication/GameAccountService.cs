@@ -240,6 +240,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var files = Directory.Exists(directory)
                     ? Directory.GetFiles(directory, "*.pending.json")
+                        .OrderBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ? 1 : 0)
+                        .ThenBy(file => file, StringComparer.Ordinal).ToArray()
                     : Array.Empty<string>();
                 if (!refresh && files.Length == 0) return;
                 string rejection = null;
@@ -247,6 +249,16 @@ namespace AlgoVenture.Infrastructure.Authentication
                 foreach (string file in files)
                 {
                     if (!ReferenceEquals(_session, session)) return;
+                    if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
+                    {
+                        string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
+                        if (File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
+                            Directory.GetFiles(directory, attempt + ".pending.json.*.rejected").Length != 0)
+                        {
+                            rejection = "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
+                            continue;
+                        }
+                    }
                     try
                     {
                         await UploadPendingAsync(session, file);
@@ -272,8 +284,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                     if (ReferenceEquals(_session, session)) _progress.ApplyGraphRules(rules);
                 }
                 if (ReferenceEquals(_session, session))
-                    SetStatus(Directory.Exists(directory) && Directory.GetFiles(directory, "*.pending.json").Length != 0
-                        ? "Đang chờ đồng bộ…" : rejection);
+                    SetStatus(rejection ?? (Directory.Exists(directory) && Directory.GetFiles(directory, "*.pending.json").Length != 0
+                        ? "Đang chờ đồng bộ…" : null));
             }
             catch (GameServiceException error)
             {
