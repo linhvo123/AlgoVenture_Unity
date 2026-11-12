@@ -68,14 +68,14 @@ namespace AlgoVenture.Tests
         [TestCase(0, 5, 7)]
         [TestCase(1, 8, 9)]
         [TestCase(2, 10, 11)]
-        public void GeneratedDecksMatchWebCountsAndTargetPlacement(int level, int linearCount, int binaryCount)
+        public void GeneratedDecksUseValidCountsAndTargets(int level, int linearCount, int binaryCount)
         {
             var random = new Random(42 + level);
             for (int i = 0; i < 100; i++)
             {
                 var linear = SearchRound.Create(SearchKind.Linear, level, random.Next);
                 Assert.That(linear.Values.Count, Is.EqualTo(linearCount));
-                Assert.That(linear.TargetIndex, Is.GreaterThanOrEqualTo((linearCount + 1) / 2));
+                Assert.That(linear.TargetIndex, Is.InRange(0, linearCount - 1));
                 Assert.That(linear.Values.Count(value => value == linear.Target), Is.EqualTo(1));
 
                 var binary = SearchRound.Create(SearchKind.Binary, level, random.Next);
@@ -83,6 +83,20 @@ namespace AlgoVenture.Tests
                 Assert.That(binary.Values, Is.Ordered.Ascending);
                 Assert.That(binary.Values.Distinct().Count(), Is.EqualTo(binaryCount));
                 Assert.That(FastestBinarySolution(binary), Is.GreaterThanOrEqualTo(3));
+            }
+        }
+
+        [TestCase(0, 5)]
+        [TestCase(1, 8)]
+        [TestCase(2, 10)]
+        public void LinearTargetCanAppearAtEveryPosition(int level, int count)
+        {
+            for (int position = 0; position < count; position++)
+            {
+                var round = SearchRound.Create(SearchKind.Linear, level,
+                    (min, max) => min == 0 && max == count ? position : min);
+                Assert.That(round.TargetIndex, Is.EqualTo(position));
+                Assert.That(round.Values.Count(value => value == round.Target), Is.EqualTo(1));
             }
         }
 

@@ -147,7 +147,7 @@ namespace AlgoVenture.Features.Learning
             HideGhost();
 
             _settings = _ui.CreateSettings(services, () => lesson.Settings(false));
-            _result = new LessonResultView(_ui, happy, encouraging, lesson.Restart, lesson.Challenge, back);
+            _result = new LessonResultView(_ui, happy, encouraging, lesson.Restart, lesson.Continue, back);
         }
 
         private Button Tile(Transform parent, string name, Action clicked)
@@ -725,11 +725,11 @@ namespace AlgoVenture.Features.Learning
             return -1;
         }
         internal void Settings(bool open) { _settings.gameObject.SetActive(open); InputState(); }
-        internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note)
+        internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note, bool next = false)
         {
             int total = correct + mistakes;
             float accuracy = total == 0 ? 0 : 100f * correct / total;
-            _result.Show(title, elapsed, stars, false, $"Độ chính xác: {accuracy:0.#}%", note,
+            _result.Show(title, elapsed, stars, next, $"Độ chính xác: {accuracy:0.#}%", note,
                 ("Bước đã thực hiện", total.ToString()),
                 ("Bước đúng / sai", $"{correct} / {mistakes}"));
             InputState();

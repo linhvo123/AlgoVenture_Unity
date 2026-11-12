@@ -57,7 +57,7 @@ namespace AlgoVenture.Core
                     int value = range(1, 19);
                     cards[i] = value < target ? value : value + 1;
                 }
-                cards[range((count + 1) / 2, count)] = target;
+                cards[range(0, count)] = target;
                 return new SearchRound(kind, cards, target);
             }
 

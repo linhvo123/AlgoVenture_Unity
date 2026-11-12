@@ -28,7 +28,7 @@ namespace AlgoVenture.Features.Learning
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedLabels = { "1x", "1.5x", "2x" };
         private const float TimeLimit = 300f;
-        private const float DemoTapDuration = .43f, StageResultDuration = 6f;
+        private const float DemoTapDuration = .43f;
         private const float PlaceDuration = .24f;
         private const float RetryDelay = .14f;
         private const float ReturnDelay = .36f;
@@ -99,6 +99,12 @@ namespace AlgoVenture.Features.Learning
 
         internal void Restart() => ResetLesson(_demo);
         internal void Challenge() => ResetLesson(false);
+        internal void Continue()
+        {
+            if (_demo || !_view.ResultOpen || !_round.PhaseComplete || _round.Finished) return;
+            AdvanceStage();
+        }
+
         private void AdvanceStage()
         {
             int completed = _round.CompletedActions;
@@ -326,11 +332,6 @@ namespace AlgoVenture.Features.Learning
                 UpdateCompletionWave(motionDelta);
                 return;
             }
-            if (!_demo && _round.PhaseComplete && !_round.Finished)
-            {
-                _completionTime += delta;
-                if (_completionTime >= WaveDuration + StageResultDuration) AdvanceStage();
-            }
             if (_demo) TickDemo(motionDelta);
         }
 
@@ -518,8 +519,9 @@ namespace AlgoVenture.Features.Learning
             float elapsed = _elapsed - (final ? 0 : _stageStartedAt);
             int stars = mistakes == 0 ? 3 : mistakes <= 3 ? 2 : 1;
             string title = final ? $"Hoàn thành bài {_round.Title}!" : $"Hoàn thành chặng {_round.Stage + 1}!";
-            string note = final ? "Bạn đã hoàn thành cả ba chặng." : "Tự chuyển sang chặng tiếp theo.";
-            _view.ShowResult(title, elapsed, stars, correct, mistakes, note);
+            string note = final ? "Bạn đã hoàn thành cả ba chặng. Về bản đồ để chọn bài tiếp theo."
+                : "Bấm Tăng độ khó để sang chặng tiếp theo.";
+            _view.ShowResult(title, elapsed, stars, correct, mistakes, note, !final);
         }
 
         private void SaveCompletion()
