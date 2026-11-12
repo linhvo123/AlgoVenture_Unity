@@ -13,13 +13,18 @@ namespace AlgoVenture.Core
         public string Title { get; }
         public LearningMode Mode { get; }
         public string AssignmentId { get; }
+        public PracticeExercise PracticeExercise { get; }
+        public string RecommendationId { get; }
 
-        public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null)
+        public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
+            PracticeExercise practiceExercise = null, string recommendationId = null)
         {
             LessonId = lessonId;
             Title = title;
             Mode = mode;
             AssignmentId = assignmentId;
+            PracticeExercise = practiceExercise;
+            RecommendationId = recommendationId;
         }
     }
 
@@ -59,6 +64,9 @@ namespace AlgoVenture.Core
         public bool OpenLoginOnEntry { get; set; }
         public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(id, title, mode, assignmentId);
+        public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
+            PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
+                assignmentId, exercise, recommendationId);
 
         public void SetSoundEnabled(bool enabled)
         {

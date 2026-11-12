@@ -16,6 +16,8 @@ namespace AlgoVenture.Core
         Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation);
         Task CloseAsync();
         Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation);
+        Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation);
+        Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation);
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
         Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation);
         void Queue(BubbleAttempt attempt);
@@ -62,6 +64,31 @@ namespace AlgoVenture.Core
     {
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
+    }
+
+    public sealed class PracticeExercise
+    {
+        public string Id { get; set; }
+        public int Version { get; set; }
+        public string LessonId { get; set; }
+        public string KcId { get; set; }
+        public string Title { get; set; }
+        public string Description { get; set; }
+        public string Difficulty { get; set; }
+        public int[] Input { get; set; }
+        public string QuestionId { get; set; }
+    }
+
+    public sealed class PracticeRecommendation
+    {
+        public string Id { get; set; }
+        public string Status { get; set; }
+        public string ExerciseId { get; set; }
+        public double? PredictedCorrectness { get; set; }
+        public string ModelVersion { get; set; }
+        public string PolicyVersion { get; set; }
+        public string ReasonCode { get; set; }
+        public string PredictionTarget { get; set; }
     }
 
     public sealed class BubbleAttempt
@@ -123,6 +150,9 @@ namespace AlgoVenture.Core
         public string LessonId { get; set; } = "bubble";
         public string Mode { get; set; } = "play";
         public string Source { get; set; } = "map";
+        public string Activity { get; set; }
+        public string ExerciseId { get; set; }
+        public string RecommendationId { get; set; }
         public string Difficulty { get; set; }
         public int[] Input { get; set; }
         public string StartedAt { get; set; }

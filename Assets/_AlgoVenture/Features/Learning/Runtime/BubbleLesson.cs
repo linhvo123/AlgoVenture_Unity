@@ -22,6 +22,8 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly Image[] _levelMarks = new Image[3];
         private ApplicationServices _services;
+        private PracticeExercise _practice;
+        private string _recommendationId;
         private BubbleLessonView _view;
         private AudioSource _audio;
         private Canvas _canvas;
@@ -51,10 +53,12 @@ namespace AlgoVenture.Features.Learning
         private bool Paused => !_focused || _applicationPaused || _settings.gameObject.activeSelf;
         private int ElapsedMs => Mathf.Min((int)(TimeLimit * 1000) - 1, (int)(_elapsed * 1000));
 
-        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+        internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
+            _practice = request.PracticeExercise;
+            _recommendationId = request.RecommendationId;
             _foxHappy = foxHappy;
             _foxEncouraging = foxEncouraging;
             _host = (RectTransform)transform;
@@ -67,8 +71,9 @@ namespace AlgoVenture.Features.Learning
             Build(back);
             _services.Progress.Changed += RenderLevelMarks;
             if (_services.Account != null) _services.Account.SyncChanged += RenderAccountResult;
-            if (mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(services.Progress.NextBubbleLevel);
+            if (request.Mode == LearningMode.Demo) StartDemo();
+            else StartChallenge(_practice == null ? services.Progress.NextBubbleLevel :
+                _practice.Difficulty == "hard" ? 2 : _practice.Difficulty == "medium" ? 1 : 0);
         }
 
         private void Build(Action back)
@@ -163,6 +168,7 @@ namespace AlgoVenture.Features.Learning
         private async void StartChallenge(int level)
         {
             if (_requestingChallenge) return;
+            if (_practice != null) level = _practice.Difficulty == "hard" ? 2 : _practice.Difficulty == "medium" ? 1 : 0;
             EndPreviousChallenge(level == _level ? "restart" : "harder");
             _demo = false;
             _level = level;
@@ -171,7 +177,7 @@ namespace AlgoVenture.Features.Learning
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
             BubbleChallenge challenge = null;
-            if (signedIn && level == 2)
+            if (signedIn && level == 2 && _practice == null)
             {
                 _waitingForChallenge = _requestingChallenge = true;
                 _items = Array.Empty<BubbleItem>();
@@ -201,11 +207,20 @@ namespace AlgoVenture.Features.Learning
             }
             _waitingForChallenge = false;
             _challengeStatus.gameObject.SetActive(false);
-            int[] input = challenge?.Input ?? CreateInput(level);
+            int[] input = _practice?.Input ?? challenge?.Input ?? CreateInput(level);
             _model = BubbleSort.Challenge(input);
             _items = _model.Items;
             ResetPresentation();
-            if (signedIn) _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, level, input);
+            if (signedIn)
+            {
+                _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, level, input);
+                if (_practice != null)
+                {
+                    _attempt.Log.Activity = "supplementary";
+                    _attempt.Log.ExerciseId = _practice.Id;
+                    _attempt.Log.RecommendationId = _recommendationId;
+                }
+            }
             UpdateAttemptPause();
             RenderLevelMarks();
             Sound("tap");
@@ -608,6 +623,12 @@ namespace AlgoVenture.Features.Learning
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
             bool serverWin = _level == 2 && _attempt != null;
             bool queued = EndAttempt("completed");
+            if (_practice != null)
+            {
+                _result.Note = queued ? "Đã lưu bài luyện, đang đồng bộ nhật ký." :
+                    "Đã luyện xong nhưng chưa lưu được nhật ký.";
+                return;
+            }
             if (serverWin)
             {
                 _reportAccountWin = queued;

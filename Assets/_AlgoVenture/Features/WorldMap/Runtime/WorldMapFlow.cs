@@ -44,6 +44,7 @@ namespace AlgoVenture.Features.WorldMap
         private (int Index, ReferenceStage.Placement SignedIn, ReferenceStage.Placement Guest) _sandboxLayout;
         private bool _guestSandboxPositioned;
         private LeaderboardScreen _leaderboard;
+        private ExtraPracticeScreen _extraPractice;
         private Button _leaderboardAction;
         private readonly List<Button> _accountActions = new();
 
@@ -92,6 +93,11 @@ namespace AlgoVenture.Features.WorldMap
                         _leaderboardAction = selected;
                         selected.GetComponentInChildren<TMP_Text>(true).text = "Xếp hạng";
                         selected.onClick.AddListener(OpenLeaderboard);
+                        continue;
+                    }
+                    if (selected.name is "Nav0" or "Extra practice")
+                    {
+                        selected.onClick.AddListener(OpenExtraPractice);
                         continue;
                     }
                     selected.onClick.AddListener(() => {
@@ -169,6 +175,29 @@ namespace AlgoVenture.Features.WorldMap
             });
             journeyLayout.stage.gameObject.SetActive(false);
             _sandbox.Show();
+        }
+
+        private void OpenExtraPractice()
+        {
+            if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage ||
+                _extraPractice || _services.Account?.IsSignedIn != true) return;
+            if (lessonPopup) lessonPopup.Hide();
+            _services.Audio.Play(AudioCue.UiOpen);
+            _extraPractice = ExtraPracticeScreen.Create(transform, _services, HeadingFont, profile.font, () =>
+            {
+                journeyLayout.stage.gameObject.SetActive(true);
+                _services.Audio.Play(AudioCue.UiClose);
+                if (_extraPractice) Destroy(_extraPractice.gameObject);
+                _extraPractice = null;
+            }, StartExtraPractice);
+            journeyLayout.stage.gameObject.SetActive(false);
+        }
+
+        private async Task StartExtraPractice(PracticeExercise exercise, string recommendationId)
+        {
+            if (_services.Navigation.IsLoading || exercise?.LessonId != "bubble") return;
+            _services.SelectPracticeLesson(exercise, recommendationId);
+            await _services.Navigation.NavigateAsync(AppScene.Learning);
         }
 
         private void OpenProfile()

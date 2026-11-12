@@ -146,6 +146,54 @@ namespace AlgoVenture.Infrastructure.Authentication
             return challenge;
         }
 
+        public async Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để xem bài luyện.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            string query = "";
+            if (assignmentId != null)
+            {
+                if (!Guid.TryParse(assignmentId, out var assignment) || assignment == Guid.Empty)
+                    throw new ArgumentException("Invalid assignment ID.", nameof(assignmentId));
+                query = "?assignmentId=" + Uri.EscapeDataString(assignment.ToString("D"));
+            }
+            var response = await SendAsync<PracticeExercisesResponse>("GET", "/me/practice/exercises" + query,
+                session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (response?.Exercises == null || response.Exercises.Any(exercise => exercise == null ||
+                string.IsNullOrWhiteSpace(exercise.Id) || string.IsNullOrWhiteSpace(exercise.LessonId) ||
+                exercise.Input == null || exercise.Version < 1))
+                throw new GameServiceException("Máy chủ trả về danh sách bài luyện không hợp lệ.");
+            return response.Exercises;
+        }
+
+        public async Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId,
+            CancellationToken cancellation)
+        {
+            if (clientRequestId == Guid.Empty) throw new ArgumentException("Invalid request ID.", nameof(clientRequestId));
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề xuất.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            if (assignmentId != null && (!Guid.TryParse(assignmentId, out var assignment) || assignment == Guid.Empty))
+                throw new ArgumentException("Invalid assignment ID.", nameof(assignmentId));
+            await SyncAsync();
+            cancellation.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (Directory.Exists(_directory) && (Directory.GetFiles(_directory, "*.pending.json").Length != 0 ||
+                Directory.GetFiles(_directory, "*.rejected").Length != 0))
+                throw new GameServiceException("Cần đồng bộ nhật ký học tập trước khi nhận đề xuất.");
+            var response = await SendAsync<PracticeRecommendation>("POST", "/me/practice/recommendations", session,
+                new { clientRequestId = clientRequestId.ToString("D"), assignmentId }, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (response == null || !Guid.TryParse(response.Id, out var recommendationId) || recommendationId == Guid.Empty ||
+                response.Status is not ("ready" or "insufficient_history" or "model_not_ready" or "temporarily_unavailable") ||
+                response.Status == "ready" && (string.IsNullOrWhiteSpace(response.ExerciseId) ||
+                    !response.PredictedCorrectness.HasValue || double.IsNaN(response.PredictedCorrectness.Value) ||
+                    double.IsInfinity(response.PredictedCorrectness.Value) || response.PredictedCorrectness.Value < 0 ||
+                    response.PredictedCorrectness.Value > 1))
+                throw new GameServiceException("Máy chủ trả về đề xuất không hợp lệ.");
+            return response;
+        }
+
         public Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để cập nhật hồ sơ.");
@@ -341,7 +389,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!ReferenceEquals(_session, session)) return;
             if (ack.AcknowledgedSequence < attempt.Log.Events.Count)
                 throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
-            if (attempt.Log.Difficulty == "hard" && attempt.Log.Events.Last().Kind == "completed")
+            if (attempt.Log.Difficulty == "hard" && attempt.Log.Events.Last().Kind == "completed" &&
+                string.IsNullOrEmpty(attempt.Log.Activity))
                 await UpdateStateAsync(session, "POST", "/me/completions",
                     new LessonCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1 });
         }
@@ -493,6 +542,10 @@ namespace AlgoVenture.Infrastructure.Authentication
         private sealed class GameCurriculum
         {
             public CurriculumLesson[] Lessons { get; set; }
+        }
+        private sealed class PracticeExercisesResponse
+        {
+            public PracticeExercise[] Exercises { get; set; }
         }
         private sealed class CurriculumLesson
         {

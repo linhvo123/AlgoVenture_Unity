@@ -71,7 +71,7 @@ namespace AlgoVenture.Features.Learning
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
                 var screen = BubbleLessonView.Rect(transform, "Bubble Sort");
                 BubbleLessonView.Stretch(screen);
-                screen.gameObject.AddComponent<BubbleLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                screen.gameObject.AddComponent<BubbleLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
