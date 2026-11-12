@@ -51,11 +51,10 @@ namespace AlgoVenture.Features.WorldMap
                 var frames = SandboxModel.Create(_draftAlgorithm, input);
                 var other = _draftMode == "compare" ? SandboxModel.Create(_draftOther, input) : frames;
                 bool challengeChanged = _draftAlgorithm != _algorithm || _inputs[inputKey] != input;
-                bool changed = challengeChanged || _draftMode != _mode || _draftOther != _other;
-                if (changed) {
-                    _inputs[inputKey] = input; _mode = _draftMode; _algorithm = _draftAlgorithm; _other = _draftOther;
-                    _frames = frames; _otherFrames = other; _cursor = 0;
-                }
+                // Applying settings always starts a fresh run for the selected algorithms.
+                Pause();
+                _inputs[inputKey] = input; _mode = _draftMode; _algorithm = _draftAlgorithm; _other = _draftOther;
+                _frames = frames; _otherFrames = other; _cursor = 0;
                 if (challengeChanged) { _question = 0; _answerText = _choice = _feedbackText = ""; if (_answer) _answer.SetTextWithoutNotify(""); _solved.Clear(); }
                 CancelSettings(); Refresh(false);
             } catch (ArgumentException e) { _settingsError.text = e.Message; }

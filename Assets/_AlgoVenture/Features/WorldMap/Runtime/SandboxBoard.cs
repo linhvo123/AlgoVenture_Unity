@@ -23,7 +23,7 @@ namespace AlgoVenture.Features.WorldMap
         private readonly Dictionary<string, TMP_Text> _labels = new();
         private readonly HashSet<string> _visible = new();
         private readonly List<GameObject> _decorations = new();
-        private string _kind;
+        private string _kind, _algorithmId;
         private SandboxFrame _collectionFrame;
 
         internal RectTransform Root { get; }
@@ -45,12 +45,13 @@ namespace AlgoVenture.Features.WorldMap
 
         internal void Render(SandboxFrame frame, SandboxAlgorithm info, int min, int max, bool compact, bool animate, float speed)
         {
-            if (_kind != frame.Kind)
+            if (_kind != frame.Kind || _algorithmId != info.Id)
             {
                 foreach (var old in _nodes.Values) { old.gameObject.SetActive(false); Object.Destroy(old.gameObject); }
                 _nodes.Clear();
                 _labels.Clear();
                 _kind = frame.Kind;
+                _algorithmId = info.Id;
                 _collectionFrame = null;
             }
             foreach (var decoration in _decorations) { decoration.SetActive(false); Object.Destroy(decoration); }
@@ -64,18 +65,18 @@ namespace AlgoVenture.Features.WorldMap
             _name.text = info.Name;
             _name.fontSize = matrix && compact ? 16 : 21;
             Box(_name.rectTransform, 0, 0, w, condensedMatrix ? 24 : 32);
-            bool showContext = Challenge ? frame.Kind != "array" || info.Id is "linear" or "binary" : matrix && !condensedMatrix;
+            bool showContext = Challenge ? frame.Kind != "array" || info.Id is "linear" or "binary" : matrix ? !condensedMatrix : compact;
             _context.gameObject.SetActive(showContext);
             if (showContext)
             {
                 _context.text = Challenge ? frame.Context : frame.Title;
                 _context.fontSize = matrix && compact ? 12 : 13;
-                Box(_context.rectTransform, 0, Challenge ? 0 : 30, w, matrix ? 28 : 52);
+                Box(_context.rectTransform, 0, Challenge ? 0 : 30, w, matrix || compact ? 32 : 52);
             }
             bool grid = compact || w < 440;
             float metricHeight = Challenge ? 0 : condensedMatrix ? 44 : compact ? 56 : grid ? 102 : 68;
-            float diagramTop = Challenge ? (showContext ? 54 : 0) : 40;
-            if (matrix) diagramTop = Challenge ? 28 : condensedMatrix ? 26 : 59;
+            float diagramTop = Challenge ? (showContext ? 54 : 0) : compact ? 68 : 40;
+            if (matrix) diagramTop = Challenge ? 28 : condensedMatrix ? 26 : 64;
             float diagramHeight = Mathf.Max(36, h - diagramTop - metricHeight - (Challenge ? 0 : condensedMatrix ? 6 : 12));
             float diagramWidth = frame.Kind switch {
                 "array" => w,

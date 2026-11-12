@@ -2,6 +2,7 @@ using System;
 using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace AlgoVenture.Features.Entry
@@ -56,6 +57,26 @@ namespace AlgoVenture.Features.Entry
             password.onValueChanged.AddListener(_ => ShowMessage(""));
             if (fullName) fullName.onValueChanged.AddListener(_ => ShowMessage(""));
             if (confirmation) confirmation.onValueChanged.AddListener(_ => ShowMessage(""));
+            email.onSubmit.AddListener(_ => Submitted?.Invoke());
+            password.onSubmit.AddListener(_ => Submitted?.Invoke());
+            if (fullName) fullName.onSubmit.AddListener(_ => Submitted?.Invoke());
+            if (confirmation) confirmation.onSubmit.AddListener(_ => Submitted?.Invoke());
+        }
+
+        private void OnGUI()
+        {
+            var keyEvent = Event.current;
+            if (!submit.interactable || keyEvent.type != EventType.KeyDown || keyEvent.keyCode != KeyCode.Tab) return;
+            keyEvent.Use();
+            var fields = fullName ? new[] { fullName, email, password, confirmation } : new[] { email, password };
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            int current = Array.FindIndex(fields, field => field.gameObject == selected);
+            bool reverse = keyEvent.shift;
+            int next = current < 0
+                ? (reverse ? fields.Length - 1 : 0)
+                : (current + (reverse ? fields.Length - 1 : 1)) % fields.Length;
+            fields[next].Select();
+            fields[next].ActivateInputField();
         }
 
         public void ShowMessage(string text)
