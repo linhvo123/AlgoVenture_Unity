@@ -21,7 +21,6 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _trayLabel, _callout;
         private readonly TextMeshProUGUI _steps, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _gear, _mainAction, _remove, _previous, _play, _next, _speed;
-        private readonly UnityEngine.UI.Button _sound;
         private readonly UnityEngine.UI.Image _rail, _tubeFill, _tubeLeft, _tubeRight, _tubeBase, _tubeLipLeft, _tubeLipRight;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
         private readonly UnityEngine.UI.Image _demoHand, _demoRipple;
@@ -39,9 +38,9 @@ namespace AlgoVenture.Features.Learning
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
         internal float CanvasScale => _canvas.scaleFactor;
 
-        internal CollectionLessonView(RectTransform root, CollectionOperation lesson, TMP_FontAsset heading, TMP_FontAsset body,
+        internal CollectionLessonView(RectTransform root, ApplicationServices services, CollectionOperation lesson, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action<CollectionOperation> act, Action<int> step, Action playback, Action speed,
-            Action back, Action retry, Action harder, Action toggleSound)
+            Action back, Action retry, Action harder)
         {
             _lesson = lesson;
             _queue = CollectionExercise.IsQueue(lesson);
@@ -135,16 +134,7 @@ namespace AlgoVenture.Features.Learning
             _fill = _ui.Art(_footer, "Progress fill", "fill", true);
             _speed = _ui.Action(_footer, "Demo speed", "1x", null, speed);
 
-            _settings = Modal("Settings");
-            var settingsPanel = _ui.Art(_settings, "Settings panel", "panel", true).rectTransform;
-            Center(settingsPanel, 0, 0, 296, 154);
-            Box(_ui.Text(settingsPanel, "Settings title", "Cài đặt", 25, true).rectTransform, 12, 10, 206, 43);
-            Box(RectOf(_ui.Action(settingsPanel, "Close settings", null, "icon-close", () => ShowSettings(false))),
-                238, 12, 44, 44);
-            _sound = _ui.Action(settingsPanel, "Toggle sound", "Âm thanh", null, toggleSound);
-            Box(RectOf(_sound), 18, 78, 260, 50);
-            _ui.AddLanguageSwitch(settingsPanel);
-            _settings.gameObject.SetActive(false);
+            _settings = _ui.CreateSettings(services, () => ShowSettings(false));
 
             _result = new LessonResultView(_ui, happy, encouraging, retry, harder, back);
             HideResult();
@@ -178,15 +168,6 @@ namespace AlgoVenture.Features.Learning
             return image;
         }
 
-        private RectTransform Modal(string name)
-        {
-            // Cover the full backdrop, including the area outside the scaled stage.
-            var modal = Rect(_backdrop, name);
-            Stretch(modal);
-            modal.gameObject.AddComponent<UnityEngine.UI.Image>().color = new Color32(33, 28, 59, 145);
-            return modal;
-        }
-
         internal void Layout(Vector2 available, int count, bool demo)
         {
             if (available.x <= 0 || available.y <= 0) return;
@@ -198,7 +179,6 @@ namespace AlgoVenture.Features.Learning
             _height = _ui.Stage.rect.height;
             bool shortScreen = _height <= 500;
             bool compactHeader = narrow || (shortScreen && demo);
-            ((RectTransform)_sound.transform.parent).localScale = Vector3.one * scale;
             _result.Layout();
             bool compact = narrow || shortScreen;
             foreach (var mark in _levelMarks) mark.gameObject.SetActive(!demo);
@@ -515,8 +495,6 @@ namespace AlgoVenture.Features.Learning
             _settings.gameObject.SetActive(open);
             SetStageInput();
         }
-        internal void SoundLabel(bool enabled) => Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
-
         internal void DemoControls(int cursor, int total, int operations, bool playing, bool finished, bool waveDone, string speed)
         {
             _steps.text = DemoStepTotal(operations);

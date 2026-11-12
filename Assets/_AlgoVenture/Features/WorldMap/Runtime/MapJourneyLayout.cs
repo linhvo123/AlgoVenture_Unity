@@ -121,10 +121,12 @@ namespace AlgoVenture.Features.WorldMap
             float header=portrait?230:100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
             content.anchorMin=new Vector2(0,1);content.anchorMax=Vector2.one;content.pivot=new Vector2(.5f,1);content.localScale=Vector3.one;
-            float cursor=90,first=0,last=0;
+            const int upperArrayRows = 2, lowerBranchRows = 5;
+            const float portraitSideBranchGap = 46;
+            float cursor=90,first=0;
             float row = portrait ? 100 : Mathf.Clamp((_size.y - 370) / 8, 54, 62);
             if (!portrait && visibleTopic == 0)
-                row = Mathf.Clamp((_size.y - header - 282) / 8.65f, 54, 62);
+                row = Mathf.Clamp((_size.y - header - 282) / (upperArrayRows + lowerBranchRows), 54, 62);
             const float portraitTopicWidth = 116;
             for(int i=0;i<6;i++)
             {
@@ -137,7 +139,7 @@ namespace AlgoVenture.Features.WorldMap
                 foreach(var group in groups)if(group.transform.parent==branches[i].transform)
                 {
                     lessonCount+=group.lessons.Length;
-                    if(group.sideBranch)sideHeight=Mathf.Max(sideHeight,group.lessons.Length*row+70);
+                    if(group.sideBranch)sideHeight=Mathf.Max(sideHeight,group.lessons.Length*row+portraitSideBranchGap);
                     else largest=Mathf.Max(largest,group.lessons.Length*row);
                 }
                 float topicY;
@@ -151,13 +153,15 @@ namespace AlgoVenture.Features.WorldMap
                 else
                 {
                     // Leave room for Start above the Search heading at short viewport heights.
-                    float minimumY=visibleTopic==0?Mathf.Max(3*row+24,2*row+134):3*row+24;
+                    float minimumY=visibleTopic==0?Mathf.Max(3*row+24,upperArrayRows*row+134):3*row+24;
                     topicY=Mathf.Max(_size.y*.5f-header-36,minimumY);
                     if (visibleTopic == 0)
-                        topicY=Mathf.Max(minimumY,Mathf.Min(topicY,_size.y-header-148-6.65f*row));
+                        topicY=Mathf.Max(minimumY,Mathf.Min(topicY,_size.y-header-148-lowerBranchRows*row));
                     MapBranchView.Box(topics[i],42+230*i,topicY,184,72);
                 }
-                if(i==0)first=topicY+36;if(i==5)last=topicY+36;
+                if(i==0)first=topicY+36;
+                var toggle = (RectTransform)topics[i].Find("Toggle");
+                MapBranchView.Box(toggle, portrait ? (portraitTopicWidth - 30) / 2 : 77, 49, 30, 30);
                 foreach(var group in groups)
                 {
                     if(group.transform.parent!=branches[i].transform)continue;
@@ -166,25 +170,37 @@ namespace AlgoVenture.Features.WorldMap
                     float y=portrait?topicY+36-h/2:group.upper?topicY-36-h:topicY+72+40;
                     if(group.sideBranch)
                     {
-                        if(portrait)y=topicY+36+largest/2+70;
-                        else { x+=230; y+=row*1.65f; }
+                        if(portrait)y=topicY+36+largest/2+portraitSideBranchGap;
+                        else x+=MapBranchView.LandscapeSideBranchOffset;
                     }
                     MapBranchView.Box((RectTransform)group.transform,x,y,portrait?130:215,h);
-                    group.Layout(portrait,portrait?130:215,row,-largest/2-70);
+                    Vector2? arrayEntry = null;
+                    if (!portrait && i == 0 && !group.upper)
+                    {
+                        RectTransform topic = topics[i];
+                        float exitX = topic.anchoredPosition.x + topic.rect.width / 2;
+                        float exitY = topicY + topic.rect.height;
+                        if (group.sideBranch)
+                        {
+                            exitX = topic.anchoredPosition.x + toggle.anchoredPosition.x + toggle.rect.width / 2;
+                            exitY = topicY - toggle.anchoredPosition.y + toggle.rect.height / 2;
+                        }
+                        arrayEntry = new Vector2(exitX - x, exitY - y);
+                    }
+                    group.Layout(portrait,portrait?130:215,row,topicY+36-y,arrayEntry);
                 }
                 var label=topics[i].Find("Label").GetComponent<TMPro.TMP_Text>();
                 label.enableAutoSizing=true;
                 label.fontSizeMin=portrait?12:17;
                 label.fontSizeMax=portrait?18:26;
                 label.textWrappingMode=TMPro.TextWrappingModes.NoWrap;
-                topics[i].Find("Toggle").GetComponent<Image>().sprite=i==expandedTopic?expandedToggle:collapsedToggle;
+                toggle.GetComponent<Image>().sprite=i==expandedTopic?expandedToggle:collapsedToggle;
                 var badge = (RectTransform)topics[i].Find("CountBadge");
                 float badgeWidth=lessonCount>=10?52:37;
                 MapBranchView.Box(badge, portrait ? portraitTopicWidth+9-badgeWidth : 176-badgeWidth, -7, badgeWidth, 24);
                 badge.GetComponentInChildren<TMPro.TMP_Text>().fontSize = 14;
-                MapBranchView.Box((RectTransform)topics[i].Find("Toggle"), portrait ? (portraitTopicWidth - 30) / 2 : 77, 49, 30, 30);
             }
-            float height=portrait?cursor+100:Mathf.Max(_size.y-header,first+36+40+(visibleTopic==0?6.65f:5)*row+36);
+            float height=portrait?cursor+100:Mathf.Max(_size.y-header,first+36+40+lowerBranchRows*row+36);
             content.sizeDelta=new Vector2(0,height);scroll.vertical=height>viewport.rect.height+1;scroll.horizontal=false;
             spine.sprite=portrait?verticalSpine:horizontalSpine;spine.preserveAspect=false;spine.type=Image.Type.Sliced;spine.pixelsPerUnitMultiplier=2;
             // The exported 16-unit cross-section has its visible stroke in the first 9 units.
@@ -207,7 +223,7 @@ namespace AlgoVenture.Features.WorldMap
             else
             {
                 bool arrayOpen = visibleTopic == 0;
-                float expandedStartY = first - 2 * row - 170;
+                float expandedStartY = first - upperArrayRows * row - 170;
                 MapBranchView.Box(startTent,arrayOpen?45:96,arrayOpen?expandedStartY:first-163,markerWidth,markerHeight);
                 MapBranchView.Box(startLabel,arrayOpen?125:83,arrayOpen?expandedStartY+(markerHeight-captionHeight)/2:first-99,captionWidth,captionHeight);
                 startConnector.gameObject.SetActive(!arrayOpen);MapBranchView.Box(startConnector,132,first-68,4,24);

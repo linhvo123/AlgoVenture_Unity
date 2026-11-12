@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.Learning
         private readonly BubbleLessonView _ui;
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
-        private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _sound, _speed;
+        private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
         private readonly TextMeshProUGUI _title, _prompt, _count, _clock, _rowTitle, _columnTitle, _demoPosition;
         private readonly Image[] _marks = new Image[3], _outlines = new Image[16], _pathLines = new Image[16];
         private readonly Button[] _cells = new Button[16], _cards = new Button[16];
@@ -28,7 +28,7 @@ namespace AlgoVenture.Features.Learning
         private readonly RectTransform _boardViewport, _board;
         private readonly ScrollRect _boardScroll;
         private readonly Image _startIcon, _goalIcon, _demoHand;
-        private readonly RectTransform _settings, _settingsPanel, _demoControls;
+        private readonly RectTransform _settings, _demoControls;
         private readonly Image _ghost, _focus, _conceptFocus, _destinationConceptFocus, _track, _fill;
         private readonly TextMeshProUGUI _ghostValue;
         private readonly Sprite _slot;
@@ -39,7 +39,7 @@ namespace AlgoVenture.Features.Learning
         internal bool ResultOpen => _result.IsOpen;
         internal float CanvasScale => _canvas.scaleFactor;
 
-        internal MatrixLessonView(RectTransform root, MatrixLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
+        internal MatrixLessonView(RectTransform root, ApplicationServices services, MatrixLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
@@ -146,18 +146,7 @@ namespace AlgoVenture.Features.Learning
             _destinationConceptFocus.gameObject.SetActive(false);
             HideGhost();
 
-            _settings = Rect(stage.parent, "Matrix settings");
-            Stretch(_settings);
-            _settings.gameObject.AddComponent<Image>().color = new Color32(33, 28, 59, 145);
-            _settingsPanel = _ui.Art(_settings, "Settings panel", "panel", true).rectTransform;
-            Center(_settingsPanel, 0, 0, 300, 150);
-            Box(_ui.Text(_settingsPanel, "Title", "Cài đặt", 25, true).rectTransform, 15, 10, 220, 40);
-            Box(RectOf(_ui.Action(_settingsPanel, "Close", null, "icon-close", () => lesson.Settings(false))), 244, 12, 42, 42);
-            _sound = _ui.Action(_settingsPanel, "Sound", "", "icon-sound", lesson.ToggleSound);
-            Label(_sound).fontSize = ActionLabelSize;
-            Box(RectOf(_sound), 20, 76, 260, 50);
-            _ui.AddLanguageSwitch(_settingsPanel);
-            _settings.gameObject.SetActive(false);
+            _settings = _ui.CreateSettings(services, () => lesson.Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, lesson.Restart, lesson.Challenge, back);
         }
 
@@ -188,7 +177,6 @@ namespace AlgoVenture.Features.Learning
             float narrationHeight = portrait ? 76 : compactDemo ? 52 : 58;
             Center(_ui.Stage, 0, 0, width, height);
             _ui.Stage.localScale = Vector3.one * scale;
-            _settingsPanel.localScale = Vector3.one * scale;
             _result.Layout();
             foreach (var mark in _marks) mark.gameObject.SetActive(!demo);
             _title.text = round.Title;
@@ -735,12 +723,6 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < count; i++)
                 if (RectTransformUtility.RectangleContainsScreenPoint(RectOf(_cells[i]), input.position, input.pressEventCamera)) return i;
             return -1;
-        }
-        internal void Sound(bool enabled)
-        {
-            Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
-            _sound.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(enabled ? "icon-sound" : "icon-mute");
-            CenterButtonContent(_sound, _sound.transform.Find("Icon").GetComponent<Image>(), 22);
         }
         internal void Settings(bool open) { _settings.gameObject.SetActive(open); InputState(); }
         internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note)

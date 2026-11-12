@@ -1,7 +1,8 @@
+using AlgoVenture.UI;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.WorldMap
 {

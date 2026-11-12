@@ -2,11 +2,12 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using static AlgoVenture.Features.WorldMap.MapBranchView;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -31,7 +32,7 @@ namespace AlgoVenture.Features.WorldMap
         private RectTransform _host, _window, _viewport, _content, _identity, _avatarFrame, _journey, _collection;
         private ScrollRect _scroll;
         private ProfileAvatarView _avatar;
-        private Button _back, _account, _photo, _edit, _save, _cancel, _next;
+        private Button _back, _settings, _account, _photo, _edit, _save, _cancel, _next;
         private TMP_InputField _nameInput;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
         private RectTransform _nameEditor, _track, _nextCard, _badgeDetailCard;
@@ -105,6 +106,8 @@ namespace AlgoVenture.Features.WorldMap
                 gameObject.SetActive(false);
                 _backAction();
             });
+            var settings = GameSettingsDialog.Create(_host, _services, _heading, _bodyFont);
+            _settings = GameSettingsDialog.SettingsButton(_window, settings.Show);
             _title = Text(_window, _heading, "Hồ sơ người chơi", 28);
             _account = LabelButton(_window, "Account", "", Pale, OpenAccount);
             _logoutIcon = Art(_account.transform, "Logout icon", "logout");
@@ -294,8 +297,9 @@ namespace AlgoVenture.Features.WorldMap
             float bodyTop = compact ? 70 : 82;
             float bodyHeight = height - bodyTop - 48;
             Box((RectTransform)_back.transform, inset, 14, 46, 46);
-            Box(_title.rectTransform, compact ? 65 : 180, 15, compact ? 174 : 650, 43);
-            _title.fontSize = compact ? 20 : 28;
+            Box((RectTransform)_settings.transform, inset + 53, 14, 46, 46);
+            Box(_title.rectTransform, compact ? 118 : 180, 15, compact ? 132 : 650, 43);
+            _title.fontSize = compact ? 16 : 28;
             Box((RectTransform)_account.transform, width - inset - (compact ? 100 : 146), 14, compact ? 100 : 146, 46);
             _account.GetComponentInChildren<TMP_Text>().fontSize = compact ? 12 : 15;
             Box(_viewport, inset, bodyTop, inner, bodyHeight);

@@ -45,6 +45,9 @@ namespace AlgoVenture.Features.Entry
             foreach (PasswordVisibility eye in GetComponentsInChildren<PasswordVisibility>(true))
                 eye.GetComponent<Button>().onClick.AddListener(_services.Audio.PlayTap);
             guestName.text = services.GuestProgress.GuestName;
+            var heading = play.GetComponentInChildren<TMP_Text>(true);
+            var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
+            settings.AddCornerButton((RectTransform)transform);
             RefreshAccountActions();
             bool openLogin = services.OpenLoginOnEntry;
             services.OpenLoginOnEntry = false;

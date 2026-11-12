@@ -5,7 +5,7 @@ using AlgoVenture.Features.Learning;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 using static AlgoVenture.Features.WorldMap.MapBranchView;
 
 namespace AlgoVenture.Features.WorldMap

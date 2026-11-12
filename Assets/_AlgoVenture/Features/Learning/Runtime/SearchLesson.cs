@@ -364,19 +364,6 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
-        private void ToggleSound()
-        {
-            try
-            {
-                _services.Progress.SetSoundEnabled(!_services.Progress.SoundEnabled);
-                _services.Audio.Enabled = _services.Progress.SoundEnabled;
-                if (!_services.Audio.Enabled) _audio.Stop();
-                else _services.Audio.Play(AudioCue.SoundOn);
-                RenderSound();
-            }
-            catch (Exception exception) { Debug.LogWarning(exception.GetType().Name); }
-        }
-
         private void Play(AudioClip clip)
         {
             if (clip && _services.Progress.SoundEnabled) _audio.PlayOneShot(clip);

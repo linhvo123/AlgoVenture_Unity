@@ -6,11 +6,10 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static AlgoVenture.Features.WorldMap.MapBranchView;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -26,10 +25,11 @@ namespace AlgoVenture.Features.WorldMap
 
         private ApplicationServices _services;
         private TMP_FontAsset _heading, _body;
-        private Action _back, _toggleSound;
+        private Action _back;
         private Func<Task> _openAccount;
-        private RectTransform _host, _stage, _window, _periodBar, _podium, _listPanel, _viewport, _rows, _dock, _status, _modal;
+        private RectTransform _host, _stage, _window, _periodBar, _podium, _listPanel, _viewport, _rows, _dock, _status;
         private CanvasGroup _controls;
+        private GameSettingsDialog _gameSettings;
         private ScrollRect _scroll;
         private TMP_Text _title, _listTitle, _points, _message;
         private Button _backButton, _settings, _weekly, _allTime, _statusAction;
@@ -45,7 +45,7 @@ namespace AlgoVenture.Features.WorldMap
         private Status _state;
 
         internal static LeaderboardScreen Create(Transform parent, ApplicationServices services, TMP_FontAsset heading,
-            TMP_FontAsset body, Action back, Action toggleSound, Func<Task> openAccount)
+            TMP_FontAsset body, Action back, Func<Task> openAccount)
         {
             var host = Rect(parent, "Leaderboard");
             Fill(host);
@@ -55,7 +55,6 @@ namespace AlgoVenture.Features.WorldMap
             screen._heading = heading;
             screen._body = body;
             screen._back = back;
-            screen._toggleSound = toggleSound;
             screen._openAccount = openAccount;
             screen.Build();
             screen.Layout();
@@ -78,7 +77,8 @@ namespace AlgoVenture.Features.WorldMap
             _window = window.rectTransform;
             _controls = _window.gameObject.AddComponent<CanvasGroup>();
             _backButton = IconButton(_window, "Back to map", "back", Gold, Close);
-            _settings = IconButton(_window, "Settings", "settings", Lilac, OpenSettings);
+            _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body, CloseSettings);
+            _settings = GameSettingsDialog.SettingsButton(_window, OpenSettings);
             _title = Label(_window, "Title", "", 32);
             _title.overflowMode = TextOverflowModes.Overflow;
 
@@ -113,7 +113,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_host.rect.size != _size) Layout();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true) return;
-            if (_modal) CloseSettings();
+            if (_gameSettings.IsOpen) CloseSettings();
             else Close();
         }
 
@@ -184,7 +184,6 @@ namespace AlgoVenture.Features.WorldMap
             Box(_status, inset, statusY, inner, 124);
             Box(_message.rectTransform, 0, 0, inner, 53);
             Box(RectOf(_statusAction), (inner - 156) / 2, 62, 156, 43);
-            if (_modal) LayoutSettings();
             Render(resetScroll: false);
         }
 
@@ -419,49 +418,20 @@ namespace AlgoVenture.Features.WorldMap
             avatar.Show(profile, Resources.Load<Texture2D>("Leaderboard/" + profile.Avatar));
         }
 
+        private void OnEnable() => GameLanguage.Changed += RefreshLanguage;
+        private void OnDisable() => GameLanguage.Changed -= RefreshLanguage;
+
+        private void RefreshLanguage() => Render(resetScroll: false);
+
         private void OpenSettings()
         {
-            if (_modal) return;
-            _services.Audio.Play(AudioCue.UiOpen);
-            _modal = Rect(_stage, "Leaderboard settings");
-            Fill(_modal);
-            _modal.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 158);
             _controls.interactable = _controls.blocksRaycasts = false;
-            EventSystem.current?.SetSelectedGameObject(null);
-            LayoutSettings();
-        }
-
-        private void LayoutSettings()
-        {
-            Clear(_modal);
-            float width = Mathf.Min(360, _stage.rect.width - 32);
-            var panel = Outline(_modal, "Settings window", Lilac, Ink, 3, radius: 23, highlight: 3);
-            Depth(panel, Ink, 5);
-            Box(panel.rectTransform, (_stage.rect.width - width) / 2, (_stage.rect.height - 192) / 2, width, 192);
-            Box(Label(panel.transform, "Settings title", T("Cài đặt", "Settings"), 24).rectTransform, 56, 11, width - 112, 42);
-            Box(RectOf(IconButton(panel.transform, "Close settings", "close", Pale, CloseSettings)), width - 51, 12, 38, 38);
-            string sound = _services.Progress.SoundEnabled ? T("Âm thanh: Bật", "Sound: On") : T("Âm thanh: Tắt", "Sound: Off");
-            Box(RectOf(ButtonWithLabel(panel.transform, "Toggle sound", sound, Pale, () => { _toggleSound(); LayoutSettings(); })), 16, 67, width - 32, 43);
-            float half = (width - 40) / 2;
-            Box(RectOf(ButtonWithLabel(panel.transform, "Vietnamese", "Tiếng Việt", _english ? Pale : Gold, () => Language(false))), 16, 124, half, 43);
-            Box(RectOf(ButtonWithLabel(panel.transform, "English", "English", _english ? Gold : Pale, () => Language(true))), 24 + half, 124, half, 43);
-        }
-
-        private void Language(bool english)
-        {
-            if (_english == english) return;
-            _services.Audio.PlayTap();
-            GameLanguage.Select(english);
-            LayoutSettings();
-            Render(resetScroll: false);
+            _gameSettings.Show();
         }
 
         private void CloseSettings()
         {
-            _services.Audio.Play(AudioCue.UiClose);
-            _modal.gameObject.SetActive(false);
-            Destroy(_modal.gameObject);
-            _modal = null;
+            _gameSettings.Hide();
             _controls.interactable = _controls.blocksRaycasts = true;
         }
 

@@ -412,7 +412,7 @@ namespace AlgoVenture.Features.Learning
             RenderBoard();
             _audio.Stop();
             Sound("ui-open");
-            RenderSound();
+
             _settings.gameObject.SetActive(true);
         }
 
@@ -420,19 +420,6 @@ namespace AlgoVenture.Features.Learning
         {
             _settings.gameObject.SetActive(false);
             Sound("ui-close");
-        }
-
-        private void ToggleSound()
-        {
-            try
-            {
-                _progress.SetSoundEnabled(!_progress.SoundEnabled);
-                _services.Audio.Enabled = _progress.SoundEnabled;
-                if (_progress.SoundEnabled) Sound("tap");
-                else _audio.Stop();
-                RenderSound();
-            }
-            catch (Exception error) { Debug.LogException(error); }
         }
 
         private void OnApplicationFocus(bool focused)

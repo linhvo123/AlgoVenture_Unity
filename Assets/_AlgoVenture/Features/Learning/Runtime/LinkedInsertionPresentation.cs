@@ -39,8 +39,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Sprite[,] _skins = new Sprite[2, 3];
         private readonly Sprite[] _nullSkins = new Sprite[3];
         private Sprite _socket, _gap, _levelOn, _levelOff, _openHand, _closedHand;
-        private RectTransform _board, _cards, _ports, _footer, _settings, _settingsPanel;
-        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton, _sound;
+        private RectTransform _board, _cards, _ports, _footer, _settings;
+        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private Button _head, _headInput, _null;
         private Image _nullArt, _hand, _track, _fill;
         private Card _ghost;
@@ -113,7 +113,7 @@ namespace AlgoVenture.Features.Learning
             return new Card { Root = root, Art = art, Value = label };
         }
 
-        private void Build(Action back, Sprite happy, Sprite encouraging)
+        private void Build(ApplicationServices services, Action back, Sprite happy, Sprite encouraging)
         {
             var stage = _ui.Stage;
             _canvas = stage.GetComponentInParent<Canvas>().rootCanvas;
@@ -199,17 +199,7 @@ namespace AlgoVenture.Features.Learning
             _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);
             _fill = _ui.Art(_footer, "Đã xem", "fill", true);
 
-            _settings = Rect(stage.parent, "Cài đặt trò chơi");
-            Stretch(_settings);
-            _settings.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
-            _settingsPanel = _ui.Art(_settings, "Khung cài đặt", "panel", true).rectTransform;
-            Center(_settingsPanel, 0, 0, 300, 154);
-            Box(Text(_settingsPanel, "Tiêu đề", "Cài đặt", 25, true).rectTransform, 16, 13, 214, 45);
-            Box(RectOf(_ui.Action(_settingsPanel, "Đóng cài đặt", null, "icon-close", () => Settings(false))), 244, 12, 42, 42);
-            _sound = _ui.Action(_settingsPanel, "Âm thanh", "", null, ToggleSound);
-            Box(RectOf(_sound), 20, 77, 260, 50);
-            _ui.AddLanguageSwitch(_settingsPanel);
-            _settings.gameObject.SetActive(false);
+            _settings = _ui.CreateSettings(services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => Begin(Stage), NextStage, back, "Màn tăng độ khó");
         }
 
@@ -264,7 +254,6 @@ namespace AlgoVenture.Features.Learning
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
-            _settingsPanel.localScale = Vector3.one * scale;
             float margin = _portrait ? 12 : 24, button = _portrait ? 44 : 50, gap = _portrait ? 8 : 12;
             Box(RectOf(_back), margin, 12, button, button);
             Box(RectOf(_gear), _width - margin - button, 12, button, button);
@@ -331,7 +320,7 @@ namespace AlgoVenture.Features.Learning
             _caption.text = _demo ? (IsReversal ? ReversalDemoCaption() : Frame.Note) : ChallengeObjective();
             _caption.color = Ink;
             _caption.gameObject.SetActive(_demo || !IsDeletion);
-            Label(_sound).text = _progress.SoundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
+
             if (_demo)
             {
                 _operations.text = $"Tổng số bước: <b>{(IsReversal ? ShownReversalFrame.Steps : Frame.Operations)} bước</b>";

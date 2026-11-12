@@ -1,13 +1,12 @@
-using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using static AlgoVenture.Features.WorldMap.MapBranchView;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.GameSettingsDialog;
+using static AlgoVenture.UI.ProfileUi;
 
-namespace AlgoVenture.Features.WorldMap
+namespace AlgoVenture.UI
 {
-    internal sealed class MapLanguageSwitch : MonoBehaviour
+    internal sealed class SettingsLanguageButtons : MonoBehaviour
     {
         private (Image Border, Image Face, Image Highlight, Shadow Depth) _vietnamese, _english;
 
@@ -27,7 +26,7 @@ namespace AlgoVenture.Features.WorldMap
 
             const float gap = 12;
             float buttonWidth = (width - left - gap) / 2;
-            var control = root.gameObject.AddComponent<MapLanguageSwitch>();
+            var control = root.gameObject.AddComponent<SettingsLanguageButtons>();
             control._vietnamese = AddOption(root, heading, "Tiếng Việt", false, left, buttonWidth);
             control._english = AddOption(root, heading, "English", true, left + buttonWidth + gap, buttonWidth);
             control.Refresh();

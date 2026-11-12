@@ -291,23 +291,8 @@ namespace AlgoVenture.Features.Learning
             return label;
         }
 
-        internal void AddLanguageSwitch(RectTransform panel)
-        {
-            panel.sizeDelta = new Vector2(panel.sizeDelta.x, 196);
-            var track = Art(panel, "Game language", "panel", true);
-            Box(track.rectTransform, (panel.rect.width - 64) / 2, 144, 64, 28);
-            track.raycastTarget = true;
-            var toggle = track.gameObject.AddComponent<Toggle>();
-            toggle.targetGraphic = track;
-            var thumb = Art(track.transform, "Language thumb", "button", true).rectTransform;
-            Box(thumb, 3, 3, 27, 22);
-            var vietnamese = Text(panel, "Vietnamese", "Tiếng Việt", 15, heading: true);
-            var english = Text(panel, "English", "English", 15, heading: true);
-            Box(vietnamese.rectTransform, (panel.rect.width - 256) / 2, 134, 88, 48);
-            Box(english.rectTransform, (panel.rect.width + 80) / 2, 134, 88, 48);
-            track.gameObject.AddComponent<AlgoVenture.UI.LanguageSwitch>()
-                .Initialize(thumb, vietnamese, english, new Vector2(3, -3), new Vector2(34, -3));
-        }
+        internal RectTransform CreateSettings(AlgoVenture.Core.ApplicationServices services, Action close) =>
+            AlgoVenture.UI.GameSettingsDialog.Create((RectTransform)Stage.parent, services, _heading, _body, close).RectTransform;
 
         internal Button Action(Transform parent, string name, string label, string icon, Action action)
         {

@@ -1,3 +1,4 @@
+using AlgoVenture.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,7 +7,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 using static AlgoVenture.Features.WorldMap.MapBranchView;
 
 namespace AlgoVenture.Features.WorldMap
@@ -80,8 +81,6 @@ namespace AlgoVenture.Features.WorldMap
             void Heading(string text) {
                 var label = Text(_settingsContent, _heading, text, narrow ? 16 : 19, TextAlignmentOptions.Left); Box(label.rectTransform, 0, y, contentWidth, 30); y += 34;
             }
-            MapLanguageSwitch.Add(_settingsContent, _heading, 0, y, Mathf.Min(460, contentWidth));
-            y += 54;
             Heading("Chế độ");
             string[] modes = { "explore", "compare", "challenge" }, names = { "Thử nghiệm", "So sánh", "Thử thách" };
             float modeW = narrow ? (contentWidth - 16) / 3 : 180;

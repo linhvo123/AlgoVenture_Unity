@@ -34,7 +34,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _levels = new Image[3];
         private readonly Target[] _markers = new Target[3];
         private Sprite _pair, _verticalPair, _tag, _levelOn, _levelOff;
-        private Button _back, _replay, _gear, _sound, _prev, _play, _next, _speedButton;
+        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TMP_Text _title, _clock, _caption, _dragText, _floating;
         private TextMeshProUGUI _position;
         private RectTransform _board, _footer, _settings;
@@ -155,17 +155,7 @@ namespace AlgoVenture.Features.Learning
             _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);
             _fill = _ui.Art(_footer, "Đã xem", "fill", true);
 
-            _settings = Rect(stage, "Cài đặt trò chơi");
-            Stretch(_settings);
-            _settings.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
-            var panel = _ui.Art(_settings, "Khung", "panel", true).rectTransform;
-            Center(panel, 0, 0, 300, 154);
-            Box(_ui.Text(panel, "Title", "Cài đặt", 25, true).rectTransform, 15, 12, 218, 44);
-            Box(RectOf(_ui.Action(panel, "Đóng cài đặt", null, "icon-close", () => Settings(false))), 245, 12, 42, 42);
-            _sound = _ui.Action(panel, "Âm thanh", "", null, ToggleSound);
-            Box(RectOf(_sound), 20, 77, 260, 50);
-            _ui.AddLanguageSwitch(panel);
-            _settings.gameObject.SetActive(false);
+            _settings = _ui.CreateSettings(_services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => Begin(_round.Stage), NextStage, back, "Tăng độ khó");
         }
 
@@ -216,7 +206,7 @@ namespace AlgoVenture.Features.Learning
                 ? $"Thu thập đủ thành phần của 1 linked list ({_round.Found}/6)"
                 : _round.Stage == 3 ? "Theo mũi tên và kéo thẻ vào đúng thành phần." : "Kéo mỗi thẻ tới phần có cùng ý nghĩa trong hình.";
             _caption.color = Ink;
-            Label(_sound).text = _services.Progress.SoundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
+
             if (_demo)
             {
                 _position.text = $"{_step + 1}/{DemoFrames.Length}";

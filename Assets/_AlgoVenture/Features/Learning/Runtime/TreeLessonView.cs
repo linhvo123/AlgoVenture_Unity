@@ -63,7 +63,7 @@ namespace AlgoVenture.Features.Learning
         private readonly RectTransform _comparisonCard;
         private readonly RectTransform _insertDock;
         private const float ComparisonHeight = 33;
-        private readonly UnityEngine.UI.Button _back, _gear, _restart, _previous, _play, _next, _speed, _sound, _tray;
+        private readonly UnityEngine.UI.Button _back, _gear, _restart, _previous, _play, _next, _speed, _tray;
         private readonly UnityEngine.UI.Image _track, _fill, _nextIcon, _pendingLine, _outputLine;
         private readonly UnityEngine.UI.Image _supplyLine, _hand;
         private readonly UnityEngine.UI.Image _ghostBadge;
@@ -102,7 +102,7 @@ namespace AlgoVenture.Features.Learning
         private const float CompactDeletionSideSpace = CompactDeletionTraySize + 28;
         private float BstSideSpace => SideDeletionTray ? CompactDeletionSideSpace : 0;
 
-        internal TreeLessonView(RectTransform root, TreeLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
+        internal TreeLessonView(RectTransform root, ApplicationServices services, TreeLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _lesson = lesson;
@@ -188,27 +188,11 @@ namespace AlgoVenture.Features.Learning
             _track = _ui.Art(_footer, "Progress track", "track", true);
             _fill = _ui.Art(_footer, "Progress fill", "fill", true);
 
-            _settings = Modal("Settings");
-            var settingsPanel = _ui.Art(_settings, "Settings panel", "panel", true).rectTransform;
-            Center(settingsPanel, 0, 0, 296, 154);
-            Box(_ui.Text(settingsPanel, "Settings title", "Cài đặt", 24, true).rectTransform, 12, 10, 208, 43);
-            Box(RectOf(_ui.Action(settingsPanel, "Close settings", null, "icon-close", () => Settings(false))), 238, 12, 44, 44);
-            _sound = _ui.Action(settingsPanel, "Toggle sound", "", null, _lesson.ToggleSound);
-            Box(RectOf(_sound), 18, 78, 260, 50);
-            _ui.AddLanguageSwitch(settingsPanel);
-            _settings.gameObject.SetActive(false);
+            _settings = _ui.CreateSettings(services, () => Settings(false));
 
             _result = new LessonResultView(_ui, happy, encouraging, _lesson.Restart, _lesson.Advance, back,
                 _lesson.Traversal ? "Khu vườn tiếp theo" : "Tăng độ khó");
             HideResult();
-        }
-
-        private RectTransform Modal(string name)
-        {
-            var modal = Rect(_ui.Stage.parent, name);
-            Stretch(modal);
-            modal.gameObject.AddComponent<UnityEngine.UI.Image>().color = new Color32(33, 28, 59, 145);
-            return modal;
         }
 
         private static UnityEngine.UI.Image Line(Transform parent, string name)
@@ -235,7 +219,6 @@ namespace AlgoVenture.Features.Learning
             _height = _ui.Stage.rect.height;
             _narrow = _width <= 650;
             _shortScreen = _height <= 500;
-            ((RectTransform)_sound.transform.parent).localScale = Vector3.one * scale;
             _result.Layout();
             _title.text = !demo && _lesson.Traversal ? roundTitle.Split('·')[0].Trim() : _lesson.Kind switch
             {
@@ -1245,7 +1228,6 @@ namespace AlgoVenture.Features.Learning
 
         internal void Notice(string text) => _notice.text = text;
         internal void Clock(int seconds) => _clock.text = $"Còn lại  <b><size=130%>{seconds / 60:00}:{seconds % 60:00}</size></b>";
-        internal void SoundLabel(bool enabled) => Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
         internal void Sync(string text) => _result.Sync = text;
 
         internal void Settings(bool visible)

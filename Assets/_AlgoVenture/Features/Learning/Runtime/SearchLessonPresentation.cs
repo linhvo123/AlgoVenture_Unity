@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.Learning
         private Sprite _happy, _encouraging, _covered, _face, _found, _missed, _badge, _badgeWrong, _levelOn, _levelOff;
         private RectTransform _board, _footer, _settings;
         private LessonResultView _result;
-        private Button _mapBack, _gear, _restart, _previous, _play, _next, _speedButton, _sound;
+        private Button _mapBack, _gear, _restart, _previous, _play, _next, _speedButton;
         private TextMeshProUGUI _title, _clock, _objective, _message, _narration, _middle, _relation;
         private TextMeshProUGUI _stats, _complexity, _position;
         private Image _hand, _guide, _track, _fill, _ghost, _rememberBadge;
@@ -164,26 +164,9 @@ namespace AlgoVenture.Features.Learning
             });
         }
 
-        private RectTransform Modal(string name, out RectTransform overlay)
-        {
-            overlay = Rect(_view.Stage, name);
-            Stretch(overlay);
-            overlay.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
-            overlay.gameObject.SetActive(false);
-            return _view.Art(overlay, "Khung", "panel", true).rectTransform;
-        }
-
         private void BuildModals()
         {
-            var settingsPanel = Modal("Cài đặt trò chơi", out _settings);
-            Center(settingsPanel, 0, 0, 300, 150);
-            Box(Text(settingsPanel, "Cài đặt", "Cài đặt", 25, true).rectTransform, 20, 12, 214, 44);
-            Box(RectOf(_view.Action(settingsPanel, "Đóng cài đặt", null, "icon-close", ToggleSettings)), 246, 12, 42, 42);
-            _sound = _view.Action(settingsPanel, "Âm thanh", "", "icon-sound", ToggleSound);
-            Box(RectOf(_sound), 20, 76, 260, 50);
-            _view.AddLanguageSwitch(settingsPanel);
-            CenterButtonContent(_sound, _sound.transform.Find("Icon").GetComponent<Image>(), 22);
-            RenderSound();
+            _settings = _view.CreateSettings(_services, ToggleSettings);
 
             _result = new LessonResultView(_view, _happy, _encouraging,
                 () => StartChallenge(_level), () => StartChallenge(_level + 1), _back);
@@ -331,15 +314,6 @@ namespace AlgoVenture.Features.Learning
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
             Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
             RenderDemoProgress(_track, _fill, (float)_frame / (_frames.Count - 1));
-        }
-
-        private void RenderSound()
-        {
-            bool enabled = _services.Progress.SoundEnabled;
-            Label(_sound).text = enabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
-            var icon = _sound.transform.Find("Icon").GetComponent<Image>();
-            icon.sprite = _view.Sprite(enabled ? "icon-sound" : "icon-mute");
-            CenterButtonContent(_sound, icon, 22);
         }
 
 

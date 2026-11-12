@@ -3,27 +3,27 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace AlgoVenture.Features.WorldMap
+namespace AlgoVenture.UI
 {
-    internal static class ProfileUi
+    public static class ProfileUi
     {
-        internal static readonly Color32 Ink = new Color32(54, 40, 77, 255);
-        internal static readonly Color32 Plum = new Color32(101, 69, 131, 255);
-        internal static readonly Color32 Pale = new Color32(242, 233, 255, 255);
-        internal static readonly Color32 Lilac = new Color32(226, 214, 255, 255);
-        internal static readonly Color32 Gold = new Color32(255, 219, 59, 255);
-        internal static readonly Color32 Green = new Color32(60, 207, 133, 255);
+        public static readonly Color32 Ink = new Color32(54, 40, 77, 255);
+        public static readonly Color32 Plum = new Color32(101, 69, 131, 255);
+        public static readonly Color32 Pale = new Color32(242, 233, 255, 255);
+        public static readonly Color32 Lilac = new Color32(226, 214, 255, 255);
+        public static readonly Color32 Gold = new Color32(255, 219, 59, 255);
+        public static readonly Color32 Green = new Color32(60, 207, 133, 255);
         private const float SourceRadius = 64;
         private static Sprite _rounded, _circle;
 
-        internal static RectTransform Rect(Transform parent, string name)
+        public static RectTransform Rect(Transform parent, string name)
         {
             var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
             rect.SetParent(parent, false);
             return rect;
         }
 
-        internal static void Fill(RectTransform rect, float inset = 0)
+        public static void Fill(RectTransform rect, float inset = 0)
         {
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
@@ -31,7 +31,7 @@ namespace AlgoVenture.Features.WorldMap
             rect.offsetMax = Vector2.one * -inset;
         }
 
-        internal static Image Surface(Transform parent, string name, Color color, bool circle = false, float radius = 14)
+        public static Image Surface(Transform parent, string name, Color color, bool circle = false, float radius = 14)
         {
             var image = Rect(parent, name).gameObject.AddComponent<Image>();
             image.sprite = circle ? Circle() : Rounded();
@@ -42,10 +42,10 @@ namespace AlgoVenture.Features.WorldMap
             return image;
         }
 
-        internal static void SetRadius(Image image, float radius) =>
+        public static void SetRadius(Image image, float radius) =>
             image.pixelsPerUnitMultiplier = SourceRadius / radius;
 
-        internal static Image Outline(Transform parent, string name, Color fill, Color border, float inset,
+        public static Image Outline(Transform parent, string name, Color fill, Color border, float inset,
             float radius = 14, bool circle = false, float highlight = 0)
         {
             var outline = Surface(parent, name, border, circle, radius);
@@ -58,14 +58,14 @@ namespace AlgoVenture.Features.WorldMap
             return outline;
         }
 
-        internal static void Depth(Image image, Color color, float distance)
+        public static void Depth(Image image, Color color, float distance)
         {
             var shadow = image.gameObject.AddComponent<Shadow>();
             shadow.effectColor = color;
             shadow.effectDistance = Vector2.down * distance;
         }
 
-        internal static TextMeshProUGUI Text(Transform parent, TMP_FontAsset font, string value, float size,
+        public static TextMeshProUGUI Text(Transform parent, TMP_FontAsset font, string value, float size,
             TextAlignmentOptions alignment = TextAlignmentOptions.Center, bool localize = true)
         {
             var text = Rect(parent, "Text").gameObject.AddComponent<TextMeshProUGUI>();
@@ -79,7 +79,7 @@ namespace AlgoVenture.Features.WorldMap
             return text;
         }
 
-        internal static RawImage Art(Transform parent, string name, string asset)
+        public static RawImage Art(Transform parent, string name, string asset)
         {
             var image = Rect(parent, name).gameObject.AddComponent<RawImage>();
             if (asset != null) image.texture = Texture(asset);
@@ -87,7 +87,7 @@ namespace AlgoVenture.Features.WorldMap
             return image;
         }
 
-        internal static Button Action(Transform parent, string name, Color fill, Action run, bool visible = true,
+        public static Button Action(Transform parent, string name, Color fill, Action run, bool visible = true,
             bool circle = false, bool raised = true)
         {
             bool primary = fill == (Color)Gold;
@@ -104,7 +104,7 @@ namespace AlgoVenture.Features.WorldMap
             return button;
         }
 
-        internal static Texture2D Texture(string name) => Resources.Load<Texture2D>("Profile/" + name);
+        public static Texture2D Texture(string name) => Resources.Load<Texture2D>("Profile/" + name);
 
         private static Sprite Rounded() => _rounded ? _rounded : (_rounded = MakeSprite("rounded", Vector4.one * SourceRadius));
         private static Sprite Circle() => _circle ? _circle : (_circle = MakeSprite("circle", Vector4.zero));

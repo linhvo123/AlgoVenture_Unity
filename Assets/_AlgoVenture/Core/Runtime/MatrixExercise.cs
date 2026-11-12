@@ -40,11 +40,11 @@ namespace AlgoVenture.Core
         public string Id => LessonIds[(int)Algorithm];
         public string Title => Algorithm switch
         {
-            MatrixAlgorithm.RowTraversal => "Row-by-row Traversal",
-            MatrixAlgorithm.Transpose => "Matrix Transpose",
+            MatrixAlgorithm.RowTraversal => "Row-Major Traversal",
+            MatrixAlgorithm.Transpose => "Matrix Transposition",
             MatrixAlgorithm.Spiral => "Spiral Traversal",
-            MatrixAlgorithm.BreadthFirst => "Grid BFS",
-            _ => "Grid DFS"
+            MatrixAlgorithm.BreadthFirst => "Breadth-First Search",
+            _ => "Depth-First Search"
         };
         public int Stage { get; private set; }
         public MatrixPhase Phase => Algorithm == MatrixAlgorithm.RowTraversal && !_demo ? (MatrixPhase)Stage :

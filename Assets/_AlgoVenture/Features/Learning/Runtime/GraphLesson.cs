@@ -68,8 +68,8 @@ namespace AlgoVenture.Features.Learning
             _updateClip = Resources.Load<AudioClip>("Queue/sfx-queue-land");
             _retryClip = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
-            _view = new GraphLessonView((RectTransform)transform, this, heading, body, happy, encouraging, back);
-            _view.SoundLabel(services.Progress.SoundEnabled);
+            _view = new GraphLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             if (request.Mode == LearningMode.Demo)
             {
@@ -516,20 +516,6 @@ namespace AlgoVenture.Features.Learning
             if (seconds == _seconds) return;
             _seconds = seconds;
             _view.Clock(seconds);
-        }
-
-        internal void ToggleSound()
-        {
-            try
-            {
-                var progress = _services.Progress;
-                progress.SetSoundEnabled(!progress.SoundEnabled);
-                _services.Audio.Enabled = progress.SoundEnabled;
-                if (progress.SoundEnabled) _services.Audio.PlayTap();
-                else _audio.Stop();
-                _view.SoundLabel(progress.SoundEnabled);
-            }
-            catch (Exception error) { Debug.LogException(error); }
         }
 
         private void Sound(AudioClip clip)

@@ -60,6 +60,13 @@ namespace AlgoVenture.Core
         public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(id, title, mode, assignmentId);
 
+        public void SetSoundEnabled(bool enabled)
+        {
+            Progress.SetSoundEnabled(enabled);
+            Audio.Enabled = enabled;
+            if (enabled) Audio.Play(AudioCue.SoundOn);
+        }
+
         public ApplicationServices(ProgressService progress, ISceneNavigator navigation,
             IAuthenticationService authentication, IAudioService audio)
         {

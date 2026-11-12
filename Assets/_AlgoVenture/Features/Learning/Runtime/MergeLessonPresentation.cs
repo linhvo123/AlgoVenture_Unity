@@ -35,13 +35,13 @@ namespace AlgoVenture.Features.Learning
         private Image _ghost, _corners, _dropLine, _track, _fill, _badge, _playIcon;
         private TextMeshProUGUI _title, _clock, _instruction, _feedback, _narration, _stats, _complexity, _position,
             _ghostNumber, _relation;
-        private Button _back, _restart, _gear, _previous, _play, _next, _speedButton, _sound;
+        private Button _back, _restart, _gear, _previous, _play, _next, _speedButton;
         private Sprite _happy, _encouraging, _scissors;
         private float _width, _height, _boardTop, _boardBottom, _tile, _tileHeight, _pitch;
         private bool _compact;
         private int _lineCount, _copyCount, _arrowCount;
 
-        private void Build(Sprite happy, Sprite encouraging, Action back)
+        private void Build(ApplicationServices services, Sprite happy, Sprite encouraging, Action back)
         {
             _happy = happy;
             _encouraging = encouraging;
@@ -98,7 +98,7 @@ namespace AlgoVenture.Features.Learning
             _ghostNumber = Number(_ghost.transform);
             _ghost.gameObject.SetActive(false);
             BuildFooter();
-            BuildSettings();
+            BuildSettings(services);
             BuildResult(back);
         }
 
@@ -179,26 +179,9 @@ namespace AlgoVenture.Features.Learning
             });
         }
 
-        private RectTransform Modal(string name, out RectTransform overlay)
+        private void BuildSettings(ApplicationServices services)
         {
-            overlay = Rect(_view.Stage, name);
-            Stretch(overlay);
-            overlay.gameObject.AddComponent<Image>().color = new Color32(33, 28, 59, 145);
-            return _view.Art(overlay, name + " panel", "panel", true).rectTransform;
-        }
-
-        private void BuildSettings()
-        {
-            var panel = Modal("Settings", out _settings);
-            Center(panel, 0, 0, 300, 150);
-            Box(_view.Text(panel, "Settings title", "Cài đặt", 25, true).rectTransform, 15, 10, 220, 40);
-            var close = _view.Action(panel, "Close settings", null, "icon-close", HideSettings);
-            Box(RectOf(close), 244, 12, 42, 42);
-            _sound = _view.Action(panel, "Toggle sound", "Âm thanh bật", "icon-sound", ToggleSound);
-            Label(_sound).fontSize = ActionLabelSize;
-            Box(RectOf(_sound), 20, 76, 260, 50);
-            _view.AddLanguageSwitch(panel);
-            _settings.gameObject.SetActive(false);
+            _settings = _view.CreateSettings(services, HideSettings);
         }
 
         private void BuildResult(Action back)
@@ -651,15 +634,6 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].gameObject.SetActive(!_demo);
                 _levels[i].sprite = _view.Sprite(_progress.IsMergeLevelCompleted(i) ? "fill" : "level");
             }
-        }
-
-        private void RenderSound()
-        {
-            bool enabled = _progress.SoundEnabled;
-            Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
-            var icon = _sound.transform.Find("Icon").GetComponent<Image>();
-            icon.sprite = _view.Sprite(enabled ? "icon-sound" : "icon-mute");
-            CenterButtonContent(_sound, icon, 22);
         }
 
         private void RenderSync()

@@ -2,14 +2,14 @@ using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using static AlgoVenture.Features.WorldMap.MapBranchView;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.GameSettingsDialog;
+using static AlgoVenture.UI.ProfileUi;
 
-namespace AlgoVenture.Features.WorldMap
+namespace AlgoVenture.UI
 {
-    internal static class MapVolumeSlider
+    internal static class SettingsVolumeSlider
     {
-        internal static void Add(RectTransform panel, RectTransform sound, TMP_FontAsset heading, TMP_FontAsset body, IAudioService audio)
+        internal static (Slider Slider, TMP_Text Percent) Add(RectTransform panel, RectTransform sound, TMP_FontAsset heading, TMP_FontAsset body, IAudioService audio)
         {
             const float inset = 13;
             float margin = sound.anchoredPosition.x;
@@ -28,16 +28,16 @@ namespace AlgoVenture.Features.WorldMap
             control.gameObject.AddComponent<Image>().color = Color.clear;
             var slider = control.gameObject.AddComponent<Slider>();
 
-            var track = SandboxShape.Outline(control, "Volume track", Pale, Plum, 2, radius: 8);
+            var track = Outline(control, "Volume track", Pale, Plum, 2, radius: 8);
             Box(track.rectTransform, inset - 2, trackY, width - 2 * (inset - 2), 16);
             var fillArea = Rect(track.transform, "Fill area");
             Box(fillArea, 2, 2, width - 2 * inset, 12);
-            var fill = SandboxShape.Surface(fillArea, "Volume fill", Green, radius: 6);
+            var fill = Surface(fillArea, "Volume fill", Green, radius: 6);
             Fill(fill.rectTransform);
 
             var handleArea = Rect(control, "Handle area");
             Box(handleArea, inset, (height - 26) / 2, width - 2 * inset, 26);
-            var handle = SandboxShape.Outline(handleArea, "Volume handle", Gold, Ink, 2, radius: 12);
+            var handle = Outline(handleArea, "Volume handle", Gold, Ink, 2, radius: 12);
             var handleRect = handle.rectTransform;
             handleRect.anchorMin = new Vector2(.5f, 0);
             handleRect.anchorMax = new Vector2(.5f, 1);
@@ -57,6 +57,7 @@ namespace AlgoVenture.Features.WorldMap
                 audio.Volume = value / 100f;
                 percent.text = $"{value:0}%";
             });
+            return (slider, percent);
         }
     }
 }

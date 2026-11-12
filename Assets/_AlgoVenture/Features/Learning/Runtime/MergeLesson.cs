@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.Learning
             _audio.playOnAwake = false;
             foreach (string cue in new[] { "tap", "scan", "retry", "correct", "ui-open", "ui-close", "finish" })
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
-            Build(happy, encouraging, back);
+            Build(services, happy, encouraging, back);
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
             if (mode == LearningMode.Demo)
@@ -364,7 +364,7 @@ namespace AlgoVenture.Features.Learning
         {
             _settings.gameObject.SetActive(true);
             CancelPointer();
-            RenderSound();
+
             Sound("ui-open");
         }
 
@@ -373,18 +373,6 @@ namespace AlgoVenture.Features.Learning
             _settings.gameObject.SetActive(false);
             RenderTiles();
             Sound("ui-close");
-        }
-
-        private void ToggleSound()
-        {
-            try
-            {
-                _progress.SetSoundEnabled(!_progress.SoundEnabled);
-                _gameAudio.Enabled = _progress.SoundEnabled;
-                RenderSound();
-                Sound("tap");
-            }
-            catch (Exception error) { Debug.LogException(error); }
         }
 
         private void Sound(string cue)

@@ -78,7 +78,8 @@ namespace AlgoVenture.Editor
                         Transform frame=Rect(node,"LabelFrame");view.labelFrame=Get<Image>(frame.gameObject);view.labelFrame.sprite=Sprite("Map_Lesson_Label_Normal");view.labelFrame.raycastTarget=true;
                         TMP_Text label=node.GetComponentsInChildren<TMP_Text>(true).FirstOrDefault(t=>t.name!="Number");
                         if(!label)label=Get<TextMeshProUGUI>(Rect(frame,"Label").gameObject);
-                        label.transform.SetParent(frame,false);Stretch(label.transform);label.text=lesson.title;label.fontSize=12;label.raycastTarget=false;view.label=label;
+                        label.transform.SetParent(frame,false);Stretch(label.transform);label.fontSize=12;label.raycastTarget=false;view.label=label;
+                        label.text = string.IsNullOrWhiteSpace(lesson.mapLabel) ? lesson.title : lesson.mapLabel;
                         var number=Get<TextMeshProUGUI>(Rect(diamond,"Number").gameObject);Stretch(number.transform);number.font=label.font;number.fontSize=15;number.color=new Color32(36,26,53,255);number.alignment=TextAlignmentOptions.Center;number.raycastTarget=false;view.number=number;
                         view.openDiamond=Sprite("Map_Lesson_Diamond_Open");view.lockedDiamond=Sprite("Map_Lesson_Diamond_Locked");view.completeDiamond=Sprite("Map_Lesson_Diamond_Complete");
                         view.lockIcon=Sprite("Map_Icon_Lesson_Lock");view.checkIcon=Sprite("Map_Icon_Lesson_Check");view.normalLabel=Sprite("Map_Lesson_Label_Normal");view.selectedLabel=Sprite("Map_Lesson_Label_Selected");

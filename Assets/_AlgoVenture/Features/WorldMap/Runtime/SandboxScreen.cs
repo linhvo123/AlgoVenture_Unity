@@ -1,3 +1,4 @@
+using AlgoVenture.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,7 +7,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 using static AlgoVenture.Features.WorldMap.MapBranchView;
 
 namespace AlgoVenture.Features.WorldMap
@@ -18,7 +19,8 @@ namespace AlgoVenture.Features.WorldMap
         private Action _backAction;
         private RectTransform _host, _stage, _boards, _footer, _challenge;
         private Image _playIcon, _divider;
-        private Button _back, _settings, _reset, _previous, _play, _next, _speedButton;
+        private Button _back, _settings, _gameSettingsButton, _reset, _previous, _play, _next, _speedButton;
+        private GameSettingsDialog _gameSettings;
         private TMP_Text _title, _position;
         private Slider _timeline;
         private SandboxBoard _left, _right;
@@ -54,6 +56,13 @@ namespace AlgoVenture.Features.WorldMap
             _audio = gameObject.AddComponent<AudioSource>(); _audio.playOnAwake = false;
             _stage = Rect(transform, "Sandbox stage");
             _back = Icon(_stage, "Về bản đồ", "back", Close);
+            _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body);
+            _gameSettingsButton = GameSettingsDialog.SettingsButton(_stage, () =>
+            {
+                Pause();
+                Refresh(false);
+                _gameSettings.Show();
+            });
             _title = Text(_stage, _heading, "Sandbox", 32);
             _settings = Button(_stage, "Thiết lập Sandbox", "Thiết lập Sandbox", OpenSettings);
             var settingsIcon = Art(_settings.transform, "Settings icon", "settings"); Box(settingsIcon.rectTransform, 14, 15, 22, 22);
@@ -113,9 +122,14 @@ namespace AlgoVenture.Features.WorldMap
         private void Update()
         {
             if (_host.rect.size != _size) { Layout(); Refresh(false); }
-            if (_modal && Keyboard.current?.escapeKey.wasPressedThisFrame == true) { CancelSettings(); return; }
-            if (!_modal && Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Close(); return; }
-            if (!_playing || _modal) return;
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (_gameSettings.IsOpen) _gameSettings.Hide();
+                else if (_modal) CancelSettings();
+                else Close();
+                return;
+            }
+            if (!_playing || _modal || _gameSettings.IsOpen) return;
             _elapsed += Time.unscaledDeltaTime;
             if (_elapsed < .9f / _speed) return;
             _elapsed = 0; Move(Math.Min(_cursor + 1, Length - 1), true);
@@ -157,6 +171,7 @@ namespace AlgoVenture.Features.WorldMap
             _stage.anchoredPosition = Vector2.zero; _stage.sizeDelta = _size / scale; _stage.localScale = Vector3.one * scale;
             float w = _stage.rect.width, h = _stage.rect.height, margin = narrow ? 14 : 28, top = h < 550 ? 8 : 16;
             Box((RectTransform)_back.transform, margin, top, 50, 50); Box(_title.rectTransform, w / 2 - 90, top, 180, 50); _title.fontSize = narrow ? 25 : 32;
+            Box((RectTransform)_gameSettingsButton.transform, margin + 58, top, 50, 50);
             Box((RectTransform)_settings.transform, w - margin - (narrow ? 50 : 230), top, narrow ? 50 : 230, 50);
             Label(_settings).gameObject.SetActive(!narrow);
             bool shortLandscape = !narrow && h < 520;

@@ -27,10 +27,10 @@ namespace AlgoVenture.Features.Learning
         private Canvas _canvas;
         private RectTransform _host, _board, _guide, _footer, _settings;
         private LessonResultView _result;
-        private Button _back, _restart, _gear, _previous, _play, _next, _speed, _sound, _closeSettings;
+        private Button _back, _restart, _gear, _previous, _play, _next, _speed;
         private TextMeshProUGUI _title, _narration, _clock, _stats, _complexity, _steps, _relation, _ghostNumber;
         private TextMeshProUGUI _instruction, _challengeStatus;
-        private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon, _soundIcon;
+        private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon;
         private Image _focusCorners, _dropOutline;
         private BubbleSort _model;
         private BubbleAttempt _attempt;
@@ -142,31 +142,10 @@ namespace AlgoVenture.Features.Learning
                 Sound("tap");
             });
 
-            _settings = Modal("Settings modal");
-            var settingsPanel = _view.Art(_settings, "Settings panel", "panel", true).rectTransform;
-            Center(settingsPanel, 0, 0, 300, 150);
-            var settingsTitle = _view.Text(settingsPanel, "Settings title", "Cài đặt", 25, true);
-            Box(settingsTitle.rectTransform, 15, 10, 220, 40);
-            _closeSettings = _view.Action(settingsPanel, "Close settings", null, "icon-close", HideSettings);
-            Box(RectOf(_closeSettings), 244, 12, 42, 42);
-            _sound = _view.Action(settingsPanel, "Toggle sound", "Âm thanh bật", "icon-sound", ToggleSound);
-            Label(_sound).fontSize = ActionLabelSize;
-            _soundIcon = _sound.transform.Find("Icon").GetComponent<Image>();
-            Box(RectOf(_sound), 20, 76, 260, 50);
-            _view.AddLanguageSwitch(settingsPanel);
-            _settings.gameObject.SetActive(false);
+            _settings = _view.CreateSettings(_services, HideSettings);
 
             _result = new LessonResultView(_view, _foxHappy, _foxEncouraging,
                 () => StartChallenge(_level), () => StartChallenge(_level + 1), () => { Sound("tap"); back(); });
-        }
-
-        private RectTransform Modal(string name)
-        {
-            var rect = Rect(_view.Stage, name);
-            Stretch(rect);
-            var dim = rect.gameObject.AddComponent<Image>();
-            dim.color = new Color32(33, 28, 59, 145);
-            return rect;
         }
 
         private void StartDemo()
@@ -750,7 +729,6 @@ namespace AlgoVenture.Features.Learning
             if (_demo) RenderDemo();
             _audio.Stop();
             Sound("ui-open");
-            UpdateSoundControl();
             _settings.gameObject.SetActive(true);
             UpdateAttemptPause();
         }
@@ -760,27 +738,6 @@ namespace AlgoVenture.Features.Learning
             _settings.gameObject.SetActive(false);
             UpdateAttemptPause();
             Sound("ui-close");
-        }
-
-        private void ToggleSound()
-        {
-            try
-            {
-                _services.Progress.SetSoundEnabled(!_services.Progress.SoundEnabled);
-                _services.Audio.Enabled = _services.Progress.SoundEnabled;
-                if (_services.Progress.SoundEnabled) Sound("tap");
-                else _audio.Stop();
-                UpdateSoundControl();
-            }
-            catch (Exception error) { Debug.LogException(error); }
-        }
-
-        private void UpdateSoundControl()
-        {
-            bool sound = _services.Progress.SoundEnabled;
-            Label(_sound).text = sound ? "Âm thanh bật" : "Âm thanh tắt";
-            _soundIcon.sprite = _view.Sprite(sound ? "icon-sound" : "icon-mute");
-            CenterButtonContent(_sound, _soundIcon, 22);
         }
 
         private void OnApplicationFocus(bool focused)

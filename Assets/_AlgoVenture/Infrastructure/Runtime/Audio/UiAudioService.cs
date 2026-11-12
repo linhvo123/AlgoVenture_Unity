@@ -20,6 +20,9 @@ namespace AlgoVenture.Infrastructure.Audio
         private bool _enabled = true;
         private float _volume = DefaultVolume;
         private float _saveAt = -1f;
+#if !UNITY_WEBGL || UNITY_EDITOR
+        private MasterAudioGain _masterGain;
+#endif
 
         public bool Enabled
         {
@@ -49,6 +52,10 @@ namespace AlgoVenture.Infrastructure.Audio
         private void Awake()
         {
             _volume = ClampVolume(PlayerPrefs.GetFloat(VolumeKey, DefaultVolume));
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (GetComponentInChildren<AudioListener>() is { } listener && listener)
+                _masterGain = listener.gameObject.AddComponent<MasterAudioGain>();
+#endif
             ApplyVolume();
         }
 
@@ -71,7 +78,13 @@ namespace AlgoVenture.Infrastructure.Audio
             _saveAt = -1;
         }
 
-        private void ApplyVolume() => AudioListener.volume = _enabled ? _volume : 0f;
+        private void ApplyVolume()
+        {
+            AudioListener.volume = _enabled ? _volume : 0f;
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (_masterGain) _masterGain.Gain = 1 + Mathf.InverseLerp(DefaultVolume, 1, _volume);
+#endif
+        }
 
         private static float ClampVolume(float value) => float.IsNaN(value) ? DefaultVolume : Mathf.Clamp01(value);
 

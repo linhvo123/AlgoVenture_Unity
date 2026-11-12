@@ -8,6 +8,7 @@ namespace AlgoVenture.Features.WorldMap
     {
         public string id;
         public string title;
+        public string mapLabel;
         public string branch;
         public string[] prerequisites = Array.Empty<string>();
         public bool hasPlayableContent;

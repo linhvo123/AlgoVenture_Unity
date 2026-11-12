@@ -67,7 +67,7 @@ namespace AlgoVenture.Features.Learning
             _retry = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _waveSound = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
-            _view = new MatrixLessonView((RectTransform)transform, this, heading, body, happy, encouraging, back);
+            _view = new MatrixLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             ResetLesson(launch.Mode == LearningMode.Demo);
         }
@@ -263,15 +263,6 @@ namespace AlgoVenture.Features.Learning
             CancelDrag();
             _view.Settings(open);
             Render();
-        }
-
-        internal void ToggleSound()
-        {
-            bool enabled = !_services.Progress.SoundEnabled;
-            _services.Progress.SetSoundEnabled(enabled);
-            _services.Audio.Enabled = enabled;
-            if (!enabled) _audio.Stop();
-            _view.Sound(enabled);
         }
 
         private void Update()
@@ -572,7 +563,7 @@ namespace AlgoVenture.Features.Learning
             if (_walkTime >= 0) _view.AnimateWalk(_round, _walkBefore, _walkCell, _walkTime);
             _view.DemoTap(_demoTapTime >= 0 ? _demoTapCell : -1, _demoTapTime / DemoTapDuration);
             if (_completionTime >= 0) _view.Wave(_waveCells, _completionTime);
-            _view.Sound(_services.Progress.SoundEnabled);
+
         }
 
         private void Layout()

@@ -1,5 +1,6 @@
 using System;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -153,6 +154,8 @@ namespace AlgoVenture.Features.Learning
                 if(lessonMessage)lessonMessage.text=(request.Mode==LearningMode.Demo?"Demo":"Challenge")+"\nNội dung bài học đang được chuẩn bị.";
             }
             backToMap.onClick.AddListener(Back);
+            var settings = GameSettingsDialog.Create((RectTransform)transform, services, bubbleHeading, bubbleBody);
+            settings.AddCornerButton((RectTransform)transform);
         }
         private async void Back()
         {

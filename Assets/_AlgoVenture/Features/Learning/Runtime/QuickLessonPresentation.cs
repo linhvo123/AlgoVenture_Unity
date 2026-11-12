@@ -26,8 +26,7 @@ namespace AlgoVenture.Features.Learning
         private BubbleLessonView _view;
         private RectTransform _board, _footer, _settings;
         private LessonResultView _result;
-        private Button _back, _gear, _restart, _previous, _play, _next, _speedButton,
-            _sound;
+        private Button _back, _gear, _restart, _previous, _play, _next, _speedButton;
         private TextMeshProUGUI _title, _clock, _feedback, _narration, _stats, _complexity,
             _position, _relation;
         private Image _track, _fill, _playIcon, _nextIcon, _badge, _corners, _pivotCorners;
@@ -137,26 +136,9 @@ namespace AlgoVenture.Features.Learning
             });
         }
 
-        private RectTransform Modal(string name, out RectTransform overlay)
-        {
-            overlay = Rect(_view.Stage, name);
-            Stretch(overlay);
-            overlay.gameObject.AddComponent<Image>().color = new Color32(33, 28, 59, 145);
-            var panel = _view.Art(overlay, name + " panel", "panel", true).rectTransform;
-            overlay.gameObject.SetActive(false);
-            return panel;
-        }
-
         private void BuildModals(Action back)
         {
-            var settings = Modal("Settings", out _settings);
-            Center(settings, 0, 0, 300, 150);
-            Box(_view.Text(settings, "Settings title", "Cài đặt", 25, true).rectTransform, 15, 10, 220, 40);
-            Box(RectOf(_view.Action(settings, "Close settings", null, "icon-close", HideSettings)), 244, 12, 42, 42);
-            _sound = _view.Action(settings, "Toggle sound", "", "icon-sound", ToggleSound);
-            Label(_sound).fontSize = ActionLabelSize;
-            Box(RectOf(_sound), 20, 76, 260, 50);
-            _view.AddLanguageSwitch(settings);
+            _settings = _view.CreateSettings(_services, HideSettings);
 
             _result = new LessonResultView(_view, _happy, _encouraging,
                 () => StartChallenge(_level), () => StartChallenge(_level + 1), back);
@@ -542,7 +524,7 @@ namespace AlgoVenture.Features.Learning
             _audio.Stop();
             _settings.gameObject.SetActive(true);
             _services.Audio.Play(AudioCue.UiOpen);
-            RenderSound();
+
         }
 
         private void HideSettings()
@@ -551,28 +533,6 @@ namespace AlgoVenture.Features.Learning
             _services.Audio.Play(AudioCue.UiClose);
             RenderTiles();
             RenderLines();
-        }
-
-        private void ToggleSound()
-        {
-            try
-            {
-                _services.Progress.SetSoundEnabled(!_services.Progress.SoundEnabled);
-                _services.Audio.Enabled = _services.Progress.SoundEnabled;
-                _audio.Stop();
-                RenderSound();
-                if (_services.Progress.SoundEnabled) _services.Audio.Play(AudioCue.SoundOn);
-            }
-            catch (Exception error) { Debug.LogException(error); }
-        }
-
-        private void RenderSound()
-        {
-            bool enabled = _services.Progress.SoundEnabled;
-            Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
-            var icon = _sound.transform.Find("Icon").GetComponent<Image>();
-            icon.sprite = _view.Sprite(enabled ? "icon-sound" : "icon-mute");
-            CenterButtonContent(_sound, icon, 23);
         }
 
         private void RenderSync()

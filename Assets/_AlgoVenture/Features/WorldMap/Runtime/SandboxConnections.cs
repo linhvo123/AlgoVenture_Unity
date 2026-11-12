@@ -3,7 +3,7 @@ using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using UnityEngine;
-using static AlgoVenture.Features.WorldMap.ProfileUi;
+using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.WorldMap
 {

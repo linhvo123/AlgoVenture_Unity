@@ -25,12 +25,12 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _levels = new Image[3];
         private readonly Sprite[] _bases = new Sprite[3];
         private readonly Sprite[,] _faces = new Sprite[2, 3];
-        private RectTransform _board, _footer, _settings, _settingsPanel, _cursor;
+        private RectTransform _board, _footer, _settings, _cursor;
         private LinkedConstructionWire _links;
         private Image _null, _hand, _ripple, _magnifier, _clickRing, _clickRays, _pulse, _track, _fill;
         private LinkedSearchPointer _searchPointer;
         private Sprite _levelOn, _levelOff, _nullIdle, _nullLit;
-        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton, _sound;
+        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _head, _tail, _nullLabel;
         private Canvas _canvas;
         private Vector2 _size;
@@ -54,7 +54,7 @@ namespace AlgoVenture.Features.Learning
             return label;
         }
 
-        private void Build(Action back, Sprite happy, Sprite encouraging)
+        private void Build(ApplicationServices services, Action back, Sprite happy, Sprite encouraging)
         {
             var stage = _ui.Stage;
             _canvas = stage.GetComponentInParent<Canvas>().rootCanvas;
@@ -154,17 +154,7 @@ namespace AlgoVenture.Features.Learning
             _fill.type = Image.Type.Sliced;
             _fill.pixelsPerUnitMultiplier = 12;
 
-            _settings = Rect(stage.parent, "Cài đặt trò chơi");
-            Stretch(_settings);
-            _settings.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
-            var panel = _settingsPanel = _ui.Art(_settings, "Khung cài đặt", "panel", true).rectTransform;
-            Center(panel, 0, 0, 300, 154);
-            Box(Text(panel, "Tiêu đề", "Cài đặt", 25, true).rectTransform, 16, 13, 214, 45);
-            Box(RectOf(_ui.Action(panel, "Đóng cài đặt", null, "icon-close", () => Settings(false))), 244, 12, 42, 42);
-            _sound = _ui.Action(panel, "Âm thanh", "", null, ToggleSound);
-            Box(RectOf(_sound), 20, 77, 260, 50);
-            _ui.AddLanguageSwitch(panel);
-            _settings.gameObject.SetActive(false);
+            _settings = _ui.CreateSettings(services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, Replay, NextStage, back, "Màn tăng độ khó");
         }
 
@@ -180,7 +170,6 @@ namespace AlgoVenture.Features.Learning
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
-            _settingsPanel.localScale = Vector3.one * scale;
 
             float margin = _portrait ? 12 : 24;
             float top = 12;
@@ -259,7 +248,7 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].gameObject.SetActive(!_demo);
                 _levels[i].sprite = i < _round.Stage ? _levelOn : _levelOff;
             }
-            Label(_sound).text = _progress.SoundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
+
 
             if (_demo)
             {

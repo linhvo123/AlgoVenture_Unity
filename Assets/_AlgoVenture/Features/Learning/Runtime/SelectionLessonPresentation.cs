@@ -17,7 +17,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _levelMarks = new Image[3];
         private RectTransform _board, _guide, _footer, _settings;
         private LessonResultView _result;
-        private Button _back, _restart, _gear, _previous, _play, _next, _speed, _close, _sound;
+        private Button _back, _restart, _gear, _previous, _play, _next, _speed;
         private TextMeshProUGUI _title, _narration, _clock, _instruction, _steps, _complexity, _position, _relation, _ghostNumber;
         private Image _badge, _track, _fill, _playIcon, _ghost, _focusCorners;
         private SortGuideArrow _compare, _swapTop, _swapBottom;
@@ -121,28 +121,9 @@ namespace AlgoVenture.Features.Learning
             });
         }
 
-        private RectTransform Modal(string name)
-        {
-            var rect = Rect(_view.Stage, name);
-            Stretch(rect);
-            rect.gameObject.AddComponent<Image>().color = new Color32(33, 28, 59, 145);
-            return rect;
-        }
-
         private void BuildSettings()
         {
-            _settings = Modal("Settings");
-            var panel = _view.Art(_settings, "Settings panel", "panel", true).rectTransform;
-            Center(panel, 0, 0, 300, 150);
-            var title = _view.Text(panel, "Settings title", "Cài đặt", 25, true);
-            Box(title.rectTransform, 15, 10, 220, 40);
-            _close = _view.Action(panel, "Close settings", null, "icon-close", HideSettings);
-            Box(RectOf(_close), 244, 12, 42, 42);
-            _sound = _view.Action(panel, "Toggle sound", "Âm thanh bật", "icon-sound", ToggleSound);
-            Label(_sound).fontSize = ActionLabelSize;
-            Box(RectOf(_sound), 20, 76, 260, 50);
-            _view.AddLanguageSwitch(panel);
-            _settings.gameObject.SetActive(false);
+            _settings = _view.CreateSettings(_services, HideSettings);
         }
 
         private void BuildResult(Action back)
@@ -334,15 +315,6 @@ namespace AlgoVenture.Features.Learning
                 _levelMarks[i].gameObject.SetActive(!_demo);
                 _levelMarks[i].sprite = _view.Sprite(_progress.IsSelectionLevelCompleted(i) ? "fill" : "level");
             }
-        }
-
-        private void RenderSound()
-        {
-            bool enabled = _progress.SoundEnabled;
-            Label(_sound).text = enabled ? "Âm thanh bật" : "Âm thanh tắt";
-            var icon = _sound.transform.Find("Icon").GetComponent<Image>();
-            icon.sprite = _view.Sprite(enabled ? "icon-sound" : "icon-mute");
-            CenterButtonContent(_sound, icon, 22);
         }
 
         private void ShowResult()

@@ -57,8 +57,8 @@ namespace AlgoVenture.Features.Learning
             _stepSound = Resources.Load<AudioClip>("Bubble/sfx-correct");
             _retrySound = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _winSound = Resources.Load<AudioClip>("Bubble/sfx-finish");
-            _view = new TreeLessonView((RectTransform)transform, this, heading, body, happy, encouraging, back);
-            _view.SoundLabel(services.Progress.SoundEnabled);
+            _view = new TreeLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             StartRound(0, resetClock: true);
         }
@@ -514,20 +514,6 @@ namespace AlgoVenture.Features.Learning
             if (seconds == _seconds) return;
             _seconds = seconds;
             _view.Clock(seconds);
-        }
-
-        internal void ToggleSound()
-        {
-            try
-            {
-                var progress = _services.Progress;
-                progress.SetSoundEnabled(!progress.SoundEnabled);
-                _services.Audio.Enabled = progress.SoundEnabled;
-                if (progress.SoundEnabled) _services.Audio.PlayTap();
-                else _audio.Stop();
-                _view.SoundLabel(progress.SoundEnabled);
-            }
-            catch (Exception error) { Debug.LogException(error); }
         }
 
         private void Sound(AudioClip clip)

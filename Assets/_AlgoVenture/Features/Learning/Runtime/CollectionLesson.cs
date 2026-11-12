@@ -52,10 +52,10 @@ namespace AlgoVenture.Features.Learning
             _errorClip = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _waveClip = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
-            _view = new CollectionLessonView((RectTransform)transform, lesson, heading, body, happy, encouraging,
+            _view = new CollectionLessonView((RectTransform)transform, services, lesson, heading, body, happy, encouraging,
                 Act, Step, TogglePlayback, CycleSpeed, back, () => StartChallenge(_level),
-                () => StartChallenge(_level + 1), ToggleSound);
-            _view.SoundLabel(_progress.SoundEnabled);
+                () => StartChallenge(_level + 1));
+
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
 
             if (mode == LearningMode.Demo)
@@ -428,19 +428,6 @@ namespace AlgoVenture.Features.Learning
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _view.Clock(seconds);
-        }
-
-        private void ToggleSound()
-        {
-            try
-            {
-                _progress.SetSoundEnabled(!_progress.SoundEnabled);
-                _services.Audio.Enabled = _progress.SoundEnabled;
-                if (_progress.SoundEnabled) _services.Audio.PlayTap();
-                else _audio.Stop();
-                _view.SoundLabel(_progress.SoundEnabled);
-            }
-            catch (Exception error) { Debug.LogException(error); }
         }
 
         private void Sound(AudioClip clip)

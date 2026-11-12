@@ -63,12 +63,13 @@ MonoBehaviour:
       - merge
       hasPlayableContent: 1
     - id: matrix
-      title: Row-by-row Traversal
+      title: Row-Major Traversal
       branch: Matrix
       prerequisites: []
       hasPlayableContent: 1
     - id: matrix-transpose
-      title: Matrix Transpose
+      title: Matrix Transposition
+      mapLabel: Transposition
       branch: Matrix
       prerequisites:
       - matrix
@@ -81,7 +82,8 @@ MonoBehaviour:
       - matrix-transpose
       hasPlayableContent: 1
     - id: matrix-bfs
-      title: Grid BFS
+      title: Breadth-First Search
+      mapLabel: BFS
       branch: Matrix
       prerequisites:
       - matrix
@@ -89,7 +91,8 @@ MonoBehaviour:
       - matrix-spiral
       hasPlayableContent: 1
     - id: matrix-dfs
-      title: Grid DFS
+      title: Depth-First Search
+      mapLabel: DFS
       branch: Matrix
       prerequisites:
       - matrix

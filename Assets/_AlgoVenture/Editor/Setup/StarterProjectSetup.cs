@@ -131,7 +131,7 @@ namespace AlgoVenture.Editor
 
         [Serializable] private sealed class Seed { public SeedTopic[] topics; }
         [Serializable] private sealed class SeedTopic { public string id; public string title; public SeedLesson[] lessons; }
-        [Serializable] private sealed class SeedLesson { public string id; public string title; public string branch; public string[] prerequisites; }
+        [Serializable] private sealed class SeedLesson { public string id; public string title; public string mapLabel; public string branch; public string[] prerequisites; }
 
         private static CurriculumCatalog CreateCurriculum()
         {
@@ -142,7 +142,7 @@ namespace AlgoVenture.Editor
             var seed = JsonUtility.FromJson<Seed>(File.ReadAllText(Root + "/Features/WorldMap/Data/CurriculumSeed.json"));
             var result = ScriptableObject.CreateInstance<CurriculumCatalog>();
             result.topics = seed.topics.Select(t => new TopicDefinition { id = t.id, title = t.title,
-                lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, branch = l.branch, prerequisites = l.prerequisites,
+                lessons = t.lessons.Select(l => new LessonDefinition { id = l.id, title = l.title, mapLabel = l.mapLabel, branch = l.branch, prerequisites = l.prerequisites,
                     hasPlayableContent = l.id is "linked-list" or LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId
                         or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId
                         or "linear" or "binary" or "bubble" or "selection" or "insertion" or "merge" or "quick" or "matrix"
@@ -160,7 +160,9 @@ namespace AlgoVenture.Editor
             audioSource.playOnAwake = false;
             audioSource.spatialBlend = 0;
             audioSource.volume = 1;
-            root.AddComponent<AudioListener>();
+            var listener = new GameObject("Game Audio Listener");
+            listener.transform.SetParent(root.transform, false);
+            listener.AddComponent<AudioListener>();
             var sound = root.AddComponent<UiAudioService>();
             Assign(sound, "uiSource", audioSource);
             string[] fields = { "tap", "islandSelect", "locked", "uiOpen", "uiClose", "soundOn" };
@@ -246,8 +248,6 @@ namespace AlgoVenture.Editor
             TMP_Text details = Label(panel, "TopicDetails", "", 32, 440);
             details.alignment = TextAlignmentOptions.TopLeft;
             Assign(flow, "details", details);
-            Button sound = Button(panel, "Sound", "Âm thanh: Bật", 92, false);
-            Assign(flow, "sound", sound); Assign(flow, "soundLabel", sound.GetComponentInChildren<TMP_Text>());
             Assign(flow, "home", Button(panel, "Home", "Về trang chủ", 112));
             Assign(flow, "catalog", curriculum);
             return root;

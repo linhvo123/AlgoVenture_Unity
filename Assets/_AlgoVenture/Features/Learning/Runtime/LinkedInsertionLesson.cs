@@ -71,7 +71,7 @@ namespace AlgoVenture.Features.Learning
             _wrongSound = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _waveSound = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _finishSound = Resources.Load<AudioClip>("Bubble/sfx-finish");
-            Build(back, happy, encouraging);
+            Build(services, back, happy, encouraging);
             _progress.Changed += SyncResult;
             if (_account != null) _account.SyncChanged += SyncResult;
             Begin(_progress.NextLinkedStage(_lessonId), launch.Mode == LearningMode.Demo);
@@ -362,18 +362,6 @@ namespace AlgoVenture.Features.Learning
             _settings.gameObject.SetActive(open);
             if (open) Suspend();
             Render();
-        }
-
-        private void ToggleSound()
-        {
-            try
-            {
-                _progress.SetSoundEnabled(!_progress.SoundEnabled);
-                _gameAudio.Enabled = _progress.SoundEnabled;
-                if (!_gameAudio.Enabled) _audio.Stop();
-                Render();
-            }
-            catch (Exception error) { Debug.LogWarning(error.GetType().Name); }
         }
 
         private void Sound(AudioClip clip)
