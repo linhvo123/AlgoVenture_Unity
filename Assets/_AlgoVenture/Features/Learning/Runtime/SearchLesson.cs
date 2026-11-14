@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed partial class SearchLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private const float IntroDuration = 6.6f;
         private const float LiftEnd = .55f, TurnDuration = .3f, CoverStart = 2.05f, ReturnEnd = 2.75f;
         private const float GatherEnd = 3.45f, CutEnd = 4.35f, ShuffleEnd = 5.45f;
@@ -40,7 +41,7 @@ namespace AlgoVenture.Features.Learning
 
         private bool Linear => _kind == SearchKind.Linear;
         private bool Intro => !_demo && _intro < IntroDuration;
-        private bool Paused => !_focused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf;
         private bool CanTap => !_demo && _challengeStatus == null && !Paused && !Intro && !_timeout && !_round.Finished && !_wrongBound.HasValue;
         private bool CanMove => CanTap && _round.HasBoundaryMove;
         private SearchDemoFrame Frame => _frames[_frame];
@@ -50,6 +51,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _account = services.Account;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _kind = launch.LessonId == "linear" ? SearchKind.Linear : SearchKind.Binary;
@@ -138,6 +140,7 @@ namespace AlgoVenture.Features.Learning
             _demo = _auto = _timeout = _resultShown = _reportSync = _saveError = false;
             _level = level;
             _round = round;
+            _telemetry.Begin(round.LessonId, level, 1, _assignmentId, attempt, new { values = round.Values, target = round.Target }, serverIssued: _account?.IsSignedIn == true && level == 2);
             _attempt = attempt;
             _actions.Clear();
             _clockSecond = -1;
@@ -188,6 +191,7 @@ namespace AlgoVenture.Features.Learning
             if (_elapsed >= TimeLimit)
             {
                 _timeout = true;
+                _telemetry.End("timed_out");
                 HideGhost();
                 Play(_wrong);
                 ShowResult();
@@ -244,7 +248,12 @@ namespace AlgoVenture.Features.Learning
             }
 
             int previousCursor = _round.Cursor;
-            switch (_round.Tap(index))
+            var outcome = _round.Tap(index);
+            string action = outcome == SearchAction.Reveal && (!Linear || previousCursor == _round.Cursor) ? "reveal"
+                : Linear ? index == previousCursor && outcome is SearchAction.Found or SearchAction.Missed ? "claim" : "scan" : "choose-middle";
+            if (outcome != SearchAction.Ignored) _telemetry.Action(action, index, null,
+                outcome is SearchAction.Reveal or SearchAction.Compare or SearchAction.Found, new { outcome = outcome.ToString() });
+            switch (outcome)
             {
                 case SearchAction.Reveal:
                     if (Linear && previousCursor != _round.Cursor) RecordAction("scan", index);
@@ -291,7 +300,9 @@ namespace AlgoVenture.Features.Learning
         private void MoveBoundary(SearchBound bound, int index)
         {
             if (!CanMove) return;
-            switch (_round.Move(bound, index))
+            var outcome = _round.Move(bound, index);
+            if (outcome != SearchAction.Ignored) _telemetry.Action(bound == SearchBound.Left ? "move-left" : "move-right", index, null, outcome == SearchAction.Move);
+            switch (outcome)
             {
                 case SearchAction.Move:
                     RecordAction(bound == SearchBound.Left ? "move-left" : "move-right", index);
@@ -318,6 +329,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            _telemetry.End("completed");
             bool signedIn = _account?.IsSignedIn == true;
             try
             {

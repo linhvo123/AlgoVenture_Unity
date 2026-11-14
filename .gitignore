@@ -77,3 +77,6 @@ __pycache__/
 /credentials.json
 /secrets.json
 
+
+# Local integration fixtures and test tooling
+/.runtime/

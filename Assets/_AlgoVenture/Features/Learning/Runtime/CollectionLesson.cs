@@ -10,6 +10,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class CollectionLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private const float TimeLimit = 300;
         private const float DemoApproachDuration = .36f;
         private const float DemoReadingPause = 1.6f;
@@ -36,7 +37,7 @@ namespace AlgoVenture.Features.Learning
         private float _elapsed, _motion, _demoDelay, _wave = -1;
         private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
         private bool _focused = true, _background;
-        private bool Paused => !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool Queue => CollectionExercise.IsQueue(_lesson);
         private float WaveDuration => .25f + (_state.Size - 1) * .075f;
 
@@ -44,6 +45,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back, string assignmentId, string title)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
             _lesson = lesson;
             _assignmentId = assignmentId;
@@ -117,6 +119,8 @@ namespace AlgoVenture.Features.Learning
             _level = level;
             _attemptId = attemptId;
             _deck = deck;
+            bool issued = _services.Account?.IsSignedIn == true && (level == 2 || _assignmentId != null);
+            _telemetry.Begin(CollectionExercise.LessonId(_lesson), issued ? 2 : level, 1, _assignmentId, attemptId, new { input = deck }, serverIssued: issued);
             _actions.Clear();
             _state = new CollectionExercise(_lesson, _deck.Length);
             _action = null;
@@ -165,6 +169,7 @@ namespace AlgoVenture.Features.Learning
                 if (_elapsed >= TimeLimit)
                 {
                     _ended = true;
+                    _telemetry.End("timed_out");
                     _action = null;
                     _audio.Stop();
                     Sound(_errorClip);
@@ -223,6 +228,7 @@ namespace AlgoVenture.Features.Learning
         {
             _action = action;
             _wrong = CollectionExercise.IsRemoval(action) && _state.RejectsRemoval;
+            if (!_demo) _telemetry.Action(CollectionExercise.IsPeek(action) ? "peek" : action.ToString().ToLowerInvariant(), _state.CardIndex(action), null, !_wrong, new { repeatedRead = CollectionExercise.IsPeek(action) && _state.EndWasRead });
             _motion = _demo ? -DemoApproachDuration / MotionDuration(action) : 0;
             RenderBoard();
             if (_demo) return;
@@ -250,6 +256,7 @@ namespace AlgoVenture.Features.Learning
             int steps = _state.Steps;
             int index = _state.CardIndex(action);
             _state.Apply(action);
+
             if (!_demo && _state.Steps > steps)
                 _actions.Add(new GameplayAction { Action = CollectionExercise.IsPeek(action) ? "peek" : action.ToString().ToLowerInvariant(), Index = index });
             _action = null;
@@ -276,6 +283,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            _telemetry.End("completed");
             try
             {
                 var account = _services.Account;

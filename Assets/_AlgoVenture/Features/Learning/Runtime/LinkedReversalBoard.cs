@@ -183,6 +183,8 @@ namespace AlgoVenture.Features.Learning
                 : new Move(_selection, key < 0 ? null : key);
             ClearInput();
             var attempt = _reversal.Try(move);
+            _telemetry.Action(move.Card.HasValue ? "pointer" : "link", move.Card.HasValue ? (int)move.Card.Value : move.Source,
+                move.Target ?? 0, attempt.Error == null, new { reason = attempt.Error });
             if (attempt.Error != null)
             {
                 _lossTime = 0;

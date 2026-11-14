@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class GraphLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private enum Activity { Idle, Visit, Reject, Relax, Celebrate }
         private const float Limit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
@@ -52,7 +53,7 @@ namespace AlgoVenture.Features.Learning
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
             _services.Progress.LessonDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
-        private bool Paused => !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
             ? GraphLessonView.MemoryDuration(_frame, _demoFrames[_cursor - 1]) : 0;
@@ -64,6 +65,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _lesson = lesson;
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             _audio = gameObject.AddComponent<AudioSource>();
@@ -140,6 +142,12 @@ namespace AlgoVenture.Features.Learning
                 if (IsDijkstra) _dijkstra = new DijkstraExercise(board);
                 else _traversal = new GraphTraversalExercise(board, DepthFirst);
             }
+            var snapshotBoard = IsBasics ? _roads.Board : IsDijkstra ? _dijkstra.Board : _traversal.Board;
+            var edges = IsBasics
+                ? snapshotBoard.Vertices.SelectMany(v => snapshotBoard.Vertices.Where(w => v.Id < w.Id).Select(w => new { from = v.Id - 'A', to = w.Id - 'A', weight = _roads.RoadCost(v.Id, w.Id) })).Where(edge => edge.weight > 0).ToArray()
+                : snapshotBoard.Edges.Select(edge => new { from = edge.From - 'A', to = edge.To - 'A', weight = edge.Weight }).ToArray();
+            _telemetry.Begin(GraphLessonData.LessonId(_lesson), level, 1, _assignmentId, attempt, new { edges, budget = IsBasics ? _roads.Budget : 0 },
+                serverIssued: _services.Account?.IsSignedIn == true && (level == 2 || _assignmentId != null));
             ClearWire();
             _view.Sync("");
             _view.HideResult();
@@ -170,6 +178,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     _activity = Activity.Idle;
                     _ended = _timeout = true;
+                    _telemetry.End("timed_out");
                     ClearWire();
                     Render();
                     Sound(_retryClip);
@@ -238,6 +247,7 @@ namespace AlgoVenture.Features.Learning
             _moving = id;
             if (IsTraversal)
             {
+                _telemetry.Action("visit", id - 'A', null, id == _traversal.Next);
                 if (id != _traversal.Next) { Reject(""); return; }
                 _route = _traversal.RouteTo(id);
                 _visitBefore = ChallengeFrame();
@@ -248,7 +258,9 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            if (!_dijkstra.TrySettle(id))
+            bool settled = _dijkstra.TrySettle(id);
+            _telemetry.Action("settle", id - 'A', null, settled);
+            if (!settled)
             {
                 string message = _dijkstra.Settled.Contains(id) ? "Đã chốt" :
                     _dijkstra.Distance.ContainsKey(id) ? "Thử lại" : "Chưa có đường";
@@ -296,7 +308,11 @@ namespace AlgoVenture.Features.Learning
 
         internal void Edge(string id)
         {
-            if (!IsBasics || !CanAct || !_roads.Remove(id)) return;
+            if (!IsBasics || !CanAct) return;
+            bool removed = _roads.Remove(id);
+            int from = Math.Min(id[0], id[1]) - 'A', to = Math.Max(id[0], id[1]) - 'A';
+            _telemetry.Action("build", to * (to - 1) / 2 + from, null, removed ? "undone" : "rejected", new { gesture = "remove" });
+            if (!removed) return;
             _selected = '\0';
             _roadEdge = null;
             if (_roads.Finished) StartWin();
@@ -306,7 +322,10 @@ namespace AlgoVenture.Features.Learning
         private void Connect(char from, char to)
         {
             _selected = '\0';
-            if (_roads.Connect(from, to))
+            bool connected = _roads.Connect(from, to);
+            int a = Math.Min(from, to) - 'A', b = Math.Max(from, to) - 'A';
+            _telemetry.Action("build", b * (b - 1) / 2 + a, null, connected);
+            if (connected)
             {
                 _roadEdge = from < to ? string.Concat(from, to) : string.Concat(to, from);
                 _roadElapsed = 0;
@@ -353,6 +372,7 @@ namespace AlgoVenture.Features.Learning
 
         private void StartWin()
         {
+            _telemetry.End("completed");
             _won = true;
             Animate(Activity.Celebrate);
             Sound(_finishClip);

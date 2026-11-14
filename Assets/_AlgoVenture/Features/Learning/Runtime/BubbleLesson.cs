@@ -222,6 +222,7 @@ namespace AlgoVenture.Features.Learning
             if (signedIn)
             {
                 _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _level, input);
+                _attempt.OwnerUserId = _services.Account.AccountId;
                 if (_assignmentId != null)
                 {
                     _attempt.Log.AssignmentId = _assignmentId;
@@ -589,6 +590,7 @@ namespace AlgoVenture.Features.Learning
             int other = _items[target].Id;
             var outcome = _attempt?.Move(_model, id, target, inputMethod, ElapsedMs) ?? _model.Move(id, target);
             if (outcome == BubbleMoveResult.Ignored) return;
+            CheckpointAttempt();
             bool wrong = outcome == BubbleMoveResult.Incorrect;
             StartFlight(id, other, from, target, wrong);
             RenderTiles();
@@ -699,6 +701,24 @@ namespace AlgoVenture.Features.Learning
             _attemptPaused = Paused;
             string reason = _attemptPaused ? !_focused || _applicationPaused ? "hidden" : "settings" : null;
             _attempt.RecordLifecycle(_attemptPaused ? "pause" : "resume", ElapsedMs, reason);
+            CheckpointAttempt();
+        }
+
+        private void CheckpointAttempt()
+        {
+            if (_attempt?.Log.Events.Count is not > 0) return;
+            try
+            {
+                _services.Account.Queue(_attempt);
+                if (_attempt.Log.Events.Count >= 1900)
+                {
+                    _finished = true;
+                    EndAttempt("abandoned", "restart");
+                    _result.Show("Bắt đầu lượt mới", _elapsed, 0, false,
+                        note: "Lượt chơi quá dài. Nhật ký đã được giữ lại. Bấm Chơi lại để tiếp tục.");
+                }
+            }
+            catch (Exception error) { Debug.LogWarning("Could not checkpoint Bubble attempt (" + error.GetType().Name + ")."); }
         }
 
         private void RenderLevelMarks()
@@ -797,9 +817,15 @@ namespace AlgoVenture.Features.Learning
             RenderTiles();
         }
 
+        private void OnApplicationQuit()
+        {
+            if (_services != null) EndAttempt(_model?.Finished == true ? "completed" : "abandoned", _model?.Finished == true ? null : "leave");
+        }
+
         private void OnDestroy()
         {
             if (_services == null) return;
+            EndAttempt(_model?.Finished == true ? "completed" : "abandoned", _model?.Finished == true ? null : "leave");
             _services.Progress.Changed -= RenderLevelMarks;
             if (_services.Account != null) _services.Account.SyncChanged -= RenderAccountResult;
         }

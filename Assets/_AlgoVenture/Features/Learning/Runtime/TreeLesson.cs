@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class TreeLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedNames = { "1x", "1.5x", "2x" };
@@ -47,7 +48,7 @@ namespace AlgoVenture.Features.Learning
         internal TreeLessonKind Kind => _lesson;
         internal bool Traversal => _lesson is TreeLessonKind.Dfs or TreeLessonKind.Bfs;
         private bool FinalRound => _round + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
-        private bool Paused => _challengeStatus != null || !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || _challengeStatus != null || !_focused || _background || _view.SettingsOpen;
         private bool CanInteract => _challengeStatus == null && !_demo && !_ended && !_move.HasValue;
         private bool CanAct => CanInteract && !Paused && !_services.Navigation.IsLoading;
 
@@ -55,6 +56,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartCourse());
             _timeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _lesson = lesson;
             _id = request.LessonId;
@@ -74,6 +76,7 @@ namespace AlgoVenture.Features.Learning
         private async void StartCourse()
         {
             if (_challengeRequest != null) return;
+            _telemetry.End("abandoned", "restart");
             _actions.Clear();
             foreach (var actions in _workActions) actions.Clear();
             _issuedRounds = null;
@@ -99,6 +102,7 @@ namespace AlgoVenture.Features.Learning
                     if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
                     _attempt = attempt;
                     _challengeStatus = null;
+                    BeginTelemetry();
                     Render();
                 }
                 else
@@ -128,12 +132,31 @@ namespace AlgoVenture.Features.Learning
             ? TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed))
             : TreeLessonRound.CreateIssued(_lesson, _round, _issuedRounds[_round]);
 
+        private object TelemetrySnapshot() => Traversal
+            ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = _lesson == TreeLessonKind.Bfs, sizes = _lesson == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 }, roundIndex = _round, nodes = _state.Nodes }
+            : new { rounds = _issuedRounds, roundIndex = _round, currentRound = new { nodes = _state.Nodes, tasks = IsBasics ? Array.Empty<int>() : _state.Supply, layoutSlots = _state.LayoutSlots.ToArray() } };
+
+        private void BeginTelemetry()
+        {
+            _telemetry.Begin(_id, 2, 1, _assignmentId, _attempt, TelemetrySnapshot(), _demo, serverIssued: true);
+            if (!Traversal) _telemetry.Action("round", _round, null, true);
+        }
+
         private void StartRound(int round, bool resetClock)
         {
             _audio.Stop();
             _round = round;
             _seed = UnityEngine.Random.Range(0, int.MaxValue);
             _state = NewState();
+            if (_attempt != Guid.Empty)
+            {
+                if (resetClock) BeginTelemetry();
+                else
+                {
+                    _telemetry.Stage(TelemetrySnapshot());
+                    if (!Traversal) _telemetry.Action("round", _round, null, true);
+                }
+            }
             _move = null;
             _transfer = null;
             _autoplay = _motionPaused = _demoAnimating = _ended = _timeout = _syncQueued = false;
@@ -184,6 +207,7 @@ namespace AlgoVenture.Features.Learning
                 if (_elapsed >= _timeLimit)
                 {
                     _ended = _timeout = true;
+                    _telemetry.End("timed_out");
                     _move = null;
                     _transfer = null;
                     CancelDrag();
@@ -300,6 +324,10 @@ namespace AlgoVenture.Features.Learning
             _dropPoint = dropPoint;
             _motion = 0;
             _accepted = _state.Accepts(move);
+            string action = move.Kind switch { TreeMoveKind.Visit => "visit", TreeMoveKind.Place => IsBasics ? "node" : "insert", TreeMoveKind.Label => "label", TreeMoveKind.Remove => "remove", _ => "replace" };
+            int index = move.Kind == TreeMoveKind.Replace ? move.Item : move.Slot;
+            int? target = Traversal ? _round : move.Kind == TreeMoveKind.Replace ? move.Slot : move.Kind is TreeMoveKind.Place or TreeMoveKind.Label ? move.Item : (int?)null;
+            _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round });
             _transfer = Traversal && _accepted ? new TreeLessonView.TraversalTransfer(_state, move, dropPoint.HasValue) : null;
             _route = move.Kind == TreeMoveKind.Visit ? BinaryTreeSlots.Route(Math.Max(0, _state.Cursor), move.Slot) : Array.Empty<int>();
             _feedback = _accepted ? null : Error(move);
@@ -394,6 +422,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            _telemetry.End("completed");
             try
             {
                 var account = _services.Account;

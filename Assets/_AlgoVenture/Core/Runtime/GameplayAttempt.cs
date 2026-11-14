@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+
+namespace AlgoVenture.Core
+{
+    // The owner is a local queue boundary, never sent as trusted authentication.
+    public sealed class GameplayAttempt
+    {
+        public string OwnerUserId { get; set; }
+        public string ClientAttemptId { get; set; }
+        public GameplayAttemptLog Log { get; set; }
+    }
+
+    public sealed class GameplayAttemptLog
+    {
+        public int SchemaVersion { get; set; } = 1;
+        public string EngineVersion { get; set; } = "gameplay-v1";
+        public string LessonId { get; set; }
+        public string Mode { get; set; } = "play";
+        public string Source { get; set; } = "map";
+        public string AssignmentId { get; set; }
+        public string ServerChallengeId { get; set; }
+        public string Difficulty { get; set; }
+        public int Stage { get; set; } = 1;
+        public string StartedAt { get; set; }
+        public JToken InputSnapshot { get; set; }
+        public List<GameplayAttemptEvent> Events { get; set; } = new();
+    }
+
+    public sealed class GameplayAttemptEvent
+    {
+        public string EventId { get; set; }
+        public int Sequence { get; set; }
+        public string Kind { get; set; }
+        public string OccurredAt { get; set; }
+        public int ElapsedMs { get; set; }
+        public string Action { get; set; }
+        public int? Index { get; set; }
+        public int? Target { get; set; }
+        // Describes the client's feedback, never server verification or AI truth.
+        public string ClientOutcome { get; set; }
+        public string Reason { get; set; }
+        public JToken Details { get; set; }
+        public JToken InputSnapshot { get; set; }
+    }
+
+    /// <summary>Append-only actual input history. Every append persists a full, immutable snapshot.</summary>
+    public sealed class GameplayAttemptRecorder
+    {
+        private readonly Action<GameplayAttempt> _persist;
+        private readonly Func<DateTime> _utcNow;
+        private readonly Func<int> _elapsed;
+        private bool _paused, _ended, _dirty;
+        public GameplayAttempt Attempt { get; }
+        public bool Ended => _ended;
+
+        public GameplayAttemptRecorder(string owner, string lesson, int difficulty, int stage, string assignment,
+            Guid? challenge, object input, Action<GameplayAttempt> persist, Func<int> elapsed,
+            Func<DateTime> utcNow = null, bool persistImmediately = true)
+        {
+            if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(lesson))
+                throw new ArgumentException("An authenticated owner and lesson are required.");
+            _persist = persist ?? throw new ArgumentNullException(nameof(persist));
+            _elapsed = elapsed ?? throw new ArgumentNullException(nameof(elapsed));
+            _utcNow = utcNow ?? (() => DateTime.UtcNow);
+            Attempt = new GameplayAttempt
+            {
+                OwnerUserId = owner, ClientAttemptId = Guid.NewGuid().ToString("D"),
+                Log = new GameplayAttemptLog
+                {
+                    LessonId = lesson, AssignmentId = assignment, Source = assignment == null ? "map" : "classroom",
+                    ServerChallengeId = challenge.HasValue && challenge.Value != Guid.Empty ? challenge.Value.ToString("D") : null,
+                    Difficulty = difficulty <= 0 ? "easy" : difficulty == 1 ? "medium" : "hard",
+                    Stage = Math.Max(1, stage), StartedAt = _utcNow().ToString("O"),
+                    InputSnapshot = Snapshot(input ?? new { })
+                }
+            };
+            Append("started", persist: persistImmediately);
+        }
+
+        public void Action(string action, int? index, int? target, string outcome, object details = null)
+        {
+            if (_ended) return;
+            if (outcome is not ("accepted" or "rejected" or "undone")) throw new ArgumentException("Invalid client outcome.");
+            Append("action", action, index, target, outcome, details: details);
+        }
+
+        public void Stage(object snapshot) { if (!_ended) Append("stage", inputSnapshot: snapshot); }
+
+        public void Pause(bool paused, string reason = null)
+        {
+            if (_ended || paused == _paused) return;
+            _paused = paused;
+            Append(paused ? "pause" : "resume", reason: reason);
+        }
+
+        public void End(string kind, string reason = null)
+        {
+            if (_ended) return;
+            if (kind is not ("completed" or "abandoned" or "timed_out")) throw new ArgumentException("Invalid terminal event.");
+            _ended = true;
+            Append(kind, reason: reason);
+        }
+
+        private void Append(string kind, string action = null, int? index = null, int? target = null,
+            string outcome = null, string reason = null, object details = null, object inputSnapshot = null, bool persist = true)
+        {
+            int previous = Attempt.Log.Events.Count == 0 ? 0 : Attempt.Log.Events[^1].ElapsedMs;
+            Attempt.Log.Events.Add(new GameplayAttemptEvent
+            {
+                EventId = Guid.NewGuid().ToString("D"), Sequence = Attempt.Log.Events.Count + 1,
+                Kind = kind, OccurredAt = _utcNow().ToString("O"), ElapsedMs = Math.Max(previous, _elapsed()),
+                Action = action, Index = index, Target = target, ClientOutcome = outcome, Reason = reason,
+                Details = details == null ? null : Snapshot(details),
+                InputSnapshot = inputSnapshot == null ? null : Snapshot(inputSnapshot)
+            });
+            _dirty = true;
+            if (persist) Flush();
+        }
+
+        public void Flush()
+        {
+            if (!_dirty) return;
+            _persist(Attempt);
+            _dirty = false;
+        }
+
+        private static JToken Snapshot(object value) => value is JToken token ? token.DeepClone() : JToken.FromObject(value, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings
+            { ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver() }));
+    }
+}

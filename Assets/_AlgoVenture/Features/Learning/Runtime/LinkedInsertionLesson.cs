@@ -10,6 +10,7 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedInsertionLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private const float LossDuration = 3.3f, WaveGap = .15f, WavePulse = .52f;
         private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
@@ -38,7 +39,7 @@ namespace AlgoVenture.Features.Learning
         private bool _dragging;
         private Vector2 _dragPoint;
 
-        private bool Paused => _challenge.Status != null || !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _appPaused || _settings.gameObject.activeSelf;
         private bool IsDeletion => _lessonId == LinkedInsertion.DeletionLessonId;
         private bool IsReversal => _lessonId == LinkedReversal.LessonId;
         private int Stage => IsReversal ? _reversal.Values.Count - 2 : _round.Stage;
@@ -64,6 +65,7 @@ namespace AlgoVenture.Features.Learning
             _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(Stage));
             _lessonId = launch.LessonId;
             _assignment = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, TitleFor(_lessonId));
@@ -94,6 +96,10 @@ namespace AlgoVenture.Features.Learning
                 _frames = demo ? LinkedInsertion.Demo(stage, IsDeletion) : null;
             }
             _attempt = attempt;
+            object snapshot = IsReversal
+                ? new { stage, values = _reversal.Values, head = _reversal.Head, links = _reversal.Values.ToDictionary(value => value, value => _reversal.Link(value)) }
+                : new { stage, values = _round.Slots, head = _round.Head, supply = _round.Supply, removalTargets = _round.RemovalTargets, links = _round.Slots.ToDictionary(value => value, value => _round.Destination(value)) };
+            _telemetry.Begin(_lessonId, stage - 1, stage, _assignment, attempt, snapshot, demo, serverIssued: true);
             _playing = _demoPaused = _timedOut = _queued = false;
             _step = _mistakes = _waveNote = 0;
             _elapsed = _frameTime = _waveTime = _lossTime = 0;
@@ -151,6 +157,7 @@ namespace AlgoVenture.Features.Learning
                 if (_elapsed >= _timeLimit)
                 {
                     _timedOut = true;
+                    _telemetry.End("timed_out");
                     _rejectedEdit = default;
                     _reversalRejected = null;
                     ClearInput();
@@ -233,7 +240,9 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanEdit) return;
             ClearInput();
-            if (!_round.Place(value, slot))
+            bool accepted = _round.Place(value, slot);
+            _telemetry.Action("place", value, slot, accepted);
+            if (!accepted)
             {
                 Reject();
                 return;
@@ -249,6 +258,7 @@ namespace AlgoVenture.Features.Learning
             if (!CanEdit) return;
             ClearInput();
             var edit = _round.Connect(source, value);
+            _telemetry.Action("connect", source, value ?? 0, edit.Changed, new { reason = edit.Error });
             if (edit.Error != null)
             {
                 _rejectedEdit = edit;
@@ -306,12 +316,13 @@ namespace AlgoVenture.Features.Learning
             {
                 if (IsDeletion) DropIntoBin();
                 else if (_hoverGap >= 0) Place(_selection, _hoverGap, _dragPoint);
-                else { ClearInput(); Reject(); }
+                else { _telemetry.Action("place", _selection, -1, false, new { reason = "outside-drop-zone" }); ClearInput(); Reject(); }
             }
             else if (FindLinkTarget(_dragPoint, out var value))
                 Connect(_selection, value);
             else
             {
+                _telemetry.Action("connect", _selection, null, false, new { reason = "outside-drop-zone" });
                 ClearInput();
                 Reject();
             }
@@ -336,6 +347,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
+            _telemetry.End("completed");
             Sound(_finishSound);
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
             var values = IsReversal ? _reversal.Values.Reverse() : _round.Slots;

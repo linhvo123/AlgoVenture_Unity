@@ -45,8 +45,8 @@ namespace AlgoVenture.Tests
             Assert.That(initialTiles, Is.EqualTo(7));
             ButtonNamed("Settings").onClick.Invoke();
             yield return null;
-            Assert.That(ButtonNamed("Close settings").gameObject.activeInHierarchy, Is.True);
-            ButtonNamed("Close settings").onClick.Invoke();
+            Assert.That(ButtonNamed("Close").gameObject.activeInHierarchy, Is.True);
+            ButtonNamed("Close").onClick.Invoke();
             ButtonNamed("Replay challenge").onClick.Invoke();
             yield return null;
             Assert.That(VisibleTiles(), Is.EqualTo(initialTiles));

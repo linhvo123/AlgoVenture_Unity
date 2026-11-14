@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class SelectionLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private readonly SortLessonChallenge _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float FlightDuration = .55f;
@@ -35,7 +36,7 @@ namespace AlgoVenture.Features.Learning
         private float _elapsed, _flight, _frameTime, _wave = -1;
         private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync;
         private bool _focused = true, _background;
-        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanAct => !_demo && !_finished && !Paused && _movingA < 0 && !_model.Finished;
         private bool DemoComplete => Frame.Kind == SelectionStepKind.Finished;
 
@@ -43,6 +44,7 @@ namespace AlgoVenture.Features.Learning
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Selection");
             _audio = gameObject.AddComponent<AudioSource>();
@@ -75,6 +77,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
+            _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input },
+                serverIssued: _services.Account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
             _audio.Stop();
             _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = false;
             _level = level;
@@ -294,6 +298,7 @@ namespace AlgoVenture.Features.Learning
             int from = _model.IndexOf(id);
             int other = _items[target].Id;
             SelectionPlacement result = _model.Place(id, target);
+            if (result != SelectionPlacement.Ignored) _telemetry.Action("select", id, target, result == SelectionPlacement.Correct, new { target, drag });
             if (result == SelectionPlacement.Ignored) return;
             bool correct = result == SelectionPlacement.Correct;
             if (correct)
@@ -352,6 +357,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Win()
         {
+            _telemetry.End("completed");
             if (_finished) return;
             _finished = true;
             StartWave();
@@ -384,6 +390,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
+            _telemetry.End("timed_out");
             _finished = _timedOut = true;
             _movingA = -1;
             CancelSelection();

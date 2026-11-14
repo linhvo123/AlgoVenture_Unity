@@ -137,6 +137,7 @@ namespace AlgoVenture.Features.Learning
             if (!CanEdit) return;
             ClearInput();
             var edit = _round.Discard(value);
+            _telemetry.Action("discard", value, null, edit.Changed, new { reason = edit.Error });
             if (edit.Error != null)
             {
                 Reject();

@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class InsertionLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private readonly SortLessonChallenge _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .34f;
@@ -34,7 +35,7 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _grab, _lastSize;
         private float _elapsed, _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
         private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
-        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
         private bool Centered => _centerProgress >= CenterTime;
 
@@ -44,6 +45,7 @@ namespace AlgoVenture.Features.Learning
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
             _progress = services.Progress;
             _account = services.Account;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -70,6 +72,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
+            _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input },
+                serverIssued: _account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
             _level = level;
@@ -216,7 +220,11 @@ namespace AlgoVenture.Features.Learning
             if (!CanMove || (target == null && _drag >= 0)) return;
             CapturePositions();
             string action = !_state.Key.HasValue ? "lift" : _state.NeedsShift ? "shift" : "insert";
+            var previous = _challenge.Actions.Count > 0 ? _challenge.Actions[^1] : null;
             var outcome = _state.Move(id, target);
+            if (outcome != InsertionMoveResult.Ignored)
+                _telemetry.Action(outcome == InsertionMoveResult.Undone ? previous?.Action ?? action : action, id, target,
+                    outcome == InsertionMoveResult.Undone ? "undone" : outcome == InsertionMoveResult.Applied ? "accepted" : "rejected", new { target });
             if (outcome == InsertionMoveResult.Applied)
                 _challenge.Actions.Add(new GameplayAction { Action = action, Index = id });
             else if (outcome == InsertionMoveResult.Undone)
@@ -319,6 +327,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            _telemetry.End("completed");
             if (_saved) return;
             bool signedIn = _account?.IsSignedIn == true;
             try
@@ -354,6 +363,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
+            _telemetry.End("timed_out");
             _finished = _timedOut = true;
             _motion = -1;
             _wrong = -1;

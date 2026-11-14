@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed class MatrixLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private ApplicationServices _services;
         private MatrixLessonView _view;
         private MatrixExercise _round;
@@ -46,7 +47,7 @@ namespace AlgoVenture.Features.Learning
         private int _lastWaveSound = -1;
         private int _previousSteps, _stageStartMistakes;
         private float _stageStartedAt;
-        private bool Paused => !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
         private bool CanAct => !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
         private MatrixDemoFrame DemoFrame => _demoFrames[_demoCursor];
@@ -60,6 +61,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => ResetLesson(false));
             _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
             _assignment = services.Account?.IsSignedIn == true ? launch.AssignmentId : null;
@@ -91,6 +93,7 @@ namespace AlgoVenture.Features.Learning
             _speed = 0;
             _attempt = Guid.NewGuid();
             _round = new MatrixExercise(demo ? MatrixDemo.Seed : UnityEngine.Random.Range(1, int.MaxValue), _algorithm, demo);
+            _telemetry.Begin(_round.Id, 0, 1, _assignment, _attempt, _round.InputSnapshot(), demo);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm) : Array.Empty<MatrixDemoFrame>();
             _selected = _wrong = _recent = _hover = -1;
             _view.HideResult();
@@ -111,6 +114,7 @@ namespace AlgoVenture.Features.Learning
         {
             int completed = _round.CompletedActions;
             if (!_round.Advance()) return;
+            _telemetry.Stage(_round.InputSnapshot());
             _previousSteps += completed;
             _stageStartMistakes = _round.Mistakes;
             _stageStartedAt = _elapsed;
@@ -164,6 +168,7 @@ namespace AlgoVenture.Features.Learning
         {
             var before = _round.Frontier;
             bool correct = _round.Select(cell);
+            _telemetry.Action("select", cell, null, correct);
             if (correct && _round.IsWalk)
             {
                 _walkBefore = before;
@@ -192,6 +197,7 @@ namespace AlgoVenture.Features.Learning
         private void PlaceCard(int card, int cell, Vector2 from)
         {
             bool correct = _round.Place(card, cell);
+            _telemetry.Action("place", card, cell, correct);
             if (!correct && _round.IsTranspose)
             {
                 ReturnCard(card, _view.CellPosition(cell), mistake: true);
@@ -349,6 +355,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
+            _telemetry.End("timed_out");
             CancelDrag();
             ClearFlight();
             _walkBefore = null;
@@ -542,6 +549,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_demo || !_round.Finished || _saved) return;
             _saved = true;
+            _telemetry.End("completed");
             try
             {
                 if (_services.Account?.IsSignedIn == true)

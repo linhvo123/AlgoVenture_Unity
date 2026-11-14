@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedConstructionLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private static readonly string[] Names = { "Node", "data", "next", "HEAD", "TAIL", "NULL" };
         private enum ConstructionDemoStep
         {
@@ -59,7 +60,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _tap, _correct, _retry, _wave;
 
-        private bool Paused => _challenge.Status != null || !_focused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _settings.gameObject.activeSelf;
         private bool Interactive => !_demo && !Paused && !_timeout && !_round.Finished;
         private bool DemoDone => _step == DemoFrames.Length - 1;
         private ConstructionDemoStep DemoStep => DemoFrames[_step].Step;
@@ -71,6 +72,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
             _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
@@ -95,6 +97,7 @@ namespace AlgoVenture.Features.Learning
         {
             _demo = demo;
             _round = new LinkedConstruction(stage);
+            _telemetry.Begin("linked-list", stage - 1, stage, _assignmentId, attempt, new { stage, values = _round.Values }, demo, serverIssued: true);
             _attempt = attempt;
             _auto = _demoPaused = _timeout = _queued = false;
             _step = 0;
@@ -136,6 +139,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (_elapsed < _timeLimit) return;
             _timeout = true;
+            _telemetry.End("timed_out");
             CancelDrag();
             Sound(_retry);
             _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
@@ -175,7 +179,9 @@ namespace AlgoVenture.Features.Learning
             if (!Interactive || _dragged.HasValue) return;
             if (_round.Explore)
             {
-                if (_round.Discover(target.Concept))
+                bool discovered = _round.Discover(target.Concept);
+                _telemetry.Action("discover", (int)target.Concept, null, discovered);
+                if (discovered)
                     _challenge.Actions.Add(new GameplayAction { Action = "discover", Index = (int)target.Concept });
                 _highlight = target;
                 _feedbackFor = 1.1f;
@@ -190,6 +196,7 @@ namespace AlgoVenture.Features.Learning
             if (!Interactive) return;
             _selected = null;
             bool correct = _round.Place(tag, target.Concept, target.Index);
+            _telemetry.Action("label", (int)tag, target.Index, correct, new { concept = (int)target.Concept });
             if (correct) _challenge.Actions.Add(new GameplayAction { Action = "label", Index = (int)tag, Target = target.Index });
             _wrong = correct ? null : target;
             _highlight = correct ? target : null;
@@ -238,6 +245,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
+            _telemetry.End("completed");
             Sound(_wave);
             try
             {

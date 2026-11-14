@@ -295,6 +295,13 @@ namespace AlgoVenture.Core
             if (cell != _holes[card]) { Mistakes++; return false; }
             _done[cell] = true; CompletedActions++; return true;
         }
+        public object InputSnapshot() => new
+        {
+            rows = Rows, columns = Columns, stage = Stage + 1, phase = Phase.ToString().ToLowerInvariant(),
+            targets = _targets.ToArray(), holes = _holes.Take(CardCount).ToArray(),
+            walls = _walls.Take(CellCount).ToArray(), values = _values.Take(CellCount).ToArray()
+        };
+
         public bool Advance()
         {
             if (!PhaseComplete || Finished) return false;

@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class MergeLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private readonly SortLessonChallenge _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .36f;
@@ -37,7 +38,7 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
         private bool _rebuildAfterLanding, _movingLayers;
         private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
-        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_timedOut && !_model.Finished && !Paused && _motion < 0;
         private bool Done => _demo ? Frame.Kind == MergeFrameKind.Done : _model.Finished;
 
@@ -47,6 +48,7 @@ namespace AlgoVenture.Features.Learning
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Merge");
             _progress = services.Progress;
             _account = services.Account;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -85,6 +87,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
+            _telemetry.Begin("merge", level, 1, _challenge.AssignmentId, attempt, new { input },
+                serverIssued: _account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
             _audio.Stop();
             _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
             _level = level;
@@ -229,7 +233,13 @@ namespace AlgoVenture.Features.Learning
             if (_pendingSplit < 0) return;
             int group = _pendingSplit;
             _pendingSplit = -1;
-            if (_model.Split(_model.Groups[group])) Sound("correct");
+            int before = _model.Actions.Count;
+            if (_model.Split(_model.Groups[group]))
+            {
+                foreach (var action in _model.Actions.Skip(before)) _telemetry.Action(action.Action, action.Index, action.Target, true, new { gesture = "split-group", group });
+                Sound("correct");
+            }
+            else _telemetry.Action("split-group", group, null, false);
         }
 
         private void SelectTile(int id)
@@ -243,7 +253,11 @@ namespace AlgoVenture.Features.Learning
         {
             var from = _drag == id ? Position(_ghost.rectTransform) : Position(_tiles[id].rectTransform);
             ClearDrag();
+            string action = _model.Phase == MergePhase.Split ? "split" : "merge";
+            int previousOwner = _model.Owner(id).Id;
             var outcome = _model.Place(id, target.Group, target.Slot);
+            if (outcome != MergeMove.Ignored) _telemetry.Action(action, id, outcome == MergeMove.Undone ? previousOwner : target.Group,
+                outcome == MergeMove.Undone ? "undone" : outcome == MergeMove.Placed ? "accepted" : "rejected", new { slot = target.Slot, destination = target.Group });
             _selected = -1;
             if (outcome == MergeMove.Rejected)
             {
@@ -335,6 +349,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            _telemetry.End("completed");
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
@@ -357,6 +372,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
+            _telemetry.End("timed_out");
             _timedOut = true;
             _motion = -1;
             _pendingSplit = -1;

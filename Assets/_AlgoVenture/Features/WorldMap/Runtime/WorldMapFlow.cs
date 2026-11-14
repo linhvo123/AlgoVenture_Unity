@@ -200,7 +200,7 @@ namespace AlgoVenture.Features.WorldMap
                 !_services.Account.FeatureEnabled("practice") || _services.Account.Settings.Maintenance) return;
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
-            _extraPractice = ExtraPracticeScreen.Create(transform, _services, HeadingFont, profile.font, () =>
+            _extraPractice = ExtraPracticeScreen.Create(transform, _services, catalog, HeadingFont, profile.font, () =>
             {
                 journeyLayout.stage.gameObject.SetActive(true);
                 _services.Audio.Play(AudioCue.UiClose);
@@ -212,7 +212,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task StartExtraPractice(PracticeExercise exercise, string recommendationId)
         {
-            if (_services.Navigation.IsLoading || exercise?.LessonId != "bubble") return;
+            if (_services.Navigation.IsLoading || exercise?.LessonId != "bubble" || exercise.CandidateKind == "review_state") return;
             var account = _services.Account;
             if (!account.FeatureEnabled("practice") || account.Settings.Maintenance)
                 throw new GameServiceException("Tính năng luyện tập đang tắt.");

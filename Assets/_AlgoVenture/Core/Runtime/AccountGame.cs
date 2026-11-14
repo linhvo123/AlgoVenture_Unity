@@ -8,6 +8,7 @@ namespace AlgoVenture.Core
     public interface IAccountGame : IAuthenticationService
     {
         bool IsSignedIn { get; }
+        string AccountId { get; }
         bool CanJoinClassrooms { get; }
         bool LeaderboardEnabled { get; }
         bool FeatureEnabled(string id);
@@ -28,11 +29,12 @@ namespace AlgoVenture.Core
         Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
         Task<Guid> IssueTreeTraversalChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
         Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation);
-        Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation);
-        Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation);
+        Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble");
+        Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble");
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
         Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation);
         void Queue(BubbleAttempt attempt);
+        void QueueGameplayAttempt(GameplayAttempt attempt);
         void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null);
         Task SyncAsync(bool refresh = false);
         Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation);
@@ -160,6 +162,12 @@ namespace AlgoVenture.Core
 
     public sealed class PracticeExercise
     {
+        public string CandidateKind { get; set; }
+        public int Stage { get; set; }
+        public Newtonsoft.Json.Linq.JToken InputSnapshot { get; set; }
+        public GameplayAction[] AcceptedActions { get; set; }
+        public string InputProvenance { get; set; }
+        public bool InputVerified { get; set; }
         public string Id { get; set; }
         public int Version { get; set; }
         public string LessonId { get; set; }
@@ -173,6 +181,10 @@ namespace AlgoVenture.Core
 
     public sealed class PracticeRecommendation
     {
+        public string LessonId { get; set; }
+        public string CandidateKind { get; set; }
+        public string EncodingVersion { get; set; }
+        public bool TestOnly { get; set; }
         public string Id { get; set; }
         public string Status { get; set; }
         public string ExerciseId { get; set; }
@@ -185,6 +197,7 @@ namespace AlgoVenture.Core
 
     public sealed class BubbleAttempt
     {
+        public string OwnerUserId { get; set; }
         public string ClientAttemptId { get; set; }
         public BubbleAttemptLog Log { get; set; }
 

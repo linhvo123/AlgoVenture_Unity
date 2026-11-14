@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class QuickLesson : MonoBehaviour
     {
+        private GameplayTelemetry _telemetry;
         private enum Phase { Playing, Settling, Returning, Entering, Centering, Wave, Result }
         private readonly SortLessonChallenge _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
@@ -25,7 +26,7 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<QuickDemoFrame> _frames;
         private QuickDemoFrame Frame => _frames[_cursor];
         private bool _demo, _playing, _demoMotionPaused, _timeout, _focused = true, _background, _returningFinal;
-        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
         private bool CanMove => CanInteract && _motion <= 0;
         private bool DemoDone => _demo && Frame.Kind == QuickDemoStep.Done;
@@ -43,6 +44,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -82,6 +84,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
+            _telemetry.Begin("quick", level, 1, _challenge.AssignmentId, attempt, new { input },
+                serverIssued: _services.Account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
             _level = level;
             _model = new QuickSort(input);
             _attempt = attempt;
@@ -118,6 +122,7 @@ namespace AlgoVenture.Features.Learning
                 if (_elapsed >= TimeLimit)
                 {
                     _timeout = true;
+                    _telemetry.End("timed_out");
                     _motion = _errorTime = 0;
                     CancelPointer();
                     RenderTiles();
@@ -268,7 +273,11 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanInteract) return;
             _selected = -1;
+            var from = _model.Location(id);
+            string action = _model.Pivot < 0 && destination == QuickLane.Equal ? "pivot" : destination.ToString().ToLowerInvariant();
+            string undoneAction = _model.Pivot == id ? "pivot" : from.ToString().ToLowerInvariant();
             var error = _model.MoveError(id, destination);
+            if (error != null) _telemetry.Action(action, id, null, false, new { destination = (int)destination, reason = error });
             if (error != null)
             {
                 _mistakes++;
@@ -279,6 +288,8 @@ namespace AlgoVenture.Features.Learning
             }
             else if (_model.Move(id, destination))
             {
+                _telemetry.Action(destination == QuickLane.Source ? undoneAction : action, id, null,
+                    destination == QuickLane.Source ? "undone" : "accepted", new { destination = (int)destination, from = (int)from });
                 _errorTime = 0;
                 _feedback.text = "";
                 Play(_model.Pivot == id ? _pivotAudio : _dropAudio);
@@ -375,6 +386,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            _telemetry.End("completed");
             bool signedIn = _services.Account?.IsSignedIn == true;
             try
             {
