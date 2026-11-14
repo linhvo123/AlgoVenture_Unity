@@ -16,7 +16,7 @@ using UnityEngine.Networking;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed class GameAccountService : IAccountGame
+    public sealed partial class GameAccountService : IAccountGame
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
@@ -664,7 +664,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         private async Task<T> SendAsync<T>(string method, string path, AuthSession session, object body = null,
-            CancellationToken cancellation = default, string apiPrefix = "/api/game")
+            CancellationToken cancellation = default, string apiPrefix = "/api/game", string csrfToken = null)
         {
             cancellation.ThrowIfCancellationRequested();
             if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
@@ -682,6 +682,11 @@ namespace AlgoVenture.Infrastructure.Authentication
                 redirectLimit = 0
             };
             if (session != null) request.SetRequestHeader("Authorization", "Bearer " + session.AccessToken);
+            if (csrfToken != null)
+            {
+                request.SetRequestHeader("X-XSRF-TOKEN", csrfToken);
+                // UnityWebRequest sends the XSRF-TOKEN cookie from the preceding GET.
+            }
             if (body != null)
             {
                 request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(body, Json)));

@@ -1,0 +1,48 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+
+namespace AlgoVenture.Infrastructure.Authentication
+{
+    public sealed partial class GameAccountService : IAccountVerification
+    {
+        public async Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation)
+        {
+            var result = await PostVerificationAsync<VerificationNotice>(
+                resend ? "/password-reset-otp-resends" : "/password-reset-otp-requests", new { email }, cancellation);
+            return result.Message;
+        }
+
+        public async Task<PasswordResetGrant> VerifyResetCodeAsync(string email, string otp, CancellationToken cancellation)
+        {
+            var grant = await PostVerificationAsync<PasswordResetGrant>("/password-reset-otp-verifications", new { email, otp }, cancellation);
+            if (string.IsNullOrWhiteSpace(grant.Token) || grant.ExpiresAt <= DateTimeOffset.UtcNow)
+                throw new GameServiceException("Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
+            return grant;
+        }
+
+        public async Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation)
+        {
+            await PostVerificationAsync<object>("/password-resets", new { token, newPassword }, cancellation);
+        }
+
+        private async Task<T> PostVerificationAsync<T>(string path, object body, CancellationToken cancellation)
+        {
+            // These shared account endpoints use Spring's CSRF cookie/header pair. Game JWTs stay on /api/game.
+            var csrf = await SendAsync<CsrfResponse>("GET", "/csrf", null, null, cancellation, "/api/auth");
+            if (!string.Equals(csrf.HeaderName, "X-XSRF-TOKEN", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(csrf.Token) || csrf.Token.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return await SendAsync<T>("POST", path, null, body, cancellation, "/api/auth", csrf.Token);
+        }
+
+        private sealed class VerificationNotice { public string Message { get; set; } }
+
+        private sealed class CsrfResponse
+        {
+            public string HeaderName { get; set; }
+            public string Token { get; set; }
+        }
+    }
+}

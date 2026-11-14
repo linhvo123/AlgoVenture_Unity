@@ -15,6 +15,43 @@ namespace AlgoVenture.Core
             return name.Trim().Length > maximumLength ? $"Tên tối đa {maximumLength} ký tự." : null;
         }
 
+        public static string ValidateEmail(string email)
+        {
+            email = email?.Trim() ?? "";
+            if (email.Length == 0) return "Hãy nhập email.";
+            return email.Length > 254 || !EmailPattern.IsMatch(email)
+                ? "Email chưa hợp lệ. Ví dụ: ban@example.com." : null;
+        }
+
+        public static string ValidateResetPassword(string password, string confirmation)
+        {
+            if (string.IsNullOrWhiteSpace(password)) return "Mật khẩu phải có ít nhất 6 ký tự.";
+            int length = 0;
+            bool uppercase = false;
+            bool special = false;
+            for (int index = 0; index < password.Length; index += char.IsSurrogatePair(password, index) ? 2 : 1)
+            {
+                length++;
+                uppercase |= char.IsUpper(password, index);
+                special |= char.IsPunctuation(password, index) || char.IsSymbol(password, index);
+            }
+            if (length < 6) return "Mật khẩu phải có ít nhất 6 ký tự.";
+            if (Encoding.UTF8.GetByteCount(password) > 72) return "Mật khẩu vượt quá 72 byte UTF-8.";
+            if (!uppercase || !special) return "Mật khẩu phải có ít nhất một chữ hoa và một ký tự đặc biệt.";
+            return password == confirmation ? null : "Mật khẩu xác nhận chưa khớp.";
+        }
+
+        public static string ValidateOtp(string otp)
+        {
+            if (otp?.Length == 6)
+            {
+                foreach (char digit in otp)
+                    if (digit < '0' || digit > '9') return "Hãy nhập mã gồm 6 chữ số.";
+                return null;
+            }
+            return "Hãy nhập mã gồm 6 chữ số.";
+        }
+
         public static string Validate(bool register, string name, string email, string password, string confirmation)
         {
             if (register)
@@ -22,9 +59,8 @@ namespace AlgoVenture.Core
                 string nameError = ValidateName(name, 100);
                 if (nameError != null) return nameError;
             }
-            email = email?.Trim() ?? "";
-            if (email.Length == 0) return "Hãy nhập email.";
-            if (email.Length > 254 || !EmailPattern.IsMatch(email)) return "Email chưa hợp lệ. Ví dụ: ban@example.com.";
+            string emailError = ValidateEmail(email);
+            if (emailError != null) return emailError;
             if (string.IsNullOrWhiteSpace(password)) return "Hãy nhập mật khẩu.";
             if (register)
             {

@@ -22,6 +22,7 @@ namespace AlgoVenture.Features.Entry
         [SerializeField] private AuthFormView register;
         private ApplicationServices _services;
         private bool _busy;
+        private AccountVerificationView _verification;
         private TMP_Text _loginButtonText;
         private string _loginLabel, _playLabel;
 
@@ -47,6 +48,12 @@ namespace AlgoVenture.Features.Entry
                 eye.GetComponent<Button>().onClick.AddListener(_services.Audio.PlayTap);
             guestName.text = services.GuestProgress.GuestName;
             var heading = play.GetComponentInChildren<TMP_Text>(true);
+            if (services.Authentication is IAccountVerification verification)
+            {
+                _verification = AccountVerificationView.Create((RectTransform)transform, guestMessage.font, services,
+                    verification, FinishVerification);
+                login.AddActions(("Quên mật khẩu?", () => _verification.OpenReset(login.Email)));
+            }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             settings.AddCornerButton((RectTransform)transform);
             RefreshAccountActions();
@@ -89,6 +96,12 @@ namespace AlgoVenture.Features.Entry
         private void ShowHome() => Show("home");
         private void ShowLogin() => Show("login");
         private void ShowRegister() => Show("register");
+
+        private void FinishVerification(string notice)
+        {
+            ShowLogin();
+            if (!string.IsNullOrEmpty(notice)) login.ShowMessage(notice);
+        }
 
         private void RefreshAccountActions()
         {

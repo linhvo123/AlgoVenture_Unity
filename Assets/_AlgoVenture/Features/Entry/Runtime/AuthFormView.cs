@@ -37,6 +37,37 @@ namespace AlgoVenture.Features.Entry
         private Vector2 _switchRest;
         private float _panelRestHeight;
         private float _messageWidth;
+        private Button[] _extraActions;
+        private RectTransform _extraRow;
+
+        internal void AddActions(params (string Label, Action Run)[] actions)
+        {
+            var anchor = (RectTransform)switchMode.transform;
+            _extraRow = ProfileUi.Rect(transform, "Account actions");
+            _extraRow.anchorMin = anchor.anchorMin;
+            _extraRow.anchorMax = anchor.anchorMax;
+            _extraRow.pivot = anchor.pivot;
+            _extraRow.sizeDelta = new Vector2(anchor.sizeDelta.x, 36);
+            var row = _extraRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 8;
+            row.childControlWidth = row.childControlHeight = true;
+            row.childForceExpandWidth = true;
+            var font = submitLabel.font;
+            _extraActions = Array.ConvertAll(actions, action =>
+            {
+                var button = ProfileUi.Action(_extraRow, action.Label, ProfileUi.Pale, action.Run, raised: false);
+                var label = ProfileUi.Text(button.transform, font, action.Label, 12);
+                ProfileUi.Fill(label.rectTransform, 3);
+                return button;
+            });
+            PositionActions(anchor);
+            RefreshMessageLayout();
+        }
+
+        private void PositionActions(RectTransform anchor)
+        {
+            if (_extraRow) _extraRow.anchoredPosition = anchor.anchoredPosition + Vector2.down * (anchor.rect.height + 4);
+        }
 
         private void Awake()
         {
@@ -49,6 +80,7 @@ namespace AlgoVenture.Features.Entry
                 _switchRest = _switchRect.anchoredPosition;
                 _panelRestHeight = _panelLayout.preferredHeight;
             }
+            if (_extraRow) RefreshMessageLayout();
             RefreshSubmitIcon(false);
             submit.onClick.AddListener(() => Submitted?.Invoke());
             back.onClick.AddListener(() => BackRequested?.Invoke());
@@ -111,7 +143,8 @@ namespace AlgoVenture.Features.Entry
             }
             _submitRect.anchoredPosition = _submitRest + Vector2.down * extra;
             _switchRect.anchoredPosition = _switchRest + Vector2.down * extra;
-            _panelLayout.preferredHeight = _panelRestHeight + extra;
+            PositionActions(_switchRect);
+            _panelLayout.preferredHeight = _panelRestHeight + extra + (_extraRow ? 42 : 0);
             formStage.Refresh(force: true);
         }
 
@@ -127,6 +160,8 @@ namespace AlgoVenture.Features.Entry
             if (fullName) fullName.interactable = !busy;
             email.interactable = password.interactable = submit.interactable = back.interactable = switchMode.interactable = !busy;
             if (confirmation) confirmation.interactable = !busy;
+            if (_extraActions != null)
+                foreach (var action in _extraActions) action.interactable = !busy;
             submitLabel.text = busy ? "Đang xử lý…" : (_normalLabel ?? submitLabel.text);
             RefreshSubmitIcon(busy);
         }

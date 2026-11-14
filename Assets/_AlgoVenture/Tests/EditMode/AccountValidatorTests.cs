@@ -19,6 +19,27 @@ namespace AlgoVenture.Tests
             Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " secret ", " secret "), Is.Null);
         }
 
+        [TestCase("Ábc12!", true)]
+        [TestCase("Abcd😀e", true)]
+        [TestCase("Ab1!d", false)]
+        [TestCase("Ab!😀d", false)]
+        [TestCase("abc12!", false)]
+        [TestCase("Abc123 ", false)]
+        public void ResetMatchesPortalRules(string password, bool valid)
+        {
+            Assert.That(AccountValidator.ValidateResetPassword(password, password) == null, Is.EqualTo(valid));
+        }
+
+        [Test]
+        public void ResetChecksUtf8LimitAndPasswordConfirmation()
+        {
+            string atLimit = "Á!" + new string('é', 34) + "a";
+            string overLimit = atLimit + "a";
+            Assert.That(AccountValidator.ValidateResetPassword(atLimit, atLimit), Is.Null);
+            Assert.That(AccountValidator.ValidateResetPassword(overLimit, overLimit), Does.Contain("72 byte"));
+            Assert.That(AccountValidator.ValidateResetPassword("Abc12!", "Abc21!"), Does.Contain("chưa khớp"));
+        }
+
         [TestCase("invalid")]
         [TestCase("a@-invalid.example")]
         [TestCase("a@example..com")]
