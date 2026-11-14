@@ -56,7 +56,7 @@ Home, Login và Map đã được bố trí theo bản web bằng asset Entry/Wo
 
 ### Đăng nhập và chơi các bài sắp xếp
 
-Clone `AlgoVenture_Backend` cạnh thư mục Unity và làm theo [README Backend](../AlgoVenture_Backend/README.md) để cài runtime, tạo database, cấu hình môi trường và khởi động API. Khi `GET http://127.0.0.1:8081/api/health` trả thành công, chọn **Đăng nhập** trong Unity với tài khoản đã tạo ở Backend.
+Clone `AlgoVenture_Backend` cạnh thư mục Unity. Trên Windows đã cài **JDK 21** và **PostgreSQL 18**, mở Backend trong IDE rồi Run **`AlgoVentureApplication`**: lần đầu tự tạo cấu hình, database và khởi động API; các lần sau giữ nguyên dữ liệu. Xem [README Backend](../AlgoVenture_Backend/README.md) cho yêu cầu công cụ, database ngoài và macOS/Linux. Khi `GET http://127.0.0.1:8081/api/health` trả thành công, chọn **Đăng nhập** trong Unity với tài khoản đã tạo ở Backend.
 
 `Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset) mặc định là `http://127.0.0.1:8081` cho Editor và Backend trên cùng máy; không thêm `/api` hoặc `/api/game`. Với thiết bị khác, `127.0.0.1` trỏ về chính thiết bị đó: đặt URL HTTPS của Backend mà thiết bị truy cập được. Bản phát hành yêu cầu HTTPS.
 
