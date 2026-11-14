@@ -23,6 +23,15 @@ namespace AlgoVenture.Core
                 ? "Email chưa hợp lệ. Ví dụ: ban@example.com." : null;
         }
 
+        public static string ValidateNewPassword(string password, string confirmation)
+        {
+            if (string.IsNullOrWhiteSpace(password) || password.Length < 10)
+                return "Mật khẩu cần ít nhất 10 ký tự.";
+            if (Encoding.UTF8.GetByteCount(password) > 72) return "Mật khẩu vượt quá 72 byte UTF-8.";
+            if (password != confirmation) return "Mật khẩu xác nhận chưa khớp.";
+            return null;
+        }
+
         public static string ValidateResetPassword(string password, string confirmation)
         {
             if (string.IsNullOrWhiteSpace(password)) return "Mật khẩu phải có ít nhất 6 ký tự.";

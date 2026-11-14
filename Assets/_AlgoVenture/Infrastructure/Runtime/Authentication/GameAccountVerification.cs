@@ -7,6 +7,17 @@ namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService : IAccountVerification
     {
+        public async Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation) =>
+            ValidateChallenge(await PostVerificationAsync<EmailChallenge>("/registrations", new { email }, cancellation));
+
+        public async Task<EmailChallenge> ResendRegistrationAsync(Guid id, CancellationToken cancellation) =>
+            ValidateChallenge(await PostVerificationAsync<EmailChallenge>($"/registrations/{id:D}/resend", null, cancellation));
+
+        public async Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation)
+        {
+            await PostVerificationAsync<object>("/registrations/verify", new { registrationId = id, otp, fullName, password }, cancellation);
+        }
+
         public async Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation)
         {
             var result = await PostVerificationAsync<VerificationNotice>(
@@ -35,6 +46,14 @@ namespace AlgoVenture.Infrastructure.Authentication
                 string.IsNullOrWhiteSpace(csrf.Token) || csrf.Token.IndexOfAny(new[] { '\r', '\n' }) >= 0)
                 throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
             return await SendAsync<T>("POST", path, null, body, cancellation, "/api/auth", csrf.Token);
+        }
+
+        private static EmailChallenge ValidateChallenge(EmailChallenge challenge)
+        {
+            if (challenge.RegistrationId == Guid.Empty || string.IsNullOrWhiteSpace(challenge.MaskedEmail) ||
+                challenge.ExpiresAt <= DateTimeOffset.UtcNow || challenge.ResendAfterSeconds < 0)
+                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return challenge;
         }
 
         private sealed class VerificationNotice { public string Message { get; set; } }

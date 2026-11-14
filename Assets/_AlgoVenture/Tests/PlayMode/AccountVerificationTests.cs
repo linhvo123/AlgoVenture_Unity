@@ -14,15 +14,19 @@ namespace AlgoVenture.Tests
     public sealed class AccountVerificationTests
     {
         [Test]
-        public void ResetOtpRequiresSixAsciiDigits()
+        public void VerifiedRegistrationAndOtpRulesRemainCompatible()
         {
             Assert.That(AccountValidator.ValidateOtp("012345"), Is.Null);
             Assert.That(AccountValidator.ValidateOtp("01234"), Is.Not.Null);
             Assert.That(AccountValidator.ValidateOtp("１２３４５６"), Is.Not.Null);
+            Assert.That(AccountValidator.ValidateNewPassword("123456789", "123456789"), Is.Not.Null);
+            Assert.That(AccountValidator.ValidateNewPassword(new string('é', 36), new string('é', 36)), Is.Null);
+            Assert.That(AccountValidator.ValidateNewPassword(new string('é', 37), new string('é', 37)), Is.Not.Null);
+            Assert.That(AccountValidator.ValidateNewPassword("LongPassword", "Mismatch"), Is.Not.Null);
         }
 
         [UnityTest]
-        public IEnumerator RealBackendResetsPasswordAndReopensTheSameAccountProgress()
+        public IEnumerator RealBackendRegistersResetsAndReopensTheSameAccountProgress()
         {
             string api = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_TEST_API");
             string mailDirectory = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_TEST_MAIL");
@@ -51,7 +55,11 @@ namespace AlgoVenture.Tests
             const string updated = "Ábc12!";
             var account = new GameAccountService(api, save);
 
-            await account.RegisterAsync("Unity Test", email, original, cancellation);
+            var challenge = await account.StartRegistrationAsync(email, cancellation);
+            string otp = await ReadOtpAsync(mailbox, email, cancellation);
+            await ExpectFailureAsync(() => account.VerifyRegistrationAsync(challenge.RegistrationId, Wrong(otp),
+                "Unity Test", original, cancellation), 400);
+            await account.VerifyRegistrationAsync(challenge.RegistrationId, otp, "Unity Test", original, cancellation);
 
             var first = await account.LoginAsync(email, original, cancellation);
             var progress = await account.OpenAsync(first, cancellation);
@@ -59,6 +67,7 @@ namespace AlgoVenture.Tests
             progress.CompleteBubbleLevel(0, recordGuestPractice: false);
             await account.CloseAsync();
 
+            File.Delete(Path.Combine(mailbox, email + ".otp"));
             await account.RequestResetCodeAsync(email, false, cancellation);
             string resetOtp = await ReadOtpAsync(mailbox, email, cancellation);
             await ExpectFailureAsync(() => account.VerifyResetCodeAsync(email, Wrong(resetOtp), cancellation), 400);

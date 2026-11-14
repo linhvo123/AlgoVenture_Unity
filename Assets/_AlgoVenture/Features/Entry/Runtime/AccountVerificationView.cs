@@ -14,14 +14,16 @@ namespace AlgoVenture.Features.Entry
     internal sealed class AccountVerificationView : MonoBehaviour
     {
         private const string Working = "Đang xử lý…";
-        private enum Step { ResetEmail, ResetOtp, NewPassword }
+        private const string PasswordHint = "Mật khẩu cần ít nhất 10 ký tự và tối đa 72 byte UTF-8.";
+        private enum Step { RegistrationEmail, RegistrationOtp, ResetEmail, ResetOtp, NewPassword }
         private Step _step;
         private IAccountVerification _api;
         private ApplicationServices _services;
         private Action<string> _close;
-        private TMP_InputField _email, _otp, _password, _confirmation;
+        private TMP_InputField _email, _otp, _name, _password, _confirmation;
         private TMP_Text _heading, _description, _notice, _submitText, _resendText;
         private Button _submit, _resend, _back;
+        private EmailChallenge _challenge;
         private PasswordResetGrant _grant;
         private DateTimeOffset _resendAt;
         private string _address, _instructions;
@@ -42,12 +44,15 @@ namespace AlgoVenture.Features.Entry
             return view;
         }
 
+        internal void OpenRegistration() => Open(Step.RegistrationEmail, "");
         internal void OpenReset(string email) => Open(Step.ResetEmail, email);
 
         private void Open(Step step, string email)
         {
             _address = email ?? "";
             _email.text = _address;
+            _name.text = "";
+            _challenge = null;
             _instructions = null;
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
@@ -60,26 +65,32 @@ namespace AlgoVenture.Features.Entry
             ClearPasswords();
             _otp.text = "";
             _notice.text = "";
-            _email.gameObject.SetActive(step == Step.ResetEmail);
-            _otp.gameObject.SetActive(step == Step.ResetOtp);
-            _password.gameObject.SetActive(step == Step.NewPassword);
-            _confirmation.gameObject.SetActive(step == Step.NewPassword);
-            _resend.gameObject.SetActive(step == Step.ResetOtp);
+            _email.gameObject.SetActive(step is Step.RegistrationEmail or Step.ResetEmail);
+            _otp.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
+            _name.gameObject.SetActive(step == Step.RegistrationOtp);
+            _password.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
+            _confirmation.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
+            _resend.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
             _heading.text = step switch
             {
+                Step.RegistrationEmail => "Tạo tài khoản",
+                Step.RegistrationOtp => "Xác thực email",
                 Step.ResetEmail => "Quên mật khẩu",
                 Step.ResetOtp => "Xác thực mã đặt lại mật khẩu",
                 _ => "Đặt lại mật khẩu"
             };
             _description.text = step switch
             {
+                Step.RegistrationEmail => "Nhập email để nhận mã xác thực. Bạn sẽ điền họ tên và mật khẩu ở bước tiếp theo.",
+                Step.RegistrationOtp => $"Mã đã được gửi đến {_challenge.MaskedEmail}.\n{PasswordHint}",
                 Step.ResetEmail => "Nhập địa chỉ email của tài khoản AlgoVenture.",
                 Step.ResetOtp => _instructions,
                 _ => "Ít nhất 6 ký tự, gồm một chữ hoa và một ký tự đặc biệt. Tối đa 72 byte UTF-8."
             };
             _submitText.text = step switch
             {
-                Step.ResetEmail => "Gửi mã xác thực",
+                Step.RegistrationEmail or Step.ResetEmail => "Gửi mã xác thực",
+                Step.RegistrationOtp => "Xác thực và tạo tài khoản",
                 Step.ResetOtp => "Xác thực mã",
                 _ => "Lưu mật khẩu mới"
             };
@@ -95,15 +106,22 @@ namespace AlgoVenture.Features.Entry
                 Show(Step.ResetEmail);
                 _notice.text = "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.";
             }
+            if (_step == Step.RegistrationOtp && !_busy && _submit.interactable &&
+                _challenge.ExpiresAt <= DateTimeOffset.UtcNow) RefreshActions();
             if (_resend.gameObject.activeSelf) RefreshResend();
         }
 
         private void RefreshActions()
         {
             _submit.interactable = !_busy;
+            if (_step == Step.RegistrationOtp && _challenge.ExpiresAt <= DateTimeOffset.UtcNow)
+            {
+                _submit.interactable = false;
+                _notice.text = "Mã hoặc liên kết xác thực đã hết hạn. Vui lòng gửi lại mã.";
+            }
             _back.interactable = !_busy;
             RefreshResend();
-            _email.interactable = _otp.interactable =
+            _email.interactable = _otp.interactable = _name.interactable =
                 _password.interactable = _confirmation.interactable = !_busy;
         }
 
@@ -115,6 +133,7 @@ namespace AlgoVenture.Features.Entry
                 int seconds = Math.Max(0, (int)Math.Ceiling((_resendAt - DateTimeOffset.UtcNow).TotalSeconds));
                 _resendText.text = seconds == 0 ? "Gửi lại mã" : $"Gửi lại mã sau {seconds} giây";
             }
+
         }
 
         private void Submit()
@@ -122,7 +141,10 @@ namespace AlgoVenture.Features.Entry
             if (_busy) return;
             string validation = _step switch
             {
-                Step.ResetEmail => AccountValidator.ValidateEmail(_email.text),
+                Step.RegistrationEmail or Step.ResetEmail => AccountValidator.ValidateEmail(_email.text),
+                Step.RegistrationOtp => AccountValidator.ValidateOtp(_otp.text) ??
+                    AccountValidator.ValidateName(_name.text, 100) ??
+                    AccountValidator.ValidateNewPassword(_password.text, _confirmation.text),
                 Step.ResetOtp => AccountValidator.ValidateOtp(_otp.text),
                 _ => AccountValidator.ValidateResetPassword(_password.text, _confirmation.text)
             };
@@ -131,6 +153,15 @@ namespace AlgoVenture.Features.Entry
             {
                 switch (_step)
                 {
+                    case Step.RegistrationEmail:
+                        _challenge = await _api.StartRegistrationAsync(_email.text.Trim(), cancellation);
+                        _resendAt = DateTimeOffset.UtcNow.AddSeconds(_challenge.ResendAfterSeconds);
+                        Show(Step.RegistrationOtp);
+                        break;
+                    case Step.RegistrationOtp:
+                        await _api.VerifyRegistrationAsync(_challenge.RegistrationId, _otp.text, _name.text.Trim(), _password.text, cancellation);
+                        Close("Đã xác thực email. Bạn có thể đăng nhập bằng tài khoản vừa tạo.");
+                        break;
                     case Step.ResetEmail:
                         _address = _email.text.Trim();
                         await SendResetCode(false, cancellation);
@@ -156,7 +187,16 @@ namespace AlgoVenture.Features.Entry
         private void Resend()
         {
             if (_busy || DateTimeOffset.UtcNow < _resendAt) return;
-            Run(cancellation => SendResetCode(true, cancellation));
+            Run(async cancellation =>
+            {
+                if (_step == Step.RegistrationOtp)
+                {
+                    _challenge = await _api.ResendRegistrationAsync(_challenge.RegistrationId, cancellation);
+                    _resendAt = DateTimeOffset.UtcNow.AddSeconds(_challenge.ResendAfterSeconds);
+                    Show(Step.RegistrationOtp);
+                }
+                else await SendResetCode(true, cancellation);
+            });
         }
 
         private async Task SendResetCode(bool resend, CancellationToken cancellation)
@@ -195,6 +235,7 @@ namespace AlgoVenture.Features.Entry
             ClearPasswords();
             _otp.text = "";
             _grant = null;
+            _challenge = null;
             gameObject.SetActive(false);
             _close(notice);
         }
@@ -223,6 +264,7 @@ namespace AlgoVenture.Features.Entry
             _description = AddText(content, font, 15, 58);
             _email = AddInput(content, font, "Email", TMP_InputField.ContentType.EmailAddress, 254);
             _otp = AddInput(content, font, "Mã xác thực (6 chữ số)", TMP_InputField.ContentType.IntegerNumber, 6);
+            _name = AddInput(content, font, "Họ và tên", TMP_InputField.ContentType.Standard, 100);
             _password = AddInput(content, font, "Mật khẩu", TMP_InputField.ContentType.Password, 100);
             _confirmation = AddInput(content, font, "Xác nhận mật khẩu", TMP_InputField.ContentType.Password, 72);
             _notice = AddText(content, font, 15, 58);

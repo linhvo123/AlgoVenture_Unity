@@ -35,7 +35,7 @@ namespace AlgoVenture.Features.Entry
             _loginButtonText = loginButton.GetComponentInChildren<TMP_Text>(true);
             _loginLabel = _loginButtonText ? _loginButtonText.text : "";
             loginButton.onClick.AddListener(LoginOrLogout);
-            registerButton.onClick.AddListener(() => Show("register"));
+            registerButton.onClick.AddListener(ShowRegister);
             guestBack.onClick.AddListener(() => Show("home"));
             guestContinue.onClick.AddListener(ContinueGuest);
             login.Submitted += SubmitLogin;
@@ -95,7 +95,13 @@ namespace AlgoVenture.Features.Entry
 
         private void ShowHome() => Show("home");
         private void ShowLogin() => Show("login");
-        private void ShowRegister() => Show("register");
+        private void ShowRegister()
+        {
+            if (_busy) return;
+            if (!_verification) { Show("register"); return; }
+            ShowLogin();
+            _verification.OpenRegistration();
+        }
 
         private void FinishVerification(string notice)
         {
