@@ -4,11 +4,15 @@ Nền tảng dự án hybrid casual cho AlgoVenture, Unity **6000.6.0f1**, Unive
 
 ## Chạy lần đầu
 
-1. Mở project bằng đúng phiên bản ghi trong `ProjectSettings/ProjectVersion.txt` và chờ Unity import/compile.
-2. Chọn **AlgoVenture → Setup → Create missing starter assets** nếu vừa clone hoặc cần khôi phục asset starter còn thiếu. Lệnh giữ nguyên prefab/scene/config đã có, không ghi đè chỉnh sửa thiết kế.
-3. Nhấn **Play**. Editor khởi động từ `00_Bootstrap` rồi chuyển đến trang chủ.
+Chuẩn bị **Unity Hub**, Editor **6000.6.0f1** theo [ProjectVersion.txt](ProjectSettings/ProjectVersion.txt), tài khoản/license Unity hợp lệ và **Git** có trong `PATH`. Lần mở đầu cần Internet để Unity tải package; NativeGallery được lấy từ Git ở commit đã khóa. [manifest.json](Packages/manifest.json) và [packages-lock.json](Packages/packages-lock.json) đã có trong repository.
+
+1. Clone repository rồi thêm thư mục gốc `AlgoVenture_Unity` vào Unity Hub; đây là thư mục chứa `Assets`, `Packages`, `ProjectSettings`. Mở bằng phiên bản Editor trên.
+2. Chờ Package Manager tải dependency và Unity import/compile xong. Scene, prefab và config starter đã được commit. Nếu thiếu asset, chọn **AlgoVenture → Setup → Create missing starter assets**; lệnh giữ nguyên asset đã có.
+3. Mở [00_Bootstrap.unity](Assets/_AlgoVenture/App/Scenes/00_Bootstrap.unity), nhấn **Play** và chờ trang chủ xuất hiện.
 4. Chọn **Chơi ngay**, nhập tên khách và vào bản đồ. Bản đồ có sáu chủ đề và 34 bài, gồm nhánh Matrix trong Array.
-5. Chỉnh UI bằng prefab trong `Features/Entry/Prefabs` và `Features/WorldMap/Prefabs`; mở prefab để xem cây GameObject và Inspector. Không cần sửa code để di chuyển khung/nút/chữ.
+5. Chỉnh UI bằng prefab trong `Assets/_AlgoVenture/Features/Entry/Prefabs` và `Assets/_AlgoVenture/Features/WorldMap/Prefabs`; mở prefab để xem cây GameObject và Inspector. Không cần sửa code để di chuyển khung/nút/chữ.
+
+Chế độ khách và Sandbox chạy cục bộ, không cần Backend hoặc Admin UI. Để đăng nhập, đồng bộ tiến độ và dùng lớp học/xếp hạng, chạy Backend theo phần bên dưới.
 
 Nếu vào Play từ scene tính năng và không thấy dữ liệu: chạy menu Setup để đặt lại Play-mode start scene về Bootstrap. Không đặt thêm AppRoot vào Entry/WorldMap.
 
@@ -52,7 +56,11 @@ Home, Login và Map đã được bố trí theo bản web bằng asset Entry/Wo
 
 ### Đăng nhập và chơi các bài sắp xếp
 
-Chạy AlgoVenture Backend rồi chọn **Đăng nhập** trong Unity. `Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset) mặc định là `http://127.0.0.1:8081` cho Editor trên cùng máy. Với bản phát hành hoặc thiết bị khác, đặt URL HTTPS mà thiết bị truy cập được.
+Clone `AlgoVenture_Backend` cạnh thư mục Unity và làm theo [README Backend](../AlgoVenture_Backend/README.md) để cài runtime, tạo database, cấu hình môi trường và khởi động API. Khi `GET http://127.0.0.1:8081/api/health` trả thành công, chọn **Đăng nhập** trong Unity với tài khoản đã tạo ở Backend.
+
+`Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset) mặc định là `http://127.0.0.1:8081` cho Editor và Backend trên cùng máy; không thêm `/api` hoặc `/api/game`. Với thiết bị khác, `127.0.0.1` trỏ về chính thiết bị đó: đặt URL HTTPS của Backend mà thiết bị truy cập được. Bản phát hành yêu cầu HTTPS.
+
+**Đăng ký** và **Quên mật khẩu** trong Unity cần SMTP và các khóa OTP được cấu hình ở Backend theo README trên để gửi/xác thực mã. Đăng nhập bằng tài khoản đã có không cần gửi email.
 
 Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượt chờ gửi theo tài khoản và gửi nhật ký trước khi yêu cầu ghi hoàn thành. Kết quả mức Khó đã xác nhận sẽ xuất hiện khi đăng nhập trên thiết bị khác. Hai nấc Dễ và Vừa lưu trên thiết bị theo tài khoản. **Chơi ngay** khi chưa đăng nhập tiếp tục dùng hồ sơ khách riêng.
 
