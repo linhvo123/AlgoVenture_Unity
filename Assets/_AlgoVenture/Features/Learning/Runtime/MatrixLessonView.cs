@@ -167,6 +167,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void Layout(Vector2 available, MatrixExercise round, bool demo)
         {
+            ClearTileTaps();
             MatrixPhase phase = round.Phase;
             if (available.x <= 0 || available.y <= 0) return;
             var (width, scale, portrait) = MeasureBubbleStage(available, CanvasScale);
@@ -477,6 +478,7 @@ namespace AlgoVenture.Features.Learning
         internal void Render(MatrixExercise round, bool demo, int selected, int wrong, int recent, int hover,
             int cursor, bool playing, string speed, int demoSteps, bool animating, int landingCell, MatrixDemoFrame frame)
         {
+            RestoreTileTapPoses();
             bool rowTraversal = round.Algorithm == MatrixAlgorithm.RowTraversal;
             bool showLabels = rowTraversal || demo && !round.IsWalk;
             bool celebrate = round.PhaseComplete;
@@ -727,6 +729,7 @@ namespace AlgoVenture.Features.Learning
         internal void Settings(bool open) { _settings.gameObject.SetActive(open); InputState(); }
         internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note, bool next = false)
         {
+            ClearTileTaps();
             int total = correct + mistakes;
             float accuracy = total == 0 ? 0 : 100f * correct / total;
             _result.Show(title, elapsed, stars, next, $"Độ chính xác: {accuracy:0.#}%", note,

@@ -36,6 +36,7 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _playing, _demoSequence, _dragging, _focused = true, _background, _saved, _queued;
         private float _flight = -1;
         private int _flyingCard = -1, _landingCell = -1;
+        private bool _retryReturn;
         private Vector2 _flightFrom, _flightTo;
         private IReadOnlyList<int> _walkBefore;
         private int _walkCell, _demoTapCell;
@@ -123,6 +124,7 @@ namespace AlgoVenture.Features.Learning
         internal void SelectCard(int card)
         {
             if (!CanAct || _dragging || _round.Phase != MatrixPhase.Place || _round.IsCardPlaced(card)) return;
+            if (_algorithm == MatrixAlgorithm.RowTraversal) _view.TapCard(card);
             _selected = card;
             _services.Audio.PlayTap();
             Render();
@@ -139,6 +141,7 @@ namespace AlgoVenture.Features.Learning
         internal void SelectCell(int cell)
         {
             if (!CanAct || _dragging) return;
+            if (_algorithm is MatrixAlgorithm.RowTraversal or MatrixAlgorithm.Spiral) _view.TapCell(cell);
             if (_round.Phase == MatrixPhase.Place)
             {
                 if (_selected < 0) return;
@@ -190,7 +193,7 @@ namespace AlgoVenture.Features.Learning
             bool correct = _round.Place(card, cell);
             if (!correct && _round.IsTranspose)
             {
-                ReturnCard(card, _view.CellPosition(cell));
+                ReturnCard(card, _view.CellPosition(cell), mistake: true);
                 return;
             }
 
@@ -210,11 +213,12 @@ namespace AlgoVenture.Features.Learning
             else { _view.HideGhost(); Render(); }
         }
 
-        private void ReturnCard(int card, Vector2 from)
+        private void ReturnCard(int card, Vector2 from, bool mistake)
         {
             _flyingCard = card;
             _flight = 0;
             _flightFrom = from;
+            _retryReturn = mistake;
             _view.ShowGhost(_round.CardValue(card), from);
             Render();
         }
@@ -252,7 +256,11 @@ namespace AlgoVenture.Features.Learning
             _view.ClearDropHighlights();
             if (!CanAct || (cell < 0 && !_round.IsTranspose)) { _view.HideGhost(); Render(); return; }
             Vector2 position = _view.PointerPosition(input);
-            if (cell < 0) ReturnCard(card, position);
+            if (cell < 0)
+            {
+                _selected = -1;
+                ReturnCard(card, position, mistake: false);
+            }
             else PlaceCard(card, cell, position);
         }
 
@@ -267,6 +275,7 @@ namespace AlgoVenture.Features.Learning
         internal void Settings(bool open)
         {
             CancelDrag();
+            if (open) _view.ClearTileTaps();
             _view.Settings(open);
             Render();
         }
@@ -326,9 +335,11 @@ namespace AlgoVenture.Features.Learning
                 _feedbackTime -= delta;
                 if (_feedbackTime <= 0) { _wrong = _recent = -1; Render(); }
             }
+            _view.UpdateTileTaps(delta);
             if (Animating) return;
             if (WavePending)
             {
+                if (_view.HasTileTaps) return;
                 UpdateCompletionWave(motionDelta);
                 return;
             }
@@ -356,13 +367,14 @@ namespace AlgoVenture.Features.Learning
             Vector2 destination;
             if (_landingCell < 0)
             {
-                if (previous < RetryDelay && _flight >= RetryDelay)
+                if (_retryReturn && previous < RetryDelay && _flight >= RetryDelay)
                 {
                     _view.SetGhostRetry();
                     Play(_retry);
                 }
-                if (_flight < ReturnDelay) return;
-                progress = (_flight - ReturnDelay) / ReturnDuration;
+                float delay = _retryReturn ? ReturnDelay : 0;
+                if (_flight < delay) return;
+                progress = (_flight - delay) / ReturnDuration;
                 destination = _view.CardPosition(_flyingCard);
             }
             else
@@ -380,6 +392,7 @@ namespace AlgoVenture.Features.Learning
         {
             _flight = -1;
             _flyingCard = _landingCell = -1;
+            _retryReturn = false;
             _view.HideGhost();
         }
 
@@ -565,7 +578,7 @@ namespace AlgoVenture.Features.Learning
             if (_walkTime >= 0) _view.AnimateWalk(_round, _walkBefore, _walkCell, _walkTime);
             _view.DemoTap(_demoTapTime >= 0 ? _demoTapCell : -1, _demoTapTime / DemoTapDuration);
             if (_completionTime >= 0) _view.Wave(_waveCells, _completionTime);
-
+            _view.UpdateTileTaps(0);
         }
 
         private void Layout()
@@ -582,7 +595,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnApplicationFocus(bool focus) { _focused = focus; if (!focus) { CancelDrag(); if (_view != null) Render(); } }
         private void OnApplicationPause(bool pause) { _background = pause; if (pause) CancelDrag(); }
-        private void OnDisable() { CancelDrag(); if (_audio) _audio.Stop(); }
+        private void OnDisable() { CancelDrag(); _view?.ClearTileTaps(); if (_audio) _audio.Stop(); }
         private void OnDestroy() { if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync; }
     }
 }

@@ -11,7 +11,11 @@ namespace AlgoVenture.UI
     [RequireComponent(typeof(RectTransform))]
     public sealed class GameSettingsDialog : MonoBehaviour
     {
+        private const float PanelInset = 12;
         private ApplicationServices _services;
+        private Canvas _rootCanvas;
+        private RectTransform _panelBounds;
+        private ReferenceStage _panelStage;
         private Slider _volume;
         private TMP_Text _percent;
         private GameObject _muteSlash;
@@ -28,6 +32,7 @@ namespace AlgoVenture.UI
             overlay.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 128);
             var dialog = overlay.gameObject.AddComponent<GameSettingsDialog>();
             dialog._services = services;
+            dialog._rootCanvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
             dialog.Build(overlay, heading, body ? body : heading, close ?? dialog.Hide);
             return dialog;
         }
@@ -46,13 +51,13 @@ namespace AlgoVenture.UI
 
         private void Build(RectTransform overlay, TMP_FontAsset heading, TMP_FontAsset body, Action close)
         {
-            var bounds = Rect(overlay, "Card bounds");
-            Fill(bounds, 12);
-            var panel = Rect(bounds, "SettingsPanel");
-            var stage = panel.gameObject.AddComponent<ReferenceStage>();
-            stage.landscapeSize = stage.portraitSize = new Vector2(520, 348);
-            stage.maximumScale = 1;
-            panel.sizeDelta = stage.landscapeSize;
+            _panelBounds = Rect(overlay, "Card bounds");
+            Fill(_panelBounds, PanelInset);
+            var panel = Rect(_panelBounds, "SettingsPanel");
+            _panelStage = panel.gameObject.AddComponent<ReferenceStage>();
+            _panelStage.landscapeSize = _panelStage.portraitSize = new Vector2(520, 348);
+            _panelStage.maximumScale = 1;
+            panel.sizeDelta = _panelStage.landscapeSize;
             var plate = panel.gameObject.AddComponent<Image>();
             plate.sprite = Resources.Load<Sprite>("Settings/Map_Settings_Panel");
             plate.raycastTarget = false;
@@ -82,10 +87,28 @@ namespace AlgoVenture.UI
         private void OnEnable()
         {
             transform.SetAsLastSibling();
+            MatchMapPanelScale();
             EventSystem.current?.SetSelectedGameObject(null);
             _muteSlash.SetActive(!_services.Audio.Enabled);
             _volume.SetValueWithoutNotify(Mathf.RoundToInt(_services.Audio.Volume * 100));
             _percent.text = $"{_volume.value:0}%";
+        }
+
+        private void LateUpdate() => MatchMapPanelScale();
+
+        private void MatchMapPanelScale()
+        {
+            if (!_rootCanvas) return;
+            Vector2 viewport = _rootCanvas.pixelRect.size;
+            // The map uses a 1536 × 864 CanvasScaler with an even width/height match.
+            float mapScale = Mathf.Sqrt((viewport.x / 1536f) * (viewport.y / 864f));
+            float hierarchyScale = transform.lossyScale.x / _rootCanvas.transform.lossyScale.x;
+            float scale = mapScale / (_rootCanvas.scaleFactor * hierarchyScale);
+            if (scale <= 0 || Mathf.Approximately(scale, _panelStage.maximumScale)) return;
+
+            Fill(_panelBounds, PanelInset * scale);
+            _panelStage.maximumScale = scale;
+            _panelStage.Refresh(force: true);
         }
 
         private void ToggleSound()
