@@ -137,6 +137,8 @@ namespace AlgoVenture.Features.Learning
             StageInput();
         }
 
+        internal void SetTitle(string title) => _title.text = title;
+
         internal void ShowResult(string title, float elapsed, int stars, bool next, string note = null,
             params (string Label, string Value)[] stats)
         {

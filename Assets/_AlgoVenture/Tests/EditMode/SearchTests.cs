@@ -151,9 +151,9 @@ namespace AlgoVenture.Tests
             Assert.That(progress.IsSearchLevelCompleted(SearchKind.Linear, 2), Is.True);
             Assert.That(progress.IsSearchLevelCompleted(SearchKind.Binary, 1), Is.True);
             Assert.That(progress.CanPlayLesson("binary", new[] { "linear" }), Is.True);
-            progress.ApplySearchRules(new[] { new SearchLessonRule { Id = "binary", Published = false } });
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "binary", Published = false } });
             Assert.That(progress.CanPlayLesson("binary", new[] { "linear" }), Is.False);
-            progress.ApplySearchRules(new[] { new SearchLessonRule { Id = "binary", Published = true, Prerequisites = new[] { "bubble" } } });
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "binary", Published = true, Prerequisites = new[] { "bubble" } } });
             Assert.That(progress.CanPlayLesson("binary", new[] { "linear" }), Is.False);
             progress.ApplyServerCompletions(new[] { "linear", "bubble" });
             Assert.That(progress.CanPlayLesson("binary", new[] { "linear" }), Is.True);

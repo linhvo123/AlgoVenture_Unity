@@ -13,7 +13,10 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class BubbleLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300;
+        private float _timeLimit = 300;
+        private string _assignmentId;
+        private PracticeExercise _practice;
+        private string _recommendationId;
         private const float FlightDuration = .58f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
@@ -22,8 +25,6 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly Image[] _levelMarks = new Image[3];
         private ApplicationServices _services;
-        private PracticeExercise _practice;
-        private string _recommendationId;
         private BubbleLessonView _view;
         private AudioSource _audio;
         private Canvas _canvas;
@@ -51,12 +52,13 @@ namespace AlgoVenture.Features.Learning
 
         internal bool CanMove => !_demo && !_waitingForChallenge && !_finished && !Paused && _movingA < 0 && !_model.Finished;
         private bool Paused => !_focused || _applicationPaused || _settings.gameObject.activeSelf;
-        private int ElapsedMs => Mathf.Min((int)(TimeLimit * 1000) - 1, (int)(_elapsed * 1000));
+        private int ElapsedMs => Mathf.Min((int)(_timeLimit * 1000) - 1, (int)(_elapsed * 1000));
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
+            _assignmentId = request.AssignmentId;
             _practice = request.PracticeExercise;
             _recommendationId = request.RecommendationId;
             _foxHappy = foxHappy;
@@ -69,11 +71,11 @@ namespace AlgoVenture.Features.Learning
             foreach (string cue in new[] { "tap", "bubble-swap", "retry", "scan", "keep", "correct", "finish", "bubble-wave", "ui-open", "ui-close" })
                 _sounds.Add(cue, Resources.Load<AudioClip>("Bubble/sfx-" + cue));
             Build(back);
+            _title.text = request.Title;
             _services.Progress.Changed += RenderLevelMarks;
             if (_services.Account != null) _services.Account.SyncChanged += RenderAccountResult;
             if (request.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(_practice == null ? services.Progress.NextBubbleLevel :
-                _practice.Difficulty == "hard" ? 2 : _practice.Difficulty == "medium" ? 1 : 0);
+            else StartChallenge(services.Progress.LessonDifficulty("bubble", services.Progress.NextBubbleLevel));
         }
 
         private void Build(Action back)
@@ -177,16 +179,16 @@ namespace AlgoVenture.Features.Learning
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
             BubbleChallenge challenge = null;
-            if (signedIn && level == 2 && _practice == null)
+            if (signedIn && _practice == null && (level == 2 || _assignmentId != null))
             {
                 _waitingForChallenge = _requestingChallenge = true;
                 _items = Array.Empty<BubbleItem>();
                 ResetPresentation();
                 RenderLevelMarks();
-                _challengeStatus.text = "Đang lấy đề Bubble Sort mức Khó…";
+                _challengeStatus.text = _assignmentId == null ? "Đang lấy đề Bubble Sort mức Khó…" : "Đang lấy đề bài được giao…";
                 _challengeStatus.gameObject.SetActive(true);
                 _restart.interactable = false;
-                try { challenge = await account.IssueBubbleChallengeAsync(destroyCancellationToken); }
+                try { challenge = await account.IssueBubbleChallengeAsync(destroyCancellationToken, _assignmentId); }
                 catch (OperationCanceledException) { return; }
                 catch (GameServiceException error)
                 {
@@ -205,15 +207,26 @@ namespace AlgoVenture.Features.Learning
                 }
                 if (!this) return;
             }
+            if (_assignmentId != null && challenge != null)
+            {
+                _level = challenge.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
+                _timeLimit = challenge.TimeLimitSeconds ?? 300;
+            }
             _waitingForChallenge = false;
             _challengeStatus.gameObject.SetActive(false);
+            if (_practice != null) _level = _practice.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
             int[] input = _practice?.Input ?? challenge?.Input ?? CreateInput(level);
             _model = BubbleSort.Challenge(input);
             _items = _model.Items;
             ResetPresentation();
             if (signedIn)
             {
-                _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, level, input);
+                _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _level, input);
+                if (_assignmentId != null)
+                {
+                    _attempt.Log.AssignmentId = _assignmentId;
+                    _attempt.Log.Source = "classroom";
+                }
                 if (_practice != null)
                 {
                     _attempt.Log.Activity = "supplementary";
@@ -275,8 +288,8 @@ namespace AlgoVenture.Features.Learning
             }
             else if (!_finished && !_model.Finished)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
-                if (_elapsed >= TimeLimit) Timeout();
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
+                if (_elapsed >= _timeLimit) Timeout();
                 RenderClock();
             }
             if (!_demo || !_motionPaused) UpdateFlight(delta);
@@ -621,7 +634,7 @@ namespace AlgoVenture.Features.Learning
             _finished = true;
             ResetWave();
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
-            bool serverWin = _level == 2 && _attempt != null;
+            bool serverWin = (_level == 2 || _assignmentId != null) && _attempt != null;
             bool queued = EndAttempt("completed");
             if (_practice != null)
             {
@@ -649,7 +662,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
-            _result.Note = string.IsNullOrEmpty(status) && _services.Progress.IsBubbleLevelCompleted(2)
+            _result.Note = string.IsNullOrEmpty(status) && (_assignmentId != null || _services.Progress.IsBubbleLevelCompleted(2))
                 ? "Đã đồng bộ tiến độ tài khoản."
                 : status ?? "Chưa đồng bộ được tiến độ.";
         }
@@ -666,7 +679,7 @@ namespace AlgoVenture.Features.Learning
             _attempt = null;
             _attemptPaused = false;
             if (attempt == null) return false;
-            attempt.RecordLifecycle(kind, kind == "timed_out" ? (int)(TimeLimit * 1000) : ElapsedMs, reason);
+            attempt.RecordLifecycle(kind, kind == "timed_out" ? (int)(_timeLimit * 1000) : ElapsedMs, reason);
             try
             {
                 _services.Account.Queue(attempt);
@@ -734,7 +747,7 @@ namespace AlgoVenture.Features.Learning
         {
             int stars = _timedOut ? 0 : _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
             _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", _elapsed, stars,
-                !_timedOut && _level < 2, "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
+                !_timedOut && _assignmentId == null && _practice == null && _level < 2, "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
                 ("Bước đã thực hiện", _model.Steps.ToString()),
                 ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
                 ("Cặp đã so sánh", _model.Comparisons.ToString()),
@@ -798,7 +811,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _clock.text = "Còn lại  <b><size=130%>" + Clock(seconds) + "</size></b>";

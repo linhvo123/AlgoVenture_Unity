@@ -27,7 +27,7 @@ namespace AlgoVenture.Features.Learning
         private int _speed;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedLabels = { "1x", "1.5x", "2x" };
-        private const float TimeLimit = 300f;
+        private float _timeLimit = 300;
         private const float DemoTapDuration = .43f;
         private const float PlaceDuration = .24f;
         private const float RetryDelay = .14f;
@@ -60,6 +60,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
             _assignment = services.Account?.IsSignedIn == true ? launch.AssignmentId : null;
             _audio = gameObject.AddComponent<AudioSource>();
@@ -85,7 +86,7 @@ namespace AlgoVenture.Features.Learning
             _elapsed = _demoDelay = _feedbackTime = 0;
             _stageStartedAt = 0;
             _previousSteps = _stageStartMistakes = 0;
-            _view.SetRemainingTime(TimeLimit);
+            _view.SetRemainingTime(_timeLimit);
             _demoCursor = 0;
             _speed = 0;
             _attempt = Guid.NewGuid();
@@ -302,9 +303,9 @@ namespace AlgoVenture.Features.Learning
                 _elapsed += delta;
                 if (_round.Algorithm != MatrixAlgorithm.RowTraversal)
                 {
-                    _elapsed = Mathf.Min(TimeLimit, _elapsed);
-                    _view.SetRemainingTime(TimeLimit - _elapsed);
-                    if (_elapsed >= TimeLimit)
+                    _elapsed = Mathf.Min(_timeLimit, _elapsed);
+                    _view.SetRemainingTime(_timeLimit - _elapsed);
+                    if (_elapsed >= _timeLimit)
                     {
                         Timeout();
                         return;

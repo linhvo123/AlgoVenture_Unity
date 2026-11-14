@@ -31,6 +31,7 @@ namespace AlgoVenture.Tests
             Assert.That(model.Place(0, root.Left.Left.Id, 0), Is.EqualTo(MergeMove.Rejected));
             Assert.That(model.Place(0, root.Id, 0), Is.EqualTo(MergeMove.Undone));
             Assert.That(model.Moves, Is.Zero);
+            Assert.That(model.Actions, Is.Empty);
             Assert.That(model.Split(root), Is.True);
             Assert.That(model.Split(root.Right), Is.True);
             Assert.That(model.Split(root.Left), Is.True);
@@ -51,6 +52,8 @@ namespace AlgoVenture.Tests
             Assert.That(model.Place(1, group.Right.Id, 0), Is.EqualTo(MergeMove.Rejected));
             Assert.That(model.Place(0, group.Left.Id, 0), Is.EqualTo(MergeMove.Undone));
             Assert.That(model.Merged, Is.Zero);
+            Assert.That(model.Actions.Where(action => action.Action == "merge").Select(action => action.Index),
+                Is.EqualTo(new[] { 1 }));
             while (!model.Finished)
             {
                 var target = model.Groups.Last(candidate => model.Expected(candidate).HasValue);
@@ -59,6 +62,8 @@ namespace AlgoVenture.Tests
             }
             Assert.That(model.Root.Items.Select(item => item.Value), Is.EqualTo(new[] { 1, 2, 3, 4 }));
             Assert.That(model.Merged, Is.EqualTo(3));
+            Assert.That(model.Actions.Count(action => action.Action == "split"), Is.EqualTo(8));
+            Assert.That(model.Actions.Count(action => action.Action == "merge"), Is.EqualTo(8));
         }
     }
 }

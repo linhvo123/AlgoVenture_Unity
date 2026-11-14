@@ -151,6 +151,7 @@ namespace AlgoVenture.Tests
                 if (t == typeof(TMP_FontAsset)) return TMP_Settings.defaultFontAsset;
                 if (t == typeof(Sprite)) return null;
                 if (t == typeof(Action)) return (Action)(() => { });
+                if (t == typeof(string)) return parameter.Name == "title" ? id : null;
                 if (t == typeof(CollectionOperation)) return Enum.GetValues(typeof(CollectionOperation)).Cast<CollectionOperation>().Single(op => CollectionExercise.LessonId(op) == id);
                 if (t == typeof(TreeLessonKind)) { TreeLessonRound.TryGetLesson(id, out var kind); return kind; }
                 if (t == typeof(GraphLessonKind)) { GraphLessonData.TryGetLesson(id, out var kind); return kind; }

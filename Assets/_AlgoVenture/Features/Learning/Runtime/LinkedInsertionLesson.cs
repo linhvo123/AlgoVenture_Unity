@@ -10,7 +10,8 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedInsertionLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300, LossDuration = 3.3f, WaveGap = .15f, WavePulse = .52f;
+        private const float LossDuration = 3.3f, WaveGap = .15f, WavePulse = .52f;
+        private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private enum Pick { None, Node, Link, Pointer }
 
@@ -60,6 +61,7 @@ namespace AlgoVenture.Features.Learning
         {
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back);
+            _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
             _lessonId = launch.LessonId;
@@ -145,9 +147,9 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
-                if (_elapsed >= TimeLimit)
+                if (_elapsed >= _timeLimit)
                 {
                     _timedOut = true;
                     _rejectedEdit = default;
@@ -256,7 +258,10 @@ namespace AlgoVenture.Features.Learning
                 Reject();
                 return;
             }
-            if (edit.Changed) Sound(_placeSound);
+            if (edit.Changed)
+            {
+                Sound(_placeSound);
+            }
             Render();
         }
 

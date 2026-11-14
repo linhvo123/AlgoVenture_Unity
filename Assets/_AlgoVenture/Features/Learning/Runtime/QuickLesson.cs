@@ -12,7 +12,8 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class QuickLesson : MonoBehaviour
     {
         private enum Phase { Playing, Settling, Returning, Entering, Centering, Wave, Result }
-        private const float TimeLimit = 300;
+        private readonly SortLessonChallenge _challenge = new();
+        private float TimeLimit => _challenge.TimeLimit;
         private const float WaveStep = .15f, WavePulse = .52f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
         private static readonly int[] LevelCounts = { 5, 7, 8 };
@@ -38,7 +39,7 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _grab;
         private float _elapsed, _frameTime, _phaseTime, _motion, _motionDuration, _errorTime;
 
-        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+        internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
@@ -53,22 +54,23 @@ namespace AlgoVenture.Features.Learning
             _pivotAudio = Resources.Load<AudioClip>("Quick/sfx-pivot");
             _dropAudio = Resources.Load<AudioClip>("Quick/sfx-drop");
             Build(happy, encouraging, back);
+            _title.text = request.Title;
             if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
-            if (mode == LearningMode.Demo)
+            _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
+            if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
                 _frames = QuickSort.Demonstrate(DemoInput);
                 _model = Frame.Board;
                 Layout();
             }
-            else StartChallenge(_services.Progress.NextQuickLevel);
+            else StartChallenge(services.Progress.LessonDifficulty("quick", _services.Progress.NextQuickLevel));
         }
 
-        private void StartChallenge(int level)
-            => LessonChallengeLoader.Run(this, _services.Account, "quick", level, null, level == 2,
-                challenge => BeginChallenge(level, challenge));
+        private void StartChallenge(int level) =>
+            _challenge.Start(this, _services.Account, "quick", level, RandomInput, BeginChallenge);
 
-        private void BeginChallenge(int level, LessonChallenge challenge)
+        private static int[] RandomInput(int level)
         {
             var pool = Enumerable.Range(1, 19).ToArray();
             for (int i = pool.Length - 1; i > 0; i--)
@@ -76,9 +78,14 @@ namespace AlgoVenture.Features.Learning
                 int j = UnityEngine.Random.Range(0, i + 1);
                 (pool[i], pool[j]) = (pool[j], pool[i]);
             }
+            return pool.Take(LevelCounts[level]).ToArray();
+        }
+
+        private void BeginChallenge(int level, int[] input, Guid attempt)
+        {
             _level = level;
-            _model = new QuickSort(challenge?.Input ?? pool.Take(LevelCounts[level]).ToArray());
-            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+            _model = new QuickSort(input);
+            _attempt = attempt;
             _demo = _playing = _timeout = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
             _elapsed = _motion = _errorTime = 0;
@@ -363,9 +370,10 @@ namespace AlgoVenture.Features.Learning
             bool signedIn = _services.Account?.IsSignedIn == true;
             try
             {
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
-                    _services.Account.QueueCompletion(_attempt, "quick", actions: _model.CopyActions());
+                    _services.Account.QueueCompletion(_attempt, "quick", _challenge.AssignmentId,
+                        actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();

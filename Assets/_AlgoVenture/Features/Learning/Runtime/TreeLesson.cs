@@ -11,7 +11,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class TreeLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300;
+        private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedNames = { "1x", "1.5x", "2x" };
         private ApplicationServices _services;
@@ -53,6 +53,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back);
+            _timeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _lesson = lesson;
             _id = request.LessonId;
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -131,9 +132,9 @@ namespace AlgoVenture.Features.Learning
             }
             if (!_ended)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 Clock();
-                if (_elapsed >= TimeLimit)
+                if (_elapsed >= _timeLimit)
                 {
                     _ended = _timeout = true;
                     _move = null;
@@ -532,7 +533,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Clock()
         {
-            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (seconds == _seconds) return;
             _seconds = seconds;
             _view.Clock(seconds);

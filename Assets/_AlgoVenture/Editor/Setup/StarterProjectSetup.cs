@@ -40,6 +40,8 @@ namespace AlgoVenture.Editor
         private static void EnsurePlayModeStartScene(PlayModeStateChange state)
         {
             if (state != PlayModeStateChange.ExitingEditMode || EditorSceneManager.playModeStartScene) return;
+            // Batch PlayMode runners supply their own bootstrap scene.
+            if (Application.isBatchMode) return;
 
             var bootstrap = AssetDatabase.LoadAssetAtPath<SceneAsset>(BootstrapScene);
             if (bootstrap) EditorSceneManager.playModeStartScene = bootstrap;

@@ -10,7 +10,8 @@ namespace AlgoVenture.Features.Learning
     public sealed partial class LinkedTraversalLesson : MonoBehaviour
     {
         private const float FlipDuration = .32f, RevealTime = .12f, HideWrongAt = .9f, FinishDelay = .38f;
-        private const float WaveGap = .15f, WavePulse = .52f, DemoInterval = .9f, TimeLimit = 300;
+        private const float WaveGap = .15f, WavePulse = .52f, DemoInterval = .9f;
+        private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
         private ProgressService _progress;
@@ -46,6 +47,7 @@ namespace AlgoVenture.Features.Learning
         {
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back);
+            _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
             _lessonId = launch.LessonId;
@@ -114,9 +116,9 @@ namespace AlgoVenture.Features.Learning
 
             if (!_round.Finished || !IsSearch && _waveTime == 0)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
-                if (_elapsed >= TimeLimit)
+                if (_elapsed >= _timeLimit)
                 {
                     _timedOut = true;
                     _turning = _wrong = -1;
@@ -201,7 +203,7 @@ namespace AlgoVenture.Features.Learning
         {
             Sound(_finish);
             string route = string.Join(" → ", _round.Values) + " → NULL";
-            int stars = _elapsed <= TimeLimit * .4f ? 3 : _elapsed <= TimeLimit * .8f ? 2 : 1;
+            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", _elapsed, stars, _round.Stage < 3, metric: route,
                 note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {LinkedTraversal.SearchTarget}, ở chỉ số {_round.Endpoint}."
                     : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",

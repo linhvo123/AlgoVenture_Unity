@@ -70,7 +70,7 @@ namespace AlgoVenture.Features.Learning
             Build(launch.Title);
             if (_account != null) _account.SyncChanged += RenderSync;
             if (launch.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(_services.Progress.NextSearchLevel(_kind));
+            else StartChallenge(services.Progress.LessonDifficulty(_kind == SearchKind.Linear ? "linear" : "binary", _services.Progress.NextSearchLevel(_kind)));
         }
 
         private void StartDemo()
@@ -88,7 +88,8 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level)
-            => LessonChallengeLoader.Run(this, _account, Linear ? "linear" : "binary", level, _assignmentId, level == 2,
+            => LessonChallengeLoader.Run(this, _account, Linear ? "linear" : "binary", level, _assignmentId,
+                level == 2 || _assignmentId != null,
                 challenge => BeginChallenge(level, challenge));
 
         private void BeginChallenge(int level, LessonChallenge challenge)
@@ -267,12 +268,13 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
+
         private void SaveWin()
         {
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _assignmentId != null))
                 {
                     _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId, actions: _round.CopyActions());
                     _reportSync = true;

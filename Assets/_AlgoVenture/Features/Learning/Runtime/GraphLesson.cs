@@ -47,7 +47,8 @@ namespace AlgoVenture.Features.Learning
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
         internal int RoadBudget => _roads.Budget;
-        private int LaunchLevel => IsBasics && _assignmentId != null ? 0 : _services.Progress.NextGraphLevel(_lesson);
+        private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
+            _services.Progress.LessonDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
         private bool Paused => !_focused || _background || _view.SettingsOpen;
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
@@ -70,7 +71,7 @@ namespace AlgoVenture.Features.Learning
             _retryClip = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _view = new GraphLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
-
+            _view.SetTitle(request.Title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             if (request.Mode == LearningMode.Demo)
             {

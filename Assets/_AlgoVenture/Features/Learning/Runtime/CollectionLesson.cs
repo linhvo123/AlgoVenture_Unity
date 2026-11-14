@@ -23,6 +23,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _moveClip, _peekClip, _errorClip, _waveClip, _finishClip, _enqueueClip, _dequeueClip;
         private Guid _attemptId;
+        private string _assignmentId;
         private int[] _deck;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
@@ -35,12 +36,13 @@ namespace AlgoVenture.Features.Learning
         private float WaveDuration => .25f + (_state.Size - 1) * .075f;
 
         internal void Open(ApplicationServices services, CollectionOperation lesson, LearningMode mode,
-            TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
+            TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back, string assignmentId, string title)
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back);
             _progress = services.Progress;
             _lesson = lesson;
+            _assignmentId = assignmentId;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _moveClip = Resources.Load<AudioClip>(Queue ? "Queue/sfx-queue-land" : "Bubble/sfx-bubble-swap");
@@ -56,7 +58,7 @@ namespace AlgoVenture.Features.Learning
             _view = new CollectionLessonView((RectTransform)transform, services, lesson, heading, body, happy, encouraging,
                 Act, Step, TogglePlayback, CycleSpeed, back, () => StartChallenge(_level),
                 () => StartChallenge(_level + 1));
-
+            _view.SetTitle(title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
 
             if (mode == LearningMode.Demo)
@@ -66,11 +68,11 @@ namespace AlgoVenture.Features.Learning
                 _state = new CollectionExercise(lesson, _deck.Length);
                 Layout();
             }
-            else StartChallenge(_progress.NextCollectionLevel(lesson));
+            else StartChallenge(services.Progress.LessonDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
         }
 
         private void StartChallenge(int level)
-            => LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), level, null, level == 2,
+            => LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), level, _assignmentId, level == 2 || _assignmentId != null,
                 challenge => BeginChallenge(level, challenge));
 
         private void BeginChallenge(int level, LessonChallenge challenge)
@@ -237,9 +239,9 @@ namespace AlgoVenture.Features.Learning
             {
                 var account = _services.Account;
                 bool signedIn = account?.IsSignedIn == true;
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _assignmentId != null))
                 {
-                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), actions: _state.CopyActions());
+                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), _assignmentId, actions: _state.CopyActions());
                     _syncQueued = true;
                     RenderSync();
                     _ = account.SyncAsync();

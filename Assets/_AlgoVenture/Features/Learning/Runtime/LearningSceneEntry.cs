@@ -16,11 +16,41 @@ namespace AlgoVenture.Features.Learning
         [SerializeField] private Sprite bubbleFoxHappy;
         [SerializeField] private Sprite bubbleFoxEncouraging;
         private ApplicationServices _services;
-        public void Initialize(ApplicationServices services)
+        public async void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
-            var request=services.PendingLesson;
+            if (services.AccessRevoked) return;
+            var request = services.PendingLesson;
+            if (request != null)
+            {
+                try
+                {
+                    if (!services.Progress.LessonPublished(request.LessonId))
+                        throw new GameServiceException("Bài học hiện chưa được mở.");
+                    if (request.AssignmentId != null)
+                    {
+                        var account = services.Account ?? throw new GameServiceException("Hãy đăng nhập để mở bài giao.");
+                        await account.CheckAssignmentLessonAccessAsync(request, destroyCancellationToken);
+                    }
+                }
+                catch (OperationCanceledException) { return; }
+                catch (GameServiceException error)
+                {
+                    if (this)
+                    {
+                        if (lessonTitle) lessonTitle.text = request.Title;
+                        if (lessonMessage) lessonMessage.text = error.Message;
+                        backToMap.onClick.AddListener(Back);
+                    }
+                    return;
+                }
+            }
+            OpenLesson(services, request);
+        }
+
+        private void OpenLesson(ApplicationServices services, LessonLaunch request)
+        {
             if (MatrixExercise.TryGetAlgorithm(request?.LessonId, out _))
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
@@ -80,7 +110,7 @@ namespace AlgoVenture.Features.Learning
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
                 var screen = BubbleLessonView.Rect(transform, "Selection Sort");
                 BubbleLessonView.Stretch(screen);
-                screen.gameObject.AddComponent<SelectionLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                screen.gameObject.AddComponent<SelectionLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
@@ -89,7 +119,7 @@ namespace AlgoVenture.Features.Learning
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
                 var screen = BubbleLessonView.Rect(transform, "Insertion Sort");
                 BubbleLessonView.Stretch(screen);
-                screen.gameObject.AddComponent<InsertionLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                screen.gameObject.AddComponent<InsertionLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
@@ -98,7 +128,7 @@ namespace AlgoVenture.Features.Learning
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
                 var screen = BubbleLessonView.Rect(transform, "Merge Sort");
                 BubbleLessonView.Stretch(screen);
-                screen.gameObject.AddComponent<MergeLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                screen.gameObject.AddComponent<MergeLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
@@ -107,7 +137,7 @@ namespace AlgoVenture.Features.Learning
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
                 var screen = BubbleLessonView.Rect(transform, "Quick Sort");
                 BubbleLessonView.Stretch(screen);
-                screen.gameObject.AddComponent<QuickLesson>().Open(services, request.Mode, bubbleHeading, bubbleBody,
+                screen.gameObject.AddComponent<QuickLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
@@ -128,7 +158,7 @@ namespace AlgoVenture.Features.Learning
                 var screen = BubbleLessonView.Rect(transform, topic + " " + request.Title);
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<CollectionLesson>().Open(services, collection.Value, request.Mode,
-                    bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                    bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back, request.AssignmentId, request.Title);
                 return;
             }
             if (TreeLessonRound.TryGetLesson(request?.LessonId, out TreeLessonKind tree))

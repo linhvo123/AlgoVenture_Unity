@@ -44,7 +44,7 @@ namespace AlgoVenture.Features.Learning
         };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
-        private const float TimeLimit = 300;
+        private float _timeLimit = 300;
         private ApplicationServices _services;
         private IAccountGame _account;
         private string _assignmentId;
@@ -74,6 +74,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, "Linked List");
@@ -163,14 +164,14 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+            _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
             RenderClock();
             if (_feedbackFor > 0 && (_feedbackFor -= dt) <= 0)
             {
                 _highlight = _wrong = null;
                 Render();
             }
-            if (_elapsed < TimeLimit) return;
+            if (_elapsed < _timeLimit) return;
             _timeout = true;
             CancelDrag();
             Sound(_retry);

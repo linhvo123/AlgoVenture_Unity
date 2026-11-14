@@ -15,12 +15,15 @@ namespace AlgoVenture.Core
         private readonly int _round;
         private bool _labeling;
 
-        internal TreeBasicsRound(int round, bool demo, Random random) : base(new Dictionary<int, int>())
+        internal TreeBasicsRound(int round, bool demo, Random random)
+            : this(round, demo, demo ? Reference(40, 20, 60, 10, 30) :
+                Randomized(Enumerable.Range(0, round == 0 ? 3 : 7), random)) { }
+
+        internal TreeBasicsRound(int round, bool demo, Dictionary<int, int> reference) : base(new Dictionary<int, int>())
         {
             _round = round;
             _demo = demo;
-            _reference = demo ? Reference(40, 20, 60, 10, 30) :
-                Randomized(Enumerable.Range(0, round == 0 ? 3 : 7), random);
+            _reference = reference;
             if (round != 1) return;
             _labeling = true;
             foreach (var node in _reference) Board.Add(node.Key, node.Value);

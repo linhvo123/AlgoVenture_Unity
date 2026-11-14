@@ -11,7 +11,8 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class InsertionLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300;
+        private readonly SortLessonChallenge _challenge = new();
+        private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .34f;
         private const float CenterTime = .4f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
@@ -37,7 +38,7 @@ namespace AlgoVenture.Features.Learning
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
         private bool Centered => _centerProgress >= CenterTime;
 
-        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+        internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
@@ -50,9 +51,11 @@ namespace AlgoVenture.Features.Learning
             foreach (string cue in new[] { "tap", "scan", "retry", "bubble-swap", "ui-open", "ui-close", "finish" })
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, foxHappy, foxEncouraging, back);
+            _title.text = request.Title;
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
-            if (mode == LearningMode.Demo)
+            _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
+            if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
                 _frames = InsertionSort.Demonstrate(DemoInput);
@@ -60,18 +63,18 @@ namespace AlgoVenture.Features.Learning
                 Layout();
                 ShowFrame(0, false);
             }
-            else StartChallenge(_progress.NextInsertionLevel);
+            else StartChallenge(services.Progress.LessonDifficulty("insertion", _progress.NextInsertionLevel));
         }
 
-        private void StartChallenge(int level) => LessonChallengeLoader.Run(this, _account, "insertion", level,
-            null, level == 2, challenge => StartChallenge(level, challenge?.Input ?? RandomInput(level), challenge?.AttemptId));
+        private void StartChallenge(int level) =>
+            _challenge.Start(this, _account, "insertion", level, RandomInput, BeginChallenge);
 
-        private void StartChallenge(int level, int[] input, Guid? attempt = null)
+        private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
             _level = level;
-            _attempt = attempt ?? Guid.NewGuid();
+            _attempt = attempt;
             _elapsed = _errorTime = _mistakes = 0;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
@@ -315,9 +318,10 @@ namespace AlgoVenture.Features.Learning
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
-                    _account.QueueCompletion(_attempt, "insertion", actions: _state.CopyActions());
+                    _account.QueueCompletion(_attempt, "insertion", _challenge.AssignmentId,
+                        actions: _state.CopyActions());
                     _saved = true;
                     _reportSync = true;
                     RenderSync();

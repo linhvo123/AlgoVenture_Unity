@@ -54,6 +54,7 @@ namespace AlgoVenture.Core
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         private readonly List<MergeGroup> _groups = new();
         private readonly MergeGroup[] _owners;
+        public IReadOnlyList<GameplayAction> Actions => CopyActions();
         public IReadOnlyList<BubbleItem> Input { get; }
         public IReadOnlyList<MergeGroup> Groups => _groups;
         public MergeGroup Root => _groups[0];

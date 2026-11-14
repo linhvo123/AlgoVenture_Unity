@@ -269,13 +269,13 @@ namespace AlgoVenture.Features.Learning
         private void Render()
         {
             _restart.gameObject.SetActive(!_demo);
-            _restart.interactable = !_round.Finished || _resultShown;
+            _restart.interactable = (!_round.Finished || _resultShown);
             _clock.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
             _narration.gameObject.SetActive(_demo);
             _objective.gameObject.SetActive(!_demo && !Linear && !Intro && !_round.Finished &&
                 (_round.High - _round.Low + 1) % 2 == 0);
-            _message.gameObject.SetActive(!_demo && !Intro && (_wrongCard >= 0 || _round.Missed >= 0));
+            _message.gameObject.SetActive(!_demo && (!Intro && (_wrongCard >= 0 || _round.Missed >= 0)));
             _message.text = _feedback;
             _message.color = _wrongCard >= 0 || _round.Missed >= 0 ? Red : Ink;
             for (int i = 0; i < _levels.Length; i++)
