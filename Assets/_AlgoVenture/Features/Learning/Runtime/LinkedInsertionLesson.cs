@@ -59,6 +59,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _gameAudio = services.Audio;
             _account = services.Account;
             _lessonId = launch.LessonId;
@@ -78,6 +79,10 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void Begin(int stage, bool demo = false)
+            => LessonChallengeLoader.Run(this, _account, _lessonId, stage, _assignment, !demo,
+                challenge => BeginRound(stage, demo, challenge));
+
+        private void BeginRound(int stage, bool demo, LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = demo;
@@ -87,7 +92,7 @@ namespace AlgoVenture.Features.Learning
                 _round = new LinkedInsertion(stage, IsDeletion);
                 _frames = demo ? LinkedInsertion.Demo(stage, IsDeletion) : null;
             }
-            _attempt = Guid.NewGuid();
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _playing = _demoPaused = _timedOut = _queued = false;
             _step = _mistakes = _waveNote = 0;
             _elapsed = _frameTime = _waveTime = _lossTime = 0;
@@ -327,7 +332,8 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, _lessonId, _assignment, Stage);
+                    _account.QueueCompletion(_attempt, _lessonId, _assignment, Stage,
+                        IsReversal ? _reversal.CopyActions() : _round.CopyActions());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }

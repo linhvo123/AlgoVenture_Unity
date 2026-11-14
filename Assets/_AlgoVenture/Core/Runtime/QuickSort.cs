@@ -9,6 +9,8 @@ namespace AlgoVenture.Core
 
     public sealed class QuickSort
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         private readonly List<(int Start, int Count)> _pending = new();
         private readonly int[][] _groups = { Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>() };
         private readonly QuickLane[] _locations;
@@ -50,6 +52,7 @@ namespace AlgoVenture.Core
 
         private QuickSort(QuickSort source)
         {
+            _trace.Restore(source._trace);
             _items = source._items;
             _order = (int[])source._order.Clone();
             _fixed = (bool[])source._fixed.Clone();
@@ -93,6 +96,10 @@ namespace AlgoVenture.Core
         public bool CommitPartition()
         {
             if (!Ready) return false;
+            _trace.Add("pivot", Pivot);
+            foreach (var lane in new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large })
+                foreach (int id in Group(lane))
+                    if (id != Pivot) _trace.Add(lane.ToString().ToLowerInvariant(), id);
             int position = Start;
             foreach (var lane in new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large })
                 foreach (int id in Group(lane))

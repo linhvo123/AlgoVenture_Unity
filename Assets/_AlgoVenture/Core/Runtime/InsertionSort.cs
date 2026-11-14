@@ -27,6 +27,8 @@ namespace AlgoVenture.Core
 
     public sealed class InsertionSort
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         public const int Temp = -1;
         public const int Outside = -2;
         private readonly BubbleItem?[] _items;
@@ -103,6 +105,7 @@ namespace AlgoVenture.Core
 
         private void Advance()
         {
+            _trace.Add(!Key.HasValue ? "lift" : NeedsShift ? "shift" : "insert", NextItem.Id);
             Moves++;
             if (!Key.HasValue)
             {
@@ -132,6 +135,7 @@ namespace AlgoVenture.Core
 
         private void Restore(InsertionSort state)
         {
+            _trace.Restore(state._trace);
             Array.Copy(state._items, _items, _items.Length);
             Cursor = state.Cursor;
             Hole = state.Hole;

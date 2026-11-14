@@ -7,6 +7,8 @@ namespace AlgoVenture.Core
 
     public sealed class CollectionExercise
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         public CollectionOperation Lesson { get; }
         public int Size { get; }
         public int Added { get; private set; }
@@ -66,6 +68,7 @@ namespace AlgoVenture.Core
         public void Apply(CollectionOperation operation)
         {
             if (!CanAttempt(operation)) return;
+            int before = Steps, index = CardIndex(operation);
             switch (operation)
             {
                 case CollectionOperation.Push:
@@ -84,6 +87,8 @@ namespace AlgoVenture.Core
                     EndWasRead = true;
                     break;
             }
+            if (Steps > before) _trace.Add(operation == CollectionOperation.PeekFront ? "peek" :
+                operation.ToString().ToLowerInvariant(), index);
         }
     }
 }

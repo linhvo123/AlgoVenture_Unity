@@ -44,6 +44,7 @@ namespace AlgoVenture.Features.Learning
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Merge");
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
@@ -76,14 +77,15 @@ namespace AlgoVenture.Features.Learning
             return values;
         }
 
-        private void StartChallenge(int level) => StartChallenge(level, RandomInput(level));
+        private void StartChallenge(int level) => LessonChallengeLoader.Run(this, _account, "merge", level,
+            null, level == 2, challenge => StartChallenge(level, challenge?.Input ?? RandomInput(level), challenge?.AttemptId));
 
-        private void StartChallenge(int level, int[] input)
+        private void StartChallenge(int level, int[] input, Guid? attempt = null)
         {
             _audio.Stop();
             _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
             _level = level;
-            _attempt = Guid.NewGuid();
+            _attempt = attempt ?? Guid.NewGuid();
             _model = new MergeSort(input);
             _elapsed = _errorTime = 0;
             _motion = _wave = -1;
@@ -334,7 +336,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (signedIn && _level == 2)
                 {
-                    _account.QueueCompletion(_attempt, "merge");
+                    _account.QueueCompletion(_attempt, "merge", actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _account.SyncAsync();

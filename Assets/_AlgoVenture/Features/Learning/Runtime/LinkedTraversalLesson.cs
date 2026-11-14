@@ -45,6 +45,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _gameAudio = services.Audio;
             _account = services.Account;
             _lessonId = launch.LessonId;
@@ -64,12 +65,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void Begin(int stage, bool demo = false)
+            => LessonChallengeLoader.Run(this, _account, _lessonId, stage, _assignmentId, !demo,
+                challenge => BeginRound(stage, demo, challenge));
+
+        private void BeginRound(int stage, bool demo, LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = demo;
             _round = new LinkedTraversal(stage, IsSearch);
             _frames = demo ? _round.Demo() : null;
-            _attempt = Guid.NewGuid();
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _playing = _demoMotionPaused = _timedOut = _queued = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;
@@ -206,7 +211,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage);
+                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage, _round.CopyActions());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }

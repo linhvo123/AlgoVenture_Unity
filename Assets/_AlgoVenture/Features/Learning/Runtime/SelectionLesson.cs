@@ -42,6 +42,7 @@ namespace AlgoVenture.Features.Learning
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _progress = services.Progress;
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Selection");
             _audio = gameObject.AddComponent<AudioSource>();
@@ -64,15 +65,16 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(_progress.NextSelectionLevel);
         }
 
-        private void StartChallenge(int level) => StartChallenge(level, CreateInput(level));
+        private void StartChallenge(int level) => LessonChallengeLoader.Run(this, _services.Account, "selection", level,
+            null, level == 2, challenge => StartChallenge(level, challenge?.Input ?? CreateInput(level), challenge?.AttemptId));
 
-        private void StartChallenge(int level, int[] input)
+        private void StartChallenge(int level, int[] input, Guid? attempt = null)
         {
             if (!_demo && _model?.Finished == true && !_finished) Win();
             _audio.Stop();
             _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = false;
             _level = level;
-            _attemptId = Guid.NewGuid();
+            _attemptId = attempt ?? Guid.NewGuid();
             _elapsed = 0;
             _mistakes = 0;
             _movingA = -1;
@@ -349,7 +351,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (signedIn && _level == 2)
                 {
-                    _services.Account.QueueCompletion(_attemptId, "selection");
+                    _services.Account.QueueCompletion(_attemptId, "selection", actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();

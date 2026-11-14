@@ -60,6 +60,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _lesson = lesson;
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             _audio = gameObject.AddComponent<AudioSource>();
@@ -81,6 +82,10 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level)
+            => LessonChallengeLoader.Run(this, _services.Account, GraphLessonData.LessonId(_lesson), level, _assignmentId,
+                level == 2 || _assignmentId != null, challenge => BeginChallenge(level, challenge));
+
+        private void BeginChallenge(int level, LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _won = _ended = _timeout = _syncQueued = false;
@@ -89,7 +94,7 @@ namespace AlgoVenture.Features.Learning
             _visitBefore = null;
             _roadEdge = null;
             _level = level;
-            _attempt = Guid.NewGuid();
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _elapsed = 0;
             _seconds = -1;
             _selected = _moving = '\0';
@@ -331,7 +336,8 @@ namespace AlgoVenture.Features.Learning
                 }
                 if (_services.Account?.IsSignedIn == true)
                 {
-                    _services.Account.QueueCompletion(_attempt, id, _assignmentId);
+                    _services.Account.QueueCompletion(_attempt, id, _assignmentId, actions:
+                        IsBasics ? _roads.CopyActions() : IsDijkstra ? _dijkstra.CopyActions() : _traversal.CopyActions());
                     _syncQueued = true;
                     _view.Sync("Đang chờ đồng bộ.");
                     _ = SyncWin();

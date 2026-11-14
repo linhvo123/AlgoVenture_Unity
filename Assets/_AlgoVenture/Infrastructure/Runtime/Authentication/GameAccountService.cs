@@ -16,7 +16,7 @@ using UnityEngine.Networking;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed class GameAccountService : IAccountGame
+    public sealed partial class GameAccountService : IAccountGame
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
@@ -31,6 +31,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private ProgressService _progress;
         private string _directory;
         private Task _sync;
+        private long _pendingVersion;
+        private bool _refreshRequested;
         private bool _reauthenticate;
         public bool IsSignedIn => _session != null;
         public bool LeaderboardEnabled { get; private set; } = true;
@@ -94,6 +96,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _directory = directory;
             _progress = progress;
             _session = session;
+            _refreshRequested = false;
             _reauthenticate = false;
             SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
             SetProfile(state.Profile);
@@ -144,6 +147,23 @@ namespace AlgoVenture.Infrastructure.Authentication
                 challenge.Input.Any(value => value < 1 || value > 19))
                 throw new GameServiceException("Đề Bubble Sort trả về không hợp lệ.");
             return challenge;
+        }
+
+        public async Task<Guid> IssueLinkedRouteChallengeAsync(string lessonId, int stage, string assignmentId,
+            CancellationToken cancellation)
+        {
+            if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("A lesson ID is required.", nameof(lessonId));
+            if (stage < 1 || stage > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
+            if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            var response = await SendAsync<IssuedLinkedRoute>("POST", "/me/linked-route-challenges" + query,
+                session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
+                throw new GameServiceException("Máy chủ trả về lượt danh sách liên kết không hợp lệ.");
+            return attempt;
         }
 
         public async Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation)
@@ -236,7 +256,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             WritePending(id.ToString() + ".pending.json", attempt);
         }
 
-        public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1)
+        public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
+            GameplayAction[] actions = null)
         {
             if (attemptId == Guid.Empty || string.IsNullOrWhiteSpace(lessonId))
                 throw new ArgumentException("A completion requires an attempt and lesson ID.");
@@ -246,7 +267,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 ClientAttemptId = attemptId.ToString(),
                 LessonId = lessonId,
                 Stage = stage,
-                AssignmentId = assignmentId
+                AssignmentId = assignmentId,
+                Actions = actions
             });
         }
 
@@ -266,6 +288,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 File.WriteAllText(temporary, JsonConvert.SerializeObject(payload, Json));
                 File.Move(temporary, path);
+                _pendingVersion++;
             }
             finally
             {
@@ -277,9 +300,23 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task SyncAsync(bool refresh = false)
         {
             if (!IsSignedIn || RequiresSignIn()) return Task.CompletedTask;
+            _refreshRequested |= refresh;
             if (ReferenceEquals(_session, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
             _syncSession = _session;
-            return _sync = SynchronizeAsync(_session, _directory, refresh);
+            return _sync = SynchronizeQueuedAsync(_session, _directory);
+        }
+
+        private async Task SynchronizeQueuedAsync(AuthSession session, string directory)
+        {
+            while (ReferenceEquals(_session, session) && !RequiresSignIn())
+            {
+                long version = _pendingVersion;
+                bool refresh = _refreshRequested;
+                _refreshRequested = false;
+                await SynchronizeAsync(session, directory, refresh);
+                // A win may have been queued while the previous snapshot was uploading.
+                if (version == _pendingVersion && !_refreshRequested) return;
+            }
         }
 
         private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh)
@@ -561,12 +598,14 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string[] PracticeDays { get; set; }
         }
         private sealed class LogAcknowledgement { public int AcknowledgedSequence { get; set; } }
+        private sealed class IssuedLinkedRoute { public string ClientAttemptId { get; set; } }
         private sealed class LessonCompletion
         {
             public string ClientAttemptId { get; set; }
             public string LessonId { get; set; }
             public int Stage { get; set; }
             public string AssignmentId { get; set; }
+            public GameplayAction[] Actions { get; set; }
         }
         private sealed class ApiError { public string Message { get; set; } }
     }

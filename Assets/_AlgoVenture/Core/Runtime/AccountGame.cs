@@ -16,16 +16,44 @@ namespace AlgoVenture.Core
         Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation);
         Task CloseAsync();
         Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation);
+        Task<Guid> IssueLinkedRouteChallengeAsync(string lessonId, int stage, string assignmentId, CancellationToken cancellation);
+        Task<LessonChallenge> IssueLessonChallengeAsync(string lessonId, int level, string assignmentId, CancellationToken cancellation);
         Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation);
         Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation);
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
         Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation);
         void Queue(BubbleAttempt attempt);
-        void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1);
+        void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
+            GameplayAction[] actions = null);
         Task SyncAsync(bool refresh = false);
     }
 
     public enum LeaderboardPeriod { Weekly, AllTime }
+
+    public sealed class GameplayAction
+    {
+        public string Action { get; set; }
+        public int Index { get; set; }
+        public int? Target { get; set; }
+    }
+
+    public sealed class LessonChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public int[] Input { get; set; }
+        public int Target { get; set; }
+        public string Difficulty { get; set; }
+        public int TimeLimitSeconds { get; set; }
+        public TreeChallengeRound[] Rounds { get; set; }
+        public Guid AttemptId => Guid.Parse(ClientAttemptId);
+    }
+
+    public sealed class TreeChallengeRound
+    {
+        public System.Collections.Generic.Dictionary<int, int> Nodes { get; set; }
+        public int[] Tasks { get; set; }
+        public int[] LayoutSlots { get; set; }
+    }
 
     public sealed class LeaderboardResult
     {

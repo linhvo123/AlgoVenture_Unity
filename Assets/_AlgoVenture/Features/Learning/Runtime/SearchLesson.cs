@@ -45,6 +45,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _kind = launch.LessonId == "linear" ? SearchKind.Linear : SearchKind.Binary;
@@ -87,11 +88,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level)
+            => LessonChallengeLoader.Run(this, _account, Linear ? "linear" : "binary", level, _assignmentId, level == 2,
+                challenge => BeginChallenge(level, challenge));
+
+        private void BeginChallenge(int level, LessonChallenge challenge)
         {
             _demo = _auto = _timeout = _resultShown = _reportSync = _saveError = false;
             _level = level;
-            _round = SearchRound.Create(_kind, level, UnityEngine.Random.Range);
-            _attempt = Guid.NewGuid();
+            _round = challenge == null ? SearchRound.Create(_kind, level, UnityEngine.Random.Range) :
+                new SearchRound(_kind, challenge.Input, challenge.Target);
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _clockSecond = -1;
             _lastWave = _wrongCard = -1;
             _intro = _elapsed = _outcome = _wrongFor = _revealFor = 0;
@@ -268,7 +274,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (signedIn && _level == 2)
                 {
-                    _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId);
+                    _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId, actions: _round.CopyActions());
                     _reportSync = true;
                     _ = _account.SyncAsync();
                 }

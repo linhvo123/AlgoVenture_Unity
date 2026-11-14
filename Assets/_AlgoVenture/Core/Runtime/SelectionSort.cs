@@ -37,6 +37,8 @@ namespace AlgoVenture.Core
 
     public sealed class SelectionSort
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         private readonly BubbleItem[] _items;
         public IReadOnlyList<BubbleItem> Items { get; }
         public int SettledCount { get; private set; }
@@ -68,6 +70,7 @@ namespace AlgoVenture.Core
                 if (_items[i].Value < _items[from].Value) return SelectionPlacement.WrongMinimum;
             if (target < SettledCount) return SelectionPlacement.FixedTarget;
             if (target != SettledCount) return SelectionPlacement.WrongTarget;
+            _trace.Add("select", id);
             Exchange(from, target);
             SkipSortedPrefix(target + 1);
             return SelectionPlacement.Correct;

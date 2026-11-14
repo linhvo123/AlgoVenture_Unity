@@ -42,6 +42,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -64,6 +65,10 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level)
+            => LessonChallengeLoader.Run(this, _services.Account, "quick", level, null, level == 2,
+                challenge => BeginChallenge(level, challenge));
+
+        private void BeginChallenge(int level, LessonChallenge challenge)
         {
             var pool = Enumerable.Range(1, 19).ToArray();
             for (int i = pool.Length - 1; i > 0; i--)
@@ -72,8 +77,8 @@ namespace AlgoVenture.Features.Learning
                 (pool[i], pool[j]) = (pool[j], pool[i]);
             }
             _level = level;
-            _model = new QuickSort(pool.Take(LevelCounts[level]).ToArray());
-            _attempt = Guid.NewGuid();
+            _model = new QuickSort(challenge?.Input ?? pool.Take(LevelCounts[level]).ToArray());
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _demo = _playing = _timeout = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
             _elapsed = _motion = _errorTime = 0;
@@ -360,7 +365,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (signedIn && _level == 2)
                 {
-                    _services.Account.QueueCompletion(_attempt, "quick");
+                    _services.Account.QueueCompletion(_attempt, "quick", actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();

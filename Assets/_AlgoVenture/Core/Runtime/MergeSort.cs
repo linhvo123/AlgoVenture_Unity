@@ -50,6 +50,8 @@ namespace AlgoVenture.Core
 
     public sealed class MergeSort
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         private readonly List<MergeGroup> _groups = new();
         private readonly MergeGroup[] _owners;
         public IReadOnlyList<BubbleItem> Input { get; }
@@ -176,6 +178,8 @@ namespace AlgoVenture.Core
 
         private MergeMove Commit(int id, MergeGroup target, MergeMove move)
         {
+            if (move == MergeMove.Undone) _trace.UndoLast(id);
+            else _trace.Add(Phase == MergePhase.Split ? "split" : "merge", id, target.Id);
             _owners[id] = target;
             Moves += move == MergeMove.Undone ? -1 : 1;
             Feedback = "";

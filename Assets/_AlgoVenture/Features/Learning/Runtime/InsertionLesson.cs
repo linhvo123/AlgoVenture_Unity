@@ -42,6 +42,7 @@ namespace AlgoVenture.Features.Learning
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
@@ -62,14 +63,15 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(_progress.NextInsertionLevel);
         }
 
-        private void StartChallenge(int level) => StartChallenge(level, RandomInput(level));
+        private void StartChallenge(int level) => LessonChallengeLoader.Run(this, _account, "insertion", level,
+            null, level == 2, challenge => StartChallenge(level, challenge?.Input ?? RandomInput(level), challenge?.AttemptId));
 
-        private void StartChallenge(int level, int[] input)
+        private void StartChallenge(int level, int[] input, Guid? attempt = null)
         {
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
             _level = level;
-            _attempt = Guid.NewGuid();
+            _attempt = attempt ?? Guid.NewGuid();
             _elapsed = _errorTime = _mistakes = 0;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
@@ -315,7 +317,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (signedIn && _level == 2)
                 {
-                    _account.QueueCompletion(_attempt, "insertion");
+                    _account.QueueCompletion(_attempt, "insertion", actions: _state.CopyActions());
                     _saved = true;
                     _reportSync = true;
                     RenderSync();

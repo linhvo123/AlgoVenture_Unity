@@ -38,6 +38,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _progress = services.Progress;
             _lesson = lesson;
             _audio = gameObject.AddComponent<AudioSource>();
@@ -69,12 +70,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level)
+            => LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), level, null, level == 2,
+                challenge => BeginChallenge(level, challenge));
+
+        private void BeginChallenge(int level, LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
             _level = level;
-            _attemptId = Guid.NewGuid();
-            _deck = CreateDeck(4 + level * 2);
+            _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
+            _deck = challenge?.Input ?? CreateDeck(4 + level * 2);
             _state = new CollectionExercise(_lesson, _deck.Length);
             _action = null;
             _elapsed = 0;
@@ -234,7 +239,7 @@ namespace AlgoVenture.Features.Learning
                 bool signedIn = account?.IsSignedIn == true;
                 if (signedIn && _level == 2)
                 {
-                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson));
+                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), actions: _state.CopyActions());
                     _syncQueued = true;
                     RenderSync();
                     _ = account.SyncAsync();

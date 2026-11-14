@@ -1,0 +1,6 @@
+{
+  "name": "AlgoVenture.PlayModeTests",
+  "rootNamespace": "AlgoVenture.Tests",
+  "references": ["AlgoVenture.Core", "AlgoVenture.Infrastructure", "AlgoVenture.Learning", "UnityEngine.UI", "Unity.TextMeshPro"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

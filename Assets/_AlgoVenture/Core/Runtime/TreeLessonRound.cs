@@ -25,6 +25,7 @@ namespace AlgoVenture.Core
 
     public abstract class TreeLessonRound
     {
+        private readonly List<TreeMove> _acceptedMoves = new();
         protected readonly Dictionary<int, int> Board;
         protected readonly List<int> Path = new();
         protected readonly List<int> Result = new();
@@ -58,8 +59,34 @@ namespace AlgoVenture.Core
         {
             if (!Accepts(move)) return false;
             Apply(move);
+            _acceptedMoves.Add(move);
             return true;
         }
+
+        public virtual GameplayAction[] CopyActions(int round)
+        {
+            bool traversal = this is TreeTraversalRound;
+            var trace = new GameplayTrace();
+            if (!traversal) trace.Add("round", round);
+            foreach (var move in _acceptedMoves)
+            {
+                switch (move.Kind)
+                {
+                    case TreeMoveKind.Visit: trace.Add("visit", move.Slot, traversal ? round : null); break;
+                    case TreeMoveKind.Place: trace.Add("insert", move.Slot, move.Item); break;
+                    case TreeMoveKind.Remove: trace.Add("remove", move.Slot); break;
+                    case TreeMoveKind.Replace: trace.Add("replace", move.Item, move.Slot); break;
+                }
+            }
+            return trace.CopyActions();
+        }
+
+        public static TreeLessonRound FromChallenge(TreeLessonKind lesson, int round, TreeChallengeRound plan) => lesson switch
+        {
+            TreeLessonKind.Basics => new TreeBasicsRound(round, plan),
+            TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete => new BstLessonRound(lesson, round, plan),
+            _ => throw new ArgumentException("This lesson uses a traversal board.", nameof(lesson))
+        };
 
         protected abstract void Apply(TreeMove move);
 

@@ -19,6 +19,9 @@ namespace AlgoVenture.Features.Learning
         private TreeLessonRound _state;
         private TreeLessonKind _lesson;
         private string _id;
+        private string _assignmentId;
+        private LessonChallenge _challenge;
+        private readonly GameplayAction[][] _roundProof = new GameplayAction[3][];
         private AudioSource _audio;
         private AudioClip _stepSound, _retrySound, _winSound;
         private Guid _attempt;
@@ -49,8 +52,10 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _lesson = lesson;
             _id = request.LessonId;
+            _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             _demo = request.Mode == LearningMode.Demo;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -63,9 +68,24 @@ namespace AlgoVenture.Features.Learning
             StartRound(0, resetClock: true);
         }
 
-        private TreeLessonRound NewState() => TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed));
+        private TreeLessonRound NewState() => !_demo && _challenge?.Rounds != null
+            ? TreeLessonRound.FromChallenge(_lesson, _round, _challenge.Rounds[_round])
+            : TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed));
 
         private void StartRound(int round, bool resetClock)
+        {
+            if (!_demo && round == 0 && resetClock)
+                LessonChallengeLoader.Run(this, _services.Account, _id, 0, _assignmentId, true, challenge =>
+                {
+                    _challenge = challenge;
+                    _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+                    Array.Clear(_roundProof, 0, _roundProof.Length);
+                    BeginRound(round, resetClock);
+                });
+            else BeginRound(round, resetClock);
+        }
+
+        private void BeginRound(int round, bool resetClock)
         {
             _audio.Stop();
             _round = round;
@@ -81,7 +101,7 @@ namespace AlgoVenture.Features.Learning
             _wave = -1;
             _demoTime = _demoWait = 0;
             _seconds = -1;
-            if (resetClock) { _elapsed = 0; _attempt = Guid.NewGuid(); }
+            if (resetClock) _elapsed = 0;
             _demoSteps = _demo ? TreeDemoStep.Build(_lesson, NewState()) : null;
             CancelDrag();
             _view.Sync("");
@@ -280,6 +300,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (_state.Finished)
             {
+                _roundProof[_round] = _state.CopyActions(_round);
                 _ended = true;
                 _wave = 0;
                 if (FinalRound) SaveWin();
@@ -295,7 +316,8 @@ namespace AlgoVenture.Features.Learning
                 var account = _services.Account;
                 if (account?.IsSignedIn == true)
                 {
-                    account.QueueCompletion(_attempt, _id);
+                    account.QueueCompletion(_attempt, _id, _assignmentId,
+                        actions: _roundProof.SelectMany(actions => actions ?? Array.Empty<GameplayAction>()).ToArray());
                     _syncQueued = true;
                     RenderSync();
                     _ = account.SyncAsync();
