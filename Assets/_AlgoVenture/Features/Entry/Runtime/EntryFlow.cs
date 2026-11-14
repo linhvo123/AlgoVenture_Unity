@@ -23,13 +23,14 @@ namespace AlgoVenture.Features.Entry
         private ApplicationServices _services;
         private bool _busy;
         private TMP_Text _loginButtonText;
-        private string _loginLabel;
+        private string _loginLabel, _playLabel;
 
         public void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
             play.onClick.AddListener(Play);
+            _playLabel = play.GetComponentInChildren<TMP_Text>()?.text;
             _loginButtonText = loginButton.GetComponentInChildren<TMP_Text>(true);
             _loginLabel = _loginButtonText ? _loginButtonText.text : "";
             loginButton.onClick.AddListener(LoginOrLogout);
@@ -49,15 +50,40 @@ namespace AlgoVenture.Features.Entry
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             settings.AddCornerButton((RectTransform)transform);
             RefreshAccountActions();
-            bool openLogin = services.OpenLoginOnEntry;
-            services.OpenLoginOnEntry = false;
-            Show(openLogin ? "login" : "home");
+            if (services.Account != null) services.Account.SyncChanged += RefreshAccountActions;
+            services.LoginRequested += ShowRequestedLogin;
+            if (services.OpenLoginOnEntry) ShowRequestedLogin();
+            else ShowHome();
+        }
+
+        private void ShowRequestedLogin()
+        {
+            _busy = false;
+            RefreshAccountActions();
+            ShowLogin();
+            string notice = _services.TakeLoginNotice();
+            if (!string.IsNullOrEmpty(notice)) login.ShowMessage(notice);
         }
 
         private void OnDestroy()
         {
+            if (_services != null) _services.LoginRequested -= ShowRequestedLogin;
+            if (_services?.Account != null) _services.Account.SyncChanged -= RefreshAccountActions;
             if (login) { login.Submitted -= SubmitLogin; login.BackRequested -= ShowHome; login.SwitchRequested -= ShowRegister; }
             if (register) { register.Submitted -= SubmitRegister; register.BackRequested -= ShowHome; register.SwitchRequested -= ShowLogin; }
+        }
+
+        private void OnGUI()
+        {
+            if (_services == null || !GameLanguage.BilingualEnabled) return;
+            var style = new GUIStyle(GUI.skin.button);
+            style.fontStyle = FontStyle.Bold;
+            var before = GUI.backgroundColor;
+            GUI.backgroundColor = GameLanguage.IsEnglish ? before : Color.yellow;
+            if (GUI.Button(new Rect(Screen.width - 112, 16, 44, 32), "VN", style)) GameLanguage.Select(false);
+            GUI.backgroundColor = GameLanguage.IsEnglish ? Color.yellow : before;
+            if (GUI.Button(new Rect(Screen.width - 62, 16, 44, 32), "EN", style)) GameLanguage.Select(true);
+            GUI.backgroundColor = before;
         }
 
         private void ShowHome() => Show("home");
@@ -69,6 +95,12 @@ namespace AlgoVenture.Features.Entry
             bool signedIn = _services.Account?.IsSignedIn == true;
             if (_loginButtonText) _loginButtonText.text = signedIn ? "Đăng xuất" : _loginLabel;
             registerButton.interactable = !signedIn;
+            var label = play.GetComponentInChildren<TMP_Text>();
+            if (label)
+            {
+                string platform = _services.Account?.Settings.PlatformName;
+                label.text = string.IsNullOrWhiteSpace(platform) || platform == "AlgoVenture" ? _playLabel : "Chơi " + platform;
+            }
         }
 
         private async void LoginOrLogout()

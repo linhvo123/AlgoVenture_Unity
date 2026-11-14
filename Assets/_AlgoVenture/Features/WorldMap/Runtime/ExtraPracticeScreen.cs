@@ -98,6 +98,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             try
             {
+                _recommend.gameObject.SetActive(_services.Account.FeatureEnabled("adaptive"));
                 _exercises = await _services.Account.LoadPracticeExercisesAsync(null, destroyCancellationToken);
                 if (!this) return;
                 RenderExercises();
@@ -132,7 +133,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async void Recommend()
         {
-            if (_busy || _services.Account?.IsSignedIn != true) return;
+            if (_busy || _services.Account?.IsSignedIn != true || !_services.Account.FeatureEnabled("adaptive")) return;
             _busy = true;
             _recommend.interactable = false;
             _status.text = "Đang đồng bộ nhật ký và lấy đề xuất…";

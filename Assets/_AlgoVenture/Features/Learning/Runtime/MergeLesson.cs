@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -11,7 +12,8 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class MergeLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300;
+        private readonly SortLessonChallenge _challenge = new();
+        private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .36f;
         private const float LayerPanTime = .3f;
         private static readonly int[] DemoInput = { 7, 4, 2, 1, 3, 6, 5 };
@@ -35,11 +37,11 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
         private bool _rebuildAfterLanding, _movingLayers;
         private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
-        private bool Paused => !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_timedOut && !_model.Finished && !Paused && _motion < 0;
         private bool Done => _demo ? Frame.Kind == MergeFrameKind.Done : _model.Finished;
 
-        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+        internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Merge");
@@ -51,16 +53,18 @@ namespace AlgoVenture.Features.Learning
             foreach (string cue in new[] { "tap", "scan", "retry", "correct", "ui-open", "ui-close", "finish" })
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, happy, encouraging, back);
+            _title.text = request.Title;
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
-            if (mode == LearningMode.Demo)
+            _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
+            if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
                 _model = new MergeSort(DemoInput);
                 _frames = MergeSort.Demonstrate(DemoInput);
                 Layout();
             }
-            else StartChallenge(_progress.NextMergeLevel);
+            else StartChallenge(services.Progress.LessonDifficulty("merge", _progress.NextMergeLevel));
         }
 
         private static int[] RandomInput(int level)
@@ -76,14 +80,16 @@ namespace AlgoVenture.Features.Learning
             return values;
         }
 
-        private void StartChallenge(int level) => StartChallenge(level, RandomInput(level));
+        private void StartChallenge(int level) =>
+            _challenge.Start(_account, "merge", level, RandomInput, BeginChallenge, RenderClock);
 
-        private void StartChallenge(int level, int[] input)
+        private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _audio.Stop();
             _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
             _level = level;
-            _attempt = Guid.NewGuid();
+            _attempt = attempt;
+            _challenge.Actions.Clear();
             _model = new MergeSort(input);
             _elapsed = _errorTime = 0;
             _motion = _wave = -1;
@@ -332,9 +338,10 @@ namespace AlgoVenture.Features.Learning
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
-                    _account.QueueCompletion(_attempt, "merge");
+                    _account.QueueCompletion(_attempt, "merge", _challenge.AssignmentId,
+                        actions: _model.Actions.ToArray());
                     _reportSync = true;
                     RenderSync();
                     _ = _account.SyncAsync();
@@ -412,6 +419,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challenge.Dispose();
             if (_progress != null) _progress.Changed -= RenderLevels;
             if (_account != null) _account.SyncChanged -= RenderSync;
         }

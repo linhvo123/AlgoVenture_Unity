@@ -55,19 +55,45 @@ namespace AlgoVenture.Tests
         {
             var progress = new ProgressService(new Store());
             Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.True);
-            progress.ApplyGraphRules(new[]
+            progress.ApplyLessonRules(new[]
             {
                 new SearchLessonRule { Id = "bfs", Published = true, Prerequisites = new[] { "graph-basics" } },
-                new SearchLessonRule { Id = "dfs", Published = false }
+                new SearchLessonRule { Id = "dfs", Published = false },
+                new SearchLessonRule { Id = "linear", Published = true }
             });
             Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.False);
             progress.CompleteLesson("graph-basics");
             Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.True);
             Assert.That(progress.LessonPublished("dfs"), Is.False);
             Assert.That(progress.LessonPublished("dijkstra"), Is.False);
-            progress.ApplyGraphRules(null);
+            progress.ApplyLessonRules(null);
             Assert.That(progress.LessonPublished("dfs"), Is.False);
             Assert.That(progress.CanPlayLesson("linear", Array.Empty<string>()), Is.True);
+        }
+
+        [TestCase("bubble")]
+        [TestCase("stack-push")]
+        [TestCase("bst-search")]
+        [TestCase("matrix-transpose")]
+        public void CatalogRulesBlockAndReopenPreviouslyPlayableLessons(string id)
+        {
+            var progress = new ProgressService(new Store());
+            progress.CompleteLesson(id);
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = false } });
+            Assert.That(progress.CanPlayLesson(id, Array.Empty<string>()), Is.False);
+            Assert.That(progress.IsCompleted(id), Is.True);
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true } });
+            Assert.That(progress.CanPlayLesson(id, Array.Empty<string>()), Is.True);
+        }
+
+        [Test]
+        public void LessonConfigurationChangesNamesAndDifficulty()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "queue-peek", Name = "Queue Lab", Difficulty = "Medium", Published = true } });
+            Assert.That(progress.LessonName("queue-peek", "Queue"), Is.EqualTo("Queue Lab"));
+            Assert.That(progress.LessonDifficulty("queue-peek", 0), Is.EqualTo(1));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300), Is.EqualTo(240f));
         }
 
         [Test]

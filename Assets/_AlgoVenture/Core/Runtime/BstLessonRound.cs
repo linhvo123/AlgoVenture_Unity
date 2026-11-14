@@ -21,7 +21,7 @@ namespace AlgoVenture.Core
         internal BstLessonRound(TreeLessonKind lesson, int round, bool demo, Random random)
             : this(lesson, round, demo, Plan(lesson, round, demo, random)) { }
 
-        private BstLessonRound(TreeLessonKind lesson, int round, bool demo,
+        internal BstLessonRound(TreeLessonKind lesson, int round, bool demo,
             (Dictionary<int, int> Nodes, int[] Targets, int[] Layout) plan) : base(plan.Nodes)
         {
             _lesson = lesson;

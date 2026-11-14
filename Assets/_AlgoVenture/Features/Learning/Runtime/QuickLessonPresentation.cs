@@ -500,6 +500,11 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
+            if (_challenge.Status != null)
+            {
+                _clock.text = _challenge.Status;
+                return;
+            }
             if (_demo) return;
             int remaining = Mathf.CeilToInt(TimeLimit - _elapsed);
             if (_clockSeconds == remaining) return;

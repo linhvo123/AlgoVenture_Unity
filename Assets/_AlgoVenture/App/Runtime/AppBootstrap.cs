@@ -8,6 +8,7 @@ using AlgoVenture.Infrastructure.Persistence;
 using AlgoVenture.Infrastructure.Scenes;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using AlgoVenture.UI;
 
 namespace AlgoVenture.App
 {
@@ -19,6 +20,11 @@ namespace AlgoVenture.App
         private ApplicationServices _services;
         private string _failure;
         private float _nextAccountSync;
+        private bool _refreshing;
+        private string _deactivatedNotice;
+        private string _revocationOverlay;
+        private float _previousTimeScale;
+        private float _returnToLoginAt;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => _current = null;
@@ -48,6 +54,9 @@ namespace AlgoVenture.App
                 };
                 audioService.Enabled = progress.SoundEnabled;
                 var account = new GameAccountService(config.gameApiBaseUrl, Application.persistentDataPath);
+                account.RestoreConfiguration(progress);
+                GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
+                account.AccountDeactivated += AccountDeactivated;
                 _services = new ApplicationServices(progress, new SceneNavigator(scenes), account, audioService);
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 await _services.Navigation.NavigateAsync(AppScene.Entry);
@@ -66,29 +75,113 @@ namespace AlgoVenture.App
                     if (component is ISceneEntryPoint entryPoint) entryPoint.Initialize(_services);
         }
 
+        private void AccountDeactivated(string message)
+        {
+            if (_revocationOverlay != null) return;
+            _deactivatedNotice = _revocationOverlay = message;
+            _returnToLoginAt = Time.unscaledTime + .8f;
+            _previousTimeScale = Time.timeScale;
+            Time.timeScale = 0;
+            _services.AccessRevoked = true;
+            var scene = SceneManager.GetActiveScene();
+            if (scene.path != config.entryScene)
+                foreach (var root in scene.GetRootGameObjects()) root.SetActive(false);
+        }
+
         private void Update()
         {
-            var account = _services?.Account;
-            if (account?.IsSignedIn != true || Time.unscaledTime < _nextAccountSync) return;
+            if (_services == null || _services.Navigation.IsLoading) return;
+            if (_deactivatedNotice != null)
+            {
+                if (Time.unscaledTime >= _returnToLoginAt) ReturnToLogin();
+                return;
+            }
+            if (Time.unscaledTime >= _nextAccountSync) RefreshAccess();
+        }
+
+        private async void ReturnToLogin()
+        {
+            string notice = _deactivatedNotice;
+            _deactivatedNotice = null;
+            try
+            {
+                _ = _services.SignOutAsync();
+                _services.RequestLogin(notice);
+                await _services.Navigation.NavigateAsync(AppScene.Entry);
+            }
+            catch (Exception exception) { Debug.LogException(exception); }
+            finally
+            {
+                Time.timeScale = _previousTimeScale;
+                _revocationOverlay = null;
+                _services.AccessRevoked = false;
+            }
+        }
+
+        private async void RefreshAccess()
+        {
+            if (_refreshing || _services?.Account == null) return;
+            _refreshing = true;
             _nextAccountSync = Time.unscaledTime + 10;
-            _ = account.SyncAsync();
+            var account = _services.Account;
+            var progress = _services.Progress;
+            var launch = _services.PendingLesson;
+            try
+            {
+                _ = account.SyncAsync(refresh: true);
+                var settings = account.RefreshSettingsAsync(destroyCancellationToken);
+                try { await account.RefreshLessonRulesAsync(progress, destroyCancellationToken); }
+                finally
+                {
+                    try { await settings; }
+                    catch (GameServiceException) { }
+                }
+                GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
+                if (SceneManager.GetActiveScene().path != config.learningScene || launch == null ||
+                    !ReferenceEquals(_services.PendingLesson, launch) || _services.Navigation.IsLoading) return;
+
+                string notice = account.Settings.Maintenance ? "Game đang bảo trì. Vui lòng quay lại sau."
+                    : !progress.LessonPublished(launch.LessonId) ? "Bài học hiện chưa được mở."
+                    : launch.PracticeExercise != null && !account.FeatureEnabled("practice") ? "Tính năng luyện tập đang tắt." : null;
+                if (notice == null && launch.AssignmentId != null)
+                {
+                    try { await account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken); }
+                    catch (GameServiceException error) when (error.StatusCode is 400 or 404 or 409) { notice = error.Message; }
+                }
+                if (notice != null && ReferenceEquals(_services.PendingLesson, launch) && !_services.Navigation.IsLoading)
+                {
+                    _services.MapNotice = notice;
+                    await _services.Navigation.NavigateAsync(AppScene.WorldMap);
+                }
+            }
+            catch (GameServiceException) { }
+            catch (OperationCanceledException) { }
+            catch (Exception exception) { Debug.LogException(exception); }
+            finally { _refreshing = false; }
         }
 
         private void OnApplicationFocus(bool focused)
         {
-            if (focused && _services?.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
+            if (focused) RefreshAccess();
         }
 
         private void OnDestroy()
         {
             if (_current != this) return;
             SceneManager.sceneLoaded -= OnSceneLoaded;
+            if (_services?.Account != null) _services.Account.AccountDeactivated -= AccountDeactivated;
+            if (_revocationOverlay != null) Time.timeScale = _previousTimeScale;
             _current = null;
         }
 
         // A fatal startup fallback only; normal game UI is authored as uGUI prefabs.
         private void OnGUI()
         {
+            if (_revocationOverlay != null)
+            {
+                GUI.ModalWindow(728, new Rect(16, Screen.height / 2f - 40, Screen.width - 32, 80),
+                    _ => GUI.Label(new Rect(12, 26, Screen.width - 56, 48), GameLanguage.Text(_revocationOverlay)), "");
+            }
             if (!string.IsNullOrEmpty(_failure)) GUI.Label(new Rect(24, 24, Screen.width - 48, 100), AlgoVenture.UI.GameLanguage.Text(_failure));
         }
     }

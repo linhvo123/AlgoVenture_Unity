@@ -12,7 +12,8 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class QuickLesson : MonoBehaviour
     {
         private enum Phase { Playing, Settling, Returning, Entering, Centering, Wave, Result }
-        private const float TimeLimit = 300;
+        private readonly SortLessonChallenge _challenge = new();
+        private float TimeLimit => _challenge.TimeLimit;
         private const float WaveStep = .15f, WavePulse = .52f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
         private static readonly int[] LevelCounts = { 5, 7, 8 };
@@ -24,7 +25,7 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<QuickDemoFrame> _frames;
         private QuickDemoFrame Frame => _frames[_cursor];
         private bool _demo, _playing, _demoMotionPaused, _timeout, _focused = true, _background, _returningFinal;
-        private bool Paused => !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
         private bool CanMove => CanInteract && _motion <= 0;
         private bool DemoDone => _demo && Frame.Kind == QuickDemoStep.Done;
@@ -38,7 +39,7 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _grab;
         private float _elapsed, _frameTime, _phaseTime, _motion, _motionDuration, _errorTime;
 
-        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+        internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
@@ -52,18 +53,23 @@ namespace AlgoVenture.Features.Learning
             _pivotAudio = Resources.Load<AudioClip>("Quick/sfx-pivot");
             _dropAudio = Resources.Load<AudioClip>("Quick/sfx-drop");
             Build(happy, encouraging, back);
+            _title.text = request.Title;
             if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
-            if (mode == LearningMode.Demo)
+            _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
+            if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
                 _frames = QuickSort.Demonstrate(DemoInput);
                 _model = Frame.Board;
                 Layout();
             }
-            else StartChallenge(_services.Progress.NextQuickLevel);
+            else StartChallenge(services.Progress.LessonDifficulty("quick", _services.Progress.NextQuickLevel));
         }
 
-        private void StartChallenge(int level)
+        private void StartChallenge(int level) =>
+            _challenge.Start(_services.Account, "quick", level, RandomInput, BeginChallenge, RenderClock);
+
+        private static int[] RandomInput(int level)
         {
             var pool = Enumerable.Range(1, 19).ToArray();
             for (int i = pool.Length - 1; i > 0; i--)
@@ -71,9 +77,15 @@ namespace AlgoVenture.Features.Learning
                 int j = UnityEngine.Random.Range(0, i + 1);
                 (pool[i], pool[j]) = (pool[j], pool[i]);
             }
+            return pool.Take(LevelCounts[level]).ToArray();
+        }
+
+        private void BeginChallenge(int level, int[] input, Guid attempt)
+        {
             _level = level;
-            _model = new QuickSort(pool.Take(LevelCounts[level]).ToArray());
-            _attempt = Guid.NewGuid();
+            _model = new QuickSort(input);
+            _attempt = attempt;
+            _challenge.Actions.Clear();
             _demo = _playing = _timeout = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
             _elapsed = _motion = _errorTime = 0;
@@ -150,6 +162,14 @@ namespace AlgoVenture.Features.Learning
             }
             if (_phase == Phase.Settling && (_phaseTime -= delta) <= 0)
             {
+                int pivot = _model.Pivot;
+                _challenge.Actions.Add(new GameplayAction { Action = "pivot", Index = pivot });
+                foreach (var lane in new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large })
+                {
+                    string action = lane == QuickLane.Small ? "small" : lane == QuickLane.Equal ? "equal" : "large";
+                    foreach (int id in _model.Group(lane))
+                        if (id != pivot) _challenge.Actions.Add(new GameplayAction { Action = action, Index = id });
+                }
                 _model.CommitPartition();
                 _phase = Phase.Returning;
                 PlanBoard(.56f);
@@ -358,9 +378,10 @@ namespace AlgoVenture.Features.Learning
             bool signedIn = _services.Account?.IsSignedIn == true;
             try
             {
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
-                    _services.Account.QueueCompletion(_attempt, "quick");
+                    _services.Account.QueueCompletion(_attempt, "quick", _challenge.AssignmentId,
+                        actions: _challenge.Actions.ToArray());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
@@ -388,6 +409,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challenge.Dispose();
             if (_services == null) return;
             if (_services.Account != null) _services.Account.SyncChanged -= RenderSync;
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -22,6 +23,10 @@ namespace AlgoVenture.Features.Learning
         private SearchRound _round;
         private IReadOnlyList<SearchDemoFrame> _frames;
         private Guid _attempt;
+        private readonly List<GameplayAction> _actions = new List<GameplayAction>();
+        private CancellationTokenSource _challengeRequest;
+        private bool _challengeLoading;
+        private string _challengeStatus;
         private AudioSource _audio, _introAudio;
         private AudioClip _scan, _correct, _wrong, _keep, _finish, _wave;
         private AudioClip _cardPlace, _cardSlide, _cardCut, _cardShuffle;
@@ -36,7 +41,7 @@ namespace AlgoVenture.Features.Learning
         private bool Linear => _kind == SearchKind.Linear;
         private bool Intro => !_demo && _intro < IntroDuration;
         private bool Paused => !_focused || _settings.gameObject.activeSelf;
-        private bool CanTap => !_demo && !Paused && !Intro && !_timeout && !_round.Finished && !_wrongBound.HasValue;
+        private bool CanTap => !_demo && _challengeStatus == null && !Paused && !Intro && !_timeout && !_round.Finished && !_wrongBound.HasValue;
         private bool CanMove => CanTap && _round.HasBoundaryMove;
         private SearchDemoFrame Frame => _frames[_frame];
         private bool DemoDone => _demo && _frame == _frames.Count - 1;
@@ -69,11 +74,15 @@ namespace AlgoVenture.Features.Learning
             Build(launch.Title);
             if (_account != null) _account.SyncChanged += RenderSync;
             if (launch.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(_services.Progress.NextSearchLevel(_kind));
+            else StartChallenge(services.Progress.LessonDifficulty(_kind == SearchKind.Linear ? "linear" : "binary", _services.Progress.NextSearchLevel(_kind)));
         }
 
         private void StartDemo()
         {
+            _challengeRequest?.Cancel();
+            _challengeRequest = null;
+            _challengeLoading = false;
+            _challengeStatus = null;
             _demo = true;
             _frames ??= SearchDemoFrame.Create(_kind);
             _frame = 0;
@@ -86,12 +95,51 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
-        private void StartChallenge(int level)
+        private async void StartChallenge(int level)
+        {
+            if (_challengeLoading) return;
+            var localRound = SearchRound.Create(_kind, level, UnityEngine.Random.Range);
+            if (_account?.IsSignedIn != true || level != 2)
+            {
+                _challengeStatus = null;
+                BeginChallenge(level, localRound, Guid.NewGuid());
+                return;
+            }
+
+            using var request = new CancellationTokenSource();
+            _challengeRequest = request;
+            _challengeLoading = true;
+            _challengeStatus = "Đang lấy đề từ máy chủ…";
+            BeginChallenge(level, localRound, Guid.Empty);
+            try
+            {
+                var challenge = await _account.IssueSearchChallengeAsync(_kind, _assignmentId, request.Token);
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeLoading = false;
+                _challengeStatus = null;
+                BeginChallenge(level, new SearchRound(_kind, challenge.Input, challenge.Target), Guid.Parse(challenge.ClientAttemptId));
+            }
+            catch (Exception exception)
+            {
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeLoading = false;
+                _challengeStatus = exception is GameServiceException ? exception.Message : "Chưa lấy được đề tìm kiếm.";
+                _challengeStatus += " Nhấn Chơi lại để thử lại.";
+                Render();
+            }
+            finally
+            {
+                if (ReferenceEquals(_challengeRequest, request)) _challengeRequest = null;
+            }
+        }
+
+        private void BeginChallenge(int level, SearchRound round, Guid attempt)
         {
             _demo = _auto = _timeout = _resultShown = _reportSync = _saveError = false;
             _level = level;
-            _round = SearchRound.Create(_kind, level, UnityEngine.Random.Range);
-            _attempt = Guid.NewGuid();
+            _round = round;
+            _attempt = attempt;
+            _actions.Clear();
             _clockSecond = -1;
             _lastWave = _wrongCard = -1;
             _intro = _elapsed = _outcome = _wrongFor = _revealFor = 0;
@@ -113,7 +161,7 @@ namespace AlgoVenture.Features.Learning
             if (_round == null) return;
             if (_lastSize != ((RectTransform)transform).rect.size) { Layout(); Render(); }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && _settings.gameObject.activeSelf) ToggleSettings();
-            if (Paused) return;
+            if (Paused || _challengeStatus != null) return;
             float dt = Time.unscaledDeltaTime;
             if (_demo)
             {
@@ -195,9 +243,11 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
+            int previousCursor = _round.Cursor;
             switch (_round.Tap(index))
             {
                 case SearchAction.Reveal:
+                    if (Linear && previousCursor != _round.Cursor) RecordAction("scan", index);
                     _revealFor = 2;
                     _wrongCard = -1;
                     Play(_scan);
@@ -211,10 +261,12 @@ namespace AlgoVenture.Features.Learning
                     Play(_wrong);
                     break;
                 case SearchAction.Compare:
+                    RecordAction("choose-middle", index);
                     _wrongCard = -1;
                     Play(_scan);
                     break;
                 case SearchAction.Found:
+                    RecordAction(Linear ? "claim" : "choose-middle", index);
                     _wrongCard = -1;
                     Play(_correct);
                     break;
@@ -242,6 +294,7 @@ namespace AlgoVenture.Features.Learning
             switch (_round.Move(bound, index))
             {
                 case SearchAction.Move:
+                    RecordAction(bound == SearchBound.Left ? "move-left" : "move-right", index);
                     _bound = _wrongBound = null;
                     _wrongCard = -1;
                     Play(_keep);
@@ -261,6 +314,8 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
+        private void RecordAction(string action, int index) => _actions.Add(new GameplayAction { Action = action, Index = index });
+
         private void SaveWin()
         {
             bool signedIn = _account?.IsSignedIn == true;
@@ -268,7 +323,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (signedIn && _level == 2)
                 {
-                    _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId);
+                    _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId, actions: _actions.ToArray());
                     _reportSync = true;
                     _ = _account.SyncAsync();
                 }
@@ -414,6 +469,8 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challengeRequest?.Cancel();
+            _challengeRequest = null;
             if (_account != null) _account.SyncChanged -= RenderSync;
         }
     }

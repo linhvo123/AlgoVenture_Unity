@@ -18,6 +18,8 @@ namespace AlgoVenture.Features.Learning
         private readonly RectTransform _backdrop, _footer, _settings;
         private readonly LessonResultView _result;
         private readonly CanvasGroup _stageInput;
+        internal void SetTitle(string title) => _title.text = title;
+
         private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _trayLabel, _callout;
         private readonly TextMeshProUGUI _steps, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _gear, _mainAction, _remove, _previous, _play, _next, _speed;

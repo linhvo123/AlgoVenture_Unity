@@ -11,7 +11,8 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class InsertionLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300;
+        private readonly SortLessonChallenge _challenge = new();
+        private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .34f;
         private const float CenterTime = .4f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
@@ -33,11 +34,11 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _grab, _lastSize;
         private float _elapsed, _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
         private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
-        private bool Paused => !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
         private bool Centered => _centerProgress >= CenterTime;
 
-        internal void Open(ApplicationServices services, LearningMode mode, TMP_FontAsset heading, TMP_FontAsset body,
+        internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
@@ -49,9 +50,11 @@ namespace AlgoVenture.Features.Learning
             foreach (string cue in new[] { "tap", "scan", "retry", "bubble-swap", "ui-open", "ui-close", "finish" })
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, foxHappy, foxEncouraging, back);
+            _title.text = request.Title;
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
-            if (mode == LearningMode.Demo)
+            _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
+            if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
                 _frames = InsertionSort.Demonstrate(DemoInput);
@@ -59,17 +62,19 @@ namespace AlgoVenture.Features.Learning
                 Layout();
                 ShowFrame(0, false);
             }
-            else StartChallenge(_progress.NextInsertionLevel);
+            else StartChallenge(services.Progress.LessonDifficulty("insertion", _progress.NextInsertionLevel));
         }
 
-        private void StartChallenge(int level) => StartChallenge(level, RandomInput(level));
+        private void StartChallenge(int level) =>
+            _challenge.Start(_account, "insertion", level, RandomInput, BeginChallenge, RenderClock);
 
-        private void StartChallenge(int level, int[] input)
+        private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
             _level = level;
-            _attempt = Guid.NewGuid();
+            _attempt = attempt;
+            _challenge.Actions.Clear();
             _elapsed = _errorTime = _mistakes = 0;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
@@ -81,7 +86,7 @@ namespace AlgoVenture.Features.Learning
             _settings.gameObject.SetActive(false);
             _result.Hide();
             Layout();
-            if (_state.Finished) CompleteMotion();
+            if (_state.Finished && _challenge.Status == null) CompleteMotion();
             else Sound("tap");
         }
 
@@ -210,7 +215,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanMove || (target == null && _drag >= 0)) return;
             CapturePositions();
+            string action = !_state.Key.HasValue ? "lift" : _state.NeedsShift ? "shift" : "insert";
             var outcome = _state.Move(id, target);
+            if (outcome == InsertionMoveResult.Applied)
+                _challenge.Actions.Add(new GameplayAction { Action = action, Index = id });
+            else if (outcome == InsertionMoveResult.Undone)
+                _challenge.Actions.RemoveAt(_challenge.Actions.Count - 1);
             ClearDrag();
             if (outcome == InsertionMoveResult.Rejected)
             {
@@ -313,9 +323,10 @@ namespace AlgoVenture.Features.Learning
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && _level == 2)
+                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
-                    _account.QueueCompletion(_attempt, "insertion");
+                    _account.QueueCompletion(_attempt, "insertion", _challenge.AssignmentId,
+                        actions: _challenge.Actions.ToArray());
                     _saved = true;
                     _reportSync = true;
                     RenderSync();
@@ -425,6 +436,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challenge.Dispose();
             if (_progress != null) _progress.Changed -= RenderLevels;
             if (_account != null) _account.SyncChanged -= RenderSync;
         }

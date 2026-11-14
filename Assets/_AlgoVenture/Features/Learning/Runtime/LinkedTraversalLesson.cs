@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -10,7 +11,8 @@ namespace AlgoVenture.Features.Learning
     public sealed partial class LinkedTraversalLesson : MonoBehaviour
     {
         private const float FlipDuration = .32f, RevealTime = .12f, HideWrongAt = .9f, FinishDelay = .38f;
-        private const float WaveGap = .15f, WavePulse = .52f, DemoInterval = .9f, TimeLimit = 300;
+        private const float WaveGap = .15f, WavePulse = .52f, DemoInterval = .9f;
+        private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
         private ProgressService _progress;
@@ -22,6 +24,9 @@ namespace AlgoVenture.Features.Learning
         private LinkedTraversal _round;
         private IReadOnlyList<(TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note)> _frames;
         private Guid _attempt;
+        private CancellationTokenSource _challengeRequest;
+        private string _challengeStatus;
+        private readonly List<GameplayAction> _actions = new();
         private bool _demo, _playing, _demoMotionPaused, _focused = true, _appPaused, _timedOut, _queued;
         private int _step, _speed, _clockSeconds, _turning, _wrong, _waveTone;
         private float _elapsed, _frameTime, _autoTime, _turnTime, _pulseTime, _waveTime;
@@ -29,7 +34,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _visit, _retry, _wave, _finish, _reset;
 
-        private bool Paused => !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool Paused => _challengeStatus != null || !_focused || _appPaused || _settings.gameObject.activeSelf;
         private bool CanVisit => !_demo && !IntroActive && !Paused && !_timedOut && !_round.Finished;
         private bool Interactive => CanVisit && _turning < 0;
         private bool DemoDone => _demo && _step == _frames.Count - 1;
@@ -45,6 +50,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _progress = services.Progress;
+            _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
             _lessonId = launch.LessonId;
@@ -63,13 +69,48 @@ namespace AlgoVenture.Features.Learning
             Begin(LaunchStage, launch.Mode == LearningMode.Demo);
         }
 
-        private void Begin(int stage, bool demo = false)
+        private async void Begin(int stage, bool demo = false)
+        {
+            if (_challengeRequest != null) return;
+            if (demo || _account?.IsSignedIn != true)
+            {
+                _challengeStatus = null;
+                BeginRound(stage, demo, Guid.NewGuid());
+                return;
+            }
+
+            using var request = new CancellationTokenSource();
+            _challengeRequest = request;
+            _challengeStatus = "Đang lấy đề từ máy chủ…";
+            BeginRound(stage, false, Guid.Empty);
+            try
+            {
+                var attempt = await _account.IssueLinkedRouteChallengeAsync(_lessonId, stage, _assignmentId, request.Token);
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeStatus = null;
+                BeginRound(stage, false, attempt);
+            }
+            catch (Exception error)
+            {
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeStatus = (error is GameServiceException ? error.Message : "Chưa lấy được đề danh sách liên kết.")
+                    + " Nhấn Chơi lại để thử lại.";
+                RenderClock();
+            }
+            finally
+            {
+                if (ReferenceEquals(_challengeRequest, request)) _challengeRequest = null;
+            }
+        }
+
+        private void BeginRound(int stage, bool demo, Guid attempt)
         {
             _audio.Stop();
             _demo = demo;
             _round = new LinkedTraversal(stage, IsSearch);
             _frames = demo ? _round.Demo() : null;
-            _attempt = Guid.NewGuid();
+            _attempt = attempt;
+            _actions.Clear();
             _playing = _demoMotionPaused = _timedOut = _queued = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;
@@ -109,9 +150,9 @@ namespace AlgoVenture.Features.Learning
 
             if (!_round.Finished || !IsSearch && _waveTime == 0)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
-                if (_elapsed >= TimeLimit)
+                if (_elapsed >= _timeLimit)
                 {
                     _timedOut = true;
                     _turning = _wrong = -1;
@@ -146,8 +187,11 @@ namespace AlgoVenture.Features.Learning
             if (!Interactive) return;
             var visit = _round.Visit(index);
             if (visit == TraversalVisit.Ignored) return;
+            if (visit == TraversalVisit.Revealed)
+                _actions.Add(new GameplayAction { Action = "visit", Index = index });
             if (visit == TraversalVisit.Confirmed)
             {
+                _actions.Add(new GameplayAction { Action = "claim", Index = index });
                 Render();
                 return;
             }
@@ -196,7 +240,7 @@ namespace AlgoVenture.Features.Learning
         {
             Sound(_finish);
             string route = string.Join(" → ", _round.Values) + " → NULL";
-            int stars = _elapsed <= TimeLimit * .4f ? 3 : _elapsed <= TimeLimit * .8f ? 2 : 1;
+            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", _elapsed, stars, _round.Stage < 3, metric: route,
                 note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {LinkedTraversal.SearchTarget}, ở chỉ số {_round.Endpoint}."
                     : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",
@@ -206,7 +250,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage);
+                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage, _actions.ToArray());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }
@@ -278,6 +322,9 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            var request = _challengeRequest;
+            _challengeRequest = null;
+            request?.Cancel();
             if (_progress != null) _progress.Changed -= SyncResult;
             if (_account != null) _account.SyncChanged -= SyncResult;
         }

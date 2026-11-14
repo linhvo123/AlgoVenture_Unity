@@ -144,6 +144,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (edit.Changed)
             {
+                _challenge.Actions.Add(new GameplayAction { Action = "discard", Index = value });
                 _discardValue = value;
                 _discardStart = _boardOrigin + start * _boardScale;
                 _discardTime = 0;

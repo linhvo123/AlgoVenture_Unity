@@ -8,21 +8,61 @@ namespace AlgoVenture.Core
     public interface IAccountGame : IAuthenticationService
     {
         bool IsSignedIn { get; }
+        bool CanJoinClassrooms { get; }
         bool LeaderboardEnabled { get; }
+        bool FeatureEnabled(string id);
+        GameSettings Settings { get; }
+        Task RefreshSettingsAsync(CancellationToken cancellation);
         string SyncStatus { get; }
         PlayerProfile Profile { get; }
         event Action SyncChanged;
         event Action ProfileChanged;
+        event Action<string> AccountDeactivated;
         Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation);
         Task CloseAsync();
-        Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation);
+        Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null);
+        Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, string assignmentId, CancellationToken cancellation);
+        Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId, CancellationToken cancellation);
+        Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
+        Task<Guid> IssueLinkedRouteChallengeAsync(string lesson, int stage, string assignmentId, CancellationToken cancellation);
+        Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
+        Task<Guid> IssueTreeTraversalChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
+        Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation);
         Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation);
         Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation);
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
         Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation);
         void Queue(BubbleAttempt attempt);
-        void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1);
+        void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null);
         Task SyncAsync(bool refresh = false);
+        Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation);
+        Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
+        Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
+        Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation);
+    }
+
+    public sealed class GameSettings
+    {
+        public string PlatformName { get; set; } = "AlgoVenture";
+        public bool Maintenance { get; set; }
+        public Dictionary<string, string> TopicNames { get; set; } = new();
+        public string TopicName(string id, string fallback) => TopicNames?.GetValueOrDefault(id) ?? fallback;
+    }
+
+    public sealed class LearnerClassroom
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public string ArchivedAt { get; set; }
+    }
+
+    public sealed class ClassroomAssignment
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public string Kind { get; set; }
+        public string[] LessonIds { get; set; }
+        public string ArchivedAt { get; set; }
     }
 
     public enum LeaderboardPeriod { Weekly, AllTime }
@@ -50,6 +90,8 @@ namespace AlgoVenture.Core
     {
         public string Id { get; set; }
         public bool Published { get; set; }
+        public string Name { get; set; }
+        public string Difficulty { get; set; }
         public string[] Prerequisites { get; set; }
     }
 
@@ -57,13 +99,63 @@ namespace AlgoVenture.Core
     {
         public long StatusCode { get; }
 
-        public GameServiceException(string message, long statusCode = 0) : base(message) => StatusCode = statusCode;
+        public string Code { get; }
+        public static bool IsAccountLock(string code) => code is "ACCOUNT_DEACTIVATED" or "ACCOUNT_SUSPENDED";
+
+        public GameServiceException(string message, long statusCode = 0, string code = null) : base(message)
+        {
+            StatusCode = statusCode;
+            Code = code;
+        }
     }
 
     public sealed class BubbleChallenge
     {
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
+        public string Difficulty { get; set; }
+        public int? TimeLimitSeconds { get; set; }
+    }
+
+    public sealed class SearchChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public int[] Input { get; set; }
+        public int Target { get; set; }
+    }
+
+    public sealed class CollectionChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public int[] Input { get; set; }
+    }
+
+    public sealed class TreeWorkChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public TreeWorkRound[] Rounds { get; set; }
+    }
+
+    public sealed class TreeWorkRound
+    {
+        public Dictionary<int, int> Nodes { get; set; }
+        public int[] Tasks { get; set; }
+        public int[] LayoutSlots { get; set; }
+    }
+
+    public sealed class SortChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public int[] Input { get; set; }
+        public string Difficulty { get; set; }
+        public int TimeLimitSeconds { get; set; }
+    }
+
+    public sealed class GameplayAction
+    {
+        public string Action { get; set; }
+        public int Index { get; set; }
+        public int? Target { get; set; }
     }
 
     public sealed class PracticeExercise
@@ -150,9 +242,14 @@ namespace AlgoVenture.Core
         public string LessonId { get; set; } = "bubble";
         public string Mode { get; set; } = "play";
         public string Source { get; set; } = "map";
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public string Activity { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public string ExerciseId { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public string RecommendationId { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string AssignmentId { get; set; }
         public string Difficulty { get; set; }
         public int[] Input { get; set; }
         public string StartedAt { get; set; }

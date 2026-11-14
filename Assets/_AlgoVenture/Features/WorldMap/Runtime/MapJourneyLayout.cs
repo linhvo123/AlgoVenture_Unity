@@ -108,6 +108,12 @@ namespace AlgoVenture.Features.WorldMap
                     group.SetReveal(_reveal, expandedTopic >= 0);
         }
 
+        public void RefreshLabels()
+        {
+            _size = new Vector2(-1, -1);
+            Refresh();
+        }
+
         public void Refresh()
         {
             if(!isActiveAndEnabled)return;

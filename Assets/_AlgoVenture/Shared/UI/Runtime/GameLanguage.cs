@@ -16,15 +16,24 @@ namespace AlgoVenture.UI
         private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
         private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en-US");
         private static bool? _english;
+        public static bool BilingualEnabled { get; private set; } = true;
         private static Catalog _englishText, _vietnameseText;
 
         public static event Action Changed;
-        public static bool IsEnglish => _english ??= PlayerPrefs.GetInt(Preference, PlayerPrefs.GetInt(PreviousPreference)) == 1;
+        private static bool PrefersEnglish => _english ??= PlayerPrefs.GetInt(Preference, PlayerPrefs.GetInt(PreviousPreference)) == 1;
+        public static bool IsEnglish => BilingualEnabled && PrefersEnglish;
+
+        public static void SetBilingualEnabled(bool enabled)
+        {
+            if (BilingualEnabled == enabled) return;
+            BilingualEnabled = enabled;
+            Changed?.Invoke();
+        }
         public static CultureInfo Culture => IsEnglish ? English : Vietnamese;
 
         public static void Select(bool english)
         {
-            if (IsEnglish == english) return;
+            if (!BilingualEnabled || PrefersEnglish == english) return;
             _english = english;
             PlayerPrefs.SetInt(Preference, english ? 1 : 0);
             PlayerPrefs.Save();
@@ -43,6 +52,7 @@ namespace AlgoVenture.UI
         private static void Reset()
         {
             _english = null;
+            BilingualEnabled = true;
             _englishText = _vietnameseText = null;
             Changed = null;
         }

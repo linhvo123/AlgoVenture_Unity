@@ -81,6 +81,15 @@ namespace AlgoVenture.Core
         public static int RoundCount(TreeLessonKind lesson, bool demo) =>
             demo ? 1 : 3;
 
+        public static TreeLessonRound CreateIssued(TreeLessonKind lesson, int round, TreeWorkRound plan)
+        {
+            if (round < 0 || round >= RoundCount(lesson, false)) throw new ArgumentOutOfRangeException(nameof(round));
+            var nodes = new Dictionary<int, int>(plan.Nodes);
+            return lesson == TreeLessonKind.Basics
+                ? new TreeBasicsRound(round, false, nodes)
+                : new BstLessonRound(lesson, round, false, (nodes, plan.Tasks, plan.LayoutSlots));
+        }
+
         public static TreeLessonRound Create(TreeLessonKind lesson, int round, bool demo, Random random)
         {
             if (round < 0 || round >= RoundCount(lesson, demo)) throw new ArgumentOutOfRangeException(nameof(round));

@@ -10,7 +10,8 @@ namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedInsertionLesson : MonoBehaviour
     {
-        private const float TimeLimit = 300, LossDuration = 3.3f, WaveGap = .15f, WavePulse = .52f;
+        private const float LossDuration = 3.3f, WaveGap = .15f, WavePulse = .52f;
+        private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private enum Pick { None, Node, Link, Pointer }
 
@@ -23,6 +24,7 @@ namespace AlgoVenture.Features.Learning
         private LinkedInsertion _round;
         private IReadOnlyList<LinkedInsertion.DemoFrame> _frames;
         private Guid _attempt;
+        private readonly LinkedStageChallenge _challenge = new();
         private AudioSource _audio;
         private AudioClip _pickSound, _placeSound, _wrongSound, _waveSound, _finishSound;
         private bool _demo, _playing, _demoPaused, _focused = true, _appPaused, _timedOut, _queued;
@@ -36,7 +38,7 @@ namespace AlgoVenture.Features.Learning
         private bool _dragging;
         private Vector2 _dragPoint;
 
-        private bool Paused => !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool Paused => _challenge.Status != null || !_focused || _appPaused || _settings.gameObject.activeSelf;
         private bool IsDeletion => _lessonId == LinkedInsertion.DeletionLessonId;
         private bool IsReversal => _lessonId == LinkedReversal.LessonId;
         private int Stage => IsReversal ? _reversal.Values.Count - 2 : _round.Stage;
@@ -59,6 +61,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _progress = services.Progress;
+            _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
             _lessonId = launch.LessonId;
@@ -77,7 +80,10 @@ namespace AlgoVenture.Features.Learning
             Begin(_progress.NextLinkedStage(_lessonId), launch.Mode == LearningMode.Demo);
         }
 
-        private void Begin(int stage, bool demo = false)
+        private void Begin(int stage, bool demo = false) =>
+            _challenge.Start(_account, _lessonId, stage, demo, _assignment, BeginRound, RenderClock);
+
+        private void BeginRound(int stage, bool demo, Guid attempt)
         {
             _audio.Stop();
             _demo = demo;
@@ -87,7 +93,7 @@ namespace AlgoVenture.Features.Learning
                 _round = new LinkedInsertion(stage, IsDeletion);
                 _frames = demo ? LinkedInsertion.Demo(stage, IsDeletion) : null;
             }
-            _attempt = Guid.NewGuid();
+            _attempt = attempt;
             _playing = _demoPaused = _timedOut = _queued = false;
             _step = _mistakes = _waveNote = 0;
             _elapsed = _frameTime = _waveTime = _lossTime = 0;
@@ -140,9 +146,9 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
-                if (_elapsed >= TimeLimit)
+                if (_elapsed >= _timeLimit)
                 {
                     _timedOut = true;
                     _rejectedEdit = default;
@@ -232,6 +238,7 @@ namespace AlgoVenture.Features.Learning
                 Reject();
                 return;
             }
+            _challenge.Actions.Add(new GameplayAction { Action = "place", Index = value, Target = slot });
             _positions[value] = start;
             Sound(_placeSound);
             Render();
@@ -251,7 +258,11 @@ namespace AlgoVenture.Features.Learning
                 Reject();
                 return;
             }
-            if (edit.Changed) Sound(_placeSound);
+            if (edit.Changed)
+            {
+                _challenge.Actions.Add(new GameplayAction { Action = "connect", Index = source, Target = value ?? 0 });
+                Sound(_placeSound);
+            }
             Render();
         }
 
@@ -314,6 +325,15 @@ namespace AlgoVenture.Features.Learning
             _pressedLinkSource = null;
         }
 
+        private GameplayAction[] CompletionActions()
+        {
+            if (!IsReversal) return _challenge.Actions.ToArray();
+            var actions = new List<GameplayAction> { new GameplayAction { Action = "head", Index = _reversal.Head } };
+            foreach (int value in _reversal.Values)
+                actions.Add(new GameplayAction { Action = "link", Index = value, Target = _reversal.Link(value) ?? 0 });
+            return actions.ToArray();
+        }
+
         private void ShowWin()
         {
             Sound(_finishSound);
@@ -327,7 +347,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, _lessonId, _assignment, Stage);
+                    _account.QueueCompletion(_attempt, _lessonId, _assignment, Stage, CompletionActions());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }
@@ -394,6 +414,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challenge.Dispose();
             if (_progress != null) _progress.Changed -= SyncResult;
             if (_account != null) _account.SyncChanged -= SyncResult;
         }

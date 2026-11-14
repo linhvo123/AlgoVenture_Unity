@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -36,6 +37,8 @@ namespace AlgoVenture.Features.Learning
         private string _roadEdge;
         private float _roadElapsed;
         private Guid _attempt;
+        private CancellationTokenSource _challengeRequest;
+        private string _challengeStatus;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
         private float _elapsed, _motion, _demoElapsed;
@@ -47,13 +50,14 @@ namespace AlgoVenture.Features.Learning
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
         internal int RoadBudget => _roads.Budget;
-        private int LaunchLevel => IsBasics && _assignmentId != null ? 0 : _services.Progress.NextGraphLevel(_lesson);
+        private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
+            _services.Progress.LessonDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
         private bool Paused => !_focused || _background || _view.SettingsOpen;
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
             ? GraphLessonView.MemoryDuration(_frame, _demoFrames[_cursor - 1]) : 0;
         private float RelaxDuration => _beat switch { GraphBeat.Travel => .58f, GraphBeat.Compare => .48f, _ => .42f };
-        private bool Interactive => !_demo && !_ended && !_won && _activity == Activity.Idle;
+        private bool Interactive => !_demo && _challengeStatus == null && !_ended && !_won && _activity == Activity.Idle;
         private bool CanAct => Interactive && !Paused && !_services.Navigation.IsLoading;
 
         internal void Open(ApplicationServices services, GraphLessonKind lesson, LessonLaunch request,
@@ -69,7 +73,7 @@ namespace AlgoVenture.Features.Learning
             _retryClip = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _view = new GraphLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
-
+            _view.SetTitle(request.Title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             if (request.Mode == LearningMode.Demo)
             {
@@ -80,7 +84,42 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(LaunchLevel);
         }
 
-        private void StartChallenge(int level)
+        private async void StartChallenge(int level)
+        {
+            if (_challengeRequest != null) return;
+            var account = _services.Account;
+            if (account?.IsSignedIn != true || (_assignmentId == null && level < 2))
+            {
+                _challengeStatus = null;
+                BeginChallenge(level, Guid.NewGuid());
+                return;
+            }
+
+            using var request = new CancellationTokenSource();
+            _challengeRequest = request;
+            _challengeStatus = "Đang lấy đề từ máy chủ…";
+            BeginChallenge(level, Guid.Empty);
+            try
+            {
+                var attempt = await account.IssueGraphChallengeAsync(_lesson, level, _assignmentId, request.Token);
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeStatus = null;
+                BeginChallenge(level, attempt);
+            }
+            catch (Exception exception)
+            {
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeStatus = exception is GameServiceException ? exception.Message : "Chưa lấy được đề đồ thị.";
+                _challengeStatus += " Nhấn Chơi lại để thử lại.";
+                Render();
+            }
+            finally
+            {
+                if (ReferenceEquals(_challengeRequest, request)) _challengeRequest = null;
+            }
+        }
+
+        private void BeginChallenge(int level, Guid attempt)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _won = _ended = _timeout = _syncQueued = false;
@@ -89,7 +128,7 @@ namespace AlgoVenture.Features.Learning
             _visitBefore = null;
             _roadEdge = null;
             _level = level;
-            _attempt = Guid.NewGuid();
+            _attempt = attempt;
             _elapsed = 0;
             _seconds = -1;
             _selected = _moving = '\0';
@@ -119,7 +158,7 @@ namespace AlgoVenture.Features.Learning
                 if (_audio.isPlaying) _audio.Stop();
                 return;
             }
-            if (_services.Navigation.IsLoading) return;
+            if (_services.Navigation.IsLoading || _challengeStatus != null) return;
             if (_demo) { UpdateDemo(); return; }
 
             float delta = Time.unscaledDeltaTime;
@@ -331,7 +370,7 @@ namespace AlgoVenture.Features.Learning
                 }
                 if (_services.Account?.IsSignedIn == true)
                 {
-                    _services.Account.QueueCompletion(_attempt, id, _assignmentId);
+                    _services.Account.QueueCompletion(_attempt, id, _assignmentId, actions: WinningActions());
                     _syncQueued = true;
                     _view.Sync("Đang chờ đồng bộ.");
                     _ = SyncWin();
@@ -344,6 +383,19 @@ namespace AlgoVenture.Features.Learning
                 Debug.LogWarning("Could not save " + id + " progress (" + error.GetType().Name + ").");
                 _view.Sync("Đã thắng màn. Chưa lưu được tiến độ.");
             }
+        }
+
+        private GameplayAction[] WinningActions()
+        {
+            if (IsBasics)
+                return _roads.Board.Edges.Select(edge =>
+                {
+                    int from = Math.Min(edge.From, edge.To) - 'A', to = Math.Max(edge.From, edge.To) - 'A';
+                    return new GameplayAction { Action = "build", Index = to * (to - 1) / 2 + from };
+                }).ToArray();
+            var visited = IsDijkstra ? _dijkstra.Settled : _traversal.Visited;
+            string action = IsDijkstra ? "settle" : "visit";
+            return visited.Select(vertex => new GameplayAction { Action = action, Index = vertex - 'A' }).ToArray();
         }
 
         private async System.Threading.Tasks.Task SyncWin()
@@ -469,7 +521,7 @@ namespace AlgoVenture.Features.Learning
         {
             _frame = _demo ? _demoFrames[_cursor] : ChallengeFrame();
             _view.Board(_frame, Interactive, !_demo && IsBasics);
-            _view.Notice(_frame.Narration);
+            _view.Notice(_challengeStatus ?? _frame.Narration);
             _view.Wallet(!_demo && IsBasics ? _roads.Cost : 0, 0, !_demo && IsBasics);
             if (_demo)
             {
@@ -543,6 +595,8 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challengeRequest?.Cancel();
+            _challengeRequest = null;
             if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
         }
     }

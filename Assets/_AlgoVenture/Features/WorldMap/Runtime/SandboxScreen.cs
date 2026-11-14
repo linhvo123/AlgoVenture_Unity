@@ -139,7 +139,7 @@ namespace AlgoVenture.Features.WorldMap
         private void OnApplicationPause(bool paused) { if (paused) Pause(); }
         private void Pause() { _playing = false; _elapsed = 0; if (_audio) _audio.Stop(); if (_play) UpdateControls(); }
         private void OnDisable() { Pause(); }
-        private void Close() { Pause(); gameObject.SetActive(false); _backAction(); }
+        internal void Close() { Pause(); gameObject.SetActive(false); _backAction(); }
         private void TogglePlayback()
         {
             if (_cursor == Length - 1) Move(0, false);

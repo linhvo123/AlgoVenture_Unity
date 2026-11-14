@@ -27,7 +27,7 @@ namespace AlgoVenture.Features.WorldMap
         }
         public void ShowLesson(string name,string message,bool canStart,RectTransform anchor)
         {
-            _information=false;title.text=name;status.text=message??"";_anchor=anchor;
+            _information=false;title.richText=false;title.text=name;status.text=message??"";_anchor=anchor;
             demo.interactable=challenge.interactable=canStart;
             demoGroup.alpha=challengeGroup.alpha=canStart?1:.55f;
             Open();

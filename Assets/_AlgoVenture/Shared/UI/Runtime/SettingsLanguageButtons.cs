@@ -27,8 +27,8 @@ namespace AlgoVenture.UI
             const float gap = 12;
             float buttonWidth = (width - left - gap) / 2;
             var control = root.gameObject.AddComponent<SettingsLanguageButtons>();
-            control._vietnamese = AddOption(root, heading, "Tiếng Việt", false, left, buttonWidth);
-            control._english = AddOption(root, heading, "English", true, left + buttonWidth + gap, buttonWidth);
+            control._vietnamese = AddOption(root, heading, "VN", false, left, buttonWidth);
+            control._english = AddOption(root, heading, "EN", true, left + buttonWidth + gap, buttonWidth);
             control.Refresh();
         }
 
@@ -59,6 +59,7 @@ namespace AlgoVenture.UI
 
         private void Refresh()
         {
+            _english.Border.GetComponent<Button>().interactable = GameLanguage.BilingualEnabled;
             bool english = GameLanguage.IsEnglish;
             Paint(_vietnamese, !english);
             Paint(_english, english);

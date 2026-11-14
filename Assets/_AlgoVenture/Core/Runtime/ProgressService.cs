@@ -87,8 +87,7 @@ namespace AlgoVenture.Core
     {
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
-        private SearchLessonRule[] _searchRules;
-        private Dictionary<string, SearchLessonRule> _graphRules;
+        private Dictionary<string, SearchLessonRule> _lessonRules;
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
             _snapshot.guestName, "fox", _snapshot.guestAvatarImage, _snapshot.guestPracticeDays);
@@ -170,84 +169,52 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        public void ApplySearchRules(SearchLessonRule[] rules)
-        {
-            if (rules == null) return;
-            var linear = Array.Find(rules, rule => rule?.Id == "linear");
-            var binary = Array.Find(rules, rule => rule?.Id == "binary");
-            var construction = Array.Find(rules, rule => rule?.Id == "linked-list");
-            var traversal = Array.Find(rules, rule => rule?.Id == LinkedTraversal.LessonId);
-            var linkedSearch = Array.Find(rules, rule => rule?.Id == LinkedTraversal.SearchLessonId);
-            var linkedInsertion = Array.Find(rules, rule => rule?.Id == LinkedInsertion.LessonId);
-            var linkedDeletion = Array.Find(rules, rule => rule?.Id == LinkedInsertion.DeletionLessonId);
-            var linkedReversal = Array.Find(rules, rule => rule?.Id == LinkedReversal.LessonId);
-            var updated = new[] { linear, binary, construction, traversal, linkedSearch, linkedInsertion, linkedDeletion, linkedReversal };
-            bool changed = _searchRules == null;
-            if (!changed)
-                for (int i = 0; i < updated.Length; i++)
-                {
-                    var before = _searchRules[i];
-                    var after = updated[i];
-                    changed |= before?.Published != after?.Published ||
-                        !System.Linq.Enumerable.SequenceEqual(before?.Prerequisites ?? Array.Empty<string>(),
-                            after?.Prerequisites ?? Array.Empty<string>());
-                }
-            _searchRules = updated;
-            if (changed) Changed?.Invoke();
-        }
-
-        public void ApplyGraphRules(SearchLessonRule[] rules)
+        public void ApplyLessonRules(SearchLessonRule[] rules)
         {
             if (rules == null) return;
             var next = new Dictionary<string, SearchLessonRule>(StringComparer.Ordinal);
             foreach (var rule in rules)
-                if (rule != null && GraphLessonData.TryGetLesson(rule.Id, out _)) next[rule.Id] = rule;
-            bool changed = _graphRules == null || _graphRules.Count != next.Count;
+                if (!string.IsNullOrEmpty(rule?.Id)) next[rule.Id] = rule;
+
+            bool changed = _lessonRules == null || _lessonRules.Count != next.Count;
             if (!changed)
                 foreach (var (id, rule) in next)
                 {
-                    changed |= !_graphRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
+                    changed |= !_lessonRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
+                        rule.Name != previous.Name || rule.Difficulty != previous.Difficulty ||
                         !System.Linq.Enumerable.SequenceEqual(rule.Prerequisites ?? Array.Empty<string>(),
                             previous.Prerequisites ?? Array.Empty<string>());
                 }
-            _graphRules = next;
+            _lessonRules = next;
             if (changed) Changed?.Invoke();
         }
 
-        public bool LessonPublished(string id) => GraphLessonData.TryGetLesson(id, out _)
-            ? _graphRules == null || _graphRules.GetValueOrDefault(id)?.Published == true
-            : SearchLessonPublished(id);
+        public string LessonName(string id, string fallback) =>
+            !string.IsNullOrWhiteSpace(id) && _lessonRules?.GetValueOrDefault(id)?.Name is string name && name.Length > 0 ? name : fallback;
 
-        public bool SearchLessonPublished(string id) => _searchRules == null || id switch
+        public int LessonDifficulty(string id, int fallback) => _lessonRules?.GetValueOrDefault(id)?.Difficulty switch
         {
-            "linear" => _searchRules[0]?.Published == true,
-            "binary" => _searchRules[1]?.Published == true,
-            "linked-list" => _searchRules[2]?.Published == true,
-            LinkedTraversal.LessonId => _searchRules[3]?.Published == true,
-            LinkedTraversal.SearchLessonId => _searchRules[4]?.Published == true,
-            LinkedInsertion.LessonId => _searchRules[5]?.Published == true,
-            LinkedInsertion.DeletionLessonId => _searchRules[6]?.Published == true,
-            LinkedReversal.LessonId => _searchRules[7]?.Published == true,
-            _ => true
+            "Easy" => 0,
+            "Medium" => 1,
+            "Hard" => 2,
+            _ => fallback
         };
+
+        public float LessonTimeLimit(string id, float fallback) => LessonDifficulty(id, -1) switch
+        {
+            0 => fallback,
+            1 => fallback * .8f,
+            2 => fallback * .6f,
+            _ => fallback
+        };
+
+        public bool LessonPublished(string id) => _lessonRules == null || _lessonRules.GetValueOrDefault(id)?.Published == true;
 
         public bool CanPlayLesson(string id, IEnumerable<string> prerequisites)
         {
             if (!LessonPublished(id) || !CanPlay(prerequisites)) return false;
-            var rule = id switch
-            {
-                "linear" => _searchRules?[0],
-                "binary" => _searchRules?[1],
-                "linked-list" => _searchRules?[2],
-                LinkedTraversal.LessonId => _searchRules?[3],
-                LinkedTraversal.SearchLessonId => _searchRules?[4],
-                LinkedInsertion.LessonId => _searchRules?[5],
-                LinkedInsertion.DeletionLessonId => _searchRules?[6],
-                LinkedReversal.LessonId => _searchRules?[7],
-                _ when GraphLessonData.TryGetLesson(id, out _) => _graphRules?.GetValueOrDefault(id),
-                _ => null
-            };
-            return rule?.Prerequisites == null || CanPlay(rule.Prerequisites);
+            var serverPrerequisites = _lessonRules?.GetValueOrDefault(id)?.Prerequisites;
+            return serverPrerequisites == null || CanPlay(serverPrerequisites);
         }
 
         public bool IsLinkedConstructionStageCompleted(int stage) => IsLinkedStageCompleted("linked-list", stage);

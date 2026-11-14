@@ -1,0 +1,227 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using AlgoVenture.UI;
+using static AlgoVenture.UI.ProfileUi;
+
+namespace AlgoVenture.Features.WorldMap
+{
+    internal sealed class ClassroomScreen : MonoBehaviour
+    {
+        private ApplicationServices _services;
+        private CurriculumCatalog _catalog;
+        private TMP_FontAsset _body;
+        private Action _close;
+        private RectTransform _rows;
+        private ScrollRect _scroll;
+        private TMP_Text _message;
+        private LearnerClassroom _classroom;
+        private bool _busy;
+        private Action[] _pageRows = Array.Empty<Action>();
+        private int _page;
+        private Button _previous, _next;
+        private TMP_Text _pageLabel;
+
+        internal static ClassroomScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
+            TMP_FontAsset heading, TMP_FontAsset body, Action close)
+        {
+            var host = Surface(parent, "Classroom", Lilac);
+            host.raycastTarget = true;
+            Fill(host.rectTransform);
+            var screen = host.gameObject.AddComponent<ClassroomScreen>();
+            screen._services = services;
+            screen._catalog = catalog;
+            screen._body = body;
+            screen._close = close;
+            screen.Build(heading);
+            screen.Refresh();
+            return screen;
+        }
+
+        private void Build(TMP_FontAsset heading)
+        {
+            var panel = Rect(transform, "Classroom content");
+            Fill(panel, 28);
+            var layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 10;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandHeight = false;
+
+            var title = Text(panel, heading, "Lớp học", 28);
+            title.gameObject.AddComponent<LayoutElement>().minHeight = 36;
+            AddButton(panel, "Quay lại", Back, Gold);
+            AddButton(panel, "Làm mới", Refresh, Pale);
+            _message = Text(panel, _body, "", 17);
+            _message.gameObject.AddComponent<LayoutElement>().minHeight = 26;
+
+            var viewport = Rect(panel, "Assignments viewport");
+            viewport.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;
+            _rows = Rect(viewport, "Classroom rows");
+            _rows.anchorMin = new Vector2(0, 1);
+            _rows.anchorMax = Vector2.one;
+            _rows.pivot = new Vector2(.5f, 1);
+            _rows.sizeDelta = Vector2.zero;
+            var rows = _rows.gameObject.AddComponent<VerticalLayoutGroup>();
+            rows.spacing = 8;
+            rows.childControlWidth = rows.childControlHeight = true;
+            rows.childForceExpandHeight = false;
+            _rows.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            _scroll.viewport = viewport;
+            _scroll.content = _rows;
+            _scroll.horizontal = false;
+            var paging = Rect(panel, "Page controls");
+            paging.gameObject.AddComponent<LayoutElement>().minHeight = 46;
+            var pagingLayout = paging.gameObject.AddComponent<HorizontalLayoutGroup>();
+            pagingLayout.spacing = 6;
+            pagingLayout.childControlWidth = true;
+            _previous = AddButton(paging, "Trước", () => { _page--; DrawPage(); }, Pale);
+            _pageLabel = Text(paging, _body, "", 17);
+            _next = AddButton(paging, "Sau", () => { _page++; DrawPage(); }, Pale);
+        }
+
+        private Button AddButton(Transform parent, string label, Action run, Color color)
+        {
+            var button = ProfileUi.Action(parent, "Classroom action", color, run, raised: false);
+            button.gameObject.AddComponent<LayoutElement>().minHeight = 44;
+            var text = Text(button.transform, _body, label, 17);
+            text.richText = false;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 11;
+            Fill(text.rectTransform, 4);
+            return button;
+        }
+
+        private void ClearRows()
+        {
+            for (int i = _rows.childCount - 1; i >= 0; i--)
+            {
+                var row = _rows.GetChild(i).gameObject;
+                row.SetActive(false);
+                Destroy(row);
+            }
+            _scroll.verticalNormalizedPosition = 1;
+        }
+
+        private void Back()
+        {
+            if (_services.Navigation.IsLoading) return;
+            if (_classroom == null) _close();
+            else if (!_busy) _ = ShowClassroomsAsync();
+        }
+
+        private void Refresh()
+        {
+            if (_busy) return;
+            if (_classroom == null) _ = ShowClassroomsAsync();
+            else _ = ShowAssignmentsAsync(_classroom);
+        }
+
+        private async Task ShowClassroomsAsync()
+        {
+            _classroom = null;
+            await LoadAsync(async () =>
+            {
+                var classrooms = await _services.Account.LoadClassroomsAsync(destroyCancellationToken);
+                if (!this) return;
+                _message.text = classrooms.Length == 0 ? "Bạn chưa tham gia lớp học nào." : "Chọn lớp học";
+                SetRows(classrooms.Select<LearnerClassroom, Action>(classroom => () =>
+                {
+                    bool active = classroom.ArchivedAt == null;
+                    var button = AddButton(_rows, active ? classroom.Title : classroom.Title + " (đã lưu trữ)",
+                        () => { if (!_busy) _ = ShowAssignmentsAsync(classroom); }, Pale);
+                    button.interactable = active;
+                }));
+            });
+        }
+
+        private async Task ShowAssignmentsAsync(LearnerClassroom classroom)
+        {
+            _classroom = classroom;
+            await LoadAsync(async () =>
+            {
+                var assignments = await _services.Account.LoadClassroomAssignmentsAsync(classroom.Id, destroyCancellationToken);
+                await _services.Account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
+                if (!this) return;
+                var rows = new System.Collections.Generic.List<Action>();
+                var lessons = _catalog.topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent)
+                    .ToDictionary(lesson => lesson.id);
+                foreach (var assignment in assignments)
+                {
+                    if (assignment.Kind != "challenge" || assignment.ArchivedAt != null || assignment.LessonIds == null) continue;
+                    foreach (var id in assignment.LessonIds)
+                    {
+                        if (!lessons.TryGetValue(id, out var lesson)) continue;
+                        bool playable = _services.Progress.CanPlayLesson(id, lesson.prerequisites);
+                        string label = $"{assignment.Title} · {_services.Progress.LessonName(id, lesson.title)}";
+                        rows.Add(() =>
+                        {
+                            var button = AddButton(_rows, playable ? label : label + " (đang khóa)",
+                                () => { if (!_busy) _ = OpenLessonAsync(assignment.Id, lesson); }, Pale);
+                            button.interactable = playable;
+                        });
+                    }
+                }
+                SetRows(rows);
+                _message.text = rows.Count == 0 ? "Lớp hiện không có màn được giao đang mở." : classroom.Title;
+            });
+        }
+
+        private void SetRows(System.Collections.Generic.IEnumerable<Action> rows)
+        {
+            _pageRows = rows.ToArray();
+            _page = 0;
+            DrawPage();
+        }
+
+        private void DrawPage()
+        {
+            ClearRows();
+            foreach (var row in _pageRows.Skip(_page * 10).Take(10)) row();
+            int pages = (_pageRows.Length + 9) / 10;
+            _previous.interactable = _page > 0;
+            _next.interactable = _page + 1 < pages;
+            _pageLabel.text = pages > 0 ? $"{_page + 1}/{pages}" : "";
+        }
+
+        private async Task OpenLessonAsync(string assignmentId, LessonDefinition lesson)
+        {
+            _busy = true;
+            try
+            {
+                var progress = _services.Progress;
+                if (_services.Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+                var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge, assignmentId);
+                await _services.Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
+                await _services.Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
+                if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
+                if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites))
+                    throw new GameServiceException("Bài học hiện chưa được mở hoặc bạn chưa hoàn thành bài tiên quyết.");
+                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId);
+                await _services.Navigation.NavigateAsync(AppScene.Learning);
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException error) { if (this) _message.text = error.Message; }
+            catch (Exception error) { Debug.LogException(error); }
+            finally { _busy = false; }
+        }
+
+        private async Task LoadAsync(Func<Task> load)
+        {
+            _busy = true;
+            SetRows(Array.Empty<Action>());
+            _message.text = "Đang tải…";
+            try { await load(); }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException error) { if (this) _message.text = error.Message; }
+            catch (Exception error) { Debug.LogException(error); }
+            finally { _busy = false; }
+        }
+    }
+}

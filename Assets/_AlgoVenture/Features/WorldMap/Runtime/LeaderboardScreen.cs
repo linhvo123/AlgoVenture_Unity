@@ -39,6 +39,8 @@ namespace AlgoVenture.Features.WorldMap
         private bool _english => GameLanguage.IsEnglish;
         private float _rowWidth, _rowHeight, _podiumHeight;
         private LeaderboardPeriod _period;
+        private int _page;
+        private Button _previousPage, _nextPage;
         private LeaderboardResult _result;
         private CancellationTokenSource _request;
         private enum Status { Loading, Guest, Failed, Disabled, Ready }
@@ -103,6 +105,8 @@ namespace AlgoVenture.Features.WorldMap
             _scroll.movementType = ScrollRect.MovementType.Clamped;
             _scroll.scrollSensitivity = 32;
             _dock = Rect(_window, "Your ranking");
+            _previousPage = ButtonWithLabel(_window, "Previous page", "‹", Pale, () => { _page--; Render(); });
+            _nextPage = ButtonWithLabel(_window, "Next page", "›", Pale, () => { _page++; Render(); });
 
             _status = Rect(_window, "Leaderboard status");
             _message = Label(_status, "Status message", "", 17);
@@ -159,7 +163,9 @@ namespace AlgoVenture.Features.WorldMap
 
             float dockHeight = _compact ? 64 : _short ? 58 : 74;
             float dockY = h - (_compact ? 14 : 18) - dockHeight;
-            Box(_dock, inset, dockY, inner, dockHeight);
+            Box(_dock, inset + 40, dockY, inner - 80, dockHeight);
+            Box(RectOf(_previousPage), inset, dockY, 35, dockHeight);
+            Box(RectOf(_nextPage), w - inset - 35, dockY, 35, dockHeight);
             float bodyTop = sideTabs ? periodY : periodY + periodHeight + (_compact ? 4 : 14);
             float bodyBottom = dockY - (_compact || _short ? 10 : 15);
             float podiumWidth = _compact ? inner : Mathf.Min(220, inner * .24f);
@@ -245,6 +251,9 @@ namespace AlgoVenture.Features.WorldMap
             float scroll = resetScroll ? 1 : _scroll.verticalNormalizedPosition;
             _title.text = T("Bảng xếp hạng", "Leaderboard");
             _listTitle.text = T("NHÀ THÁM HIỂM", "EXPLORERS");
+            bool showXp = _services.Account?.FeatureEnabled("xp") != false;
+            _points.gameObject.SetActive(showXp);
+            _pointsStar.gameObject.SetActive(showXp);
             _points.text = T("ĐIỂM", "POINTS");
             float pointsIconSize = _compact ? 10 : 12;
             var pointsRect = _points.rectTransform;
@@ -268,21 +277,27 @@ namespace AlgoVenture.Features.WorldMap
             bool ready = _result != null;
             _podium.gameObject.SetActive(ready);
             _listPanel.gameObject.SetActive(ready);
-            _dock.gameObject.SetActive(ready);
+            _dock.gameObject.SetActive(ready && _result.Player != null);
             Clear(_podium);
             Clear(_rows);
             Clear(_dock);
+            _previousPage.gameObject.SetActive(ready);
+            _nextPage.gameObject.SetActive(ready);
             if (!ready) return;
 
             DrawPodium();
-            var entries = _result.Entries.Where(entry => entry.Rank > 3).ToArray();
+            var remaining = _result.Entries.Where(entry => entry.Rank > 3).ToArray();
+            _page = Mathf.Clamp(_page, 0, Mathf.Max(0, (remaining.Length - 1) / 7));
+            _previousPage.interactable = _page > 0;
+            _nextPage.interactable = (_page + 1) * 7 < remaining.Length;
+            var entries = remaining.Skip(_page * 7).Take(7).ToArray();
             float step = _rowHeight + 9;
             Box(_rows, 0, 0, _viewport.rect.width, Mathf.Max(_viewport.rect.height, entries.Length * step + 4));
             for (int i = 0; i < entries.Length; i++) DrawRow(_rows, entries[i], _rowWidth, _rowHeight, i * step + 2, false);
             if (entries.Length == 0)
                 Box(Label(_rows, "Empty rankings", T("Chưa có thêm người chơi.", "No more players yet."), 15).rectTransform,
                     0, 4, _rowWidth, 42);
-            DrawRow(_dock, _result.Player, _dock.rect.width, _dock.rect.height, 0, true);
+            if (_result.Player != null) DrawRow(_dock, _result.Player, _dock.rect.width, _dock.rect.height, 0, true);
             _scroll.StopMovement();
             _scroll.verticalNormalizedPosition = scroll;
         }
@@ -307,7 +322,7 @@ namespace AlgoVenture.Features.WorldMap
                 Box(pedestalClip, x, top, width, pedestal);
                 var stand = Outline(pedestalClip, "Pedestal surface", color, Ink, 2, radius: 15, highlight: 3);
                 Box(stand.rectTransform, 0, 0, width, pedestal + 15);
-                DrawScore(stand.transform, Number(entry.Score), width, _short ? 29 : 38, _short ? 11 : _compact ? 15 : 13, centered: true);
+                if (_services.Account?.FeatureEnabled("xp") != false) DrawScore(stand.transform, Number(entry.Score), width, _short ? 29 : 38, _short ? 11 : _compact ? 15 : 13, centered: true);
                 if (!_short)
                 {
                     float trophy = Mathf.Min(first ? 38 : 27, pedestal - 40);
@@ -335,7 +350,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void DrawRow(Transform parent, LeaderboardEntry entry, float width, float height, float y, bool dock)
         {
-            bool player = dock || entry.IsPlayer || entry.Id == _result.Player.Id;
+            bool player = dock || entry.IsPlayer || entry.Id == _result.Player?.Id;
             Color fill = dock ? Gold : player ? new Color32(255, 240, 164, 255) : RowFill;
             Color border = dock ? Ink : player ? Amber : RowBorder;
             var card = Outline(parent, dock ? "Player card" : "Rank " + entry.Rank, fill, border, 2, radius: 15, highlight: 2);
@@ -373,7 +388,7 @@ namespace AlgoVenture.Features.WorldMap
                 Box(note.rectTransform, nameX, nameY + nameHeight - 1, nameWidth, 15);
                 var scoreArea = Rect(card.transform, "Your score");
                 Box(scoreArea, scoreX, 0, scoreWidth, height);
-                DrawScore(scoreArea, Number(entry.Score), scoreWidth, height, _compact ? 19 : 22, centered: false);
+                if (_services.Account?.FeatureEnabled("xp") != false) DrawScore(scoreArea, Number(entry.Score), scoreWidth, height, _compact ? 19 : 22, centered: false);
             }
             else
             {
@@ -456,7 +471,9 @@ namespace AlgoVenture.Features.WorldMap
             }
         }
 
-        private void Close()
+        internal void RefreshFeatures() => Render(resetScroll: false);
+
+        internal void Close()
         {
             _request?.Cancel();
             gameObject.SetActive(false);

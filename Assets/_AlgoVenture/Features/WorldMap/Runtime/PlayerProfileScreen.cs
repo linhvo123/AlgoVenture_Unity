@@ -68,7 +68,11 @@ namespace AlgoVenture.Features.WorldMap
             screen._backAction = back;
             screen.Build();
             screen._progress.Changed += screen.Refresh;
-            if (services.Account != null) services.Account.ProfileChanged += screen.Refresh;
+            if (services.Account != null)
+            {
+                services.Account.ProfileChanged += screen.Refresh;
+                services.Account.SyncChanged += screen.Refresh;
+            }
             host.gameObject.SetActive(false);
             return screen;
         }
@@ -434,10 +438,12 @@ namespace AlgoVenture.Features.WorldMap
             bool topicComplete = topic.lessons.Length > 0 && topic.lessons.All(lesson => _services.Progress.IsCompleted(lesson.id));
             _nextLesson = NextLesson(topic, allowReplay: true);
             _nextState.text = topicComplete ? "ĐÃ HOÀN THÀNH" : "BÀI TIẾP THEO";
-            _nextTitle.text = _nextLesson?.title ?? "Chưa có bài để chơi";
+            _nextTitle.text = _nextLesson == null ? "Chưa có bài để chơi" : _services.Progress.LessonName(_nextLesson.id, _nextLesson.title);
             _next.GetComponentInChildren<TMP_Text>().text = topicComplete ? "Chơi lại" : finished > 0 ? "Chơi tiếp" : "Bắt đầu";
             _next.transform.Find("Fill").GetComponent<Image>().color = _nextLesson == null ? Lilac : Gold;
 
+            _collection.gameObject.SetActive(_services.Account?.FeatureEnabled("badges") != false);
+            _medalCount.gameObject.SetActive(_services.Account?.FeatureEnabled("badges") != false);
             bool[] earned = { finished > 0, conquered > 0, profile.HasThreeDayStreak(), total > 0 && finished == total };
             _medalCount.text = $"<size=210%>{earned.Count(value => value)}</size>\nHuy chương đã nhận";
             _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
@@ -566,7 +572,11 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_lockedMedalMaterial) Destroy(_lockedMedalMaterial);
             if (_progress != null) _progress.Changed -= Refresh;
-            if (_services?.Account != null) _services.Account.ProfileChanged -= Refresh;
+            if (_services?.Account != null)
+            {
+                _services.Account.ProfileChanged -= Refresh;
+                _services.Account.SyncChanged -= Refresh;
+            }
         }
     }
 }

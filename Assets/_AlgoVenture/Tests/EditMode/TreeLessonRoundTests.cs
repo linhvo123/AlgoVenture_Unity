@@ -8,6 +8,26 @@ namespace AlgoVenture.Tests
 {
     public sealed class TreeLessonRoundTests
     {
+        [Test]
+        public void IssuedBstRoundUsesItsBoardAndTasksWithoutMutatingThePlan()
+        {
+            var plan = new TreeWorkRound
+            {
+                Nodes = new Dictionary<int, int> { [0] = 40, [1] = 20, [2] = 60 },
+                Tasks = new[] { 15 },
+                LayoutSlots = new[] { 0, 1, 2, 3, 4 }
+            };
+            var round = TreeLessonRound.CreateIssued(TreeLessonKind.Insert, 0, plan);
+            Assert.That(round.Nodes, Is.EquivalentTo(plan.Nodes));
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 0)), Is.True);
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 2)), Is.False);
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 1)), Is.True);
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Place, 3, 15)), Is.True);
+            Assert.That(round.Finished, Is.True);
+            Assert.That(round.Nodes[3], Is.EqualTo(15));
+            Assert.That(plan.Nodes.ContainsKey(3), Is.False);
+        }
+
         [TestCase(TreeLessonKind.Basics)]
         [TestCase(TreeLessonKind.Dfs)]
         [TestCase(TreeLessonKind.Bfs)]

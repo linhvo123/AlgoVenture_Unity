@@ -42,7 +42,7 @@ namespace AlgoVenture.Features.Learning
         };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
-        private const float TimeLimit = 300;
+        private float _timeLimit = 300;
         private ApplicationServices _services;
         private IAccountGame _account;
         private string _assignmentId;
@@ -50,6 +50,7 @@ namespace AlgoVenture.Features.Learning
         private LessonResultView _result;
         private LinkedConstruction _round;
         private Guid _attempt;
+        private readonly LinkedStageChallenge _challenge = new();
         private bool _demo, _auto, _demoPaused, _focused = true, _timeout, _queued;
         private int _step, _speed, _clockSeconds, _dragPointer = int.MinValue;
         private float _elapsed, _beat, _feedbackFor, _celebration;
@@ -58,7 +59,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _tap, _correct, _retry, _wave;
 
-        private bool Paused => !_focused || _settings.gameObject.activeSelf;
+        private bool Paused => _challenge.Status != null || !_focused || _settings.gameObject.activeSelf;
         private bool Interactive => !_demo && !Paused && !_timeout && !_round.Finished;
         private bool DemoDone => _step == DemoFrames.Length - 1;
         private ConstructionDemoStep DemoStep => DemoFrames[_step].Step;
@@ -70,6 +71,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, "Linked List");
@@ -86,11 +88,14 @@ namespace AlgoVenture.Features.Learning
                 launch.Mode == LearningMode.Demo);
         }
 
-        private void Begin(int stage, bool demo = false)
+        private void Begin(int stage, bool demo = false) =>
+            _challenge.Start(_account, "linked-list", stage, demo, _assignmentId, BeginRound, RenderClock);
+
+        private void BeginRound(int stage, bool demo, Guid attempt)
         {
             _demo = demo;
             _round = new LinkedConstruction(stage);
-            _attempt = Guid.NewGuid();
+            _attempt = attempt;
             _auto = _demoPaused = _timeout = _queued = false;
             _step = 0;
             _elapsed = _beat = _celebration = _feedbackFor = 0;
@@ -122,14 +127,14 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+            _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
             RenderClock();
             if (_feedbackFor > 0 && (_feedbackFor -= dt) <= 0)
             {
                 _highlight = _wrong = null;
                 Render();
             }
-            if (_elapsed < TimeLimit) return;
+            if (_elapsed < _timeLimit) return;
             _timeout = true;
             CancelDrag();
             Sound(_retry);
@@ -170,7 +175,8 @@ namespace AlgoVenture.Features.Learning
             if (!Interactive || _dragged.HasValue) return;
             if (_round.Explore)
             {
-                _round.Discover(target.Concept);
+                if (_round.Discover(target.Concept))
+                    _challenge.Actions.Add(new GameplayAction { Action = "discover", Index = (int)target.Concept });
                 _highlight = target;
                 _feedbackFor = 1.1f;
                 Sound(_tap);
@@ -184,6 +190,7 @@ namespace AlgoVenture.Features.Learning
             if (!Interactive) return;
             _selected = null;
             bool correct = _round.Place(tag, target.Concept, target.Index);
+            if (correct) _challenge.Actions.Add(new GameplayAction { Action = "label", Index = (int)tag, Target = target.Index });
             _wrong = correct ? null : target;
             _highlight = correct ? target : null;
             _feedbackFor = .65f;
@@ -236,7 +243,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, "linked-list", _assignmentId, _round.Stage);
+                    _account.QueueCompletion(_attempt, "linked-list", _assignmentId, _round.Stage, _challenge.Actions.ToArray());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }
@@ -294,6 +301,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challenge.Dispose();
             if (_services == null) return;
             if (_account != null) _account.SyncChanged -= SyncResult;
             _services.Progress.Changed -= SyncResult;

@@ -52,6 +52,8 @@ namespace AlgoVenture.Core
     {
         private readonly List<MergeGroup> _groups = new();
         private readonly MergeGroup[] _owners;
+        private readonly List<GameplayAction> _actions = new();
+        public IReadOnlyList<GameplayAction> Actions => _actions;
         public IReadOnlyList<BubbleItem> Input { get; }
         public IReadOnlyList<MergeGroup> Groups => _groups;
         public MergeGroup Root => _groups[0];
@@ -176,6 +178,17 @@ namespace AlgoVenture.Core
 
         private MergeMove Commit(int id, MergeGroup target, MergeMove move)
         {
+            if (move == MergeMove.Undone)
+            {
+                int owner = _owners[id].Id;
+                int index = _actions.FindLastIndex(action => action.Index == id && action.Target == owner);
+                _actions.RemoveAt(index);
+            }
+            else
+            {
+                _actions.Add(new GameplayAction { Action = Phase == MergePhase.Split ? "split" : "merge",
+                    Index = id, Target = target.Id });
+            }
             _owners[id] = target;
             Moves += move == MergeMove.Undone ? -1 : 1;
             Feedback = "";

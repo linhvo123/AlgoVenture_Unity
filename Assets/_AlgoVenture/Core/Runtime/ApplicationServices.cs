@@ -62,6 +62,25 @@ namespace AlgoVenture.Core
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
         public bool OpenLoginOnEntry { get; set; }
+        public string LoginNotice { get; private set; }
+        public bool AccessRevoked { get; set; }
+        public string MapNotice { get; set; }
+        public event Action LoginRequested;
+
+        public void RequestLogin(string notice)
+        {
+            LoginNotice = notice;
+            OpenLoginOnEntry = true;
+            LoginRequested?.Invoke();
+        }
+
+        public string TakeLoginNotice()
+        {
+            string notice = LoginNotice;
+            LoginNotice = null;
+            OpenLoginOnEntry = false;
+            return notice;
+        }
         public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(id, title, mode, assignmentId);
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
@@ -114,13 +133,16 @@ namespace AlgoVenture.Core
         public string DisplayName { get; }
         public string AccessToken { get; }
         public long ExpiresAtUnixMs { get; }
+        public string Role { get; }
 
-        public AuthSession(string userId, string displayName, string accessToken, long expiresAtUnixMs = long.MaxValue)
+        public AuthSession(string userId, string displayName, string accessToken, long expiresAtUnixMs = long.MaxValue,
+            string role = "LEARNER")
         {
             UserId = userId;
             DisplayName = displayName;
             AccessToken = accessToken;
             ExpiresAtUnixMs = expiresAtUnixMs;
+            Role = role;
         }
     }
 

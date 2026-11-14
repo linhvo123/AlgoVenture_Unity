@@ -75,9 +75,9 @@ namespace AlgoVenture.Tests
             const string id = LinkedTraversal.LessonId;
             var progress = new ProgressService(new Store());
             progress.ApplyServerCompletions(new[] { "linked-list" });
-            progress.ApplySearchRules(new[] { new SearchLessonRule { Id = id, Published = false } });
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = false } });
             Assert.That(progress.CanPlayLesson(id, new[] { "linked-list" }), Is.False);
-            progress.ApplySearchRules(new[] { new SearchLessonRule { Id = id, Published = true, Prerequisites = new[] { "linear" } } });
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true, Prerequisites = new[] { "linear" } } });
             Assert.That(progress.CanPlayLesson(id, new[] { "linked-list" }), Is.False);
             progress.ApplyServerCompletions(new[] { "linked-list", "linear" });
             Assert.That(progress.CanPlayLesson(id, new[] { "linked-list" }), Is.True);

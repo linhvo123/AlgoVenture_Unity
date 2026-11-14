@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -23,6 +25,10 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _moveClip, _peekClip, _errorClip, _waveClip, _finishClip, _enqueueClip, _dequeueClip;
         private Guid _attemptId;
+        private string _assignmentId;
+        private readonly List<GameplayAction> _actions = new List<GameplayAction>();
+        private CancellationTokenSource _challengeRequest;
+        private string _challengeStatus;
         private int[] _deck;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
@@ -35,11 +41,12 @@ namespace AlgoVenture.Features.Learning
         private float WaveDuration => .25f + (_state.Size - 1) * .075f;
 
         internal void Open(ApplicationServices services, CollectionOperation lesson, LearningMode mode,
-            TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
+            TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back, string assignmentId, string title)
         {
             _services = services;
             _progress = services.Progress;
             _lesson = lesson;
+            _assignmentId = assignmentId;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _moveClip = Resources.Load<AudioClip>(Queue ? "Queue/sfx-queue-land" : "Bubble/sfx-bubble-swap");
@@ -55,7 +62,7 @@ namespace AlgoVenture.Features.Learning
             _view = new CollectionLessonView((RectTransform)transform, services, lesson, heading, body, happy, encouraging,
                 Act, Step, TogglePlayback, CycleSpeed, back, () => StartChallenge(_level),
                 () => StartChallenge(_level + 1));
-
+            _view.SetTitle(title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
 
             if (mode == LearningMode.Demo)
@@ -65,16 +72,52 @@ namespace AlgoVenture.Features.Learning
                 _state = new CollectionExercise(lesson, _deck.Length);
                 Layout();
             }
-            else StartChallenge(_progress.NextCollectionLevel(lesson));
+            else StartChallenge(services.Progress.LessonDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
         }
 
-        private void StartChallenge(int level)
+        private async void StartChallenge(int level)
+        {
+            if (_challengeRequest != null) return;
+            var account = _services.Account;
+            if (account?.IsSignedIn != true || (level != 2 && _assignmentId == null))
+            {
+                _challengeStatus = null;
+                BeginChallenge(level, CreateDeck(4 + level * 2), Guid.NewGuid());
+                return;
+            }
+
+            using var request = new CancellationTokenSource();
+            _challengeRequest = request;
+            _challengeStatus = "Đang lấy đề từ máy chủ…";
+            BeginChallenge(level, CreateDeck(8), Guid.Empty);
+            try
+            {
+                var challenge = await account.IssueCollectionChallengeAsync(_lesson, _assignmentId, request.Token);
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeStatus = null;
+                BeginChallenge(level, challenge.Input, Guid.Parse(challenge.ClientAttemptId));
+            }
+            catch (Exception exception)
+            {
+                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
+                _challengeStatus = exception is GameServiceException ? exception.Message : "Chưa lấy được đề Stack/Queue.";
+                _challengeStatus += " Nhấn Chơi lại để thử lại.";
+                Notice();
+            }
+            finally
+            {
+                if (ReferenceEquals(_challengeRequest, request)) _challengeRequest = null;
+            }
+        }
+
+        private void BeginChallenge(int level, int[] deck, Guid attemptId)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
             _level = level;
-            _attemptId = Guid.NewGuid();
-            _deck = CreateDeck(4 + level * 2);
+            _attemptId = attemptId;
+            _deck = deck;
+            _actions.Clear();
             _state = new CollectionExercise(_lesson, _deck.Length);
             _action = null;
             _elapsed = 0;
@@ -107,6 +150,7 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize != ((RectTransform)transform).rect.size || _lastCanvasScale != _view.CanvasScale) Layout();
             if (_view.SettingsOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 _view.ShowSettings(false);
+            if (_challengeStatus != null) return;
             if (Paused)
             {
                 if (_audio.isPlaying) _audio.Stop();
@@ -171,7 +215,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Act(CollectionOperation action)
         {
-            if (_demo || _ended || Paused || _action.HasValue || !_state.CanAttempt(action)) return;
+            if (_demo || _challengeStatus != null || _ended || Paused || _action.HasValue || !_state.CanAttempt(action)) return;
             BeginAction(action);
         }
 
@@ -203,7 +247,11 @@ namespace AlgoVenture.Features.Learning
 
         private void Land(CollectionOperation action)
         {
+            int steps = _state.Steps;
+            int index = _state.CardIndex(action);
             _state.Apply(action);
+            if (!_demo && _state.Steps > steps)
+                _actions.Add(new GameplayAction { Action = CollectionExercise.IsPeek(action) ? "peek" : action.ToString().ToLowerInvariant(), Index = index });
             _action = null;
             RenderBoard();
             Sound(_wrong ? _errorClip : CollectionExercise.IsPeek(action) ? _peekClip : _moveClip);
@@ -234,7 +282,7 @@ namespace AlgoVenture.Features.Learning
                 bool signedIn = account?.IsSignedIn == true;
                 if (signedIn && _level == 2)
                 {
-                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson));
+                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), _assignmentId, actions: _actions.ToArray());
                     _syncQueued = true;
                     RenderSync();
                     _ = account.SyncAsync();
@@ -318,6 +366,11 @@ namespace AlgoVenture.Features.Learning
 
         private void Notice()
         {
+            if (_challengeStatus != null)
+            {
+                _view.Notice(_challengeStatus);
+                return;
+            }
             string rule = _lesson switch
             {
                 CollectionOperation.Push => $"PUSH lần lượt {_state.Size} thẻ vào ngăn xếp.",
@@ -342,7 +395,7 @@ namespace AlgoVenture.Features.Learning
             if (_demo) RenderDemo();
         }
 
-        private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && !_ended && !_action.HasValue,
+        private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && _challengeStatus == null && !_ended && !_action.HasValue,
             _wrong || _motion < 0 ? null : _action);
 
         private void RenderDemo()
@@ -449,6 +502,8 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _challengeRequest?.Cancel();
+            _challengeRequest = null;
             if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
         }
     }
