@@ -1,9 +1,12 @@
 using System;
 using System.IO;
 using System.Linq;
+using AlgoVenture.App;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace AlgoVenture.Editor
 {
@@ -23,6 +26,24 @@ namespace AlgoVenture.Editor
             });
             if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Windows build failed: " + report.summary.result);
             Debug.Log("Windows development build: " + Path.GetFullPath("_Builds/Windows/AlgoVenture.exe"));
+        }
+    }
+
+    internal sealed class BackendUrlBuildProcessor : IProcessSceneWithReport
+    {
+        public int callbackOrder => 0;
+
+        public void OnProcessScene(Scene scene, BuildReport report)
+        {
+            if (report == null) return;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var bootstrap = root.GetComponentInChildren<AppBootstrap>(true);
+                if (bootstrap == null) continue;
+                var serialized = new SerializedObject(bootstrap);
+                serialized.FindProperty("builtBackendUrl").stringValue = AppConfig.ReadSharedBackendUrl() ?? "";
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
     }
 }

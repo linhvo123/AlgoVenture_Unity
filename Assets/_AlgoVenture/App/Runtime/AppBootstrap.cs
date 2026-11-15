@@ -16,6 +16,7 @@ namespace AlgoVenture.App
     {
         [SerializeField] private AppConfig config;
         [SerializeField] private UiAudioService audioService;
+        [SerializeField, HideInInspector] private string builtBackendUrl;
         private static AppBootstrap _current;
         private ApplicationServices _services;
         private string _failure;
@@ -53,7 +54,11 @@ namespace AlgoVenture.App
                     [AppScene.Learning] = config.learningScene
                 };
                 audioService.Enabled = progress.SoundEnabled;
-                var account = new GameAccountService(config.gameApiBaseUrl, Application.persistentDataPath);
+                string backendUrl = string.IsNullOrEmpty(builtBackendUrl) ? config.gameApiBaseUrl : builtBackendUrl;
+#if UNITY_EDITOR
+                backendUrl = AppConfig.ReadSharedBackendUrl() ?? backendUrl;
+#endif
+                var account = new GameAccountService(backendUrl, Application.persistentDataPath);
                 account.RestoreConfiguration(progress);
                 GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
                 account.SessionInvalidated += SessionInvalidated;

@@ -58,7 +58,7 @@ Home, Login và Map đã được bố trí theo bản web bằng asset Entry/Wo
 
 Clone `AlgoVenture_Backend` cạnh thư mục Unity. Trên Windows đã cài **JDK 21** và **PostgreSQL 18**, mở Backend trong IDE rồi Run **`AlgoVentureApplication`**: lần đầu tự tạo cấu hình, database và khởi động API; các lần sau giữ nguyên dữ liệu. Xem [README Backend](../AlgoVenture_Backend/README.md) cho yêu cầu công cụ, database ngoài và macOS/Linux. Khi `GET http://127.0.0.1:8081/api/health` trả thành công, chọn **Đăng nhập** trong Unity với tài khoản đã tạo ở Backend.
 
-`Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset) mặc định là `http://127.0.0.1:8081` cho Editor và Backend trên cùng máy; không thêm `/api` hoặc `/api/game`. Với thiết bị khác, `127.0.0.1` trỏ về chính thiết bị đó: đặt URL HTTPS của Backend mà thiết bị truy cập được. Bản phát hành yêu cầu HTTPS.
+Khi Play hoặc build, Unity đọc `BACKEND_URL` hoặc cổng `PORT` từ `AlgoVenture_Backend/.env` ở repo cùng cấp. Nếu cả hai biến đều trống, Unity dùng `Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset), mặc định là `http://127.0.0.1:8081`. Dùng URL gốc, bỏ phần `/api` hoặc `/api/game`. Đặt `BACKEND_URL` thành địa chỉ HTTPS truy cập được từ thiết bị khi chuẩn bị bản phát hành. Build game lưu riêng URL đó, còn SMTP và OAuth vẫn do Backend quản lý.
 
 **Đăng ký** và **Quên mật khẩu** trong Unity cần SMTP và khóa OTP được cấu hình ở Backend để gửi và xác thực mã. Quên mật khẩu yêu cầu bật `PASSWORD_RESET_ENABLED` ở Backend. Sau khi đăng nhập, mở **Hồ sơ người chơi → Đổi mật khẩu**.
 
