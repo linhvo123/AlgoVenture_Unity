@@ -543,7 +543,8 @@ namespace AlgoVenture.Features.Learning
         private void RenderSync()
         {
             if (_reportSync)
-                _result.Sync = _services.Progress.IsQuickLevelCompleted(2) ? "Đã đồng bộ tiến độ tài khoản."
+                _result.Sync = (_challenge.AssignmentId == null ? _services.Progress.IsQuickLevelCompleted(2)
+                    : _services.Account.IsAssignmentAttemptAccepted(_attempt)) ? "Đã đồng bộ tiến độ tài khoản."
                     : _services.Account.SyncStatus ?? "Đang đồng bộ tiến độ…";
         }
 

@@ -36,6 +36,7 @@ namespace AlgoVenture.Core
         void Queue(BubbleAttempt attempt);
         void QueueGameplayAttempt(GameplayAttempt attempt);
         void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null);
+        bool IsAssignmentAttemptAccepted(Guid attemptId);
         Task SyncAsync(bool refresh = false);
         Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation);
         Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
@@ -64,7 +65,16 @@ namespace AlgoVenture.Core
         public string Title { get; set; }
         public string Kind { get; set; }
         public string[] LessonIds { get; set; }
+        public Dictionary<string, int[]> LinkedLevels { get; set; }
         public string ArchivedAt { get; set; }
+
+        public int NextLinkedStage(string lessonId)
+        {
+            if (LinkedLevels?.TryGetValue(lessonId, out var levels) != true || levels == null) return 1;
+            for (int stage = 1; stage <= 3; stage++)
+                if (Array.IndexOf(levels, stage) == -1) return stage;
+            return 1;
+        }
     }
 
     public enum LeaderboardPeriod { Weekly, AllTime }

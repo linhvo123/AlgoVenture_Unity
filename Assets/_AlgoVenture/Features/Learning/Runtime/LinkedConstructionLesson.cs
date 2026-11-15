@@ -47,6 +47,11 @@ namespace AlgoVenture.Features.Learning
         private ApplicationServices _services;
         private IAccountGame _account;
         private string _assignmentId;
+        private int _assignmentStage;
+        private int LaunchStage => _assignmentId == null ? _services.Progress.NextLinkedConstructionStage : _assignmentStage;
+        private bool StageAccepted => _assignmentId == null
+            ? _services.Progress.IsLinkedConstructionStageCompleted(_round.Stage)
+            : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
         private BubbleLessonView _ui;
         private LessonResultView _result;
         private LinkedConstruction _round;
@@ -76,6 +81,7 @@ namespace AlgoVenture.Features.Learning
             _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
+            _assignmentStage = launch.AssignmentStage;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, "Linked List");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -87,7 +93,7 @@ namespace AlgoVenture.Features.Learning
             _title.text = launch.Title;
             if (_account != null) _account.SyncChanged += SyncResult;
             _services.Progress.Changed += SyncResult;
-            Begin(launch.Mode == LearningMode.Demo ? 1 : _services.Progress.NextLinkedConstructionStage,
+            Begin(launch.Mode == LearningMode.Demo ? 1 : LaunchStage,
                 launch.Mode == LearningMode.Demo);
         }
 
@@ -168,7 +174,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (DemoDone) { Begin(_services.Progress.NextLinkedConstructionStage); return; }
+            if (DemoDone) { Begin(LaunchStage); return; }
             _auto = !_auto;
             _demoPaused = !_auto;
             if (_auto && _step == 0) Step(1, true);
@@ -274,14 +280,14 @@ namespace AlgoVenture.Features.Learning
 
         private void NextStage()
         {
-            if (_round.Stage < 3 && _services.Progress.IsLinkedConstructionStageCompleted(_round.Stage))
+            if (_round.Stage < 3 && StageAccepted)
                 Begin(_round.Stage + 1);
         }
 
         private void SyncResult()
         {
             if (_round == null || !_result.IsOpen || !_round.Finished) return;
-            bool accepted = _services.Progress.IsLinkedConstructionStageCompleted(_round.Stage);
+            bool accepted = StageAccepted;
             _result.SetNextInteractable(accepted);
             if (_queued)
                 _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." :

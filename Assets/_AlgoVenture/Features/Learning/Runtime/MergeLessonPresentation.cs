@@ -644,7 +644,8 @@ namespace AlgoVenture.Features.Learning
         private void RenderSync()
         {
             if (_reportSync)
-                _result.Sync = _progress.IsMergeLevelCompleted(2) ? "Đã đồng bộ tiến độ tài khoản."
+                _result.Sync = (_challenge.AssignmentId == null ? _progress.IsMergeLevelCompleted(2)
+                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? "Đã đồng bộ tiến độ tài khoản."
                     : _account.SyncStatus ?? "Đang đồng bộ tiến độ…";
         }
 

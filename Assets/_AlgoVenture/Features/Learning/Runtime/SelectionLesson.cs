@@ -387,7 +387,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_reportSync) return;
             _result.Sync = _services.Account.SyncStatus ??
-                (_progress.IsSelectionLevelCompleted(2) ? "Đã đồng bộ tiến độ tài khoản." : "Chưa đồng bộ được tiến độ.");
+                ((_challenge.AssignmentId != null
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsSelectionLevelCompleted(2)) ? "Đã đồng bộ tiến độ tài khoản." : "Chưa đồng bộ được tiến độ.");
         }
 
         private void Timeout()

@@ -314,7 +314,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ??
-                (_assignmentId != null || _progress.IsCollectionLevelCompleted(_lesson, 2) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                ((_assignmentId != null
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsCollectionLevelCompleted(_lesson, 2)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
         }
 
         private void TogglePlayback()

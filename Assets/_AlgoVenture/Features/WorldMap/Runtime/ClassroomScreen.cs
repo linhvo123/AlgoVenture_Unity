@@ -158,12 +158,12 @@ namespace AlgoVenture.Features.WorldMap
                     foreach (var id in assignment.LessonIds)
                     {
                         if (!lessons.TryGetValue(id, out var lesson)) continue;
-                        bool playable = _services.Progress.CanPlayLesson(id, lesson.prerequisites);
+                        bool playable = _services.Progress.LessonPublished(id);
                         string label = $"{assignment.Title} · {_services.Progress.LessonName(id, lesson.title)}";
                         rows.Add(() =>
                         {
                             var button = AddButton(_rows, playable ? label : label + " (đang khóa)",
-                                () => { if (!_busy) _ = OpenLessonAsync(assignment.Id, lesson); }, Pale);
+                                () => { if (!_busy) _ = OpenLessonAsync(assignment, lesson); }, Pale);
                             button.interactable = playable;
                         });
                     }
@@ -190,20 +190,21 @@ namespace AlgoVenture.Features.WorldMap
             _pageLabel.text = pages > 0 ? $"{_page + 1}/{pages}" : "";
         }
 
-        private async Task OpenLessonAsync(string assignmentId, LessonDefinition lesson)
+        private async Task OpenLessonAsync(ClassroomAssignment assignment, LessonDefinition lesson)
         {
             _busy = true;
             try
             {
                 var progress = _services.Progress;
                 if (_services.Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge, assignmentId);
+                var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge,
+                    assignment.Id, assignmentStage: assignment.NextLinkedStage(lesson.id));
                 await _services.Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
                 await _services.Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
                 if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
-                if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites))
-                    throw new GameServiceException("Bài học hiện chưa được mở hoặc bạn chưa hoàn thành bài tiên quyết.");
-                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId);
+                if (!progress.LessonPublished(lesson.id))
+                    throw new GameServiceException("Bài học hiện chưa được mở.");
+                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
                 await _services.Navigation.NavigateAsync(AppScene.Learning);
             }
             catch (OperationCanceledException) { }

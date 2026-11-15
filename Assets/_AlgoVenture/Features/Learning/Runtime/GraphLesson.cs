@@ -428,8 +428,8 @@ namespace AlgoVenture.Features.Learning
         private void RenderSync()
         {
             if (!_syncQueued) return;
-            _view.Sync(_services.Account.SyncStatus ?? (_assignmentId != null ||
-                _services.Progress.IsCompleted(GraphLessonData.LessonId(_lesson)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+            _view.Sync(_services.Account.SyncStatus ?? ((_assignmentId != null
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(GraphLessonData.LessonId(_lesson))) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
         }
 
         private void ShowResult()

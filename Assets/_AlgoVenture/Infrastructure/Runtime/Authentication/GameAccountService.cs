@@ -27,6 +27,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private readonly string _apiBase, _saveRoot, _configurationCache;
         private readonly SemaphoreSlim _stateGate = new SemaphoreSlim(1, 1);
+        private readonly HashSet<Guid> _acceptedAssignmentAttempts = new();
         private AuthSession _session, _syncSession;
         private ProgressService _progress;
         private string _directory;
@@ -103,6 +104,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _directory = directory;
             _progress = progress;
             _session = session;
+            _acceptedAssignmentAttempts.Clear();
             _reauthenticate = false;
             SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
             SetProfile(state.Profile);
@@ -131,6 +133,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var session = _session;
             _session = null;
+            _acceptedAssignmentAttempts.Clear();
             _reauthenticate = false;
             _directory = null;
             _progress = null;
@@ -414,6 +417,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             });
         }
 
+        public bool IsAssignmentAttemptAccepted(Guid attemptId) => _acceptedAssignmentAttempts.Contains(attemptId);
+
         private static bool ValidCompletionStage(string lessonId, int stage) =>
             stage == 1 || (lessonId is "linked-list" or LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId
                 or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId)
@@ -631,6 +636,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                     id == Guid.Empty || string.IsNullOrWhiteSpace(completion.LessonId) || !ValidCompletionStage(completion.LessonId, completion.Stage))
                     throw new JsonSerializationException("Missing completion data.");
                 await UpdateStateAsync(session, "POST", "/me/completions", completion);
+                if (ReferenceEquals(_session, session) && completion.AssignmentId != null)
+                    _acceptedAssignmentAttempts.Add(id);
                 return;
             }
 
@@ -646,8 +653,12 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
             if (string.IsNullOrEmpty(attempt.Log.Activity) && (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null)
                 && attempt.Log.Events.Last().Kind == "completed")
+            {
                 await UpdateStateAsync(session, "POST", "/me/completions",
                     new LessonCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1, AssignmentId = attempt.Log.AssignmentId });
+                if (ReferenceEquals(_session, session) && attempt.Log.AssignmentId != null)
+                    _acceptedAssignmentAttempts.Add(attemptId);
+            }
         }
 
         private static void Reject(string path) =>

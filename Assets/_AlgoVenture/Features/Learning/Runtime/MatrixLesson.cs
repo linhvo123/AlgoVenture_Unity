@@ -572,7 +572,8 @@ namespace AlgoVenture.Features.Learning
         private void RenderSync()
         {
             if (_queued) _view.Sync(_services.Account.SyncStatus ??
-                (_services.Progress.IsCompleted(_round.Id) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                ((_assignment != null
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(_round.Id)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
         }
 
         private void Render()

@@ -251,6 +251,7 @@ namespace AlgoVenture.Tests
             public void Queue(BubbleAttempt attempt) => Bubble = attempt;
             public void QueueGameplayAttempt(GameplayAttempt attempt) => Attempts[attempt.ClientAttemptId] = attempt;
             public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null) => CompletedAssignment = assignmentId;
+            public bool IsAssignmentAttemptAccepted(Guid attemptId) => CompletedAssignment != null;
             public Task SyncAsync(bool refresh = false) => Task.CompletedTask;
             public Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation) => Task.CompletedTask;
             public Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation) => Task.CompletedTask;

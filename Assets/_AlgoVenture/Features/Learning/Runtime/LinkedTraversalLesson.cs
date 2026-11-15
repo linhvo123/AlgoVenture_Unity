@@ -40,7 +40,11 @@ namespace AlgoVenture.Features.Learning
         private bool Interactive => CanVisit && _turning < 0;
         private bool DemoDone => _demo && _step == _frames.Count - 1;
         private bool IsSearch => _lessonId == LinkedTraversal.SearchLessonId;
-        private int LaunchStage => _progress.NextLinkedStage(_lessonId);
+        private int _assignmentStage;
+        private int LaunchStage => _assignmentId == null ? _progress.NextLinkedStage(_lessonId) : _assignmentStage;
+        private bool StageAccepted => _assignmentId == null
+            ? _progress.IsLinkedStageCompleted(_lessonId, _round.Stage)
+            : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
         private float WaveDuration => _round.Endpoint * WaveGap + WavePulse;
         private (TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note) Frame => _frames[_step];
 
@@ -57,6 +61,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
             _lessonId = launch.LessonId;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
+            _assignmentStage = launch.AssignmentStage;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -275,7 +280,7 @@ namespace AlgoVenture.Features.Learning
 
         private void NextStage()
         {
-            if (_round.Finished && !_timedOut && _round.Stage < 3 && _progress.IsLinkedStageCompleted(_lessonId, _round.Stage))
+            if (_round.Finished && !_timedOut && _round.Stage < 3 && StageAccepted)
                 Begin(_round.Stage + 1);
         }
 
@@ -283,7 +288,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_round == null || _timedOut || !_result.IsOpen || !_round.Finished) return;
             string status = _account?.SyncStatus;
-            bool accepted = _progress.IsLinkedStageCompleted(_lessonId, _round.Stage);
+            bool accepted = StageAccepted;
             _result.SetNextInteractable(accepted);
             if (_queued)
                 _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." :
