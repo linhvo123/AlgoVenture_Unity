@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -36,7 +37,7 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _grab, _lastSize;
         private float _elapsed, _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
         private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
-        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
         private bool Centered => _centerProgress >= CenterTime;
 
@@ -45,6 +46,7 @@ namespace AlgoVenture.Features.Learning
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
@@ -72,17 +74,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level) =>
-            _challenge.Start(_account, "insertion", level, RandomInput, BeginChallenge, RenderClock);
+            _challenge.Start(this, _account, "insertion", level, RandomInput, BeginChallenge);
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input },
-                serverIssued: _account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
+                serverIssued: _challenge.ServerIssued);
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
             _level = level;
             _attempt = attempt;
-            _challenge.Actions.Clear();
             _elapsed = _errorTime = _mistakes = 0;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
@@ -94,7 +95,7 @@ namespace AlgoVenture.Features.Learning
             _settings.gameObject.SetActive(false);
             _result.Hide();
             Layout();
-            if (_state.Finished && _challenge.Status == null) CompleteMotion();
+            if (_state.Finished) CompleteMotion();
             else Sound("tap");
         }
 
@@ -224,15 +225,11 @@ namespace AlgoVenture.Features.Learning
             if (!CanMove || (target == null && _drag >= 0)) return;
             CapturePositions();
             string action = !_state.Key.HasValue ? "lift" : _state.NeedsShift ? "shift" : "insert";
-            var previous = _challenge.Actions.Count > 0 ? _challenge.Actions[^1] : null;
+            var previous = _state.CopyActions().LastOrDefault();
             var outcome = _state.Move(id, target);
             if (outcome != InsertionMoveResult.Ignored)
                 _telemetry.Action(outcome == InsertionMoveResult.Undone ? previous?.Action ?? action : action, id, target,
                     outcome == InsertionMoveResult.Undone ? "undone" : outcome == InsertionMoveResult.Applied ? "accepted" : "rejected", new { target });
-            if (outcome == InsertionMoveResult.Applied)
-                _challenge.Actions.Add(new GameplayAction { Action = action, Index = id });
-            else if (outcome == InsertionMoveResult.Undone)
-                _challenge.Actions.RemoveAt(_challenge.Actions.Count - 1);
             ClearDrag();
             if (outcome == InsertionMoveResult.Rejected)
             {
@@ -339,7 +336,7 @@ namespace AlgoVenture.Features.Learning
                 if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
                     _account.QueueCompletion(_attempt, "insertion", _challenge.AssignmentId,
-                        actions: _challenge.Actions.ToArray());
+                        actions: _state.CopyActions());
                     _saved = true;
                     _reportSync = true;
                     RenderSync();
@@ -450,7 +447,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            _challenge.Dispose();
             if (_progress != null) _progress.Changed -= RenderLevels;
             if (_account != null) _account.SyncChanged -= RenderSync;
         }

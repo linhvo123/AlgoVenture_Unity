@@ -202,7 +202,7 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].gameObject.SetActive(!_demo);
                 _levels[i].sprite = i < _round.Stage ? _levelOn : _levelOff;
             }
-            _caption.text = _demo ? DemoFrames[_step].Caption : _round.Explore
+            _caption.text = _loadingChallenge ? "Đang tải lượt chơi…" : _demo ? DemoFrames[_step].Caption : _round.Explore
                 ? $"Thu thập đủ thành phần của 1 linked list ({_round.Found}/6)"
                 : _round.Stage == 3 ? "Theo mũi tên và kéo thẻ vào đúng thành phần." : "Kéo mỗi thẻ tới phần có cùng ý nghĩa trong hình.";
             _caption.color = Ink;
@@ -233,11 +233,6 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            if (_challenge.Status != null)
-            {
-                _clock.text = _challenge.Status;
-                return;
-            }
             int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;

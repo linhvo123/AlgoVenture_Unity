@@ -40,10 +40,17 @@ namespace AlgoVenture.Tests
             Assert.That(AccountValidator.ValidateResetPassword("Abc12!", "Abc21!"), Does.Contain("chưa khớp"));
         }
 
-        [TestCase("invalid")]
+        [TestCase("invalid username")]
         [TestCase("a@-invalid.example")]
         [TestCase("a@example..com")]
         public void InvalidEmailCannotPass(string email) => Assert.That(AccountValidator.Validate(false, "", email, "secret", ""), Is.Not.Null);
+
+        [Test]
+        public void LoginAcceptsUsernameAndRegistrationStillRequiresEmail()
+        {
+            Assert.That(AccountValidator.Validate(false, "", " Player.123 ", "secret", ""), Is.Null);
+            Assert.That(AccountValidator.Validate(true, "Player", "Player.123", "secret", "secret"), Is.Not.Null);
+        }
 
         [Test]
         public void ValidVietnameseNameAndEmailCanPass() => Assert.That(AccountValidator.Validate(true, "Nguyễn Văn An", "  a@example.com ", "secret123", "secret123"), Is.Null);

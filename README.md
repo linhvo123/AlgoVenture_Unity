@@ -60,7 +60,11 @@ Clone `AlgoVenture_Backend` cạnh thư mục Unity. Trên Windows đã cài **J
 
 `Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset) mặc định là `http://127.0.0.1:8081` cho Editor và Backend trên cùng máy; không thêm `/api` hoặc `/api/game`. Với thiết bị khác, `127.0.0.1` trỏ về chính thiết bị đó: đặt URL HTTPS của Backend mà thiết bị truy cập được. Bản phát hành yêu cầu HTTPS.
 
-**Đăng ký** trong Unity cần SMTP và khóa OTP được cấu hình ở Backend theo README trên để gửi và xác thực mã. Sau khi đăng nhập, mở **Hồ sơ người chơi → Đổi mật khẩu**. Luồng quên mật khẩu đang tắt.
+**Đăng ký** và **Quên mật khẩu** trong Unity cần SMTP và khóa OTP được cấu hình ở Backend để gửi và xác thực mã. Quên mật khẩu yêu cầu bật `PASSWORD_RESET_ENABLED` ở Backend. Sau khi đăng nhập, mở **Hồ sơ người chơi → Đổi mật khẩu**.
+
+Trên Unity desktop, **Đăng nhập bằng Google** xuất hiện khi Backend đã cấu hình [OAuth client Desktop](../AlgoVenture_Backend/README.md#đăng-nhập-bằng-google). Hoàn tất trên trình duyệt rồi quay lại game. Email đã có tài khoản dùng lại tiến độ. Email mới cần nhập tên đăng nhập, mật khẩu và thông tin cá nhân trước khi vào bản đồ.
+
+Màn đăng nhập nhận email hoặc tên đăng nhập cùng mật khẩu. Tài khoản hiện có đặt tên đăng nhập ở **Hồ sơ người chơi → Tên đăng nhập**.
 
 Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượt chờ gửi theo tài khoản và gửi nhật ký trước khi yêu cầu ghi hoàn thành. Kết quả mức Khó đã xác nhận sẽ xuất hiện khi đăng nhập trên thiết bị khác. Hai nấc Dễ và Vừa lưu trên thiết bị theo tài khoản. **Chơi ngay** khi chưa đăng nhập tiếp tục dùng hồ sơ khách riêng.
 

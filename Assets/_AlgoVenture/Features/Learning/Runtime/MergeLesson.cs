@@ -38,7 +38,7 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
         private bool _rebuildAfterLanding, _movingLayers;
         private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
-        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_timedOut && !_model.Finished && !Paused && _motion < 0;
         private bool Done => _demo ? Frame.Kind == MergeFrameKind.Done : _model.Finished;
 
@@ -47,6 +47,7 @@ namespace AlgoVenture.Features.Learning
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Merge");
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
@@ -85,17 +86,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level) =>
-            _challenge.Start(_account, "merge", level, RandomInput, BeginChallenge, RenderClock);
+            _challenge.Start(this, _account, "merge", level, RandomInput, BeginChallenge);
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("merge", level, 1, _challenge.AssignmentId, attempt, new { input },
-                serverIssued: _account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
+                serverIssued: _challenge.ServerIssued);
             _audio.Stop();
             _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
             _level = level;
             _attempt = attempt;
-            _challenge.Actions.Clear();
             _model = new MergeSort(input);
             _elapsed = _errorTime = 0;
             _motion = _wave = -1;
@@ -358,7 +358,7 @@ namespace AlgoVenture.Features.Learning
                 if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
                     _account.QueueCompletion(_attempt, "merge", _challenge.AssignmentId,
-                        actions: _model.Actions.ToArray());
+                        actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _account.SyncAsync();
@@ -437,7 +437,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            _challenge.Dispose();
             if (_progress != null) _progress.Changed -= RenderLevels;
             if (_account != null) _account.SyncChanged -= RenderSync;
         }

@@ -8,7 +8,7 @@ namespace AlgoVenture.Core
     {
         Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation);
         Task<EmailChallenge> ResendRegistrationAsync(Guid id, CancellationToken cancellation);
-        Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation);
+        Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation, string username = null);
         Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation);
         Task<PasswordResetGrant> VerifyResetCodeAsync(string email, string otp, CancellationToken cancellation);
         Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation);
@@ -17,6 +17,42 @@ namespace AlgoVenture.Core
     public interface IAccountPasswordChange
     {
         Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken cancellation);
+    }
+
+    public interface IAccountGoogleLogin
+    {
+        Task<bool> IsGoogleLoginAvailableAsync(CancellationToken cancellation);
+        Task<GoogleLoginResult> LoginWithGoogleAsync(CancellationToken cancellation);
+        Task<AuthSession> CompleteGoogleLoginAsync(GoogleOnboardingGrant grant, GoogleProfileForm profile, CancellationToken cancellation);
+    }
+
+    public interface IAccountUsername
+    {
+        Task<string> GetUsernameAsync(CancellationToken cancellation);
+        Task<string> ChangeUsernameAsync(string username, CancellationToken cancellation);
+    }
+
+    public sealed class GoogleLoginResult
+    {
+        public AuthSession Session { get; set; }
+        public GoogleOnboardingGrant Onboarding { get; set; }
+    }
+
+    public sealed class GoogleOnboardingGrant
+    {
+        public string Token { get; set; }
+        public string Email { get; set; }
+        public DateTimeOffset ExpiresAt { get; set; }
+    }
+
+    public sealed class GoogleProfileForm
+    {
+        public string Username { get; set; }
+        public string FullName { get; set; }
+        public string Password { get; set; }
+        public string DateOfBirth { get; set; }
+        public string Phone { get; set; }
+        public string Address { get; set; }
     }
 
     public sealed class EmailChallenge

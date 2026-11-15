@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -21,14 +20,12 @@ namespace AlgoVenture.Features.Learning
         private TreeLessonRound _state;
         private TreeLessonKind _lesson;
         private string _id;
+        private string _assignmentId;
+        private LessonChallenge _challenge;
+        private readonly GameplayAction[][] _roundProof = new GameplayAction[3][];
         private AudioSource _audio;
         private AudioClip _stepSound, _retrySound, _winSound;
         private Guid _attempt;
-        private CancellationTokenSource _challengeRequest;
-        private string _assignmentId, _challengeStatus;
-        private readonly List<GameplayAction> _actions = new();
-        private readonly List<GameplayAction>[] _workActions = { new(), new(), new() };
-        private TreeWorkRound[] _issuedRounds;
         private int _round, _seed, _mistakes, _demoPosition, _speed, _seconds, _selectedNode = -1;
         private IReadOnlyList<TreeDemoStep> _demoSteps;
         private int? _selectedItem;
@@ -48,15 +45,16 @@ namespace AlgoVenture.Features.Learning
         internal TreeLessonKind Kind => _lesson;
         internal bool Traversal => _lesson is TreeLessonKind.Dfs or TreeLessonKind.Bfs;
         private bool FinalRound => _round + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
-        private bool Paused => _telemetry?.LimitReached == true || _challengeStatus != null || !_focused || _background || _view.SettingsOpen;
-        private bool CanInteract => _challengeStatus == null && !_demo && !_ended && !_move.HasValue;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
+        private bool CanInteract => !_demo && !_ended && !_move.HasValue;
         private bool CanAct => CanInteract && !Paused && !_services.Navigation.IsLoading;
 
         internal void Open(ApplicationServices services, TreeLessonKind lesson, LessonLaunch request,
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartCourse());
+            LessonChallengeLoader.Configure(this, body, back);
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(0, resetClock: true));
             _timeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _lesson = lesson;
             _id = request.LessonId;
@@ -71,79 +69,37 @@ namespace AlgoVenture.Features.Learning
             _view.Configure(request.Title, services.Progress.LessonStarThresholds(request.LessonId));
 
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
-            StartCourse();
-        }
-
-        private async void StartCourse()
-        {
-            if (_challengeRequest != null) return;
-            _telemetry.End("abandoned", "restart");
-            _actions.Clear();
-            foreach (var actions in _workActions) actions.Clear();
-            _issuedRounds = null;
-            _attempt = Guid.NewGuid();
-            if (_demo || _services.Account?.IsSignedIn != true)
-            {
-                _challengeStatus = null;
-                StartRound(0, resetClock: true);
-                return;
-            }
-
-            using var request = new CancellationTokenSource();
-            _challengeRequest = request;
-            _attempt = Guid.Empty;
-            _challengeStatus = "Đang lấy đề từ máy chủ…";
             StartRound(0, resetClock: true);
-            try
-            {
-                var account = _services.Account;
-                if (Traversal)
-                {
-                    var attempt = await account.IssueTreeTraversalChallengeAsync(_id, _assignmentId, request.Token);
-                    if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
-                    _attempt = attempt;
-                    _challengeStatus = null;
-                    BeginTelemetry();
-                    Render();
-                }
-                else
-                {
-                    var challenge = await account.IssueTreeWorkChallengeAsync(_id, _assignmentId, request.Token);
-                    if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
-                    _attempt = Guid.Parse(challenge.ClientAttemptId);
-                    _issuedRounds = challenge.Rounds;
-                    _challengeStatus = null;
-                    StartRound(0, resetClock: true);
-                }
-            }
-            catch (Exception error)
-            {
-                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
-                _challengeStatus = (error is GameServiceException ? error.Message : "Chưa lấy được đề cây.")
-                    + " Nhấn Chơi lại để thử lại.";
-                Render();
-            }
-            finally
-            {
-                if (ReferenceEquals(_challengeRequest, request)) _challengeRequest = null;
-            }
         }
 
-        private TreeLessonRound NewState() => _issuedRounds == null
-            ? TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed))
-            : TreeLessonRound.CreateIssued(_lesson, _round, _issuedRounds[_round]);
+        private TreeLessonRound NewState() => !_demo && _challenge?.Rounds != null
+            ? TreeLessonRound.FromChallenge(_lesson, _round, _challenge.Rounds[_round])
+            : TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed));
 
         private object TelemetrySnapshot() => Traversal
             ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = _lesson == TreeLessonKind.Bfs, sizes = _lesson == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 }, roundIndex = _round, nodes = _state.Nodes }
-            : new { rounds = _issuedRounds, roundIndex = _round, currentRound = new { nodes = _state.Nodes, tasks = IsBasics ? Array.Empty<int>() : _state.Supply, layoutSlots = _state.LayoutSlots.ToArray() } };
+            : new { rounds = _challenge?.Rounds, roundIndex = _round, currentRound = new { nodes = _state.Nodes, tasks = IsBasics ? Array.Empty<int>() : _state.Supply, layoutSlots = _state.LayoutSlots.ToArray() } };
 
         private void BeginTelemetry()
         {
-            _telemetry.Begin(_id, 2, 1, _assignmentId, _attempt, TelemetrySnapshot(), _demo, serverIssued: true);
+            _telemetry.Begin(_id, 2, 1, _assignmentId, _attempt, TelemetrySnapshot(), _demo, serverIssued: _challenge != null);
             if (!Traversal) _telemetry.Action("round", _round, null, true);
         }
 
         private void StartRound(int round, bool resetClock)
+        {
+            if (!_demo && round == 0 && resetClock)
+                LessonChallengeLoader.Run(this, _services.Account, _id, 0, _assignmentId, true, challenge =>
+                {
+                    _challenge = challenge;
+                    _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+                    Array.Clear(_roundProof, 0, _roundProof.Length);
+                    BeginRound(round, resetClock);
+                });
+            else BeginRound(round, resetClock);
+        }
+
+        private void BeginRound(int round, bool resetClock)
         {
             _audio.Stop();
             _round = round;
@@ -168,12 +124,7 @@ namespace AlgoVenture.Features.Learning
             _wave = -1;
             _demoTime = _demoWait = 0;
             _seconds = -1;
-            if (resetClock)
-            {
-                _elapsed = 0;
-                if (Traversal) _actions.RemoveAll(action => action.Target >= round);
-                else _workActions[round].Clear();
-            }
+            if (resetClock) _elapsed = 0;
             _demoSteps = _demo ? TreeDemoStep.Build(_lesson, NewState()) : null;
             CancelDrag();
             _view.Sync("");
@@ -366,8 +317,6 @@ namespace AlgoVenture.Features.Learning
             if (_accepted)
             {
                 _state.TryApply(move);
-                if (Traversal) _actions.Add(new GameplayAction { Action = "visit", Index = move.Slot, Target = _round });
-                else RecordWorkMove(move);
                 _selectedItem = null;
                 _selectedNode = -1;
                 Sound(_stepSound);
@@ -379,46 +328,13 @@ namespace AlgoVenture.Features.Learning
             }
             if (_state.Finished)
             {
+                _roundProof[_round] = _state.CopyActions(_round);
                 _ended = true;
                 _wave = 0;
                 if (FinalRound) SaveWin();
                 Sound(_winSound);
             }
             Render();
-        }
-
-        private void RecordWorkMove(TreeMove move)
-        {
-            var actions = _workActions[_round];
-            if (IsBasics)
-            {
-                if (_round == 1)
-                    actions.Add(new GameplayAction { Action = "label", Index = move.Slot, Target = move.Item });
-                else if (_state.Finished)
-                    foreach (var node in _state.Nodes)
-                        actions.Add(new GameplayAction { Action = "node", Index = node.Key, Target = node.Value });
-                return;
-            }
-            var action = move.Kind switch
-            {
-                TreeMoveKind.Visit => new GameplayAction { Action = "visit", Index = move.Slot },
-                TreeMoveKind.Place => new GameplayAction { Action = "insert", Index = move.Slot, Target = move.Item },
-                TreeMoveKind.Remove => new GameplayAction { Action = "remove", Index = move.Slot },
-                TreeMoveKind.Replace => new GameplayAction { Action = "replace", Index = move.Item, Target = move.Slot },
-                _ => throw new InvalidOperationException("Unexpected BST move.")
-            };
-            actions.Add(action);
-        }
-
-        private GameplayAction[] WorkCompletionActions()
-        {
-            var result = new List<GameplayAction>();
-            for (int round = 0; round < _workActions.Length; round++)
-            {
-                result.Add(new GameplayAction { Action = "round", Index = round });
-                result.AddRange(_workActions[round]);
-            }
-            return result.ToArray();
         }
 
         private void SaveWin()
@@ -430,7 +346,7 @@ namespace AlgoVenture.Features.Learning
                 if (account?.IsSignedIn == true)
                 {
                     account.QueueCompletion(_attempt, _id, _assignmentId,
-                        actions: Traversal ? _actions.ToArray() : WorkCompletionActions());
+                        actions: _roundProof.SelectMany(actions => actions ?? Array.Empty<GameplayAction>()).ToArray());
                     _syncQueued = true;
                     RenderSync();
                     _ = account.SyncAsync();
@@ -467,10 +383,8 @@ namespace AlgoVenture.Features.Learning
 
         internal void Restart()
         {
-            if (_challengeStatus != null) { StartCourse(); return; }
             if (Paused) return;
-            if (!_demo && (_state.Finished && FinalRound || _round == 0 && _issuedRounds != null)) StartCourse();
-            else StartRound(_round, resetClock: true);
+            StartRound(!_demo && _state.Finished && FinalRound ? 0 : _round, resetClock: true);
         }
 
         internal void Advance()
@@ -484,7 +398,7 @@ namespace AlgoVenture.Features.Learning
             if (_state.Finished)
             {
                 _demo = false;
-                StartCourse();
+                StartRound(0, resetClock: true);
                 return;
             }
             _autoplay = !_autoplay;
@@ -629,7 +543,7 @@ namespace AlgoVenture.Features.Learning
                 selection = cue.Move.Item;
             _view.Render(_state, selection, _selectedNode, CanInteract, removable);
             string prompt = Traversal || IsBasics ? _state.Instruction : _state.Objective;
-            string text = _demo ? DemoNarration() : _challengeStatus ?? _feedback ?? prompt;
+            string text = _demo ? DemoNarration() : _feedback ?? prompt;
             _view.Notice(text);
             if (_demo)
             {
@@ -679,9 +593,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            var request = _challengeRequest;
-            _challengeRequest = null;
-            request?.Cancel();
             if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
         }
     }

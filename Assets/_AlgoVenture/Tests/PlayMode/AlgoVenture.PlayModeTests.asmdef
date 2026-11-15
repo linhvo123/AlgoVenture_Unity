@@ -1,18 +1,8 @@
 {
   "name": "AlgoVenture.PlayModeTests",
   "rootNamespace": "AlgoVenture.Tests",
-  "references": [
-    "AlgoVenture.Core",
-    "AlgoVenture.Infrastructure",
-    "AlgoVenture.Learning",
-    "Unity.ugui"
-  ],
-  "optionalUnityReferences": [
-    "TestAssemblies"
-  ],
+  "references": ["AlgoVenture.Core", "AlgoVenture.Infrastructure", "AlgoVenture.Learning", "UnityEngine.UI", "Unity.TextMeshPro"],
+  "optionalUnityReferences": ["TestAssemblies"],
   "overrideReferences": true,
-  "precompiledReferences": [
-    "nunit.framework.dll",
-    "Newtonsoft.Json.dll"
-  ]
+  "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"]
 }

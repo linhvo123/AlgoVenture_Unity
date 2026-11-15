@@ -90,6 +90,9 @@ namespace AlgoVenture.Core
         }
 
         public int? Link(int value) => _links[value];
+        public GameplayAction[] CopyActions() => Finished ? Values.Select(value => new GameplayAction
+            { Action = "link", Index = value, Target = Link(value) ?? 0 }).Append(new GameplayAction
+            { Action = "head", Index = Head }).ToArray() : Array.Empty<GameplayAction>();
         public int? At(Pointer card)
         {
             int index = _cursor + PointerOffset(card);

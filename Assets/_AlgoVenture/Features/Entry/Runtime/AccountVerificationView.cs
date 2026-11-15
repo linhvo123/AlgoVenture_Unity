@@ -20,7 +20,7 @@ namespace AlgoVenture.Features.Entry
         private IAccountVerification _api;
         private ApplicationServices _services;
         private Action<string> _close;
-        private TMP_InputField _email, _otp, _name, _password, _confirmation;
+        private TMP_InputField _email, _otp, _name, _username, _password, _confirmation;
         private TMP_Text _heading, _description, _notice, _submitText, _resendText;
         private Button _submit, _resend, _back;
         private EmailChallenge _challenge;
@@ -52,6 +52,7 @@ namespace AlgoVenture.Features.Entry
             _address = email ?? "";
             _email.text = _address;
             _name.text = "";
+            _username.text = "";
             _challenge = null;
             _instructions = null;
             transform.SetAsLastSibling();
@@ -68,6 +69,7 @@ namespace AlgoVenture.Features.Entry
             _email.gameObject.SetActive(step is Step.RegistrationEmail or Step.ResetEmail);
             _otp.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
             _name.gameObject.SetActive(step == Step.RegistrationOtp);
+            _username.gameObject.SetActive(step == Step.RegistrationOtp);
             _password.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
             _confirmation.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
             _resend.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
@@ -121,7 +123,7 @@ namespace AlgoVenture.Features.Entry
             }
             _back.interactable = !_busy;
             RefreshResend();
-            _email.interactable = _otp.interactable = _name.interactable =
+            _email.interactable = _otp.interactable = _name.interactable = _username.interactable =
                 _password.interactable = _confirmation.interactable = !_busy;
         }
 
@@ -144,6 +146,7 @@ namespace AlgoVenture.Features.Entry
                 Step.RegistrationEmail or Step.ResetEmail => AccountValidator.ValidateEmail(_email.text),
                 Step.RegistrationOtp => AccountValidator.ValidateOtp(_otp.text) ??
                     AccountValidator.ValidateName(_name.text, 100) ??
+                    (string.IsNullOrWhiteSpace(_username.text) ? null : AccountValidator.ValidateUsername(_username.text)) ??
                     AccountValidator.ValidateNewPassword(_password.text, _confirmation.text),
                 Step.ResetOtp => AccountValidator.ValidateOtp(_otp.text),
                 _ => AccountValidator.ValidateResetPassword(_password.text, _confirmation.text)
@@ -159,7 +162,8 @@ namespace AlgoVenture.Features.Entry
                         Show(Step.RegistrationOtp);
                         break;
                     case Step.RegistrationOtp:
-                        await _api.VerifyRegistrationAsync(_challenge.RegistrationId, _otp.text, _name.text.Trim(), _password.text, cancellation);
+                        await _api.VerifyRegistrationAsync(_challenge.RegistrationId, _otp.text, _name.text.Trim(), _password.text, cancellation,
+                            string.IsNullOrWhiteSpace(_username.text) ? null : _username.text.Trim());
                         Close("Đã xác thực email. Bạn có thể đăng nhập bằng tài khoản vừa tạo.");
                         break;
                     case Step.ResetEmail:
@@ -225,7 +229,7 @@ namespace AlgoVenture.Features.Entry
                 if (this)
                 {
                     _busy = false;
-                    RefreshActions();
+                    if (isActiveAndEnabled) RefreshActions();
                 }
             }
         }
@@ -252,7 +256,7 @@ namespace AlgoVenture.Features.Entry
             Fill(bounds, 12);
             var card = Outline(bounds, "Verification form", Pale, Plum, 2, 20).rectTransform;
             var stage = card.gameObject.AddComponent<ReferenceStage>();
-            stage.landscapeSize = stage.portraitSize = card.sizeDelta = new Vector2(480, 516);
+            stage.landscapeSize = stage.portraitSize = card.sizeDelta = new Vector2(480, 565);
             stage.maximumScale = 1;
             var content = Rect(card, "Fields");
             Fill(content, 24);
@@ -265,6 +269,7 @@ namespace AlgoVenture.Features.Entry
             _email = AddInput(content, font, "Email", TMP_InputField.ContentType.EmailAddress, 254);
             _otp = AddInput(content, font, "Mã xác thực (6 chữ số)", TMP_InputField.ContentType.IntegerNumber, 6);
             _name = AddInput(content, font, "Họ và tên", TMP_InputField.ContentType.Standard, 100);
+            _username = AddInput(content, font, "Tên đăng nhập (tùy chọn)", TMP_InputField.ContentType.Standard, 30);
             _password = AddInput(content, font, "Mật khẩu", TMP_InputField.ContentType.Password, 100);
             _confirmation = AddInput(content, font, "Xác nhận mật khẩu", TMP_InputField.ContentType.Password, 72);
             _notice = AddText(content, font, 15, 58);
@@ -276,7 +281,7 @@ namespace AlgoVenture.Features.Entry
             backText.text = "Về đăng nhập";
         }
 
-        private static TMP_Text AddText(Transform parent, TMP_FontAsset font, int size, int height)
+        internal static TMP_Text AddText(Transform parent, TMP_FontAsset font, int size, int height)
         {
             var text = Text(parent, font, "", size);
             text.richText = false;
@@ -285,7 +290,7 @@ namespace AlgoVenture.Features.Entry
             return text;
         }
 
-        private static TMP_InputField AddInput(Transform parent, TMP_FontAsset font, string label,
+        internal static TMP_InputField AddInput(Transform parent, TMP_FontAsset font, string label,
             TMP_InputField.ContentType type, int limit)
         {
             var field = Outline(parent, label, Color.white, Lilac, 2).rectTransform;
@@ -311,7 +316,7 @@ namespace AlgoVenture.Features.Entry
             return input;
         }
 
-        private static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name, Color color, Action run)
+        internal static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name, Color color, Action run)
         {
             var button = Action(parent, name, color, run, raised: false);
             button.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;

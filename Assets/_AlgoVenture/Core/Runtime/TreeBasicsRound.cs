@@ -29,6 +29,23 @@ namespace AlgoVenture.Core
             foreach (var node in _reference) Board.Add(node.Key, node.Value);
         }
 
+        internal TreeBasicsRound(int round, TreeChallengeRound plan) : base(new Dictionary<int, int>())
+        {
+            _round = round;
+            _reference = new Dictionary<int, int>(plan.Nodes);
+            _labeling = round == 1;
+            if (_labeling) foreach (var node in _reference) Board.Add(node.Key, node.Value);
+        }
+
+        public override GameplayAction[] CopyActions(int round)
+        {
+            var trace = new GameplayTrace();
+            trace.Add("round", round);
+            if (_labeling) foreach (var label in _labels) trace.Add("label", label.Value, label.Key);
+            else foreach (var node in Board.OrderBy(node => node.Key)) trace.Add("node", node.Key, node.Value);
+            return trace.CopyActions();
+        }
+
         public override string Title => _demo ? "Dựng cây và nhận biết các nút" : _round switch
         {
             0 => "Dựng cây đầu tiên",

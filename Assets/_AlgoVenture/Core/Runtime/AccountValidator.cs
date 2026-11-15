@@ -8,6 +8,12 @@ namespace AlgoVenture.Core
         private static readonly Regex EmailPattern = new Regex(
             @"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$",
             RegexOptions.CultureInvariant);
+        private static readonly Regex UsernamePattern = new Regex(
+            @"^[A-Za-z0-9][A-Za-z0-9_.-]{2,29}$", RegexOptions.CultureInvariant);
+
+        public static string ValidateUsername(string username) =>
+            UsernamePattern.IsMatch(username?.Trim() ?? "") ? null :
+                "Tên đăng nhập cần 3–30 ký tự, dùng chữ cái, số, dấu chấm, gạch dưới hoặc gạch ngang.";
 
         public static string ValidateName(string name, int maximumLength = 24)
         {
@@ -68,8 +74,9 @@ namespace AlgoVenture.Core
                 string nameError = ValidateName(name, 100);
                 if (nameError != null) return nameError;
             }
-            string emailError = ValidateEmail(email);
-            if (emailError != null) return emailError;
+            string identifierError = register || (email?.Contains("@") ?? false)
+                ? ValidateEmail(email) : ValidateUsername(email);
+            if (identifierError != null) return identifierError;
             if (string.IsNullOrWhiteSpace(password)) return "Hãy nhập mật khẩu.";
             if (register)
             {

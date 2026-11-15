@@ -1,0 +1,339 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using AlgoVenture.Features.Learning;
+using AlgoVenture.Infrastructure.Authentication;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class AllLessonsServerTests : IPrebuildSetup, IPostBuildCleanup
+    {
+        public void Setup() => new LinkedConstructionServerTests().Setup();
+        public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
+        private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly string[] Lessons = {
+            "bubble", "selection", "insertion", "merge", "quick", "linear", "binary",
+            "stack-push", "stack-pop", "stack-peek", "queue-enqueue", "queue-dequeue", "queue-peek",
+            "linked-list", "linked-traversal", "linked-search", "linked-insertion", "linked-deletion", "linked-reversal",
+            "tree-basics", "tree-dfs", "tree-bfs", "bst-search", "bst-insert", "bst-delete",
+            "graph-basics", "bfs", "dfs", "dijkstra", "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs"
+        };
+
+        [UnityTest, Explicit("Requires the disposable test backend at 127.0.0.1:18081.")]
+        public IEnumerator EveryLessonSavesAndUnlocksItsSuccessor()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "av-all-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var account = new GameAccountService("http://127.0.0.1:18081", directory);
+            var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
+            bool background = Application.runInBackground;
+            GameObject canvas = null;
+            try
+            {
+                Application.runInBackground = true;
+                string suffix = Guid.NewGuid().ToString("N");
+                string email = suffix + "@example.test";
+                string password = "Lesson-QA!" + suffix;
+                var login = SignIn(services, account, email, password);
+                yield return Wait(() => login.IsCompleted, "Sign in");
+                login.GetAwaiter().GetResult();
+                services.Progress.SetSoundEnabled(false);
+                canvas = new GameObject("Lesson route verification", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(AudioListener));
+                canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                foreach (string id in Lessons)
+                {
+                    Debug.Log("[Lesson verification] Starting " + id);
+                    var screen = new GameObject(id, typeof(RectTransform));
+                    var rect = (RectTransform)screen.transform;
+                    rect.SetParent(canvas.transform, false);
+                    rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+                    rect.offsetMin = rect.offsetMax = Vector2.zero;
+                    yield return null;
+                    var lesson = Open(screen, id, services);
+                    bool linked = id.StartsWith("linked-");
+                    bool tree = TreeLessonRound.TryGetLesson(id, out _);
+                    bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
+                    if (!linked && !tree && !matrix) Invoke(lesson, "StartChallenge", 2);
+                    yield return Ready(lesson, id);
+                    // All moves use the real rule model and all submissions use the real lesson's save method.
+                    if (linked)
+                    {
+                        for (int stage = 1; stage <= 3; stage++)
+                        {
+                            yield return Ready(lesson, id);
+                            lesson.enabled = false;
+                            SolveLinked(lesson, id);
+                            Invoke(lesson, "ShowWin");
+                            int acceptedStage = stage;
+                            yield return Wait(() => services.Progress.IsLinkedStageCompleted(id, acceptedStage), id + " stage " + stage, account);
+                            if (stage < 3)
+                            {
+                                var next = Get<Button>(Get<object>(lesson, "_result"), "_next");
+                                Assert.That(next.interactable, Is.True, id + " next stage disabled");
+                                next.onClick.Invoke();
+                            }
+                        }
+                    }
+                    else if (tree)
+                    {
+                        Guid attempt = Get<Guid>(lesson, "_attempt");
+                        for (int round = 0; round < 3; round++)
+                        {
+                            lesson.enabled = false;
+                            if (round == 1)
+                            {
+                                Invoke(lesson, "StartRound", round, true);
+                                Assert.That(Get<Guid>(lesson, "_attempt"), Is.EqualTo(attempt), "Replay lost the issued multi-round challenge");
+                            }
+                            var state = Get<TreeLessonRound>(lesson, "_state");
+                            int guard = 0;
+                            while (!state.Finished)
+                            {
+                                Assert.That(++guard, Is.LessThan(120), id);
+                                Set(lesson, "_move", state.Expected); Set(lesson, "_accepted", true);
+                                Invoke(lesson, "Land");
+                            }
+                            if (round < 2) Invoke(lesson, "Advance");
+                        }
+                    }
+                    else
+                    {
+                        lesson.enabled = false;
+                        Solve(lesson, id);
+                        Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : matrix ? "SaveCompletion" : "SaveWin");
+                    }
+                    yield return Wait(() => services.Progress.IsCompleted(id), id + " completion", account);
+                    Assert.That(account.SyncStatus, Is.Null.Or.Empty, id);
+                    Debug.Log("[Lesson verification] Accepted " + id);
+                    UnityEngine.Object.DestroyImmediate(screen);
+                }
+                var refresh = account.SyncAsync(refresh: true);
+                yield return Wait(() => refresh.IsCompleted, "Reload progress", account);
+                refresh.GetAwaiter().GetResult();
+                foreach (string id in Lessons) Assert.That(services.Progress.IsCompleted(id), Is.True, id + " was not persisted");
+
+                var logout = services.SignOutAsync();
+                yield return Wait(() => logout.IsCompleted, "Sign out", account);
+                logout.GetAwaiter().GetResult();
+                Assert.That(account.IsSignedIn, Is.False);
+
+                var freshAccount = new GameAccountService("http://127.0.0.1:18081", Path.Combine(directory, "fresh-client"));
+                var freshServices = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(),
+                    freshAccount, new Audio());
+                var relogin = LogIn(freshServices, freshAccount, email, password);
+                yield return Wait(() => relogin.IsCompleted, "Sign in again", freshAccount);
+                relogin.GetAwaiter().GetResult();
+                foreach (string id in Lessons)
+                    Assert.That(freshServices.Progress.IsCompleted(id), Is.True, id + " was lost after signing in again");
+                var closeFresh = freshServices.SignOutAsync();
+                yield return Wait(() => closeFresh.IsCompleted, "Sign out fresh client", freshAccount);
+                closeFresh.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                if (canvas) UnityEngine.Object.DestroyImmediate(canvas);
+                Application.runInBackground = background;
+                string owned = Path.GetFullPath(directory);
+                string prefix = Path.Combine(Path.GetFullPath(Path.GetTempPath()), "av-all-");
+                if (owned.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Directory.Exists(owned)) Directory.Delete(owned, true);
+            }
+        }
+
+        private static MonoBehaviour Open(GameObject screen, string id, ApplicationServices services)
+        {
+            string name = id switch {
+                "bubble" => "BubbleLesson", "selection" => "SelectionLesson", "insertion" => "InsertionLesson",
+                "merge" => "MergeLesson", "quick" => "QuickLesson", "linear" or "binary" => "SearchLesson",
+                "linked-list" => "LinkedConstructionLesson", "linked-traversal" or "linked-search" => "LinkedTraversalLesson",
+                "linked-insertion" or "linked-deletion" or "linked-reversal" => "LinkedInsertionLesson",
+                _ when id.StartsWith("stack-") || id.StartsWith("queue-") => "CollectionLesson",
+                _ when TreeLessonRound.TryGetLesson(id, out _) => "TreeLesson",
+                _ when MatrixExercise.TryGetAlgorithm(id, out _) => "MatrixLesson", _ => "GraphLesson"
+            };
+            var type = typeof(LinkedConstructionLesson).Assembly.GetType("AlgoVenture.Features.Learning." + name, true);
+            var lesson = (MonoBehaviour)screen.AddComponent(type);
+            var open = type.GetMethod("Open", Fields);
+            object Arg(ParameterInfo parameter)
+            {
+                var t = parameter.ParameterType;
+                if (t == typeof(ApplicationServices)) return services;
+                if (t == typeof(LessonLaunch)) return new LessonLaunch(id, id, LearningMode.Challenge);
+                if (t == typeof(LearningMode)) return LearningMode.Challenge;
+                if (t == typeof(TMP_FontAsset)) return TMP_Settings.defaultFontAsset;
+                if (t == typeof(Sprite)) return null;
+                if (t == typeof(Action)) return (Action)(() => { });
+                if (t == typeof(string)) return parameter.Name == "title" ? id : null;
+                if (t == typeof(CollectionOperation)) return Enum.GetValues(typeof(CollectionOperation)).Cast<CollectionOperation>().Single(op => CollectionExercise.LessonId(op) == id);
+                if (t == typeof(TreeLessonKind)) { TreeLessonRound.TryGetLesson(id, out var kind); return kind; }
+                if (t == typeof(GraphLessonKind)) { GraphLessonData.TryGetLesson(id, out var kind); return kind; }
+                throw new InvalidOperationException(t.Name);
+            }
+            open.Invoke(lesson, open.GetParameters().Select(Arg).ToArray());
+            return lesson;
+        }
+
+        private static IEnumerator Ready(MonoBehaviour lesson, string id) => Wait(() =>
+            !(lesson.GetComponent<LessonChallengeLoader>()?.Loading ?? false) &&
+            (id != "linked-list" || !Get<bool>(lesson, "_loadingChallenge")) &&
+            (id != "bubble" || !Get<bool>(lesson, "_waitingForChallenge")), id + " challenge");
+
+        private static void Solve(MonoBehaviour lesson, string id)
+        {
+            if (id == "bubble")
+            {
+                var model = Get<BubbleSort>(lesson, "_model"); var log = Get<BubbleAttempt>(lesson, "_attempt");
+                int ms = 0;
+                while (!model.Finished) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms += 100);
+                Set(lesson, "_elapsed", (ms + 100) / 1000f);
+            }
+            else if (id == "selection")
+            {
+                var model = Get<SelectionSort>(lesson, "_model");
+                while (!model.Finished) Assert.That(model.Place(model.Items.Skip(model.SettledCount).OrderBy(item => item.Value).First().Id, model.SettledCount), Is.EqualTo(SelectionPlacement.Correct));
+            }
+            else if (id == "insertion")
+            {
+                var model = Get<InsertionSort>(lesson, "_state");
+                if (!model.Finished)
+                {
+                    int key = model.NextItem.Id, origin = model.Cursor;
+                    Assert.That(model.Move(key), Is.EqualTo(InsertionMoveResult.Applied));
+                    Assert.That(model.Move(key, origin), Is.EqualTo(InsertionMoveResult.Undone));
+                }
+                while (!model.Finished) Assert.That(model.Move(model.NextItem.Id), Is.EqualTo(InsertionMoveResult.Applied));
+            }
+            else if (id == "merge")
+            {
+                var model = Get<MergeSort>(lesson, "_model");
+                var child = model.Root.Left;
+                Assert.That(model.Place(0, child.Id, 0), Is.EqualTo(MergeMove.Placed));
+                Assert.That(model.Place(0, model.Root.Id, 0), Is.EqualTo(MergeMove.Undone));
+                while (!model.Finished)
+                {
+                    if (model.Phase == MergePhase.Split) Assert.That(model.Split(model.Groups.First(model.CanSplit)), Is.True);
+                    else { var group = model.Groups.First(group => model.Expected(group).HasValue); Assert.That(model.Place(model.Expected(group).Value.Id, group.Id, group.Items.Count), Is.EqualTo(MergeMove.Placed)); }
+                }
+            }
+            else if (id == "quick")
+            {
+                var model = Get<QuickSort>(lesson, "_model");
+                while (!model.Finished)
+                {
+                    int pivot = model.Order[model.Start]; model.Move(pivot, QuickLane.Equal);
+                    Assert.That(model.Move(pivot, QuickLane.Source), Is.True);
+                    pivot = model.Order[model.Start + model.Count - 1]; model.Move(pivot, QuickLane.Equal);
+                    foreach (int item in model.Order.Skip(model.Start).Take(model.Count).Where(item => item != pivot).ToArray()) Assert.That(model.Move(item, model.Compare(item)), Is.True);
+                    Assert.That(model.CommitPartition(), Is.True);
+                }
+            }
+            else if (id is "linear" or "binary")
+            {
+                var model = Get<SearchRound>(lesson, "_round");
+                if (id == "linear") { for (int i = 0; i <= model.TargetIndex; i++) model.Tap(i); model.Tap(model.TargetIndex); }
+                else while (!model.Finished)
+                {
+                    int mid = (model.Low + model.High) / 2; model.Tap(mid); model.Tap(mid);
+                    if (!model.Finished) model.Move(model.Values[mid] < model.Target ? SearchBound.Left : SearchBound.Right, model.Values[mid] < model.Target ? mid + 1 : mid - 1);
+                }
+            }
+            else if (id.StartsWith("stack-") || id.StartsWith("queue-"))
+            {
+                var model = Get<CollectionExercise>(lesson, "_state");
+                while (!model.Finished) model.Apply(model.NextDemoOperation);
+            }
+            else if (id == "graph-basics")
+            {
+                var model = Get<GraphRoadMission>(lesson, "_roads");
+                foreach (string edge in new[] { "AC", "CE", "DE", "EG", "FG", "BD" }) model.Connect(edge[0], edge[1]);
+                Assert.That(model.Finished, Is.True);
+            }
+            else if (id is "bfs" or "dfs")
+            {
+                var model = Get<GraphTraversalExercise>(lesson, "_traversal");
+                while (!model.Finished) { Assert.That(model.BeginVisit(model.Next), Is.True); while (model.HasDiscovery) model.DiscoverNext(); }
+            }
+            else if (id == "dijkstra")
+            {
+                var model = Get<DijkstraExercise>(lesson, "_dijkstra");
+                while (!model.Finished)
+                {
+                    char next = model.Distance.Where(pair => !model.Settled.Contains(pair.Key)).OrderBy(pair => pair.Value).First().Key;
+                    Assert.That(model.TrySettle(next), Is.True); while (model.Pending.HasValue) model.ApplyRelaxation();
+                }
+            }
+            else { var model = Get<MatrixExercise>(lesson, "_round"); int guard = 0; while (!model.Finished) { Assert.That(++guard, Is.LessThan(300)); model.StepCorrect(); } }
+        }
+
+        private static void SolveLinked(MonoBehaviour lesson, string id)
+        {
+            if (id == "linked-list")
+            {
+                var model = Get<LinkedConstruction>(lesson, "_round");
+                foreach (LinkedConcept concept in Enum.GetValues(typeof(LinkedConcept)))
+                    if (model.Explore) model.Discover(concept); else if (concept != LinkedConcept.Node) model.Place(concept, concept, 0);
+            }
+            else if (id is "linked-traversal" or "linked-search")
+            {
+                var model = Get<LinkedTraversal>(lesson, "_round");
+                for (int i = 0; i <= model.Endpoint; i++) model.Visit(i);
+                if (model.IsSearch) model.Visit(model.Endpoint);
+            }
+            else if (id == "linked-reversal")
+            {
+                var model = Get<LinkedReversal>(lesson, "_reversal");
+                foreach (int value in model.Values)
+                {
+                    model = model.Try(new LinkedReversal.Move(LinkedReversal.Pointer.Curr, value)).State;
+                    var step = model.Try(new LinkedReversal.Move(value, model.At(LinkedReversal.Pointer.Prev)));
+                    Assert.That(step.Error, Is.Null); model = step.State;
+                }
+                Assert.That(model.Finished, Is.True); Set(lesson, "_reversal", model);
+            }
+            else
+            {
+                var model = Get<LinkedInsertion>(lesson, "_round");
+                if (model.IsDeletion) foreach (int value in model.RemovalTargets)
+                { Assert.That(model.Connect(0, model.Destination(value)).Changed, Is.True); Assert.That(model.Discard(value).Changed, Is.True); }
+                else foreach (int value in model.Supply)
+                { int before = model.Slots[0], after = model.Slots[1]; model.Place(value, 1); Assert.That(model.Connect(value, after).Changed, Is.True); Assert.That(model.Connect(before, value).Changed, Is.True); }
+                Assert.That(model.Finished, Is.True);
+            }
+        }
+
+        private static IEnumerator Wait(Func<bool> done, string label, IAccountGame account = null)
+        {
+            double deadline = Time.realtimeSinceStartupAsDouble + 20;
+            while (!done()) { Assert.That(Time.realtimeSinceStartupAsDouble, Is.LessThan(deadline), label + ": " + account?.SyncStatus); yield return null; }
+            // Sync notifications and the progress snapshot are delivered within the same request.
+            yield return null;
+        }
+        private static async Task SignIn(ApplicationServices services, GameAccountService account, string email, string password)
+        {
+            await account.RegisterAsync("All lessons QA", email, password, CancellationToken.None);
+            await LogIn(services, account, email, password);
+        }
+
+        private static async Task LogIn(ApplicationServices services, GameAccountService account, string email, string password)
+        {
+            var session = await account.LoginAsync(email, password, CancellationToken.None);
+            Assert.That(session.Role, Is.EqualTo("LEARNER"));
+            await services.SignInAsync(session, CancellationToken.None);
+        }
+        private static T Get<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
+        private static void Set(object value, string name, object field) => value.GetType().GetField(name, Fields).SetValue(value, field);
+        private static void Invoke(object value, string method, params object[] args) => value.GetType().GetMethods(Fields)
+            .Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(value, args);
+        private sealed class MemoryStore : IProgressStore { private ProgressSnapshot _data = new(); public ProgressSnapshot Load() => _data.Copy(); public void Save(ProgressSnapshot data) => _data = data.Copy(); }
+        private sealed class Navigation : ISceneNavigator { public bool IsLoading => false; public Task NavigateAsync(AppScene scene) => Task.CompletedTask; }
+        private sealed class Audio : IAudioService { public bool Enabled { get; set; } public float Volume { get; set; } public void PlayTap() { } public void Play(AudioCue cue) { } }
+    }
+}

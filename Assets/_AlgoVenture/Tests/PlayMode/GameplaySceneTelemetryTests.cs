@@ -219,7 +219,7 @@ namespace AlgoVenture.Tests
             public PlayerProfile Profile => null;
             public event Action SyncChanged { add { } remove { } }
             public event Action ProfileChanged { add { } remove { } }
-            public event Action<string> AccountDeactivated { add { } remove { } }
+            public event Action<string> SessionInvalidated { add { } remove { } }
             public bool FeatureEnabled(string id) => true;
             public Task RefreshSettingsAsync(CancellationToken cancellation) => Task.CompletedTask;
             public Task<AuthSession> LoginAsync(string email, string password, CancellationToken cancellation) => throw new NotSupportedException();
@@ -248,6 +248,45 @@ namespace AlgoVenture.Tests
                 }).ToArray();
                 return Task.FromResult(new TreeWorkChallenge { ClientAttemptId = Issued.ToString(), Rounds = rounds });
             }
+            public async Task<LessonChallenge> IssueLessonChallengeAsync(string lesson, int level,
+                string assignmentId, CancellationToken cancellation)
+            {
+                var challenge = new LessonChallenge { ClientAttemptId = Issued.ToString("D") };
+                if (lesson is "selection" or "insertion" or "merge" or "quick")
+                {
+                    var sort = await IssueSortChallengeAsync(lesson, assignmentId, cancellation);
+                    challenge.Input = sort.Input;
+                    challenge.Difficulty = sort.Difficulty;
+                    challenge.TimeLimitSeconds = sort.TimeLimitSeconds;
+                }
+                else if (lesson is "linear" or "binary")
+                {
+                    var search = await IssueSearchChallengeAsync(lesson == "linear" ? SearchKind.Linear : SearchKind.Binary,
+                        assignmentId, cancellation);
+                    challenge.Input = search.Input;
+                    challenge.Target = search.Target;
+                }
+                else if (lesson.StartsWith("stack-") || lesson.StartsWith("queue-"))
+                {
+                    var collection = await IssueCollectionChallengeAsync(default, assignmentId, cancellation);
+                    challenge.Input = collection.Input;
+                    challenge.Difficulty = collection.Difficulty;
+                    challenge.TimeLimitSeconds = collection.TimeLimitSeconds;
+                }
+                else if (lesson == "tree-basics" || lesson.StartsWith("bst-"))
+                {
+                    var work = await IssueTreeWorkChallengeAsync(lesson, assignmentId, cancellation);
+                    challenge.Rounds = work.Rounds.Select(round => new TreeChallengeRound
+                    {
+                        Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots
+                    }).ToArray();
+                }
+                return challenge;
+            }
+            public Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
+                CancellationToken cancellation) => throw new NotSupportedException();
+            public Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
+                CancellationToken cancellation) => throw new NotSupportedException();
             public void Queue(BubbleAttempt attempt) => Bubble = attempt;
             public void QueueGameplayAttempt(GameplayAttempt attempt) => Attempts[attempt.ClientAttemptId] = attempt;
             public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null) => CompletedAssignment = assignmentId;

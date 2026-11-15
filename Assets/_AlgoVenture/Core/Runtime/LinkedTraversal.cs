@@ -8,6 +8,8 @@ namespace AlgoVenture.Core
 
     public sealed class LinkedTraversal
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         public const string LessonId = "linked-traversal";
         public const string SearchLessonId = "linked-search";
         public const int SearchTarget = 6;
@@ -48,6 +50,7 @@ namespace AlgoVenture.Core
                 if (index == Endpoint)
                 {
                     _confirmed = true;
+                    _trace.Add("claim", index);
                     return TraversalVisit.Confirmed;
                 }
                 Mistakes++;
@@ -57,6 +60,7 @@ namespace AlgoVenture.Core
             if (index == Visited && index <= Endpoint)
             {
                 Visited++;
+                _trace.Add("visit", index);
                 return TraversalVisit.Revealed;
             }
             Mistakes++;

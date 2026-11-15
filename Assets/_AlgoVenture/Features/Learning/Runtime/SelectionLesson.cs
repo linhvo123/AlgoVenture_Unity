@@ -36,7 +36,7 @@ namespace AlgoVenture.Features.Learning
         private float _elapsed, _flight, _frameTime, _wave = -1;
         private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync;
         private bool _focused = true, _background;
-        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanAct => !_demo && !_finished && !Paused && _movingA < 0 && !_model.Finished;
         private bool DemoComplete => Frame.Kind == SelectionStepKind.Finished;
 
@@ -44,6 +44,7 @@ namespace AlgoVenture.Features.Learning
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Selection");
@@ -73,19 +74,18 @@ namespace AlgoVenture.Features.Learning
 
         private void StartChallenge(int level)
         {
-            if (_challenge.Status == null && !_demo && _model?.Finished == true && !_finished) Win();
-            _challenge.Start(_services.Account, "selection", level, CreateInput, BeginChallenge, RenderClock);
+            if (!_demo && _model?.Finished == true && !_finished) Win();
+            _challenge.Start(this, _services.Account, "selection", level, CreateInput, BeginChallenge);
         }
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input },
-                serverIssued: _services.Account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
+                serverIssued: _challenge.ServerIssued);
             _audio.Stop();
             _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = false;
             _level = level;
             _attemptId = attempt;
-            _challenge.Actions.Clear();
             _elapsed = 0;
             _mistakes = 0;
             _movingA = -1;
@@ -100,7 +100,7 @@ namespace AlgoVenture.Features.Learning
             _result.Hide();
             _guide.gameObject.SetActive(false);
             Layout();
-            if (_model.Finished && _challenge.Status == null) Win();
+            if (_model.Finished) Win();
             else Sound("tap");
         }
 
@@ -305,7 +305,6 @@ namespace AlgoVenture.Features.Learning
             bool correct = result == SelectionPlacement.Correct;
             if (correct)
             {
-                _challenge.Actions.Add(new GameplayAction { Action = "select", Index = id });
                 _selected = _wrong = -1;
             }
             else
@@ -369,7 +368,7 @@ namespace AlgoVenture.Features.Learning
                 if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
                     _services.Account.QueueCompletion(_attemptId, "selection", _challenge.AssignmentId,
-                        actions: _challenge.Actions.ToArray());
+                        actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
@@ -471,7 +470,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            _challenge.Dispose();
             if (_progress != null) _progress.Changed -= RenderLevelMarks;
             if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
         }

@@ -40,7 +40,16 @@ namespace AlgoVenture.Features.Entry
         private Button[] _extraActions;
         private RectTransform _extraRow;
 
-        internal void AddActions(params (string Label, Action Run)[] actions)
+        internal void AllowUsernameLogin()
+        {
+            const string label = "Email hoặc tên đăng nhập";
+            email.contentType = TMP_InputField.ContentType.Standard;
+            var title = email.transform.parent.Find("Label")?.GetComponent<TMP_Text>();
+            if (title) title.text = label;
+            if (email.placeholder is TMP_Text hint) hint.text = label;
+        }
+
+        internal Button[] AddActions(params (string Label, Action Run, string Icon)[] actions)
         {
             var anchor = (RectTransform)switchMode.transform;
             _extraRow = ProfileUi.Rect(transform, "Account actions");
@@ -55,13 +64,22 @@ namespace AlgoVenture.Features.Entry
             var font = submitLabel.font;
             _extraActions = Array.ConvertAll(actions, action =>
             {
-                var button = ProfileUi.Action(_extraRow, action.Label, ProfileUi.Pale, action.Run, raised: false);
+                var button = ProfileUi.Action(_extraRow, action.Label, action.Icon == null ? ProfileUi.Pale : Color.white, action.Run, raised: false);
                 var label = ProfileUi.Text(button.transform, font, action.Label, 12);
                 ProfileUi.Fill(label.rectTransform, 3);
+                if (action.Icon != null)
+                {
+                    var icon = ProfileUi.Art(button.transform, "Google logo", action.Icon).rectTransform;
+                    icon.anchorMin = icon.anchorMax = new Vector2(0, .5f);
+                    icon.sizeDelta = new Vector2(18, 18);
+                    icon.anchoredPosition = new Vector2(19, 0);
+                    label.rectTransform.offsetMin = new Vector2(33, 3);
+                }
                 return button;
             });
             PositionActions(anchor);
             RefreshMessageLayout();
+            return _extraActions;
         }
 
         private void PositionActions(RectTransform anchor)
@@ -155,10 +173,11 @@ namespace AlgoVenture.Features.Entry
             ShowMessage("");
         }
 
-        public void SetBusy(bool busy)
+        public void SetBusy(bool busy, bool allowBack = false)
         {
             if (fullName) fullName.interactable = !busy;
-            email.interactable = password.interactable = submit.interactable = back.interactable = switchMode.interactable = !busy;
+            email.interactable = password.interactable = submit.interactable = switchMode.interactable = !busy;
+            back.interactable = !busy || allowBack;
             if (confirmation) confirmation.interactable = !busy;
             if (_extraActions != null)
                 foreach (var action in _extraActions) action.interactable = !busy;

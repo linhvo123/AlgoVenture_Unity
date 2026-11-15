@@ -18,7 +18,7 @@ namespace AlgoVenture.Core
         PlayerProfile Profile { get; }
         event Action SyncChanged;
         event Action ProfileChanged;
-        event Action<string> AccountDeactivated;
+        event Action<string> SessionInvalidated;
         Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation);
         Task CloseAsync();
         Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null);
@@ -29,6 +29,7 @@ namespace AlgoVenture.Core
         Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
         Task<Guid> IssueTreeTraversalChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation);
         Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation);
+        Task<LessonChallenge> IssueLessonChallengeAsync(string lessonId, int level, string assignmentId, CancellationToken cancellation);
         Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble");
         Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble");
         Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation);
@@ -42,6 +43,8 @@ namespace AlgoVenture.Core
         Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
         Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
         Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation);
+        Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId, CancellationToken cancellation);
+        Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
     }
 
     public sealed class GameSettings
@@ -64,9 +67,15 @@ namespace AlgoVenture.Core
         public string Id { get; set; }
         public string Title { get; set; }
         public string Kind { get; set; }
+        public string ClassroomId { get; set; }
+        public string Description { get; set; }
+        public string DueAt { get; set; }
         public string[] LessonIds { get; set; }
-        public Dictionary<string, int[]> LinkedLevels { get; set; }
+        public ClassroomQuizQuestion[] Questions { get; set; }
         public string ArchivedAt { get; set; }
+        public bool IsUnarchivedQuiz => Kind == "quiz" && ArchivedAt == null;
+
+        public Dictionary<string, int[]> LinkedLevels { get; set; }
 
         public int NextLinkedStage(string lessonId)
         {
@@ -78,6 +87,24 @@ namespace AlgoVenture.Core
     }
 
     public enum LeaderboardPeriod { Weekly, AllTime }
+
+    public sealed class LessonChallenge
+    {
+        public string ClientAttemptId { get; set; }
+        public int[] Input { get; set; }
+        public int Target { get; set; }
+        public string Difficulty { get; set; }
+        public int TimeLimitSeconds { get; set; }
+        public TreeChallengeRound[] Rounds { get; set; }
+        public Guid AttemptId => Guid.Parse(ClientAttemptId);
+    }
+
+    public sealed class TreeChallengeRound
+    {
+        public System.Collections.Generic.Dictionary<int, int> Nodes { get; set; }
+        public int[] Tasks { get; set; }
+        public int[] LayoutSlots { get; set; }
+    }
 
     public sealed class LeaderboardResult
     {

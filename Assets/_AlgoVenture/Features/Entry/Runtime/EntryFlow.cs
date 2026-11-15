@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
@@ -23,6 +25,11 @@ namespace AlgoVenture.Features.Entry
         private ApplicationServices _services;
         private bool _busy;
         private AccountVerificationView _verification;
+        private IAccountGoogleLogin _google;
+        private GoogleOnboardingView _googleOnboarding;
+        private Button _googleButton;
+        private CancellationTokenSource _googleAttempt;
+        private bool _checkingGoogle;
         private TMP_Text _loginButtonText;
         private string _loginLabel, _playLabel;
 
@@ -39,8 +46,9 @@ namespace AlgoVenture.Features.Entry
             guestBack.onClick.AddListener(() => Show("home"));
             guestContinue.onClick.AddListener(ContinueGuest);
             login.Submitted += SubmitLogin;
+            login.AllowUsernameLogin();
             register.Submitted += SubmitRegister;
-            login.BackRequested += ShowHome;
+            login.BackRequested += BackFromLogin;
             register.BackRequested += ShowHome;
             login.SwitchRequested += ShowRegister;
             register.SwitchRequested += ShowLogin;
@@ -48,10 +56,28 @@ namespace AlgoVenture.Features.Entry
                 eye.GetComponent<Button>().onClick.AddListener(_services.Audio.PlayTap);
             guestName.text = services.GuestProgress.GuestName;
             var heading = play.GetComponentInChildren<TMP_Text>(true);
+            var actions = new List<(string Label, Action Run, string Icon)>();
             if (services.Authentication is IAccountVerification verification)
             {
                 _verification = AccountVerificationView.Create((RectTransform)transform, guestMessage.font, services,
                     verification, FinishVerification);
+                actions.Add(("Quên mật khẩu?", () => _verification.OpenReset(login.Email.Contains("@") ? login.Email : ""), null));
+            }
+            _google = services.Authentication as IAccountGoogleLogin;
+            if (_google != null)
+            {
+                _googleOnboarding = GoogleOnboardingView.Create((RectTransform)transform, guestMessage.font,
+                    _google, FinishGoogleOnboarding);
+                actions.Add(("Đăng nhập bằng Google", LoginWithGoogle, "google-sign-in"));
+            }
+            if (actions.Count > 0)
+            {
+                var buttons = login.AddActions(actions.ToArray());
+                if (_google != null)
+                {
+                    _googleButton = buttons[^1];
+                    _googleButton.gameObject.SetActive(false);
+                }
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             settings.AddCornerButton((RectTransform)transform);
@@ -75,7 +101,7 @@ namespace AlgoVenture.Features.Entry
         {
             if (_services != null) _services.LoginRequested -= ShowRequestedLogin;
             if (_services?.Account != null) _services.Account.SyncChanged -= RefreshAccountActions;
-            if (login) { login.Submitted -= SubmitLogin; login.BackRequested -= ShowHome; login.SwitchRequested -= ShowRegister; }
+            if (login) { login.Submitted -= SubmitLogin; login.BackRequested -= BackFromLogin; login.SwitchRequested -= ShowRegister; }
             if (register) { register.Submitted -= SubmitRegister; register.BackRequested -= ShowHome; register.SwitchRequested -= ShowLogin; }
         }
 
@@ -93,7 +119,32 @@ namespace AlgoVenture.Features.Entry
         }
 
         private void ShowHome() => Show("home");
-        private void ShowLogin() => Show("login");
+        private void ShowLogin()
+        {
+            if (_busy) return;
+            Show("login");
+            RefreshGoogleAvailability();
+        }
+
+        private void BackFromLogin()
+        {
+            if (_googleAttempt != null) _googleAttempt.Cancel();
+            else ShowHome();
+        }
+
+        private async void RefreshGoogleAvailability()
+        {
+            if (!_googleButton || _checkingGoogle) return;
+            _checkingGoogle = true;
+            try
+            {
+                bool available = await _google.IsGoogleLoginAvailableAsync(destroyCancellationToken);
+                if (_googleButton) _googleButton.gameObject.SetActive(available);
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException) { if (_googleButton) _googleButton.gameObject.SetActive(false); }
+            finally { _checkingGoogle = false; }
+        }
         private void ShowRegister()
         {
             if (_busy) return;
@@ -172,6 +223,57 @@ namespace AlgoVenture.Features.Entry
         private void SubmitLogin() => Submit(false);
         private void SubmitRegister() => Submit(true);
 
+        private async void LoginWithGoogle()
+        {
+            if (_busy || _google == null) return;
+            _services.Audio.PlayTap();
+            _busy = true;
+            login.SetBusy(true, allowBack: true);
+            login.ShowMessage("Hãy hoàn tất đăng nhập trong trình duyệt.");
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            _googleAttempt = attempt;
+            try
+            {
+                var result = await _google.LoginWithGoogleAsync(attempt.Token);
+                if (!this) return;
+                if (result.Onboarding != null)
+                {
+                    login.ClearSecrets();
+                    _googleOnboarding.Open(result.Onboarding);
+                }
+                else await FinishLogin(result.Session, login, attempt.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException error) { if (this) login.ShowMessage(error.Message); }
+            catch (Exception error)
+            {
+                Debug.LogError($"Google sign-in failed ({error.GetType().Name}).");
+                if (this) login.ShowMessage("Không thể kết nối tài khoản. Hãy thử lại sau.");
+            }
+            finally
+            {
+                _googleAttempt = null;
+                if (this)
+                {
+                    login.SetBusy(false);
+                    _busy = false;
+                    if (attempt.IsCancellationRequested) ShowHome();
+                }
+            }
+        }
+
+        private async Task FinishGoogleOnboarding(AuthSession session, CancellationToken cancellation)
+        {
+            _busy = true;
+            try { await FinishLogin(session, login, cancellation); }
+            catch (OperationCanceledException) { }
+            catch (Exception)
+            {
+                if (this) login.ShowMessage("Đã tạo tài khoản. Hãy đăng nhập lại để mở game.");
+            }
+            finally { if (this) _busy = false; }
+        }
+
         private async void Submit(bool createAccount)
         {
             if (_busy || _services == null) return;
@@ -183,21 +285,26 @@ namespace AlgoVenture.Features.Entry
             view.SetBusy(true);
             try
             {
-                string email = view.Email.Trim().ToLowerInvariant();
+                string identifier = view.Email.Trim().ToLowerInvariant();
                 AuthSession session = createAccount
-                    ? await _services.Authentication.RegisterAsync(view.FullName.Trim(), email, view.Password, destroyCancellationToken)
-                    : await _services.Authentication.LoginAsync(email, view.Password, destroyCancellationToken);
-                await _services.SignInAsync(session, destroyCancellationToken);
-                if (!this) return;
-                view.ClearSecrets();
-                RefreshAccountActions();
-                await _services.Navigation.NavigateAsync(AppScene.WorldMap);
+                    ? await _services.Authentication.RegisterAsync(view.FullName.Trim(), identifier, view.Password, destroyCancellationToken)
+                    : await _services.Authentication.LoginAsync(identifier, view.Password, destroyCancellationToken);
+                await FinishLogin(session, view, destroyCancellationToken);
             }
             catch (OperationCanceledException) { }
             catch (AuthenticationUnavailableException exception) { if (this) view.ShowMessage(exception.Message); }
             catch (GameServiceException exception) { if (this) view.ShowMessage(exception.Message); }
             catch (Exception exception) { Debug.LogError($"Authentication failed ({exception.GetType().Name})."); if (this) view.ShowMessage("Không thể kết nối tài khoản. Hãy thử lại sau."); }
             finally { if (this) { view.SetBusy(false); _busy = false; } }
+        }
+
+        private async Task FinishLogin(AuthSession session, AuthFormView view, CancellationToken cancellation)
+        {
+            await _services.SignInAsync(session, cancellation);
+            if (!this) return;
+            view.ClearSecrets();
+            RefreshAccountActions();
+            await _services.Navigation.NavigateAsync(AppScene.WorldMap);
         }
     }
 }
