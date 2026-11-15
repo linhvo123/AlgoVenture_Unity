@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -51,7 +53,8 @@ namespace AlgoVenture.Features.Learning
         private LessonResultView _result;
         private LinkedConstruction _round;
         private Guid _attempt;
-        private readonly LinkedStageChallenge _challenge = new();
+        private CancellationTokenSource _challengeCancellation;
+        private bool _loadingChallenge;
         private bool _demo, _auto, _demoPaused, _focused = true, _timeout, _queued;
         private int _step, _speed, _clockSeconds, _dragPointer = int.MinValue;
         private float _elapsed, _beat, _feedbackFor, _celebration;
@@ -60,8 +63,8 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _tap, _correct, _retry, _wave;
 
-        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _settings.gameObject.activeSelf;
-        private bool Interactive => !_demo && !Paused && !_timeout && !_round.Finished;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf;
+        private bool Interactive => !_demo && !_loadingChallenge && !Paused && !_timeout && !_round.Finished;
         private bool DemoDone => _step == DemoFrames.Length - 1;
         private ConstructionDemoStep DemoStep => DemoFrames[_step].Step;
         private float DemoReadingTime => Mathf.Clamp(3 + DemoFrames[_step].Caption.Length * .025f, 4.5f, 7);
@@ -91,15 +94,15 @@ namespace AlgoVenture.Features.Learning
                 launch.Mode == LearningMode.Demo);
         }
 
-        private void Begin(int stage, bool demo = false) =>
-            _challenge.Start(_account, "linked-list", stage, demo, _assignmentId, BeginRound, RenderClock);
-
-        private void BeginRound(int stage, bool demo, Guid attempt)
+        private void Begin(int stage, bool demo = false)
         {
+            CancelChallenge();
+            _telemetry.End("abandoned", "restart");
             _demo = demo;
             _round = new LinkedConstruction(stage);
-            _telemetry.Begin("linked-list", stage - 1, stage, _assignmentId, attempt, new { stage, values = _round.Values }, demo, serverIssued: true);
-            _attempt = attempt;
+            _loadingChallenge = !_demo && _account?.IsSignedIn == true;
+            _attempt = _loadingChallenge ? Guid.Empty : Guid.NewGuid();
+            if (!_loadingChallenge) BeginTelemetry(_round, serverIssued: false);
             _auto = _demoPaused = _timeout = _queued = false;
             _step = 0;
             _elapsed = _beat = _celebration = _feedbackFor = 0;
@@ -110,13 +113,53 @@ namespace AlgoVenture.Features.Learning
             _result.Hide();
             _result.Sync = "";
             Layout();
+            if (_loadingChallenge)
+            {
+                _challengeCancellation = new CancellationTokenSource();
+                _ = LoadChallengeAsync(_round, _challengeCancellation.Token);
+            }
+        }
+
+        private void BeginTelemetry(LinkedConstruction round, bool serverIssued)
+            => _telemetry.Begin("linked-list", round.Stage - 1, round.Stage, _assignmentId, _attempt,
+                new { stage = round.Stage, values = round.Values }, _demo, serverIssued);
+
+        private async Task LoadChallengeAsync(LinkedConstruction round, CancellationToken cancellation)
+        {
+            try
+            {
+                Guid attempt = await _account.IssueLinkedRouteChallengeAsync("linked-list", round.Stage,
+                    _assignmentId, cancellation);
+                if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
+                _attempt = attempt;
+                _loadingChallenge = false;
+                BeginTelemetry(round, serverIssued: true);
+                Render();
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
+                _loadingChallenge = false;
+                _timeout = true;
+                _result.Show("Chưa tải được lượt chơi", 0, 0, false,
+                    note: error is GameServiceException ? error.Message : "Hãy chọn Chơi lại để thử kết nối lại.");
+                Render();
+            }
+        }
+
+        private void CancelChallenge()
+        {
+            _challengeCancellation?.Cancel();
+            _challengeCancellation?.Dispose();
+            _challengeCancellation = null;
         }
 
         private void Update()
         {
             if (_round == null) return;
             if (_size != ((RectTransform)transform).rect.size) Layout();
-            if (Paused || _result.IsOpen) return;
+            if (Paused || _result.IsOpen || _loadingChallenge) return;
             float dt = Time.unscaledDeltaTime;
             if (_demo)
             {
@@ -182,8 +225,6 @@ namespace AlgoVenture.Features.Learning
             {
                 bool discovered = _round.Discover(target.Concept);
                 _telemetry.Action("discover", (int)target.Concept, null, discovered);
-                if (discovered)
-                    _challenge.Actions.Add(new GameplayAction { Action = "discover", Index = (int)target.Concept });
                 _highlight = target;
                 _feedbackFor = 1.1f;
                 Sound(_tap);
@@ -198,7 +239,6 @@ namespace AlgoVenture.Features.Learning
             _selected = null;
             bool correct = _round.Place(tag, target.Concept, target.Index);
             _telemetry.Action("label", (int)tag, target.Index, correct, new { concept = (int)target.Concept });
-            if (correct) _challenge.Actions.Add(new GameplayAction { Action = "label", Index = (int)tag, Target = target.Index });
             _wrong = correct ? null : target;
             _highlight = correct ? target : null;
             _feedbackFor = .65f;
@@ -252,7 +292,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, "linked-list", _assignmentId, _round.Stage, _challenge.Actions.ToArray());
+                    _account.QueueCompletion(_attempt, "linked-list", _assignmentId, _round.Stage, _round.CopyActions());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }
@@ -310,7 +350,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            _challenge.Dispose();
+            CancelChallenge();
             if (_services == null) return;
             if (_account != null) _account.SyncChanged -= SyncResult;
             _services.Progress.Changed -= SyncResult;

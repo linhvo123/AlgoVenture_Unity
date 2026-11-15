@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
@@ -25,6 +27,11 @@ namespace AlgoVenture.Features.WorldMap
         private int _page;
         private Button _previous, _next;
         private TMP_Text _pageLabel;
+        private Button _refreshButton;
+        private ClassroomQuizAttempt _quiz;
+        private ClassroomQuizResult _quizResult;
+        private int _question;
+        private bool _confirmQuiz, _quizBlocked;
 
         internal static ClassroomScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
             TMP_FontAsset heading, TMP_FontAsset body, Action close)
@@ -54,8 +61,9 @@ namespace AlgoVenture.Features.WorldMap
             var title = Text(panel, heading, "Lớp học", 28);
             title.gameObject.AddComponent<LayoutElement>().minHeight = 36;
             AddButton(panel, "Quay lại", Back, Gold);
-            AddButton(panel, "Làm mới", Refresh, Pale);
+            _refreshButton = AddButton(panel, "Làm mới", Refresh, Pale);
             _message = Text(panel, _body, "", 17);
+            _message.richText = false;
             _message.gameObject.AddComponent<LayoutElement>().minHeight = 26;
 
             var viewport = Rect(panel, "Assignments viewport");
@@ -81,9 +89,9 @@ namespace AlgoVenture.Features.WorldMap
             var pagingLayout = paging.gameObject.AddComponent<HorizontalLayoutGroup>();
             pagingLayout.spacing = 6;
             pagingLayout.childControlWidth = true;
-            _previous = AddButton(paging, "Trước", () => { _page--; DrawPage(); }, Pale);
+            _previous = AddButton(paging, "Trước", () => MovePage(-1), Pale);
             _pageLabel = Text(paging, _body, "", 17);
-            _next = AddButton(paging, "Sau", () => { _page++; DrawPage(); }, Pale);
+            _next = AddButton(paging, "Sau", () => MovePage(1), Pale);
         }
 
         private Button AddButton(Transform parent, string label, Action run, Color color)
@@ -112,13 +120,21 @@ namespace AlgoVenture.Features.WorldMap
         private void Back()
         {
             if (_services.Navigation.IsLoading) return;
-            if (_classroom == null) _close();
+            if (_quiz != null)
+            {
+                if (_busy) return;
+                _quiz = null;
+                _quizResult = null;
+                _refreshButton.gameObject.SetActive(true);
+                _ = ShowAssignmentsAsync(_classroom);
+            }
+            else if (_classroom == null) _close();
             else if (!_busy) _ = ShowClassroomsAsync();
         }
 
         private void Refresh()
         {
-            if (_busy) return;
+            if (_busy || _quiz != null) return;
             if (_classroom == null) _ = ShowClassroomsAsync();
             else _ = ShowAssignmentsAsync(_classroom);
         }
@@ -147,13 +163,20 @@ namespace AlgoVenture.Features.WorldMap
             await LoadAsync(async () =>
             {
                 var assignments = await _services.Account.LoadClassroomAssignmentsAsync(classroom.Id, destroyCancellationToken);
-                await _services.Account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
+                if (assignments.Any(assignment => assignment.Kind == "challenge" && assignment.ArchivedAt == null))
+                    await _services.Account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
                 if (!this) return;
-                var rows = new System.Collections.Generic.List<Action>();
+                var rows = new List<Action>();
                 var lessons = _catalog.topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent)
                     .ToDictionary(lesson => lesson.id);
                 foreach (var assignment in assignments)
                 {
+                    if (assignment.IsUnarchivedQuiz)
+                    {
+                        rows.Add(() => AddButton(_rows, $"{GameLanguage.Text("Trắc nghiệm")}: {assignment.Title}",
+                            () => { if (!_busy) _ = OpenQuizAsync(classroom, assignment.Id); }, Pale));
+                        continue;
+                    }
                     if (assignment.Kind != "challenge" || assignment.ArchivedAt != null || assignment.LessonIds == null) continue;
                     foreach (var id in assignment.LessonIds)
                     {
@@ -169,7 +192,7 @@ namespace AlgoVenture.Features.WorldMap
                     }
                 }
                 SetRows(rows);
-                _message.text = rows.Count == 0 ? "Lớp hiện không có màn được giao đang mở." : classroom.Title;
+                _message.text = rows.Count == 0 ? "Lớp hiện không có bài giao đang mở." : classroom.Title;
             });
         }
 
@@ -188,6 +211,142 @@ namespace AlgoVenture.Features.WorldMap
             _previous.interactable = _page > 0;
             _next.interactable = _page + 1 < pages;
             _pageLabel.text = pages > 0 ? $"{_page + 1}/{pages}" : "";
+        }
+
+        private void MovePage(int offset)
+        {
+            if (_busy) return;
+            if (_quiz == null)
+            {
+                _page += offset;
+                DrawPage();
+            }
+            else if (QuizCanEdit)
+            {
+                _question += offset;
+                DrawQuiz();
+            }
+        }
+
+        private bool QuizCanEdit => _quiz != null && !_confirmQuiz && !_quizBlocked && _quiz.Submission == null;
+
+        private async Task OpenQuizAsync(LearnerClassroom classroom, string quizId)
+        {
+            await LoadAsync(async () =>
+            {
+                var quiz = await _services.Account.LoadClassroomQuizAsync(classroom.Id, quizId, destroyCancellationToken);
+                if (!this) return;
+
+                _quiz = new ClassroomQuizAttempt(quiz);
+                _quizResult = null;
+                _question = 0;
+                _confirmQuiz = _quizBlocked = false;
+                _message.text = quiz.Title;
+                _refreshButton.gameObject.SetActive(false);
+                DrawQuiz();
+            });
+        }
+
+        private void DrawQuiz()
+        {
+            ClearRows();
+            var quiz = _quiz.Assignment;
+            _previous.interactable = QuizCanEdit && _question > 0;
+            _next.interactable = QuizCanEdit && _question + 1 < quiz.Questions.Length;
+            _pageLabel.text = QuizCanEdit ? $"{_question + 1}/{quiz.Questions.Length}" : "";
+
+            if (_quizResult != null)
+            {
+                AddQuizText($"Điểm: {_quizResult.ScorePercent}% · Đúng {_quizResult.CorrectCount}/{_quizResult.Total} câu");
+                return;
+            }
+            if (_quizBlocked) return;
+
+            if (_quiz.Submission != null)
+            {
+                if (!_busy) AddButton(_rows, "Thử nộp lại", () => _ = SubmitQuizAsync(), Gold);
+                return;
+            }
+            if (_confirmQuiz)
+            {
+                int remaining = quiz.Questions.Length - _quiz.AnsweredCount;
+                AddQuizText(remaining == 0 ? "Xác nhận nộp bài trắc nghiệm?" :
+                    $"Còn {remaining} câu chưa trả lời. Các câu này sẽ được tính sai.");
+                AddButton(_rows, "Quay lại làm bài", () => { _confirmQuiz = false; DrawQuiz(); }, Pale);
+                AddButton(_rows, "Xác nhận nộp", () => _ = SubmitQuizAsync(), Gold);
+                return;
+            }
+
+            if (_question == 0 && !string.IsNullOrWhiteSpace(quiz.Description))
+                AddQuizText(quiz.Description, false);
+            if (_question == 0 && DateTimeOffset.TryParse(quiz.DueAt, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var due))
+                AddQuizText($"Hạn nộp: {due.ToLocalTime().ToString("g", GameLanguage.Culture)}");
+            var question = quiz.Questions[_question];
+            AddQuizText($"Đã trả lời {_quiz.AnsweredCount}/{quiz.Questions.Length} câu");
+            AddQuizText(question.Prompt, false);
+            for (int i = 0; i < question.Options.Length; i++)
+                AddQuizOption(question.Options[i], i, _quiz.SelectedIndex(_question) == i);
+            AddButton(_rows, "Nộp bài", () => { _confirmQuiz = true; DrawQuiz(); }, Gold);
+        }
+
+        private void AddQuizText(string value, bool localize = true)
+        {
+            var text = Text(_rows, _body, value, 17, TextAlignmentOptions.Left, localize);
+            text.richText = false;
+        }
+
+        private void AddQuizOption(string option, int index, bool selected)
+        {
+            var button = ProfileUi.Action(_rows, "Quiz option", selected ? Gold : Pale, () =>
+            {
+                if (_busy || !QuizCanEdit) return;
+                _quiz.Select(_question, index);
+                DrawQuiz();
+            }, raised: false);
+            button.transform.Find("Fill").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var layout = button.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(12, 12, 8, 8);
+            layout.childControlWidth = layout.childControlHeight = true;
+            button.gameObject.AddComponent<LayoutElement>().minHeight = 44;
+            var text = Text(button.transform, _body, $"{(selected ? "✓ " : "")}{(char)('A' + index)}. {option}",
+                17, TextAlignmentOptions.Left, localize: false);
+            text.richText = false;
+        }
+
+        private async Task SubmitQuizAsync()
+        {
+            if (_busy || _quizBlocked || _quizResult != null) return;
+            var submission = _quiz.PrepareSubmission();
+            _busy = true;
+            _message.text = "Đang nộp bài…";
+            DrawQuiz();
+            try
+            {
+                var result = await _services.Account.SubmitClassroomQuizAsync(_quiz.Assignment.Id, submission,
+                    destroyCancellationToken);
+                if (!this) return;
+                _quizResult = result;
+                _message.text = "Đã nộp bài trắc nghiệm.";
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException error)
+            {
+                if (!this) return;
+                // A network or server error may occur after the write; retry the frozen submission.
+                _quizBlocked = error.StatusCode is >= 400 and < 500 and not 408 and not 429;
+                _message.text = error.Message;
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (this) _message.text = "Không xác nhận được kết quả nộp bài. Vui lòng thử lại.";
+            }
+            finally
+            {
+                _busy = false;
+                if (this) DrawQuiz();
+            }
         }
 
         private async Task OpenLessonAsync(string assignmentId, LessonDefinition lesson)

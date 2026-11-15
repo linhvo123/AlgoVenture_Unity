@@ -275,11 +275,6 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            if (_challengeStatus != null)
-            {
-                _clock.text = _challengeStatus;
-                return;
-            }
             int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;

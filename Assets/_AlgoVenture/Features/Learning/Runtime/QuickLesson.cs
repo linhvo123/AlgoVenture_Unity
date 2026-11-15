@@ -26,7 +26,7 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<QuickDemoFrame> _frames;
         private QuickDemoFrame Frame => _frames[_cursor];
         private bool _demo, _playing, _demoMotionPaused, _timeout, _focused = true, _background, _returningFinal;
-        private bool Paused => _telemetry?.LimitReached == true || _challenge.Status != null || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
         private bool CanMove => CanInteract && _motion <= 0;
         private bool DemoDone => _demo && Frame.Kind == QuickDemoStep.Done;
@@ -44,6 +44,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            LessonChallengeLoader.Configure(this, body, back);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();
@@ -71,7 +72,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level) =>
-            _challenge.Start(_services.Account, "quick", level, RandomInput, BeginChallenge, RenderClock);
+            _challenge.Start(this, _services.Account, "quick", level, RandomInput, BeginChallenge);
 
         private static int[] RandomInput(int level)
         {
@@ -87,11 +88,10 @@ namespace AlgoVenture.Features.Learning
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("quick", level, 1, _challenge.AssignmentId, attempt, new { input },
-                serverIssued: _services.Account?.IsSignedIn == true && (level == 2 || _challenge.AssignmentId != null));
+                serverIssued: _challenge.ServerIssued);
             _level = level;
             _model = new QuickSort(input);
             _attempt = attempt;
-            _challenge.Actions.Clear();
             _demo = _playing = _timeout = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
             _elapsed = _motion = _errorTime = 0;
@@ -169,14 +169,6 @@ namespace AlgoVenture.Features.Learning
             }
             if (_phase == Phase.Settling && (_phaseTime -= delta) <= 0)
             {
-                int pivot = _model.Pivot;
-                _challenge.Actions.Add(new GameplayAction { Action = "pivot", Index = pivot });
-                foreach (var lane in new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large })
-                {
-                    string action = lane == QuickLane.Small ? "small" : lane == QuickLane.Equal ? "equal" : "large";
-                    foreach (int id in _model.Group(lane))
-                        if (id != pivot) _challenge.Actions.Add(new GameplayAction { Action = action, Index = id });
-                }
                 _model.CommitPartition();
                 _phase = Phase.Returning;
                 PlanBoard(.56f);
@@ -395,7 +387,7 @@ namespace AlgoVenture.Features.Learning
                 if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
                 {
                     _services.Account.QueueCompletion(_attempt, "quick", _challenge.AssignmentId,
-                        actions: _challenge.Actions.ToArray());
+                        actions: _model.CopyActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
@@ -423,7 +415,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            _challenge.Dispose();
             if (_services == null) return;
             if (_services.Account != null) _services.Account.SyncChanged -= RenderSync;
         }

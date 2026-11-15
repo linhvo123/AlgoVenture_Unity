@@ -17,6 +17,8 @@ namespace AlgoVenture.Core
         public int Budget { get; }
         public GraphBoard Board { get; }
         public int Cost => _roads.Sum(edge => edge.Weight);
+        public GameplayAction[] CopyActions() => _roads.Select(edge => new GameplayAction
+            { Action = "build", Index = (edge.To - 'A') * (edge.To - 'A' - 1) / 2 + edge.From - 'A' }).ToArray();
         public bool Finished { get; private set; }
 
         public GraphRoadMission(int level = 0)
@@ -77,6 +79,8 @@ namespace AlgoVenture.Core
         private readonly Queue<char> _discovering = new();
         public IReadOnlyList<char> Waiting => _waiting;
         public IReadOnlyList<char> Visited => _visited;
+        public GameplayAction[] CopyActions() => _visited.Select(id => new GameplayAction
+            { Action = "visit", Index = id - 'A' }).ToArray();
         public int Operations { get; private set; }
         public char Current { get; private set; }
         public char Next => _waiting.Count == 0 ? '\0' : DepthFirst ? _waiting[_waiting.Count - 1] : _waiting[0];
@@ -181,6 +185,8 @@ namespace AlgoVenture.Core
         private readonly Queue<GraphEdge> _remaining = new();
         public IReadOnlyDictionary<char, int> Distance => _distance;
         public IReadOnlyList<char> Settled => _settled;
+        public GameplayAction[] CopyActions() => _settled.Select(id => new GameplayAction
+            { Action = "settle", Index = id - 'A' }).ToArray();
         public char Current { get; private set; }
         public bool Finished => Current == 'G';
         public int? Minimum => _distance.Where(pair => !_settled.Contains(pair.Key)).Select(pair => (int?)pair.Value).Min();

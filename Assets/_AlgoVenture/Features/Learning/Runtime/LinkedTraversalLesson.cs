@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -25,9 +24,6 @@ namespace AlgoVenture.Features.Learning
         private LinkedTraversal _round;
         private IReadOnlyList<(TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note)> _frames;
         private Guid _attempt;
-        private CancellationTokenSource _challengeRequest;
-        private string _challengeStatus;
-        private readonly List<GameplayAction> _actions = new();
         private bool _demo, _playing, _demoMotionPaused, _focused = true, _appPaused, _timedOut, _queued;
         private int _step, _speed, _clockSeconds, _turning, _wrong, _waveTone;
         private float _elapsed, _frameTime, _autoTime, _turnTime, _pulseTime, _waveTime;
@@ -35,7 +31,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _visit, _retry, _wave, _finish, _reset;
 
-        private bool Paused => _telemetry?.LimitReached == true || _challengeStatus != null || !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _appPaused || _settings.gameObject.activeSelf;
         private bool CanVisit => !_demo && !IntroActive && !Paused && !_timedOut && !_round.Finished;
         private bool Interactive => CanVisit && _turning < 0;
         private bool DemoDone => _demo && _step == _frames.Count - 1;
@@ -51,6 +47,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _progress = services.Progress;
+            LessonChallengeLoader.Configure(this, body, back);
             _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
@@ -72,49 +69,20 @@ namespace AlgoVenture.Features.Learning
             Begin(LaunchStage, launch.Mode == LearningMode.Demo);
         }
 
-        private async void Begin(int stage, bool demo = false)
-        {
-            if (_challengeRequest != null) return;
-            if (demo || _account?.IsSignedIn != true)
-            {
-                _challengeStatus = null;
-                BeginRound(stage, demo, Guid.NewGuid());
-                return;
-            }
+        private void Begin(int stage, bool demo = false)
+            => LessonChallengeLoader.Run(this, _account, _lessonId, stage, _assignmentId, !demo,
+                challenge => BeginRound(stage, demo, challenge));
 
-            using var request = new CancellationTokenSource();
-            _challengeRequest = request;
-            _challengeStatus = "Đang lấy đề từ máy chủ…";
-            BeginRound(stage, false, Guid.Empty);
-            try
-            {
-                var attempt = await _account.IssueLinkedRouteChallengeAsync(_lessonId, stage, _assignmentId, request.Token);
-                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
-                _challengeStatus = null;
-                BeginRound(stage, false, attempt);
-            }
-            catch (Exception error)
-            {
-                if (this == null || !ReferenceEquals(_challengeRequest, request)) return;
-                _challengeStatus = (error is GameServiceException ? error.Message : "Chưa lấy được đề danh sách liên kết.")
-                    + " Nhấn Chơi lại để thử lại.";
-                RenderClock();
-            }
-            finally
-            {
-                if (ReferenceEquals(_challengeRequest, request)) _challengeRequest = null;
-            }
-        }
-
-        private void BeginRound(int stage, bool demo, Guid attempt)
+        private void BeginRound(int stage, bool demo, LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = demo;
             _round = new LinkedTraversal(stage, IsSearch);
-            _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, attempt, new { stage, values = _round.Values, target = IsSearch ? (int?)LinkedTraversal.SearchTarget : null }, demo, serverIssued: true);
             _frames = demo ? _round.Demo() : null;
-            _attempt = attempt;
-            _actions.Clear();
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+            _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
+                new { stage, values = _round.Values, target = IsSearch ? (int?)LinkedTraversal.SearchTarget : null },
+                demo, serverIssued: challenge != null);
             _playing = _demoMotionPaused = _timedOut = _queued = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;
@@ -194,11 +162,8 @@ namespace AlgoVenture.Features.Learning
             var visit = _round.Visit(index);
             if (visit != TraversalVisit.Ignored) _telemetry.Action(claiming ? "claim" : "visit", index, null, visit is TraversalVisit.Revealed or TraversalVisit.Confirmed, new { outcome = visit.ToString() });
             if (visit == TraversalVisit.Ignored) return;
-            if (visit == TraversalVisit.Revealed)
-                _actions.Add(new GameplayAction { Action = "visit", Index = index });
             if (visit == TraversalVisit.Confirmed)
             {
-                _actions.Add(new GameplayAction { Action = "claim", Index = index });
                 Render();
                 return;
             }
@@ -258,7 +223,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_account?.IsSignedIn == true)
                 {
-                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage, _actions.ToArray());
+                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage, _round.CopyActions());
                     _queued = true;
                     _ = _account.SyncAsync();
                 }
@@ -330,9 +295,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            var request = _challengeRequest;
-            _challengeRequest = null;
-            request?.Cancel();
             if (_progress != null) _progress.Changed -= SyncResult;
             if (_account != null) _account.SyncChanged -= SyncResult;
         }

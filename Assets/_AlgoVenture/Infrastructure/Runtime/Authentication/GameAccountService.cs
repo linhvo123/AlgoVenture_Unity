@@ -31,6 +31,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private ProgressService _progress;
         private string _directory;
         private Task _sync;
+        private long _pendingVersion;
+        private bool _refreshRequested;
         private bool _reauthenticate;
         private Dictionary<string, bool> _features = new(StringComparer.Ordinal);
         public bool IsSignedIn => _session != null;
@@ -103,6 +105,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _directory = directory;
             _progress = progress;
             _session = session;
+            _refreshRequested = false;
             _reauthenticate = false;
             SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
             SetProfile(state.Profile);
@@ -159,6 +162,23 @@ namespace AlgoVenture.Infrastructure.Authentication
                         challenge.TimeLimitSeconds == null))
                 throw new GameServiceException("Đề Bubble Sort trả về không hợp lệ.");
             return challenge;
+        }
+
+        public async Task<Guid> IssueLinkedRouteChallengeAsync(string lessonId, int stage, string assignmentId,
+            CancellationToken cancellation)
+        {
+            if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("A lesson ID is required.", nameof(lessonId));
+            if (stage < 1 || stage > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
+            if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            var response = await SendAsync<IssuedLinkedRoute>("POST", "/me/linked-route-challenges" + query,
+                session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
+                throw new GameServiceException("Máy chủ trả về lượt danh sách liên kết không hợp lệ.");
+            return attempt;
         }
 
         public async Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble")
@@ -256,20 +276,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
             return challenge;
-        }
-
-        public async Task<Guid> IssueLinkedRouteChallengeAsync(string lesson, int stage, string assignmentId,
-            CancellationToken cancellation)
-        {
-            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
-            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&stage=" + stage;
-            if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<IssuedAttempt>("POST", "/me/linked-route-challenges" + query, session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
-                throw new GameServiceException("Đề danh sách liên kết trả về không hợp lệ.");
-            return attempt;
         }
 
         public async Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId,
@@ -384,6 +390,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
+                _pendingVersion++;
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
@@ -393,7 +400,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
-        public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null)
+        public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
+            GameplayAction[] actions = null)
         {
             if (attemptId == Guid.Empty || string.IsNullOrWhiteSpace(lessonId))
                 throw new ArgumentException("A completion requires an attempt and lesson ID.");
@@ -424,6 +432,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 File.WriteAllText(temporary, JsonConvert.SerializeObject(payload, Json));
                 File.Move(temporary, path);
+                _pendingVersion++;
             }
             finally
             {
@@ -435,9 +444,23 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task SyncAsync(bool refresh = false)
         {
             if (!IsSignedIn || RequiresSignIn()) return Task.CompletedTask;
+            _refreshRequested |= refresh;
             if (ReferenceEquals(_session, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
             _syncSession = _session;
-            return _sync = SynchronizeAsync(_session, _directory, refresh);
+            return _sync = SynchronizeQueuedAsync(_session, _directory);
+        }
+
+        private async Task SynchronizeQueuedAsync(AuthSession session, string directory)
+        {
+            while (ReferenceEquals(_session, session) && !RequiresSignIn())
+            {
+                long version = _pendingVersion;
+                bool refresh = _refreshRequested;
+                _refreshRequested = false;
+                await SynchronizeAsync(session, directory, refresh);
+                // A win may have been queued while the previous snapshot was uploading.
+                if (version == _pendingVersion && !_refreshRequested) return;
+            }
         }
 
         private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh)
@@ -591,15 +614,60 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
-            ReadClassroomAsync<LearnerClassroom[]>("/classes", cancellation);
+            SendClassroomAsync<LearnerClassroom[]>(ClassroomSession(), "GET", "/classes", null, cancellation);
 
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
-            ReadClassroomAsync<ClassroomAssignment[]>("/classes/" + Uri.EscapeDataString(classroomId) + "/assignments", cancellation);
+            SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
 
-        private async Task<T> ReadClassroomAsync<T>(string path, CancellationToken cancellation)
+        public async Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
+            CancellationToken cancellation)
+        {
+            var session = ClassroomSession();
+            var assignments = await SendClassroomAsync<ClassroomAssignment[]>(session, "GET",
+                ClassroomAssignmentsPath(classroomId), null, cancellation);
+            // The list of active assignments is authoritative. The detail endpoint can also return closed quizzes.
+            if (!assignments.Any(assignment => assignment != null && assignment.Id == quizId && assignment.IsUnarchivedQuiz))
+                throw QuizUnavailable();
+
+            var quiz = await SendClassroomAsync<ClassroomAssignment>(session, "GET", QuizPath(quizId), null, cancellation);
+            if (!quiz.IsUnarchivedQuiz || quiz.Id != quizId || quiz.ClassroomId != classroomId)
+                throw QuizUnavailable();
+            return quiz;
+        }
+
+        public async Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
+            CancellationToken cancellation)
+        {
+            if (submission == null) throw new ArgumentNullException(nameof(submission));
+            // Retrying the same ID may return the already saved result even if the quiz has since closed.
+            var result = await SendClassroomAsync<ClassroomQuizResult>(ClassroomSession(), "POST",
+                QuizPath(quizId) + "/attempts", submission, cancellation);
+            if (result.AssignmentId != quizId || string.IsNullOrEmpty(result.Id) || result.Total < 1 ||
+                result.CorrectCount < 0 || result.CorrectCount > result.Total || result.ScorePercent is < 0 or > 100)
+                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return result;
+        }
+
+        private static string ClassroomAssignmentsPath(string classroomId) =>
+            "/classes/" + Uri.EscapeDataString(classroomId) + "/assignments";
+
+        private static string QuizPath(string quizId) => "/assignments/" + Uri.EscapeDataString(quizId);
+
+        private static GameServiceException QuizUnavailable() =>
+            new GameServiceException("Bài trắc nghiệm chưa mở hoặc đã đóng.", 409);
+
+        private AuthSession ClassroomSession()
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để mở lớp học.", 401);
-            var result = await SendAsync<T>("GET", path, session, null, cancellation, "/api/learner");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            return session;
+        }
+
+        private async Task<T> SendClassroomAsync<T>(AuthSession session, string method, string path, object body,
+            CancellationToken cancellation)
+        {
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            var result = await SendAsync<T>(method, path, session, body, cancellation, "/api/learner");
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             return result;
         }
@@ -810,6 +878,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
         private sealed class IssuedAttempt { public string ClientAttemptId { get; set; } }
         private sealed class LogAcknowledgement { public int AcknowledgedSequence { get; set; } }
+        private sealed class IssuedLinkedRoute { public string ClientAttemptId { get; set; } }
         private sealed class LessonCompletion
         {
             public string ClientAttemptId { get; set; }

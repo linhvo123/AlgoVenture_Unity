@@ -10,6 +10,8 @@ namespace AlgoVenture.Core
 
     public sealed class SearchRound
     {
+        private GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         private static readonly int[] LinearCounts = { 5, 8, 10 };
         private static readonly int[] BinaryCounts = { 7, 9, 11 };
         private int _confirmed;
@@ -84,7 +86,13 @@ namespace AlgoVenture.Core
             return 1 + (left == right ? Next(left) : Math.Min(Next(left), Next(right)));
         }
 
-        public SearchRound Snapshot() => (SearchRound)MemberwiseClone();
+        public SearchRound Snapshot()
+        {
+            var copy = (SearchRound)MemberwiseClone();
+            copy._trace = new GameplayTrace();
+            copy._trace.Restore(_trace);
+            return copy;
+        }
         public bool InRange(int index) => index >= Low && index <= High;
         public bool IsMiddle(int index) => index == (Low + High) / 2 || index == (Low + High + 1) / 2;
         public bool IsOpen(int index) => index == Revealed || (_confirmed & (1 << index)) != 0;
@@ -103,6 +111,7 @@ namespace AlgoVenture.Core
                 {
                     if (Cursor == TargetIndex) return Miss(Cursor);
                     Cursor = Revealed = index;
+                    _trace.Add("scan", index);
                     Comparisons++;
                     return SearchAction.Reveal;
                 }
@@ -123,6 +132,7 @@ namespace AlgoVenture.Core
             if (!IsMiddle(index)) return Wrong();
             Comparisons++;
             Middle = index;
+            _trace.Add("choose-middle", index);
             _confirmed |= 1 << index;
             return Values[index] == Target ? Win(index) : SearchAction.Compare;
         }
@@ -134,6 +144,7 @@ namespace AlgoVenture.Core
             if (moveLeft && bound == SearchBound.Left && index == Middle + 1) Low = index;
             else if (!moveLeft && bound == SearchBound.Right && index == Middle - 1) High = index;
             else return Wrong();
+            _trace.Add(moveLeft ? "move-left" : "move-right", index);
             Revealed = Middle = -1;
             return SearchAction.Move;
         }
@@ -152,6 +163,7 @@ namespace AlgoVenture.Core
 
         private SearchAction Win(int index)
         {
+            if (Kind == SearchKind.Linear) _trace.Add("claim", index);
             Found = index;
             return SearchAction.Found;
         }

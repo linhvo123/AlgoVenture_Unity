@@ -13,8 +13,11 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Tests
 {
-    public sealed class SortingSceneTests
+    public sealed class SortingSceneTests : IPrebuildSetup, IPostBuildCleanup
     {
+        public void Setup() => new LinkedConstructionServerTests().Setup();
+        public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
+
         private const string LearningScene = "Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity";
 
         private GameObject _audioListener;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlgoVenture.Core
 {
@@ -9,6 +10,7 @@ namespace AlgoVenture.Core
     {
         private readonly int[] _placements = { -1, -1, -1, -1, -1, -1 };
         private readonly HashSet<LinkedConcept> _discovered = new();
+        private readonly List<GameplayAction> _actions = new();
         public int Stage { get; }
         public IReadOnlyList<int> Values { get; }
         public bool Explore => Stage == 1;
@@ -31,8 +33,18 @@ namespace AlgoVenture.Core
 
         public int Placement(LinkedConcept tag) => _placements[(int)tag];
 
-        public bool Discover(LinkedConcept concept) =>
-            Explore && !Finished && concept is >= LinkedConcept.Node and <= LinkedConcept.Null && _discovered.Add(concept);
+        public bool Discover(LinkedConcept concept)
+        {
+            if (!Explore || Finished || concept is < LinkedConcept.Node or > LinkedConcept.Null || !_discovered.Add(concept))
+                return false;
+            _actions.Add(new GameplayAction { Action = "discover", Index = (int)concept });
+            return true;
+        }
+
+        public GameplayAction[] CopyActions() => _actions.Select(action => new GameplayAction
+        {
+            Action = action.Action, Index = action.Index, Target = action.Target
+        }).ToArray();
 
         public bool Place(LinkedConcept tag, LinkedConcept target, int index)
         {
@@ -44,6 +56,7 @@ namespace AlgoVenture.Core
                 return false;
             }
             _placements[(int)tag] = index;
+            _actions.Add(new GameplayAction { Action = "label", Index = (int)tag, Target = index });
             Placed++;
             return true;
         }

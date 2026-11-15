@@ -6,6 +6,8 @@ namespace AlgoVenture.Core
 {
     public sealed class LinkedInsertion
     {
+        private readonly GameplayTrace _trace = new();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         public const string LessonId = "linked-insertion";
         public const string DeletionLessonId = "linked-deletion";
         public const int HeadSource = 0;
@@ -50,6 +52,7 @@ namespace AlgoVenture.Core
 
         private LinkedInsertion(LinkedInsertion source)
         {
+            _trace.Restore(source._trace);
             Stage = source.Stage;
             IsDeletion = source.IsDeletion;
             Supply = source.Supply;
@@ -89,6 +92,7 @@ namespace AlgoVenture.Core
             // Placing a node changes the visual order. Existing pointers remain connected.
             _slots.Insert(slot, value);
             _links.Add(value, null);
+            _trace.Add("place", value, slot);
             return true;
         }
 
@@ -106,6 +110,7 @@ namespace AlgoVenture.Core
                     return new Edit(false, "Liên kết này chưa giữ đúng phần phía sau nút cần xóa.");
                 if (source == HeadSource) Head = destination;
                 else _links[source] = destination;
+                _trace.Add("connect", source, destination ?? 0);
                 return new Edit(true);
             }
 
@@ -126,6 +131,7 @@ namespace AlgoVenture.Core
 
             if (source == HeadSource) Head = destination;
             else _links[source] = destination;
+            _trace.Add("connect", source, destination ?? 0);
             return new Edit(true);
         }
 
@@ -137,6 +143,7 @@ namespace AlgoVenture.Core
                 return new Edit(false, "Vẫn có mũi tên trỏ vào nút này. Nối qua nút đó trước khi xóa.");
             _slots.Remove(value);
             _links.Remove(value);
+            _trace.Add("discard", value);
             return new Edit(true);
         }
 
