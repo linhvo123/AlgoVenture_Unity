@@ -77,6 +77,7 @@ namespace AlgoVenture.Features.Learning
             _waveSound = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _finishSound = Resources.Load<AudioClip>("Bubble/sfx-finish");
             Build(services, back, happy, encouraging);
+            _title.text = launch.Title;
             _progress.Changed += SyncResult;
             if (_account != null) _account.SyncChanged += SyncResult;
             Begin(_progress.NextLinkedStage(_lessonId), launch.Mode == LearningMode.Demo);
@@ -349,7 +350,7 @@ namespace AlgoVenture.Features.Learning
         {
             _telemetry.End("completed");
             Sound(_finishSound);
-            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             var values = IsReversal ? _reversal.Values.Reverse() : _round.Slots;
             _result.Show(IsReversal ? "Danh sách đã đảo ngược!" : "Hoàn thành!", _elapsed, stars, Stage < 3,
                 metric: string.Join(" → ", values) + " → NULL",

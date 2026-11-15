@@ -14,6 +14,11 @@ namespace AlgoVenture.Core
         Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation);
     }
 
+    public interface IAccountPasswordChange
+    {
+        Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken cancellation);
+    }
+
     public sealed class EmailChallenge
     {
         public Guid RegistrationId { get; set; }

@@ -291,7 +291,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (seconds == _clockSecond) return;
             _clockSecond = seconds;
             _clock.text = "Còn lại  <b><size=21>" + Clock(seconds) + "</size></b>";
@@ -338,9 +338,9 @@ namespace AlgoVenture.Features.Learning
             }
             string title = _level == 2 ? "Hoàn thành " + _title.text + "!" :
                 Linear ? "Tìm đúng lá rồi!" : "Tìm đúng số rồi!";
-            int stars = _elapsed <= TimeLimit * .4f ? 3 : _elapsed <= TimeLimit * .8f ? 2 : 1;
+            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             int score = Linear ? 100 : Mathf.Max(0, (_level + 1) * 100 - _round.Mistakes * 10);
-            _result.Show(title, _elapsed, stars, _level < 2, $"{score} điểm", "Bạn đã tìm thấy số cần tìm!",
+            _result.ShowScored(title, _elapsed, score, stars, _level < 2, "Bạn đã tìm thấy số cần tìm!",
                 ("Số đã tìm thấy", _round.Target.ToString()), ("Lần so sánh", _round.Comparisons.ToString()),
                 Linear ? ("Màn hoàn thành", (_level + 1).ToString()) : ("Lần chọn sai", _round.Mistakes.ToString()));
         }

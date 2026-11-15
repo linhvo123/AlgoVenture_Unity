@@ -74,7 +74,7 @@ namespace AlgoVenture.Features.Learning
                 _state = new CollectionExercise(lesson, _deck.Length);
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
+            else StartChallenge(services.Progress.LessonStartingDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
         }
 
         private async void StartChallenge(int level)
@@ -114,12 +114,12 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void BeginChallenge(int level, int[] deck, Guid attemptId, int timeLimit = DefaultTimeLimit, bool serverIssued = false)
+        private void BeginChallenge(int level, int[] deck, Guid attemptId, int? timeLimit = null, bool serverIssued = false)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
             _level = level;
-            _timeLimit = timeLimit;
+            _timeLimit = timeLimit ?? _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit);
             _attemptId = attemptId;
             _deck = deck;
             _telemetry.Begin(CollectionExercise.LessonId(_lesson), level, 1, _assignmentId, attemptId, new { input = deck }, serverIssued: serverIssued);

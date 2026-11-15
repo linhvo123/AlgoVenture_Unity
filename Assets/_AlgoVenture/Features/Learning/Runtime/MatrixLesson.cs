@@ -72,6 +72,7 @@ namespace AlgoVenture.Features.Learning
             _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _waveSound = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _view = new MatrixLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+            _view.SetTitle(launch.Title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             ResetLesson(launch.Mode == LearningMode.Demo);
         }

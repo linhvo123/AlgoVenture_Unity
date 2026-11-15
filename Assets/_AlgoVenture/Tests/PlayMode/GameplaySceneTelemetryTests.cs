@@ -69,7 +69,9 @@ namespace AlgoVenture.Tests
                 var account = new TestAccount { CollectionDeck = deck, CollectionDifficulty = "medium", CollectionTimeLimit = 45 };
                 var lesson = CollectionExercise.LessonId(operation);
                 string assignment = Guid.NewGuid().ToString("D");
-                var services = new ApplicationServices(new ProgressService(new MemoryProgress()), new NoNavigation(), account, new SilentAudio());
+                var progress = new ProgressService(new MemoryProgress());
+                progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, TimeLimit = 120 } });
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge, assignment);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                 entry.Initialize(services);

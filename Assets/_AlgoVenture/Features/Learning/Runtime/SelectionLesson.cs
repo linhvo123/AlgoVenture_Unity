@@ -56,6 +56,8 @@ namespace AlgoVenture.Features.Learning
 
             Build(foxHappy, foxEncouraging, back);
             _title.text = request.Title;
+            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevelMarks;
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -66,7 +68,7 @@ namespace AlgoVenture.Features.Learning
                 ShowFrame(0, animate: false);
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonDifficulty("selection", _progress.NextSelectionLevel));
+            else StartChallenge(services.Progress.LessonStartingDifficulty("selection", _progress.NextSelectionLevel));
         }
 
         private void StartChallenge(int level)

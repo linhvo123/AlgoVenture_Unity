@@ -95,6 +95,9 @@ namespace AlgoVenture.Core
         public string Name { get; set; }
         public string Difficulty { get; set; }
         public string[] Prerequisites { get; set; }
+        public int? TimeLimit { get; set; }
+        public int[] StarThresholds { get; set; }
+        public bool? HintsAllowed { get; set; }
     }
 
     public sealed class GameServiceException : Exception
@@ -266,6 +269,8 @@ namespace AlgoVenture.Core
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public string AssignmentId { get; set; }
         public string Difficulty { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int? TimeLimitSeconds { get; set; }
         public int[] Input { get; set; }
         public string StartedAt { get; set; }
         public List<BubbleAttemptEvent> Events { get; set; } = new List<BubbleAttemptEvent>();

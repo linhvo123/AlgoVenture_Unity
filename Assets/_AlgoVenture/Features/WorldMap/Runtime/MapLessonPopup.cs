@@ -20,6 +20,7 @@ namespace AlgoVenture.Features.WorldMap
         private readonly Vector3[] _corners=new Vector3[4];
         private bool _information;
         public bool IsOpen => gameObject.activeSelf;
+        public bool IsShowingLesson => IsOpen && !_information;
         private void Awake()
         {
             demo.onClick.AddListener(()=>Requested?.Invoke(LearningMode.Demo));
@@ -27,10 +28,27 @@ namespace AlgoVenture.Features.WorldMap
         }
         public void ShowLesson(string name,string message,bool canStart,RectTransform anchor)
         {
-            _information=false;title.richText=false;title.text=name;status.text=message??"";_anchor=anchor;
+            _information = false;
+            _anchor = anchor;
+            SetLessonContent(name, message, canStart);
+            Open();
+        }
+
+        public void RefreshLesson(string name, string message, bool canStart)
+        {
+            if (!IsShowingLesson) return;
+            SetLessonContent(name, message, canStart);
+            status.gameObject.SetActive(!string.IsNullOrEmpty(status.text));
+            Place();
+        }
+
+        private void SetLessonContent(string name, string message, bool canStart)
+        {
+            title.richText = false;
+            title.text = name;
+            status.text = message ?? "";
             demo.interactable=challenge.interactable=canStart;
             demoGroup.alpha=challengeGroup.alpha=canStart?1:.55f;
-            Open();
         }
         public void ShowInformation(string name,string message,RectTransform anchor)
         {

@@ -84,6 +84,7 @@ namespace AlgoVenture.Features.Learning
             _retry = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _wave = Resources.Load<AudioClip>("Bubble/sfx-finish");
             Build(back, happy, encouraging);
+            _title.text = launch.Title;
             if (_account != null) _account.SyncChanged += SyncResult;
             _services.Progress.Changed += SyncResult;
             Begin(launch.Mode == LearningMode.Demo ? 1 : _services.Progress.NextLinkedConstructionStage,
@@ -263,7 +264,7 @@ namespace AlgoVenture.Features.Learning
                 _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
 
-            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             _result.Show(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!",
                 _elapsed, stars, _round.Stage < 3, note: string.Join(" → ", _round.Values) + " → NULL",
                 statistics: new[] { (_round.Explore ? "Thành phần đã khám phá" : "Thẻ đúng", _round.Found.ToString()),

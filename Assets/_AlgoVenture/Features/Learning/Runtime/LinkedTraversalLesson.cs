@@ -66,6 +66,7 @@ namespace AlgoVenture.Features.Learning
             _wave = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
             Build(services, back, happy, encouraging);
+            _title.text = launch.Title;
             _progress.Changed += SyncResult;
             if (_account != null) _account.SyncChanged += SyncResult;
             Begin(LaunchStage, launch.Mode == LearningMode.Demo);

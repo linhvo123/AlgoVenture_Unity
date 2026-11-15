@@ -330,7 +330,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            _result.Show("Mảng đã được sắp xếp!", _elapsed, stars, _level < 2, (_model.Rounds * 250) + " điểm",
+            _result.ShowScored("Mảng đã được sắp xếp!", _elapsed, _model.Rounds * 250, stars, _level < 2,
                 "Bạn đã sắp xếp xong dãy số!",
                 ("Lượt sắp xếp", _model.Rounds.ToString()),
                 ("Lần đổi chỗ", _model.Swaps.ToString()),

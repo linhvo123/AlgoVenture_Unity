@@ -55,7 +55,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_services != null) return;
             _services = services;
             _initialProgress = services.Progress;
-            _initialProgress.Changed += Refresh;
+            _initialProgress.Changed += RefreshProgress;
             if (_services.Account != null)
             {
                 _services.Account.SyncChanged += Refresh;
@@ -309,6 +309,16 @@ namespace AlgoVenture.Features.WorldMap
             }
         }
 
+        private void RefreshProgress()
+        {
+            Refresh();
+            if (!lessonPopup || !lessonPopup.IsShowingLesson) return;
+            var lesson = FindLesson(_selectedLesson);
+            if (lesson == null) return;
+            var state = DescribeLesson(lesson);
+            lessonPopup.RefreshLesson(state.Name, state.Status, state.CanStart);
+        }
+
         private void Refresh()
         {
             RefreshAccountHeader();
@@ -382,23 +392,36 @@ namespace AlgoVenture.Features.WorldMap
             details.text = text.ToString();
         }
 
-        private void ShowLesson(string id, string error = null)
+        private LessonDefinition FindLesson(string id)
         {
             foreach (TopicDefinition topic in catalog.topics)
                 foreach (LessonDefinition lesson in topic.lessons)
-                    if (lesson.id == id)
-                    {
-                        bool playable = lesson.hasPlayableContent && _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites);
-                        _services.Audio.Play(playable ? AudioCue.IslandSelect : AudioCue.Locked);
-                        _selectedLesson = id;
-                        Refresh();
-                        string status = !lesson.hasPlayableContent ? "Bài học đang được phát triển."
-                            : !_services.Progress.LessonPublished(lesson.id) ? "Bài học hiện chưa được mở."
-                            : !_services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites) ? "Hoàn thành bài tiên quyết để mở khóa bài này." : "";
-                        var anchor=Array.Find(lessonButtons,b=>b.name=="Lesson_"+id);
-                        if(lessonPopup&&anchor)lessonPopup.ShowLesson(_services.Progress.LessonName(id, lesson.title),error ?? status,playable,(RectTransform)anchor.transform);
-                        return;
-                    }
+                    if (lesson.id == id) return lesson;
+            return null;
+        }
+
+        private (string Name, string Status, bool CanStart) DescribeLesson(LessonDefinition lesson)
+        {
+            var progress = _services.Progress;
+            string name = progress.LessonName(lesson.id, lesson.title);
+            if (!lesson.hasPlayableContent) return (name, "Bài học đang được phát triển.", false);
+            if (!progress.LessonPublished(lesson.id)) return (name, "Bài học hiện chưa được mở.", false);
+            if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites))
+                return (name, "Hoàn thành bài tiên quyết để mở khóa bài này.", false);
+            return (name, "", true);
+        }
+
+        private void ShowLesson(string id, string error = null)
+        {
+            var lesson = FindLesson(id);
+            if (lesson == null) return;
+            var state = DescribeLesson(lesson);
+            _services.Audio.Play(state.CanStart ? AudioCue.IslandSelect : AudioCue.Locked);
+            _selectedLesson = id;
+            Refresh();
+            var anchor = Array.Find(lessonButtons, button => button.name == "Lesson_" + id);
+            if (lessonPopup && anchor)
+                lessonPopup.ShowLesson(state.Name, error ?? state.Status, state.CanStart, (RectTransform)anchor.transform);
         }
 
         private async void StartLesson(LearningMode mode)
@@ -444,7 +467,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (lessonPopup) lessonPopup.Requested -= StartLesson;
             if (_services == null) return;
-            _initialProgress.Changed -= Refresh;
+            _initialProgress.Changed -= RefreshProgress;
             if (_services.Account != null)
             {
                 _services.Account.SyncChanged -= Refresh;

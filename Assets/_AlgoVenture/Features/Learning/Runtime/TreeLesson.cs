@@ -68,6 +68,7 @@ namespace AlgoVenture.Features.Learning
             _retrySound = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _winSound = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _view = new TreeLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+            _view.Configure(request.Title, services.Progress.LessonStarThresholds(request.LessonId));
 
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             StartCourse();
@@ -613,7 +614,7 @@ namespace AlgoVenture.Features.Learning
             _lastCanvasScale = _view.CanvasScale;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             CancelDrag();
-            _view.Layout(_lastSize, _demo, _round, _state.Title);
+            _view.Layout(_lastSize, _demo, _round);
             Render();
             if (_move.HasValue) RenderMotion();
         }

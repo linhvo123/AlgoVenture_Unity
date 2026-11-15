@@ -17,7 +17,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
         private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
-        private readonly TextMeshProUGUI _title, _prompt, _count, _clock, _rowTitle, _columnTitle, _demoPosition;
+        private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle, _demoPosition;
         private readonly Image[] _marks = new Image[3], _outlines = new Image[16], _pathLines = new Image[16];
         private readonly Button[] _cells = new Button[16], _cards = new Button[16];
         private readonly TextMeshProUGUI[] _rowLabels = new TextMeshProUGUI[4], _columnLabels = new TextMeshProUGUI[4];
@@ -35,6 +35,7 @@ namespace AlgoVenture.Features.Learning
         private readonly LessonResultView _result;
         private float _cellSize, _indexSize;
         private int _clockSeconds = -1;
+        private string _actionCount = "";
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
         internal bool ResultOpen => _result.IsOpen;
         internal float CanvasScale => _canvas.scaleFactor;
@@ -52,7 +53,6 @@ namespace AlgoVenture.Features.Learning
             _restart = _ui.Action(stage, "Restart Matrix", null, "icon-replay", lesson.Restart);
             _gear = _ui.Action(stage, "Settings", null, "icon-settings", () => lesson.Settings(true));
             _prompt = _ui.Text(stage, "Instruction", "", 16);
-            _count = _ui.Text(stage, "Action count", "", 16);
             _clock = _ui.Text(stage, "Remaining time", "", 16);
             for (int i = 0; i < 3; i++)
                 _marks[i] = _ui.Art(stage, "Stage mark " + i, "level");
@@ -165,6 +165,8 @@ namespace AlgoVenture.Features.Learning
             return button;
         }
 
+        internal void SetTitle(string title) => _title.text = title;
+
         internal void Layout(Vector2 available, MatrixExercise round, bool demo)
         {
             ClearTileTaps();
@@ -180,10 +182,8 @@ namespace AlgoVenture.Features.Learning
             _ui.Stage.localScale = Vector3.one * scale;
             _result.Layout();
             foreach (var mark in _marks) mark.gameObject.SetActive(!demo);
-            _title.text = round.Title;
             _prompt.gameObject.SetActive(showLabels);
-            _count.gameObject.SetActive(!demo && showLabels);
-            _clock.gameObject.SetActive(!showLabels);
+            _clock.gameObject.SetActive(!demo);
             _demoControls.gameObject.SetActive(demo);
             float header;
             float demoHeader = 0;
@@ -214,10 +214,9 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                var metric = showLabels ? _count : _clock;
                 var bounds = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
-                    _marks, metric, _prompt);
-                var metricRect = metric.rectTransform;
+                    _marks, _clock, _prompt);
+                var metricRect = _clock.rectTransform;
                 header = showLabels ? bounds.InstructionBottom : -metricRect.anchoredPosition.y + metricRect.rect.height;
             }
 
@@ -574,7 +573,12 @@ namespace AlgoVenture.Features.Learning
                     if (recent >= 0 || demoCell >= 0) RevealCell(recent >= 0 ? recent : demoCell);
                 }
             }
-            if (!demo && rowTraversal) _count.text = $"{round.CompletedActions} / {round.RequiredActions}";
+            string actionCount = !demo && rowTraversal ? $"{round.CompletedActions}/{round.RequiredActions}  ·  " : "";
+            if (_actionCount != actionCount)
+            {
+                _actionCount = actionCount;
+                RefreshClock();
+            }
             bool demoFinished = demo && cursor == demoSteps && round.Finished && !animating;
             _play.gameObject.SetActive(!demoFinished);
             _challenge.gameObject.SetActive(demo && demoFinished);
@@ -592,8 +596,11 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(remaining);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
-            _clock.text = $"Còn lại  <b><size=130%>{seconds / 60:00}:{seconds % 60:00}</size></b>";
+            RefreshClock();
         }
+
+        private void RefreshClock() =>
+            _clock.text = $"{_actionCount}Còn lại  <b><size=130%>{_clockSeconds / 60:00}:{_clockSeconds % 60:00}</size></b>";
 
         private void SetMarker(Image icon, int cell)
         {

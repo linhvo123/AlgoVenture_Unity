@@ -557,7 +557,8 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            _result.Show("Xếp xong rồi!", _elapsed, stars, _level < 2, $"{Mathf.Max(0, (_model.Items.Count + _model.Partitions) * 100 - _mistakes * 25)} điểm",
+            int points = Mathf.Max(0, (_model.Items.Count + _model.Partitions) * 100 - _mistakes * 25);
+            _result.ShowScored("Xếp xong rồi!", _elapsed, points, stars, _level < 2,
                 "Bạn đã sắp xếp xong dãy số!",
                 ("Lần phân nhóm", _model.Partitions.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

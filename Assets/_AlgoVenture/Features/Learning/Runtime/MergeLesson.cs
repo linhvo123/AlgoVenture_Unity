@@ -56,6 +56,8 @@ namespace AlgoVenture.Features.Learning
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, happy, encouraging, back);
             _title.text = request.Title;
+            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -66,7 +68,7 @@ namespace AlgoVenture.Features.Learning
                 _frames = MergeSort.Demonstrate(DemoInput);
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonDifficulty("merge", _progress.NextMergeLevel));
+            else StartChallenge(services.Progress.LessonStartingDifficulty("merge", _progress.NextMergeLevel));
         }
 
         private static int[] RandomInput(int level)

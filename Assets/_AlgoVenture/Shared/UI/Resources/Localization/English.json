@@ -1,5 +1,15 @@
 {
   "entries": [
+    {"source":"Đổi mật khẩu","text":"Change password"},
+    {"source":"Mật khẩu hiện tại","text":"Current password"},
+    {"source":"Mật khẩu mới","text":"New password"},
+    {"source":"Xác nhận mật khẩu mới","text":"Confirm new password"},
+    {"source":"Hãy nhập mật khẩu hiện tại.","text":"Enter your current password."},
+    {"source":"Mật khẩu hiện tại không đúng.","text":"The current password is incorrect."},
+    {"source":"Mật khẩu mới phải khác mật khẩu hiện tại.","text":"Choose a password different from your current one."},
+    {"source":"Đang đổi mật khẩu…","text":"Changing password…"},
+    {"source":"Chưa đổi được mật khẩu. Hãy thử lại.","text":"Could not change the password. Try again."},
+    {"source":"Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.","text":"Password changed. Sign in again with your new password."},
     {"source":"Tạo tài khoản","text":"Create account"},
     {"source":"Xác thực email","text":"Verify email"},
     {"source":"Nhập email để nhận mã xác thực. Bạn sẽ điền họ tên và mật khẩu ở bước tiếp theo.","text":"Enter your email to get a verification code. You will enter your name and password in the next step."},
