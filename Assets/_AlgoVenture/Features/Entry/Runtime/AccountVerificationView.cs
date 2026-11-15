@@ -24,15 +24,10 @@ namespace AlgoVenture.Features.Entry
         private IAccountVerification _api;
         private ApplicationServices _services;
         private Action<string> _close;
-<<<<<<< Updated upstream
         private TMP_InputField _email, _otp, _name, _username, _password, _confirmation;
-        private TMP_Text _heading, _description, _notice, _submitText, _resendText;
-=======
-        private TMP_InputField _email, _otp, _name, _password, _confirmation;
         private TMP_Text _heading, _progress, _description, _notice, _submitText, _resendText;
         private RectTransform _card, _loginPanel, _content, _noticeBox;
         private CanvasGroup _loginPanelVisibility;
->>>>>>> Stashed changes
         private Button _submit, _resend, _back;
         private EmailChallenge _challenge;
         private PasswordResetGrant _grant;
@@ -79,22 +74,13 @@ namespace AlgoVenture.Features.Entry
             _step = step;
             ClearPasswords();
             _otp.text = "";
-<<<<<<< Updated upstream
-            _notice.text = "";
-            _email.gameObject.SetActive(step is Step.RegistrationEmail or Step.ResetEmail);
-            _otp.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
-            _name.gameObject.SetActive(step == Step.RegistrationOtp);
-            _username.gameObject.SetActive(step == Step.RegistrationOtp);
-            _password.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
-            _confirmation.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
-=======
             ShowNotice("");
             _email.transform.parent.gameObject.SetActive(step is Step.RegistrationEmail or Step.ResetEmail);
             _otp.transform.parent.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
             _name.transform.parent.gameObject.SetActive(step == Step.RegistrationOtp);
+            _username.transform.parent.gameObject.SetActive(step == Step.RegistrationOtp);
             _password.transform.parent.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
             _confirmation.transform.parent.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
->>>>>>> Stashed changes
             _resend.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
             _progress.gameObject.SetActive(step is Step.RegistrationEmail or Step.RegistrationOtp);
             _progress.text = step == Step.RegistrationEmail ? "Bước 1/2" : "Bước 2/2";
@@ -302,33 +288,6 @@ namespace AlgoVenture.Features.Entry
 
         private void ShowNotice(string message)
         {
-<<<<<<< Updated upstream
-            var bounds = Rect(overlay, "Card bounds");
-            Fill(bounds, 12);
-            var card = Outline(bounds, "Verification form", Pale, Plum, 2, 20).rectTransform;
-            var stage = card.gameObject.AddComponent<ReferenceStage>();
-            stage.landscapeSize = stage.portraitSize = card.sizeDelta = new Vector2(480, 565);
-            stage.maximumScale = 1;
-            var content = Rect(card, "Fields");
-            Fill(content, 24);
-            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 8;
-            layout.childControlHeight = layout.childControlWidth = true;
-            layout.childForceExpandHeight = false;
-            _heading = AddText(content, font, 25, 38);
-            _description = AddText(content, font, 15, 58);
-            _email = AddInput(content, font, "Email", TMP_InputField.ContentType.EmailAddress, 254);
-            _otp = AddInput(content, font, "Mã xác thực (6 chữ số)", TMP_InputField.ContentType.IntegerNumber, 6);
-            _name = AddInput(content, font, "Họ và tên", TMP_InputField.ContentType.Standard, 100);
-            _username = AddInput(content, font, "Tên đăng nhập (tùy chọn)", TMP_InputField.ContentType.Standard, 30);
-            _password = AddInput(content, font, "Mật khẩu", TMP_InputField.ContentType.Password, 100);
-            _confirmation = AddInput(content, font, "Xác nhận mật khẩu", TMP_InputField.ContentType.Password, 72);
-            _notice = AddText(content, font, 15, 58);
-            _notice.color = new Color32(140, 38, 69, 255);
-            (_submit, _submitText) = AddAction(content, font, "Submit", Gold, Submit);
-            (_resend, _resendText) = AddAction(content, font, "Resend code", Lilac, Resend);
-            var (back, backText) = AddAction(content, font, "Back", Pale, () => Close(null));
-=======
             if (_notice.text == message) return;
             _notice.text = message;
             _noticeBox.gameObject.SetActive(!string.IsNullOrWhiteSpace(message));
@@ -384,6 +343,7 @@ namespace AlgoVenture.Features.Entry
             _otp = AddInput(_content, headingFont, bodyFont, "Mã xác thực (6 chữ số)", "", TMP_InputField.ContentType.IntegerNumber, 6);
             (_resend, _resendText) = AddAction(_content, headingFont, "ResendCode", Pale, 34, Resend, raised: false);
             _name = AddInput(_content, headingFont, bodyFont, "Họ và tên", "Your name", TMP_InputField.ContentType.Standard, 100);
+            _username = AddInput(_content, headingFont, bodyFont, "Tên đăng nhập (tùy chọn)", "", TMP_InputField.ContentType.Standard, 30);
             _password = AddInput(_content, headingFont, bodyFont, "Mật khẩu", "Enter password", TMP_InputField.ContentType.Password, 100);
             _confirmation = AddInput(_content, headingFont, bodyFont, "Xác nhận mật khẩu", "Repeat password", TMP_InputField.ContentType.Password, 72);
 
@@ -395,16 +355,20 @@ namespace AlgoVenture.Features.Entry
 
             (_submit, _submitText) = AddAction(_content, headingFont, "Submit", Gold, 49, Submit);
             var (back, backText) = AddAction(_content, headingFont, "Back", Pale, 39, () => Close(null), raised: false);
->>>>>>> Stashed changes
             _back = back;
             backText.text = "Về đăng nhập";
         }
 
-<<<<<<< Updated upstream
         internal static TMP_Text AddText(Transform parent, TMP_FontAsset font, int size, int height)
-=======
+        {
+            var text = Text(parent, font, "", size);
+            text.richText = false;
+            text.overflowMode = TextOverflowModes.Truncate;
+            text.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
+            return text;
+        }
+
         private static VerticalLayoutGroup AddColumn(RectTransform parent, float spacing)
->>>>>>> Stashed changes
         {
             var layout = parent.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = spacing;
@@ -422,13 +386,16 @@ namespace AlgoVenture.Features.Entry
             return text;
         }
 
-<<<<<<< Updated upstream
         internal static TMP_InputField AddInput(Transform parent, TMP_FontAsset font, string label,
             TMP_InputField.ContentType type, int limit)
-=======
+        {
+            var image = Outline(parent, label, Color.white, Lilac, 2);
+            image.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
+            return CreateInput(image, font, label, type, limit, Vector2.one * 10);
+        }
+
         private static TMP_InputField AddInput(Transform parent, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
             string label, string hint, TMP_InputField.ContentType type, int limit)
->>>>>>> Stashed changes
         {
             var row = Rect(parent, label);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 65;
@@ -440,19 +407,28 @@ namespace AlgoVenture.Features.Entry
             var field = image.rectTransform;
             Fill(field);
             field.offsetMax = Vector2.down * 21;
+            var input = CreateInput(image, bodyFont, hint, type, limit, new Vector2(12, 4), 17, 15);
+            input.textComponent.textWrappingMode = ((TMP_Text)input.placeholder).textWrappingMode = TextWrappingModes.NoWrap;
+            input.onSelect.AddListener(_ => image.color = Ink);
+            input.onDeselect.AddListener(_ => image.color = Plum);
+            return input;
+        }
+
+        private static TMP_InputField CreateInput(Image image, TMP_FontAsset font, string hint, TMP_InputField.ContentType type,
+            int limit, Vector2 padding, int textSize = 16, int hintSize = 16)
+        {
             image.raycastTarget = true;
-            var viewport = Rect(field, "Viewport");
-            Fill(viewport, 12);
-            viewport.offsetMin = new Vector2(12, 4);
-            viewport.offsetMax = new Vector2(-12, -4);
+            var viewport = Rect(image.transform, "Viewport");
+            Fill(viewport);
+            viewport.offsetMin = padding;
+            viewport.offsetMax = -padding;
             viewport.gameObject.AddComponent<RectMask2D>();
-            var text = Text(viewport, bodyFont, "", 17, TextAlignmentOptions.MidlineLeft, localize: false);
-            var placeholder = Text(viewport, bodyFont, hint, 15, TextAlignmentOptions.MidlineLeft);
+            var text = Text(viewport, font, "", textSize, TextAlignmentOptions.MidlineLeft, localize: false);
+            var placeholder = Text(viewport, font, hint, hintSize, TextAlignmentOptions.MidlineLeft);
             placeholder.color = Plum;
-            text.textWrappingMode = placeholder.textWrappingMode = TextWrappingModes.NoWrap;
             Fill(text.rectTransform);
             Fill(placeholder.rectTransform);
-            var input = field.gameObject.AddComponent<TMP_InputField>();
+            var input = image.gameObject.AddComponent<TMP_InputField>();
             input.targetGraphic = image;
             input.textViewport = viewport;
             input.textComponent = text;
@@ -460,17 +436,20 @@ namespace AlgoVenture.Features.Entry
             input.richText = false;
             input.contentType = type;
             input.characterLimit = limit;
-            input.onSelect.AddListener(_ => image.color = Ink);
-            input.onDeselect.AddListener(_ => image.color = Plum);
             return input;
         }
 
-<<<<<<< Updated upstream
         internal static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name, Color color, Action run)
-=======
+        {
+            var button = Action(parent, name, color, run, raised: false);
+            button.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;
+            var text = Text(button.transform, font, "", 15);
+            Fill(text.rectTransform, 4);
+            return (button, text);
+        }
+
         private static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name,
             Color color, int height, Action run, bool raised = true)
->>>>>>> Stashed changes
         {
             var button = Action(parent, name, color, run, raised: raised);
             button.gameObject.AddComponent<LayoutElement>().preferredHeight = height;

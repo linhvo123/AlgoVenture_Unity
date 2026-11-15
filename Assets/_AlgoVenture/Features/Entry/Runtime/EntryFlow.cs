@@ -59,9 +59,8 @@ namespace AlgoVenture.Features.Entry
             var actions = new List<(string Label, Action Run, string Icon)>();
             if (services.Authentication is IAccountVerification verification)
             {
-<<<<<<< Updated upstream
-                _verification = AccountVerificationView.Create((RectTransform)transform, guestMessage.font, services,
-                    verification, FinishVerification);
+                _verification = AccountVerificationView.Create((RectTransform)login.transform,
+                    heading ? heading.font : guestMessage.font, guestMessage.font, services, verification, FinishVerification);
                 actions.Add(("Quên mật khẩu?", () => _verification.OpenReset(login.Email.Contains("@") ? login.Email : ""), null));
             }
             _google = services.Authentication as IAccountGoogleLogin;
@@ -79,10 +78,6 @@ namespace AlgoVenture.Features.Entry
                     _googleButton = buttons[^1];
                     _googleButton.gameObject.SetActive(false);
                 }
-=======
-                _verification = AccountVerificationView.Create((RectTransform)login.transform,
-                    heading ? heading.font : guestMessage.font, guestMessage.font, services, verification, FinishVerification);
->>>>>>> Stashed changes
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             settings.AddCornerButton((RectTransform)transform);
