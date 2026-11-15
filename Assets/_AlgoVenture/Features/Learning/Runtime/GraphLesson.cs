@@ -14,7 +14,7 @@ namespace AlgoVenture.Features.Learning
     {
         private GameplayTelemetry _telemetry;
         private enum Activity { Idle, Visit, Reject, Relax, Celebrate }
-        private const float Limit = 300;
+        private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedNames = { "1x", "1.5x", "2x" };
         private GraphLessonKind _lesson;
@@ -52,7 +52,7 @@ namespace AlgoVenture.Features.Learning
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
-            _services.Progress.LessonDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
+            _services.Progress.LessonStartingDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
@@ -67,6 +67,7 @@ namespace AlgoVenture.Features.Learning
             _services = services;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _lesson = lesson;
+            _timeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -172,9 +173,9 @@ namespace AlgoVenture.Features.Learning
             float delta = Time.unscaledDeltaTime;
             if (!_won && !_ended && !(_activity == Activity.Visit && _traversal.Finished))
             {
-                _elapsed = Mathf.Min(Limit, _elapsed + delta);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 Clock();
-                if (_elapsed >= Limit)
+                if (_elapsed >= _timeLimit)
                 {
                     _activity = Activity.Idle;
                     _ended = _timeout = true;
@@ -438,7 +439,7 @@ namespace AlgoVenture.Features.Learning
                 _view.ShowResult("Hết giờ!", _elapsed, 0, false, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
                 return;
             }
-            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             bool next = _assignmentId == null && _level < 2;
             if (IsBasics)
                 _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", _elapsed, stars, next,
@@ -584,7 +585,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Clock()
         {
-            int seconds = Mathf.CeilToInt(Limit - _elapsed);
+            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (seconds == _seconds) return;
             _seconds = seconds;
             _view.Clock(seconds);

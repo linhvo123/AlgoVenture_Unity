@@ -371,11 +371,13 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại nhé! Đưa số cần chèn vào ô tạm trước.");
+                _result.Show("Hết giờ!", _elapsed, 0, false,
+                    note: _hintsAllowed ? "Thử lại nhé! Đưa số cần chèn vào ô tạm trước." : "Thử lại nhé!");
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            _result.Show("Xếp xong rồi!", _elapsed, stars, _level < 2, $"{Mathf.Max(0, _state.Moves * 100 - _mistakes * 25)} điểm",
+            int points = Mathf.Max(0, _state.Moves * 100 - _mistakes * 25);
+            _result.ShowScored("Xếp xong rồi!", _elapsed, points, stars, _level < 2,
                 "Bạn đã sắp xếp xong dãy số!",
                 ("Bước đã thực hiện", _state.Moves.ToString()),
                 ("Lần dịch số", _state.Shifts.ToString()),

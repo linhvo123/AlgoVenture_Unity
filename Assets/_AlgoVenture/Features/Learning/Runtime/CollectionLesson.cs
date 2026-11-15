@@ -11,7 +11,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed class CollectionLesson : MonoBehaviour
     {
         private GameplayTelemetry _telemetry;
-        private const float TimeLimit = 300;
+        private float _timeLimit = 300;
         private const float DemoApproachDuration = .36f;
         private const float DemoReadingPause = 1.6f;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
@@ -48,6 +48,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
             _lesson = lesson;
+            _timeLimit = _progress.LessonTimeLimit(CollectionExercise.LessonId(lesson), 300);
             _assignmentId = assignmentId;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -74,7 +75,7 @@ namespace AlgoVenture.Features.Learning
                 _state = new CollectionExercise(lesson, _deck.Length);
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
+            else StartChallenge(services.Progress.LessonStartingDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
         }
 
         private async void StartChallenge(int level)
@@ -164,9 +165,9 @@ namespace AlgoVenture.Features.Learning
             float delta = Time.unscaledDeltaTime;
             if (!_demo && !_ended)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 RenderClock();
-                if (_elapsed >= TimeLimit)
+                if (_elapsed >= _timeLimit)
                 {
                     _ended = true;
                     _telemetry.End("timed_out");
@@ -211,7 +212,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     Sound(_finishClip);
                     if (_demo) RenderDemo();
-                    else _view.ShowResult(_state, _elapsed, _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1, _level < 2);
+                    else _view.ShowResult(_state, _elapsed, _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1, _level < 2);
                 }
             }
             else if (_demo && _playing && (_demoDelay -= delta) <= 0)
@@ -485,7 +486,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _view.Clock(seconds);

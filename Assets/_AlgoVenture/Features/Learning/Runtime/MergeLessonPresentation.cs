@@ -658,7 +658,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            _result.Show("Xếp xong rồi!", _elapsed, stars, _level < 2, $"{_model.Score} điểm",
+            _result.ShowScored("Xếp xong rồi!", _elapsed, _model.Score, stars, _level < 2,
                 "Bạn đã sắp xếp xong dãy số!",
                 ("Số nhóm đã ghép", _model.Merged.ToString()),
                 ("Số lượt chuyển", _model.Moves.ToString()),

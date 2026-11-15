@@ -19,8 +19,10 @@ namespace AlgoVenture.Features.Learning
         private readonly bool _companionOnSuccess;
         private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Value)> _rows = new();
         private int _rowCount;
+        private int[] _starThresholds;
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
+        internal void SetStarThresholds(int[] thresholds) => _starThresholds = thresholds;
         internal string Note
         {
             get => _note.text;
@@ -78,15 +80,28 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Show(string title, float elapsed, int stars, bool next, string metric = null, string note = null,
-            params (string Label, string Value)[] statistics)
+            params (string Label, string Value)[] statistics) =>
+            Render(title, elapsed, stars, next, stars > 0, metric, note, statistics);
+
+        internal void ShowScored(string title, float elapsed, int points, int fallbackStars, bool next,
+            string note = null, params (string Label, string Value)[] statistics)
+        {
+            int stars = fallbackStars;
+            if (_starThresholds != null)
+                stars = Array.FindLastIndex(_starThresholds, threshold => points >= threshold) + 1;
+            Render(title, elapsed, stars, next, true, $"{points} điểm", note, statistics);
+        }
+
+        private void Render(string title, float elapsed, int stars, bool next, bool completed, string metric,
+            string note, (string Label, string Value)[] statistics)
         {
             _title.text = title;
             int seconds = Mathf.FloorToInt(elapsed);
             _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
             _metric.text = metric ?? "";
             _note.text = note ?? "";
-            _fox.sprite = stars > 0 || !_encouraging ? _happy : _encouraging;
-            _fox.enabled = _fox.sprite && (stars == 0 || _companionOnSuccess);
+            _fox.sprite = completed || !_encouraging ? _happy : _encouraging;
+            _fox.enabled = _fox.sprite && (!completed || _companionOnSuccess);
             for (int i = 0; i < _stars.Length; i++)
                 _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
 
@@ -108,7 +123,7 @@ namespace AlgoVenture.Features.Learning
                 row.Value.text = statistics[i].Value;
             }
 
-            Label(_retry).text = stars > 0 ? "Chơi lại" : "Thử lại";
+            Label(_retry).text = completed ? "Chơi lại" : "Thử lại";
             _next.gameObject.SetActive(next);
             _next.interactable = true;
             _overlay.gameObject.SetActive(true);

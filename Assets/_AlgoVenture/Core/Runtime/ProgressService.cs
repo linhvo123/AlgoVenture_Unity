@@ -182,6 +182,9 @@ namespace AlgoVenture.Core
                 {
                     changed |= !_lessonRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
                         rule.Name != previous.Name || rule.Difficulty != previous.Difficulty ||
+                        rule.TimeLimit != previous.TimeLimit || rule.HintsAllowed != previous.HintsAllowed ||
+                        !System.Linq.Enumerable.SequenceEqual(rule.StarThresholds ?? Array.Empty<int>(),
+                            previous.StarThresholds ?? Array.Empty<int>()) ||
                         !System.Linq.Enumerable.SequenceEqual(rule.Prerequisites ?? Array.Empty<string>(),
                             previous.Prerequisites ?? Array.Empty<string>());
                 }
@@ -200,13 +203,16 @@ namespace AlgoVenture.Core
             _ => fallback
         };
 
-        public float LessonTimeLimit(string id, float fallback) => LessonDifficulty(id, -1) switch
-        {
-            0 => fallback,
-            1 => fallback * .8f,
-            2 => fallback * .6f,
-            _ => fallback
-        };
+        public int LessonStartingDifficulty(string id, int nextLevel) => Math.Max(nextLevel, LessonDifficulty(id, nextLevel));
+
+        public int LessonTimeLimit(string id, int fallback) =>
+            _lessonRules?.GetValueOrDefault(id)?.TimeLimit is int limit && limit is >= 10 and <= 86400 ? limit : fallback;
+
+        public bool LessonHintsAllowed(string id) => _lessonRules?.GetValueOrDefault(id)?.HintsAllowed ?? true;
+
+        public int[] LessonStarThresholds(string id) =>
+            _lessonRules?.GetValueOrDefault(id)?.StarThresholds is { Length: 3 } points &&
+            points[0] > 0 && points[0] < points[1] && points[1] < points[2] ? (int[])points.Clone() : null;
 
         public bool LessonPublished(string id) => _lessonRules == null || _lessonRules.GetValueOrDefault(id)?.Published == true;
 

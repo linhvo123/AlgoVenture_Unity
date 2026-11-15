@@ -56,6 +56,8 @@ namespace AlgoVenture.Features.Learning
             _dropAudio = Resources.Load<AudioClip>("Quick/sfx-drop");
             Build(happy, encouraging, back);
             _title.text = request.Title;
+            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             if (request.Mode == LearningMode.Demo)
@@ -65,7 +67,7 @@ namespace AlgoVenture.Features.Learning
                 _model = Frame.Board;
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonDifficulty("quick", _services.Progress.NextQuickLevel));
+            else StartChallenge(services.Progress.LessonStartingDifficulty("quick", _services.Progress.NextQuickLevel));
         }
 
         private void StartChallenge(int level) =>

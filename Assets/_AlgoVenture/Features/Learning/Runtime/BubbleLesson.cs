@@ -13,6 +13,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class BubbleLesson : MonoBehaviour
     {
+        private int _configuredTimeLimit = 300;
         private float _timeLimit = 300;
         private string _assignmentId;
         private PracticeExercise _practice;
@@ -72,10 +73,11 @@ namespace AlgoVenture.Features.Learning
                 _sounds.Add(cue, Resources.Load<AudioClip>("Bubble/sfx-" + cue));
             Build(back);
             _title.text = request.Title;
+            _configuredTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _services.Progress.Changed += RenderLevelMarks;
             if (_services.Account != null) _services.Account.SyncChanged += RenderAccountResult;
             if (request.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(services.Progress.LessonDifficulty("bubble", services.Progress.NextBubbleLevel));
+            else StartChallenge(services.Progress.LessonStartingDifficulty("bubble", services.Progress.NextBubbleLevel));
         }
 
         private void Build(Action back)
@@ -175,6 +177,7 @@ namespace AlgoVenture.Features.Learning
             _demo = false;
             _level = level;
             _elapsed = 0;
+            _timeLimit = _configuredTimeLimit;
             _reportAccountWin = false;
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
@@ -210,8 +213,8 @@ namespace AlgoVenture.Features.Learning
             if (_assignmentId != null && challenge != null)
             {
                 _level = challenge.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
-                _timeLimit = challenge.TimeLimitSeconds ?? 300;
             }
+            if (challenge != null) _timeLimit = challenge.TimeLimitSeconds ?? 300;
             _waitingForChallenge = false;
             _challengeStatus.gameObject.SetActive(false);
             if (_practice != null) _level = _practice.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
@@ -223,6 +226,7 @@ namespace AlgoVenture.Features.Learning
             {
                 _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _level, input);
                 _attempt.OwnerUserId = _services.Account.AccountId;
+                _attempt.Log.TimeLimitSeconds = (int)_timeLimit;
                 if (_assignmentId != null)
                 {
                     _attempt.Log.AssignmentId = _assignmentId;
@@ -765,7 +769,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowResult()
         {
-            int stars = _timedOut ? 0 : _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            int stars = _timedOut ? 0 : _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", _elapsed, stars,
                 !_timedOut && _assignmentId == null && _practice == null && _level < 2, "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
                 ("Bước đã thực hiện", _model.Steps.ToString()),

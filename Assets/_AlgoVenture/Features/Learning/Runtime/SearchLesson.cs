@@ -19,7 +19,7 @@ namespace AlgoVenture.Features.Learning
         private ApplicationServices _services;
         private IAccountGame _account;
         private string _assignmentId;
-        private const float TimeLimit = 300;
+        private float _timeLimit = 300;
         private SearchKind _kind;
         private SearchRound _round;
         private IReadOnlyList<SearchDemoFrame> _frames;
@@ -73,10 +73,12 @@ namespace AlgoVenture.Features.Learning
             _keep = Resources.Load<AudioClip>("Bubble/sfx-keep");
             _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _wave = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
+            _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             Build(launch.Title);
+            _result.SetStarThresholds(services.Progress.LessonStarThresholds(launch.LessonId));
             if (_account != null) _account.SyncChanged += RenderSync;
             if (launch.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(services.Progress.LessonDifficulty(_kind == SearchKind.Linear ? "linear" : "binary", _services.Progress.NextSearchLevel(_kind)));
+            else StartChallenge(services.Progress.LessonStartingDifficulty(launch.LessonId, _services.Progress.NextSearchLevel(_kind)));
         }
 
         private void StartDemo()
@@ -186,9 +188,9 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             if (_timeout) return;
-            _elapsed = Mathf.Min(TimeLimit, _elapsed + dt);
+            _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
             RenderClock();
-            if (_elapsed >= TimeLimit)
+            if (_elapsed >= _timeLimit)
             {
                 _timeout = true;
                 _telemetry.End("timed_out");

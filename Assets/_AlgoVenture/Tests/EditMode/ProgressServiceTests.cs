@@ -87,13 +87,20 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void LessonConfigurationChangesNamesAndDifficulty()
+        public void LessonConfigurationKeepsTheExactTimerIndependentOfDifficulty()
         {
             var progress = new ProgressService(new Store());
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "queue-peek", Name = "Queue Lab", Difficulty = "Medium", Published = true } });
+            progress.ApplyLessonRules(new[] { new SearchLessonRule {
+                Id = "queue-peek", Name = "Queue Lab", Difficulty = "Medium", Published = true, TimeLimit = 137,
+                StarThresholds = new[] { 110, 220, 330 }, HintsAllowed = false
+            } });
             Assert.That(progress.LessonName("queue-peek", "Queue"), Is.EqualTo("Queue Lab"));
             Assert.That(progress.LessonDifficulty("queue-peek", 0), Is.EqualTo(1));
-            Assert.That(progress.LessonTimeLimit("queue-peek", 300), Is.EqualTo(240f));
+            Assert.That(progress.LessonStartingDifficulty("queue-peek", 0), Is.EqualTo(1));
+            Assert.That(progress.LessonStartingDifficulty("queue-peek", 2), Is.EqualTo(2));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300), Is.EqualTo(137));
+            Assert.That(progress.LessonStarThresholds("queue-peek"), Is.EqualTo(new[] { 110, 220, 330 }));
+            Assert.That(progress.LessonHintsAllowed("queue-peek"), Is.False);
         }
 
         [Test]

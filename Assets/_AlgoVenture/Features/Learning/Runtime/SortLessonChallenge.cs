@@ -11,13 +11,14 @@ namespace AlgoVenture.Features.Learning
         internal string Status { get; private set; }
         internal string AssignmentId { get; set; }
         internal int TimeLimit { get; private set; } = 300;
+        internal int DefaultTimeLimit { get; set; } = 300;
         internal List<GameplayAction> Actions { get; } = new();
 
         internal async void Start(IAccountGame account, string lesson, int level, Func<int, int[]> localInput,
             Action<int, int[], Guid> begin, Action renderStatus)
         {
             if (_request != null) return;
-            TimeLimit = 300;
+            TimeLimit = DefaultTimeLimit;
             if (account?.IsSignedIn != true || (level < 2 && AssignmentId == null))
             {
                 Status = null;

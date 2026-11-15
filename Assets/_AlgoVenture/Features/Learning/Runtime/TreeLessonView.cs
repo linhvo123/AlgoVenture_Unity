@@ -210,7 +210,13 @@ namespace AlgoVenture.Features.Learning
             return disc;
         }
 
-        internal void Layout(Vector2 available, bool demo, int round, string roundTitle)
+        internal void Configure(string title, int[] thresholds)
+        {
+            _title.text = title;
+            _result.SetStarThresholds(thresholds);
+        }
+
+        internal void Layout(Vector2 available, bool demo, int round)
         {
             if (available.x <= 0 || available.y <= 0) return;
             _demo = demo;
@@ -220,15 +226,7 @@ namespace AlgoVenture.Features.Learning
             _narrow = _width <= 650;
             _shortScreen = _height <= 500;
             _result.Layout();
-            _title.text = !demo && _lesson.Traversal ? roundTitle.Split('·')[0].Trim() : _lesson.Kind switch
-            {
-                TreeLessonKind.Basics => "Tree Basics",
-                TreeLessonKind.Dfs => "Tree DFS",
-                TreeLessonKind.Bfs => "Tree BFS",
-                TreeLessonKind.Search => "BST Search",
-                TreeLessonKind.Insert => "BST Insertion",
-                _ => "BST Deletion"
-            };
+
             if (demo)
             {
                 _headerBottom = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear);
@@ -1252,9 +1250,9 @@ namespace AlgoVenture.Features.Learning
         internal void ShowResult(string title, float elapsed, int score, int mistakes, int stars, bool next, int round, int visited, string note)
         {
             if (stars == 0) _result.Show(title, elapsed, 0, false, note: note);
-            else if (_lesson.Traversal) _result.Show(title, elapsed, stars, next, $"{score} điểm", note,
+            else if (_lesson.Traversal) _result.ShowScored(title, elapsed, score, stars, next, note,
                 ("Nút đã duyệt", visited.ToString()), ("Lần khám phá lại", mistakes.ToString()));
-            else _result.Show(title, elapsed, stars, next, $"{score} điểm", note,
+            else _result.ShowScored(title, elapsed, score, stars, next, note,
                 ("Chặng hoàn thành", round.ToString()), ("Lần thử sai", mistakes.ToString()));
             StageInput();
         }

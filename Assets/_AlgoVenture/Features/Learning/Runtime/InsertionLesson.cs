@@ -23,6 +23,7 @@ namespace AlgoVenture.Features.Learning
         private readonly bool[] _green = new bool[8];
         private BubbleLessonView _view;
         private ProgressService _progress;
+        private bool _hintsAllowed = true;
         private IAccountGame _account;
         private IAudioService _gameAudio;
         private AudioSource _audio;
@@ -53,7 +54,10 @@ namespace AlgoVenture.Features.Learning
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, foxHappy, foxEncouraging, back);
             _title.text = request.Title;
+            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
+            _hintsAllowed = services.Progress.LessonHintsAllowed(request.LessonId);
             if (_account != null) _account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
             if (request.Mode == LearningMode.Demo)
@@ -64,7 +68,7 @@ namespace AlgoVenture.Features.Learning
                 Layout();
                 ShowFrame(0, false);
             }
-            else StartChallenge(services.Progress.LessonDifficulty("insertion", _progress.NextInsertionLevel));
+            else StartChallenge(services.Progress.LessonStartingDifficulty("insertion", _progress.NextInsertionLevel));
         }
 
         private void StartChallenge(int level) =>
@@ -235,7 +239,7 @@ namespace AlgoVenture.Features.Learning
                 _mistakes++;
                 _wrong = id;
                 _errorTime = .55f;
-                _feedback.text = "Chưa đúng. " + HintText();
+                _feedback.text = _hintsAllowed ? "Chưa đúng. " + HintText() : "Chưa đúng. Thử lại nhé.";
                 Sound("retry");
             }
             else if (outcome != InsertionMoveResult.Ignored)
