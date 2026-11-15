@@ -5,7 +5,7 @@ using AlgoVenture.Core;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountVerification
+    public sealed partial class GameAccountService : IAccountVerification, IAccountPasswordChange
     {
         public async Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation) =>
             ValidateChallenge(await PostVerificationAsync<EmailChallenge>("/registrations", new { email }, cancellation));
@@ -36,6 +36,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation)
         {
             await PostVerificationAsync<object>("/password-resets", new { token, newPassword }, cancellation);
+        }
+
+        public async Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để đổi mật khẩu.");
+            await SendAsync<object>("POST", "/auth/change-password", session, new { currentPassword, newPassword }, cancellation);
         }
 
         private async Task<T> PostVerificationAsync<T>(string path, object body, CancellationToken cancellation)

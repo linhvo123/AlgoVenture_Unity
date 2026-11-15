@@ -33,6 +33,8 @@ namespace AlgoVenture.Features.WorldMap
         private ScrollRect _scroll;
         private ProfileAvatarView _avatar;
         private Button _back, _settings, _account, _photo, _edit, _save, _cancel, _next;
+        private Button _changePassword;
+        private ChangePasswordDialog _passwordDialog;
         private TMP_InputField _nameInput;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
         private RectTransform _nameEditor, _track, _nextCard, _badgeDetailCard;
@@ -154,6 +156,7 @@ namespace AlgoVenture.Features.WorldMap
             _streak = Text(_identity, _heading, "", 14);
             _streak.color = new Color32(149, 80, 46, 255);
             BuildNameEditor();
+            _changePassword = LabelButton(_identity, "Change password", "Đổi mật khẩu", Pale, OpenPasswordDialog);
 
             _journey = Rect(_content, "Learning progress");
             _progressTitle = Text(_journey, _heading, "Tiến trình", 22, TextAlignmentOptions.MidlineLeft);
@@ -310,13 +313,14 @@ namespace AlgoVenture.Features.WorldMap
             Box(_notice.rectTransform, inset, height - 47, inner, 40);
             _notice.fontSize = compact ? 13 : 15;
 
-            float contentHeight = compact ? 666 : 474;
+            float passwordSpace = CanChangePassword ? 38 : 0;
+            float contentHeight = (compact ? 666 : 474) + passwordSpace;
             Box(_content, 0, 0, inner, contentHeight);
             _scroll.vertical = bodyHeight < contentHeight;
             LayoutIdentity(compact, inner);
             float column = compact ? inner : inner - 306;
-            Box(_journey, compact ? 0 : 306, compact ? 185 : 0, column, 250);
-            Box(_collection, compact ? 0 : 306, compact ? 446 : 254, column, 220);
+            Box(_journey, compact ? 0 : 306, compact ? 185 + passwordSpace : 0, column, 250);
+            Box(_collection, compact ? 0 : 306, compact ? 446 + passwordSpace : 254, column, 220);
             LayoutProgress(compact, column);
             LayoutBadges(compact, column);
         }
@@ -324,7 +328,7 @@ namespace AlgoVenture.Features.WorldMap
         private void LayoutIdentity(bool compact, float inner)
         {
             float width = compact ? inner : 280;
-            Box(_identity, 0, 0, width, compact ? 171 : 474);
+            Box(_identity, 0, 0, width, (compact ? 171 : 474) + (CanChangePassword ? 38 : 0));
             Box(_avatarFrame, compact ? 12 : 45, compact ? 29 : 86, compact ? 104 : 190, compact ? 104 : 190);
             Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, 42, 42);
             float x = compact ? 127 : 16;
@@ -342,6 +346,7 @@ namespace AlgoVenture.Features.WorldMap
             _medalCount.fontSize = _topicCount.fontSize = compact ? 10 : 12;
             Box(_streak.rectTransform, x, compact ? 126 : 427, available, 30);
             _streak.fontSize = compact ? 12 : 15;
+            Box((RectTransform)_changePassword.transform, (width - 160) / 2, compact ? 161 : 458, 160, 38);
         }
 
         private void LayoutName()
@@ -522,6 +527,24 @@ namespace AlgoVenture.Features.WorldMap
 
         private async void OpenAccount() => await RunAsync("Đang mở tài khoản…", _accountAction);
 
+        private bool CanChangePassword =>
+            _services.Account?.IsSignedIn == true && _services.Authentication is IAccountPasswordChange;
+
+        private void OpenPasswordDialog()
+        {
+            if (_busy || !CanChangePassword || _services.Authentication is not IAccountPasswordChange account) return;
+            if (!_passwordDialog)
+                _passwordDialog = ChangePasswordDialog.Create(_host, _heading, _bodyFont, account, ReturnToLoginAfterPasswordChange);
+            _passwordDialog.Show();
+        }
+
+        private Task ReturnToLoginAfterPasswordChange()
+        {
+            const string notice = "Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.";
+            _services.RequestLogin(notice);
+            return RunAsync(notice, _accountAction);
+        }
+
         private async void Continue()
         {
             var next = _nextLesson;
@@ -559,6 +582,8 @@ namespace AlgoVenture.Features.WorldMap
             _back.interactable = _account.interactable = _photo.interactable = _edit.interactable =
                 _save.interactable = _cancel.interactable = !_busy;
             _nameInput.interactable = !_busy;
+            _changePassword.gameObject.SetActive(CanChangePassword);
+            _changePassword.interactable = !_busy;
             _next.interactable = !_busy && _nextLesson != null;
         }
 

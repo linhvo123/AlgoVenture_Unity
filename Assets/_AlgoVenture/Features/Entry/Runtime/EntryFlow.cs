@@ -52,7 +52,6 @@ namespace AlgoVenture.Features.Entry
             {
                 _verification = AccountVerificationView.Create((RectTransform)transform, guestMessage.font, services,
                     verification, FinishVerification);
-                login.AddActions(("Quên mật khẩu?", () => _verification.OpenReset(login.Email)));
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             settings.AddCornerButton((RectTransform)transform);
