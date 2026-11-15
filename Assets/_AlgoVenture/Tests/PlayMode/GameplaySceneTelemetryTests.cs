@@ -177,7 +177,7 @@ namespace AlgoVenture.Tests
             public PlayerProfile Profile => null;
             public event Action SyncChanged { add { } remove { } }
             public event Action ProfileChanged { add { } remove { } }
-            public event Action<string> AccountDeactivated { add { } remove { } }
+            public event Action<string> SessionInvalidated { add { } remove { } }
             public bool FeatureEnabled(string id) => true;
             public Task RefreshSettingsAsync(CancellationToken cancellation) => Task.CompletedTask;
             public Task<AuthSession> LoginAsync(string email, string password, CancellationToken cancellation) => throw new NotSupportedException();

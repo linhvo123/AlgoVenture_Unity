@@ -5,7 +5,7 @@ using AlgoVenture.Core;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountVerification, IAccountPasswordChange
+    public sealed partial class GameAccountService : IAccountVerification, IAccountPasswordChange, IAccountUsername
     {
         public async Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation) =>
             ValidateChallenge(await PostVerificationAsync<EmailChallenge>("/registrations", new { email }, cancellation));
@@ -13,9 +13,9 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<EmailChallenge> ResendRegistrationAsync(Guid id, CancellationToken cancellation) =>
             ValidateChallenge(await PostVerificationAsync<EmailChallenge>($"/registrations/{id:D}/resend", null, cancellation));
 
-        public async Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation)
+        public async Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation, string username = null)
         {
-            await PostVerificationAsync<object>("/registrations/verify", new { registrationId = id, otp, fullName, password }, cancellation);
+            await PostVerificationAsync<object>("/registrations/verify", new { registrationId = id, otp, fullName, password, username }, cancellation);
         }
 
         public async Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation)
@@ -44,6 +44,18 @@ namespace AlgoVenture.Infrastructure.Authentication
             await SendAsync<object>("POST", "/auth/change-password", session, new { currentPassword, newPassword }, cancellation);
         }
 
+        public async Task<string> GetUsernameAsync(CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để xem tên đăng nhập.");
+            return (await SendAsync<UsernameResponse>("GET", "/auth/username", session, null, cancellation)).Username;
+        }
+
+        public async Task<string> ChangeUsernameAsync(string username, CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để đổi tên đăng nhập.");
+            return (await SendAsync<UsernameResponse>("PUT", "/auth/username", session, new { username }, cancellation)).Username;
+        }
+
         private async Task<T> PostVerificationAsync<T>(string path, object body, CancellationToken cancellation)
         {
             // These shared account endpoints use Spring's CSRF cookie/header pair. Game JWTs stay on /api/game.
@@ -63,6 +75,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         private sealed class VerificationNotice { public string Message { get; set; } }
+        private sealed class UsernameResponse { public string Username { get; set; } }
 
         private sealed class CsrfResponse
         {

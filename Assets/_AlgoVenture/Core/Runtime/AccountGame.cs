@@ -18,7 +18,7 @@ namespace AlgoVenture.Core
         PlayerProfile Profile { get; }
         event Action SyncChanged;
         event Action ProfileChanged;
-        event Action<string> AccountDeactivated;
+        event Action<string> SessionInvalidated;
         Task<ProgressService> OpenAsync(AuthSession session, CancellationToken cancellation);
         Task CloseAsync();
         Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null);

@@ -34,6 +34,8 @@ namespace AlgoVenture.Features.WorldMap
         private ProfileAvatarView _avatar;
         private Button _back, _settings, _account, _photo, _edit, _save, _cancel, _next;
         private Button _changePassword;
+        private Button _changeUsername;
+        private UsernameDialog _usernameDialog;
         private ChangePasswordDialog _passwordDialog;
         private TMP_InputField _nameInput;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
@@ -157,6 +159,7 @@ namespace AlgoVenture.Features.WorldMap
             _streak.color = new Color32(149, 80, 46, 255);
             BuildNameEditor();
             _changePassword = LabelButton(_identity, "Change password", "Đổi mật khẩu", Pale, OpenPasswordDialog);
+            _changeUsername = LabelButton(_identity, "Change username", "Tên đăng nhập", Pale, OpenUsernameDialog);
 
             _journey = Rect(_content, "Learning progress");
             _progressTitle = Text(_journey, _heading, "Tiến trình", 22, TextAlignmentOptions.MidlineLeft);
@@ -313,7 +316,7 @@ namespace AlgoVenture.Features.WorldMap
             Box(_notice.rectTransform, inset, height - 47, inner, 40);
             _notice.fontSize = compact ? 13 : 15;
 
-            float passwordSpace = CanChangePassword ? 38 : 0;
+            float passwordSpace = CanChangePassword || CanChangeUsername ? 38 : 0;
             float contentHeight = (compact ? 666 : 474) + passwordSpace;
             Box(_content, 0, 0, inner, contentHeight);
             _scroll.vertical = bodyHeight < contentHeight;
@@ -328,7 +331,7 @@ namespace AlgoVenture.Features.WorldMap
         private void LayoutIdentity(bool compact, float inner)
         {
             float width = compact ? inner : 280;
-            Box(_identity, 0, 0, width, (compact ? 171 : 474) + (CanChangePassword ? 38 : 0));
+            Box(_identity, 0, 0, width, (compact ? 171 : 474) + (CanChangePassword || CanChangeUsername ? 38 : 0));
             Box(_avatarFrame, compact ? 12 : 45, compact ? 29 : 86, compact ? 104 : 190, compact ? 104 : 190);
             Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, 42, 42);
             float x = compact ? 127 : 16;
@@ -346,7 +349,13 @@ namespace AlgoVenture.Features.WorldMap
             _medalCount.fontSize = _topicCount.fontSize = compact ? 10 : 12;
             Box(_streak.rectTransform, x, compact ? 126 : 427, available, 30);
             _streak.fontSize = compact ? 12 : 15;
-            Box((RectTransform)_changePassword.transform, (width - 160) / 2, compact ? 161 : 458, 160, 38);
+            float yActions = compact ? 161 : 458;
+            bool both = CanChangePassword && CanChangeUsername;
+            float actionWidth = both ? Mathf.Min(124, (width - 22) / 2) : 160;
+            float actionStart = both ? (width - (actionWidth * 2 + 8)) / 2 : (width - actionWidth) / 2;
+            Box((RectTransform)_changePassword.transform, actionStart, yActions, actionWidth, 38);
+            Box((RectTransform)_changeUsername.transform, both ? actionStart + actionWidth + 8 : actionStart,
+                yActions, actionWidth, 38);
         }
 
         private void LayoutName()
@@ -530,6 +539,17 @@ namespace AlgoVenture.Features.WorldMap
         private bool CanChangePassword =>
             _services.Account?.IsSignedIn == true && _services.Authentication is IAccountPasswordChange;
 
+        private bool CanChangeUsername =>
+            _services.Account?.IsSignedIn == true && _services.Authentication is IAccountUsername;
+
+        private void OpenUsernameDialog()
+        {
+            if (_busy || !CanChangeUsername || _services.Authentication is not IAccountUsername account) return;
+            if (!_usernameDialog)
+                _usernameDialog = UsernameDialog.Create(_host, _heading, _bodyFont, account);
+            _usernameDialog.Show();
+        }
+
         private void OpenPasswordDialog()
         {
             if (_busy || !CanChangePassword || _services.Authentication is not IAccountPasswordChange account) return;
@@ -584,6 +604,8 @@ namespace AlgoVenture.Features.WorldMap
             _nameInput.interactable = !_busy;
             _changePassword.gameObject.SetActive(CanChangePassword);
             _changePassword.interactable = !_busy;
+            _changeUsername.gameObject.SetActive(CanChangeUsername);
+            _changeUsername.interactable = !_busy;
             _next.interactable = !_busy && _nextLesson != null;
         }
 

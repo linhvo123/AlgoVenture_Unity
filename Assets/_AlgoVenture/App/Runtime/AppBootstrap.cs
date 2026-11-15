@@ -21,7 +21,7 @@ namespace AlgoVenture.App
         private string _failure;
         private float _nextAccountSync;
         private bool _refreshing;
-        private string _deactivatedNotice;
+        private string _invalidatedSessionNotice;
         private string _revocationOverlay;
         private float _previousTimeScale;
         private float _returnToLoginAt;
@@ -56,7 +56,7 @@ namespace AlgoVenture.App
                 var account = new GameAccountService(config.gameApiBaseUrl, Application.persistentDataPath);
                 account.RestoreConfiguration(progress);
                 GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
-                account.AccountDeactivated += AccountDeactivated;
+                account.SessionInvalidated += SessionInvalidated;
                 _services = new ApplicationServices(progress, new SceneNavigator(scenes), account, audioService);
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 await _services.Navigation.NavigateAsync(AppScene.Entry);
@@ -75,10 +75,10 @@ namespace AlgoVenture.App
                     if (component is ISceneEntryPoint entryPoint) entryPoint.Initialize(_services);
         }
 
-        private void AccountDeactivated(string message)
+        private void SessionInvalidated(string message)
         {
             if (_revocationOverlay != null) return;
-            _deactivatedNotice = _revocationOverlay = message;
+            _invalidatedSessionNotice = _revocationOverlay = message;
             _returnToLoginAt = Time.unscaledTime + .8f;
             _previousTimeScale = Time.timeScale;
             Time.timeScale = 0;
@@ -91,7 +91,7 @@ namespace AlgoVenture.App
         private void Update()
         {
             if (_services == null || _services.Navigation.IsLoading) return;
-            if (_deactivatedNotice != null)
+            if (_invalidatedSessionNotice != null)
             {
                 if (Time.unscaledTime >= _returnToLoginAt) ReturnToLogin();
                 return;
@@ -101,8 +101,8 @@ namespace AlgoVenture.App
 
         private async void ReturnToLogin()
         {
-            string notice = _deactivatedNotice;
-            _deactivatedNotice = null;
+            string notice = _invalidatedSessionNotice;
+            _invalidatedSessionNotice = null;
             try
             {
                 _ = _services.SignOutAsync();
@@ -169,7 +169,7 @@ namespace AlgoVenture.App
         {
             if (_current != this) return;
             SceneManager.sceneLoaded -= OnSceneLoaded;
-            if (_services?.Account != null) _services.Account.AccountDeactivated -= AccountDeactivated;
+            if (_services?.Account != null) _services.Account.SessionInvalidated -= SessionInvalidated;
             if (_revocationOverlay != null) Time.timeScale = _previousTimeScale;
             _current = null;
         }

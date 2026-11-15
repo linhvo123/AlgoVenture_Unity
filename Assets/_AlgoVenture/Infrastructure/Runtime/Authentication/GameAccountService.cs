@@ -45,7 +45,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public PlayerProfile Profile { get; private set; }
         public event Action SyncChanged;
         public event Action ProfileChanged;
-        public event Action<string> AccountDeactivated;
+        public event Action<string> SessionInvalidated;
 
         public GameAccountService(string apiBase, string saveRoot)
         {
@@ -56,8 +56,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             _configurationCache = Path.Combine(_saveRoot, "configuration", key);
         }
 
-        public Task<AuthSession> LoginAsync(string email, string password, CancellationToken cancellation) =>
-            AuthenticateAsync("/auth/login", new { email, password }, cancellation);
+        public Task<AuthSession> LoginAsync(string identifier, string password, CancellationToken cancellation)
+        {
+            string value = identifier.Trim();
+            object credentials = value.Contains("@") ? new { email = value, password } : new { username = value, password };
+            return AuthenticateAsync("/auth/login", credentials, cancellation);
+        }
 
         public Task<AuthSession> RegisterAsync(string name, string email, string password, CancellationToken cancellation) =>
             AuthenticateAsync("/auth/register", new { email, password, fullName = name }, cancellation);
@@ -71,7 +75,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 string message = error.StatusCode switch
                 {
                     400 => "Thông tin chưa hợp lệ. Kiểm tra các trường và thử lại.",
-                    401 when path == "/auth/login" => "Email hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.",
+                    401 when path == "/auth/login" => "Email, tên đăng nhập hoặc mật khẩu không đúng, hoặc tài khoản đã bị khóa.",
                     401 => "Phiên đăng nhập đã hết hạn.",
                     403 => "Tài khoản không có quyền truy cập game hoặc đã bị khóa.",
                     409 => "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
@@ -80,6 +84,11 @@ namespace AlgoVenture.Infrastructure.Authentication
                 };
                 throw new GameServiceException(message, error.StatusCode);
             }
+            return ReadSession(response);
+        }
+
+        private static AuthSession ReadSession(AuthResponse response)
+        {
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             if (!TryNormalizeUserId(response.UserId, out string userId) || string.IsNullOrWhiteSpace(response.FullName) ||
                 string.IsNullOrWhiteSpace(response.Token) || response.TokenType != "Bearer" ||
@@ -731,12 +740,18 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private bool RequiresSignIn()
         {
-            if (!_reauthenticate && _session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
-            {
-                _reauthenticate = true;
-                SetStatus(SignInAgain);
-            }
+            var session = _session;
+            if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+                InvalidateSession(session, SignInAgain);
             return _reauthenticate;
+        }
+
+        private void InvalidateSession(AuthSession session, string message)
+        {
+            if (!ReferenceEquals(_session, session) || _reauthenticate) return;
+            _reauthenticate = true;
+            SetStatus(message);
+            SessionInvalidated?.Invoke(message);
         }
 
         private static void ApplyState(ProgressService progress, GameState state)
@@ -788,7 +803,10 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             cancellation.ThrowIfCancellationRequested();
             if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                InvalidateSession(session, SignInAgain);
                 throw new GameServiceException(SignInAgain, 401);
+            }
             if (!Uri.TryCreate(_apiBase, UriKind.Absolute, out var address) ||
                 (address.Scheme != Uri.UriSchemeHttps &&
                     !(address.Scheme == Uri.UriSchemeHttp && (Application.isEditor || Debug.isDebugBuild))) ||
@@ -821,16 +839,11 @@ namespace AlgoVenture.Infrastructure.Authentication
                 try { error = JsonConvert.DeserializeObject<ApiError>(request.downloadHandler.text, Json); }
                 catch (JsonException) { }
                 string message = error?.Message;
-                if (session != null && (request.responseCode == 401 || request.responseCode == 403))
+                bool accountLocked = GameServiceException.IsAccountLock(error?.Code);
+                if (session != null && (request.responseCode == 401 || (request.responseCode == 403 && accountLocked)))
                 {
-                    bool deactivated = GameServiceException.IsAccountLock(error?.Code);
-                    if (!deactivated) message = SignInAgain;
-                    if (ReferenceEquals(_session, session))
-                    {
-                        _reauthenticate = true;
-                        SetStatus(message);
-                        if (deactivated) AccountDeactivated?.Invoke(message);
-                    }
+                    message = accountLocked ? message ?? SignInAgain : SignInAgain;
+                    InvalidateSession(session, message);
                 }
                 throw new GameServiceException(message ?? (request.responseCode == 0
                     ? "Không kết nối được máy chủ. Hãy kiểm tra kết nối và thử lại."
@@ -855,6 +868,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string TokenType { get; set; }
             public long ExpiresIn { get; set; }
             public long? ExpiresAt { get; set; }
+            public string Email { get; set; }
+            public string OnboardingToken { get; set; }
+            public DateTimeOffset? OnboardingExpiresAt { get; set; }
         }
 
         private sealed class GameState
