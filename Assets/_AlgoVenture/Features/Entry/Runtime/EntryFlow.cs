@@ -59,6 +59,7 @@ namespace AlgoVenture.Features.Entry
             var actions = new List<(string Label, Action Run, string Icon)>();
             if (services.Authentication is IAccountVerification verification)
             {
+<<<<<<< Updated upstream
                 _verification = AccountVerificationView.Create((RectTransform)transform, guestMessage.font, services,
                     verification, FinishVerification);
                 actions.Add(("Quên mật khẩu?", () => _verification.OpenReset(login.Email.Contains("@") ? login.Email : ""), null));
@@ -78,6 +79,10 @@ namespace AlgoVenture.Features.Entry
                     _googleButton = buttons[^1];
                     _googleButton.gameObject.SetActive(false);
                 }
+=======
+                _verification = AccountVerificationView.Create((RectTransform)login.transform,
+                    heading ? heading.font : guestMessage.font, guestMessage.font, services, verification, FinishVerification);
+>>>>>>> Stashed changes
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             settings.AddCornerButton((RectTransform)transform);
@@ -147,7 +152,7 @@ namespace AlgoVenture.Features.Entry
         }
         private void ShowRegister()
         {
-            if (_busy) return;
+            if (_busy || _services.Account?.IsSignedIn == true) return;
             if (!_verification) { Show("register"); return; }
             ShowLogin();
             _verification.OpenRegistration();
@@ -163,7 +168,7 @@ namespace AlgoVenture.Features.Entry
         {
             bool signedIn = _services.Account?.IsSignedIn == true;
             if (_loginButtonText) _loginButtonText.text = signedIn ? "Đăng xuất" : _loginLabel;
-            registerButton.interactable = !signedIn;
+            registerButton.gameObject.SetActive(!signedIn);
             var label = play.GetComponentInChildren<TMP_Text>();
             if (label)
             {
