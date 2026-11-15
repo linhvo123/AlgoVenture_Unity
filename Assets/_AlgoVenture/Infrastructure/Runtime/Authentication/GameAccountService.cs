@@ -636,6 +636,9 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
             SendClassroomAsync<LearnerClassroom[]>(ClassroomSession(), "GET", "/classes", null, cancellation);
 
+        public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) =>
+            SendClassroomAsync<LearnerClassroom>(ClassroomSession(), "POST", "/classes/join", new { code }, cancellation);
+
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
             SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
 
