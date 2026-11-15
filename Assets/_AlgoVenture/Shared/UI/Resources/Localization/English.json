@@ -1063,6 +1063,22 @@
     {"source":"Bài giao đã lưu trữ.","text":"This assignment has been archived."},
     {"source":"Lớp học đã lưu trữ.","text":"This class has been archived."},
     {"source":"Bài giao đã quá hạn.","text":"This assignment is overdue."},
-    {"source":"Hãy đăng nhập để luyện tập.","text":"Sign in to practice."}
+    {"source":"Hãy đăng nhập để luyện tập.","text":"Sign in to practice."},
+    {"source": "Trắc nghiệm", "text": "Quiz"},
+    {"source": "Lớp hiện không có bài giao đang mở.", "text": "This class has no open assignments."},
+    {"source": "Bài trắc nghiệm chưa mở hoặc đã đóng.", "text": "This quiz is unavailable or has closed."},
+    {"source": "Dữ liệu bài trắc nghiệm không hợp lệ.", "text": "The quiz data is invalid."},
+    {"source": "Điểm: {0}% · Đúng {1}/{2} câu", "text": "Score: {0}% · {1}/{2} correct"},
+    {"source": "Thử nộp lại", "text": "Retry submission"},
+    {"source": "Xác nhận nộp bài trắc nghiệm?", "text": "Submit this quiz?"},
+    {"source": "Còn {0} câu chưa trả lời. Các câu này sẽ được tính sai.", "text": "{0} questions are unanswered and will be marked incorrect."},
+    {"source": "Quay lại làm bài", "text": "Continue answering"},
+    {"source": "Xác nhận nộp", "text": "Confirm submission"},
+    {"source": "Hạn nộp: {0}", "text": "Due: {0}"},
+    {"source": "Đã trả lời {0}/{1} câu", "text": "Answered {0}/{1} questions"},
+    {"source": "Nộp bài", "text": "Submit"},
+    {"source": "Đang nộp bài…", "text": "Submitting…"},
+    {"source": "Đã nộp bài trắc nghiệm.", "text": "Quiz submitted."},
+    {"source": "Không xác nhận được kết quả nộp bài. Vui lòng thử lại.", "text": "The submission could not be confirmed. Please try again."}
   ]
 }

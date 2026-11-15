@@ -573,15 +573,60 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
-            ReadClassroomAsync<LearnerClassroom[]>("/classes", cancellation);
+            SendClassroomAsync<LearnerClassroom[]>(ClassroomSession(), "GET", "/classes", null, cancellation);
 
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
-            ReadClassroomAsync<ClassroomAssignment[]>("/classes/" + Uri.EscapeDataString(classroomId) + "/assignments", cancellation);
+            SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
 
-        private async Task<T> ReadClassroomAsync<T>(string path, CancellationToken cancellation)
+        public async Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
+            CancellationToken cancellation)
+        {
+            var session = ClassroomSession();
+            var assignments = await SendClassroomAsync<ClassroomAssignment[]>(session, "GET",
+                ClassroomAssignmentsPath(classroomId), null, cancellation);
+            // The list of active assignments is authoritative. The detail endpoint can also return closed quizzes.
+            if (!assignments.Any(assignment => assignment != null && assignment.Id == quizId && assignment.IsUnarchivedQuiz))
+                throw QuizUnavailable();
+
+            var quiz = await SendClassroomAsync<ClassroomAssignment>(session, "GET", QuizPath(quizId), null, cancellation);
+            if (!quiz.IsUnarchivedQuiz || quiz.Id != quizId || quiz.ClassroomId != classroomId)
+                throw QuizUnavailable();
+            return quiz;
+        }
+
+        public async Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
+            CancellationToken cancellation)
+        {
+            if (submission == null) throw new ArgumentNullException(nameof(submission));
+            // Retrying the same ID may return the already saved result even if the quiz has since closed.
+            var result = await SendClassroomAsync<ClassroomQuizResult>(ClassroomSession(), "POST",
+                QuizPath(quizId) + "/attempts", submission, cancellation);
+            if (result.AssignmentId != quizId || string.IsNullOrEmpty(result.Id) || result.Total < 1 ||
+                result.CorrectCount < 0 || result.CorrectCount > result.Total || result.ScorePercent is < 0 or > 100)
+                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return result;
+        }
+
+        private static string ClassroomAssignmentsPath(string classroomId) =>
+            "/classes/" + Uri.EscapeDataString(classroomId) + "/assignments";
+
+        private static string QuizPath(string quizId) => "/assignments/" + Uri.EscapeDataString(quizId);
+
+        private static GameServiceException QuizUnavailable() =>
+            new GameServiceException("Bài trắc nghiệm chưa mở hoặc đã đóng.", 409);
+
+        private AuthSession ClassroomSession()
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để mở lớp học.", 401);
-            var result = await SendAsync<T>("GET", path, session, null, cancellation, "/api/learner");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            return session;
+        }
+
+        private async Task<T> SendClassroomAsync<T>(AuthSession session, string method, string path, object body,
+            CancellationToken cancellation)
+        {
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            var result = await SendAsync<T>(method, path, session, body, cancellation, "/api/learner");
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             return result;
         }
