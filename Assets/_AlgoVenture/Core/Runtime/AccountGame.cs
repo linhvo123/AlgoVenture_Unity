@@ -130,6 +130,8 @@ namespace AlgoVenture.Core
     {
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
+        public string Difficulty { get; set; } = "hard";
+        public int TimeLimitSeconds { get; set; } = 300;
     }
 
     public sealed class TreeWorkChallenge

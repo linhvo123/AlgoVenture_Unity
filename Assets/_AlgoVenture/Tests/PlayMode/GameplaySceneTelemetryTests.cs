@@ -58,6 +58,42 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator StackAssignmentsApplyIssuedDeckDifficultyAndTimer()
+        {
+            _listener = new GameObject("Stack assignment audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (var operation in new[] { CollectionOperation.Push, CollectionOperation.Pop, CollectionOperation.Peek })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var deck = new[] { -8, 12, 12 };
+                var account = new TestAccount { CollectionDeck = deck, CollectionDifficulty = "medium", CollectionTimeLimit = 45 };
+                var lesson = CollectionExercise.LessonId(operation);
+                string assignment = Guid.NewGuid().ToString("D");
+                var services = new ApplicationServices(new ProgressService(new MemoryProgress()), new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(lesson, lesson, LearningMode.Challenge, assignment);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == "CollectionLesson");
+                Assert.That(Field(controller, "_deck"), Is.EqualTo(deck));
+                Assert.That(Field(controller, "_level"), Is.EqualTo(1));
+                Assert.That(Field(controller, "_timeLimit"), Is.EqualTo(45));
+                Assert.That(account.Attempts.Values.Single().Log.Difficulty, Is.EqualTo("medium"));
+
+                Set(controller, "_focused", true);
+                Set(controller, "_elapsed", 45f);
+                yield return null;
+                Assert.That(account.Attempts.Values.Single().Log.Events.Last().Kind, Is.EqualTo("timed_out"));
+                Assert.That(account.CompletedAssignment, Is.Null);
+
+                Call(controller, "StartChallenge", 1);
+                var exercise = (CollectionExercise)Field(controller, "_state");
+                while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+                Assert.That(account.CompletedAssignment, Is.EqualTo(assignment));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator EverySignedInControllerCapturesActualInputAndSceneLeave()
         {
             var listener = _listener = new GameObject("Telemetry test audio listener", typeof(AudioListener));
@@ -166,6 +202,10 @@ namespace AlgoVenture.Tests
         private sealed class TestAccount : IAccountGame
         {
             public Guid Issued { get; } = Guid.NewGuid();
+            public int[] CollectionDeck { get; set; } = new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+            public string CollectionDifficulty { get; set; } = "hard";
+            public int CollectionTimeLimit { get; set; } = 300;
+            public string CompletedAssignment { get; private set; }
             public Dictionary<string, GameplayAttempt> Attempts { get; } = new();
             public BubbleAttempt Bubble { get; private set; }
             public bool IsSignedIn => true;
@@ -186,7 +226,10 @@ namespace AlgoVenture.Tests
             public Task CloseAsync() => Task.CompletedTask;
             public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) => Task.FromResult(new BubbleChallenge { ClientAttemptId = Issued.ToString(), Input = new[] { 4, 1, 3, 2, 5 }, Difficulty = "hard", TimeLimitSeconds = 300 });
             public Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, string assignmentId, CancellationToken cancellation) => Task.FromResult(new SearchChallenge { ClientAttemptId = Issued.ToString(), Input = new[] { 1, 2, 3, 4, 5, 6, 7 }, Target = 6 });
-            public Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId, CancellationToken cancellation) => Task.FromResult(new CollectionChallenge { ClientAttemptId = Issued.ToString(), Input = new[] { 1, 2, 3, 4, 5, 6, 7, 8 } });
+            public Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId, CancellationToken cancellation) => Task.FromResult(new CollectionChallenge
+            {
+                ClientAttemptId = Issued.ToString(), Input = CollectionDeck, Difficulty = CollectionDifficulty, TimeLimitSeconds = CollectionTimeLimit
+            });
             public Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) => Task.FromResult(new SortChallenge { ClientAttemptId = Issued.ToString(), Input = new[] { 4, 1, 3, 2, 5 }, Difficulty = "hard", TimeLimitSeconds = 300 });
             public Task<Guid> IssueLinkedRouteChallengeAsync(string lesson, int stage, string assignmentId, CancellationToken cancellation) => Task.FromResult(Issued);
             public Task<Guid> IssueTreeTraversalChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) => Task.FromResult(Issued);
@@ -205,7 +248,7 @@ namespace AlgoVenture.Tests
             }
             public void Queue(BubbleAttempt attempt) => Bubble = attempt;
             public void QueueGameplayAttempt(GameplayAttempt attempt) => Attempts[attempt.ClientAttemptId] = attempt;
-            public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null) { }
+            public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null) => CompletedAssignment = assignmentId;
             public Task SyncAsync(bool refresh = false) => Task.CompletedTask;
             public Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation) => Task.CompletedTask;
             public Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation) => Task.CompletedTask;

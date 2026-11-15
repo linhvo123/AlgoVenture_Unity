@@ -236,9 +236,15 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Input == null || challenge.Input.Length != 8 || challenge.Input.Distinct().Count() != 8 ||
-                challenge.Input.Any(value => value < 1 || value > 19))
+            if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
+                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 30 or > 3600)
+                throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
+            bool assignedStack = !string.IsNullOrEmpty(assignmentId) && !CollectionExercise.IsQueue(operation);
+            bool validInput = assignedStack
+                ? challenge.Input.Length is >= 2 and <= 8 && challenge.Input.All(value => value is >= -99 and <= 99)
+                : challenge.Difficulty == "hard" && challenge.TimeLimitSeconds == 300 && challenge.Input.Length == 8 &&
+                    challenge.Input.Distinct().Count() == 8 && challenge.Input.All(value => value is >= 1 and <= 19);
+            if (!validInput)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
             return challenge;
         }
