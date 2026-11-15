@@ -1,3 +1,7 @@
+#if UNITY_EDITOR
+using System;
+using System.IO;
+#endif
 using UnityEngine;
 
 namespace AlgoVenture.App
@@ -11,5 +15,39 @@ namespace AlgoVenture.App
         public string learningScene = "Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity";
         public string guestSaveFile = "guest-progress.v1.json";
         public string gameApiBaseUrl = "http://127.0.0.1:8081";
+
+#if UNITY_EDITOR
+        public static string ReadSharedBackendUrl()
+        {
+            string path = Path.Combine(Application.dataPath, "..", "..", "AlgoVenture_Backend", ".env");
+            string url = null, port = null;
+            if (File.Exists(path))
+            {
+                foreach (string line in File.ReadLines(path))
+                {
+                    int separator = line.IndexOf('=');
+                    if (separator < 0) continue;
+                    string key = line.Substring(0, separator).Trim();
+                    if (key == "BACKEND_URL") url = line.Substring(separator + 1).Trim();
+                    if (key == "PORT") port = line.Substring(separator + 1).Trim();
+                }
+            }
+            url = Environment.GetEnvironmentVariable("BACKEND_URL") ?? url;
+            port = Environment.GetEnvironmentVariable("PORT") ?? port;
+            if (!string.IsNullOrWhiteSpace(url))
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var address)
+                    || (address.Scheme != "http" && address.Scheme != "https")
+                    || string.IsNullOrEmpty(address.Host) || !string.IsNullOrEmpty(address.UserInfo)
+                    || !string.IsNullOrEmpty(address.Query) || !string.IsNullOrEmpty(address.Fragment))
+                    throw new InvalidOperationException("BACKEND_URL must be an HTTP(S) base URL.");
+                return url;
+            }
+            if (string.IsNullOrWhiteSpace(port)) return null;
+            if (!int.TryParse(port, out int number) || number < 1 || number > 65535)
+                throw new InvalidOperationException("PORT must be a valid Backend port.");
+            return $"http://127.0.0.1:{number}";
+        }
+#endif
     }
 }

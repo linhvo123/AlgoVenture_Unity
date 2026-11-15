@@ -15,32 +15,41 @@ namespace AlgoVenture.Features.Entry
     {
         private const string Working = "Đang xử lý…";
         private const string PasswordHint = "Mật khẩu cần ít nhất 10 ký tự và tối đa 72 byte UTF-8.";
+        private const int ContentTop = 48;
+        private const int ContentBottom = 24;
+        private static readonly Color32 NoticeSurface = new Color32(255, 229, 235, 255);
+        private static readonly Color32 NoticeInk = new Color32(140, 38, 69, 255);
         private enum Step { RegistrationEmail, RegistrationOtp, ResetEmail, ResetOtp, NewPassword }
         private Step _step;
         private IAccountVerification _api;
         private ApplicationServices _services;
         private Action<string> _close;
         private TMP_InputField _email, _otp, _name, _username, _password, _confirmation;
-        private TMP_Text _heading, _description, _notice, _submitText, _resendText;
+        private TMP_Text _heading, _progress, _description, _notice, _submitText, _resendText;
+        private RectTransform _card, _loginPanel, _content, _noticeBox;
+        private CanvasGroup _loginPanelVisibility;
         private Button _submit, _resend, _back;
         private EmailChallenge _challenge;
         private PasswordResetGrant _grant;
         private DateTimeOffset _resendAt;
         private string _address, _instructions;
-        private bool _busy;
+        private bool _busy, _layoutDirty;
 
-        internal static AccountVerificationView Create(RectTransform parent, TMP_FontAsset font, ApplicationServices services,
-            IAccountVerification api, Action<string> close)
+        internal static AccountVerificationView Create(RectTransform loginPanel, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
+            ApplicationServices services, IAccountVerification api, Action<string> close)
         {
-            var overlay = Rect(parent, "Account verification");
-            Fill(overlay);
-            overlay.gameObject.SetActive(false);
-            overlay.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 160);
-            var view = overlay.gameObject.AddComponent<AccountVerificationView>();
+            var panel = Outline(loginPanel.parent, "AccountVerification", Lilac, Ink, 3, 20, highlight: 4);
+            Depth(panel, Ink, 6);
+            panel.gameObject.SetActive(false);
+            var view = panel.gameObject.AddComponent<AccountVerificationView>();
+            view._card = panel.rectTransform;
+            view._loginPanel = loginPanel;
+            if (!loginPanel.TryGetComponent(out view._loginPanelVisibility))
+                view._loginPanelVisibility = loginPanel.gameObject.AddComponent<CanvasGroup>();
             view._api = api;
             view._services = services;
             view._close = close;
-            view.Build(overlay, font);
+            view.Build(headingFont, bodyFont);
             return view;
         }
 
@@ -65,14 +74,16 @@ namespace AlgoVenture.Features.Entry
             _step = step;
             ClearPasswords();
             _otp.text = "";
-            _notice.text = "";
-            _email.gameObject.SetActive(step is Step.RegistrationEmail or Step.ResetEmail);
-            _otp.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
-            _name.gameObject.SetActive(step == Step.RegistrationOtp);
-            _username.gameObject.SetActive(step == Step.RegistrationOtp);
-            _password.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
-            _confirmation.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
+            ShowNotice("");
+            _email.transform.parent.gameObject.SetActive(step is Step.RegistrationEmail or Step.ResetEmail);
+            _otp.transform.parent.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
+            _name.transform.parent.gameObject.SetActive(step == Step.RegistrationOtp);
+            _username.transform.parent.gameObject.SetActive(step == Step.RegistrationOtp);
+            _password.transform.parent.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
+            _confirmation.transform.parent.gameObject.SetActive(step is Step.RegistrationOtp or Step.NewPassword);
             _resend.gameObject.SetActive(step is Step.RegistrationOtp or Step.ResetOtp);
+            _progress.gameObject.SetActive(step is Step.RegistrationEmail or Step.RegistrationOtp);
+            _progress.text = step == Step.RegistrationEmail ? "Bước 1/2" : "Bước 2/2";
             _heading.text = step switch
             {
                 Step.RegistrationEmail => "Tạo tài khoản",
@@ -89,24 +100,41 @@ namespace AlgoVenture.Features.Entry
                 Step.ResetOtp => _instructions,
                 _ => "Ít nhất 6 ký tự, gồm một chữ hoa và một ký tự đặc biệt. Tối đa 72 byte UTF-8."
             };
-            _submitText.text = step switch
-            {
-                Step.RegistrationEmail or Step.ResetEmail => "Gửi mã xác thực",
-                Step.RegistrationOtp => "Xác thực và tạo tài khoản",
-                Step.ResetOtp => "Xác thực mã",
-                _ => "Lưu mật khẩu mới"
-            };
             if (step != Step.NewPassword) _grant = null;
             EventSystem.current?.SetSelectedGameObject(null);
             RefreshActions();
+            MarkLayoutDirty();
+            FitCard();
         }
+
+        private void OnEnable()
+        {
+            GameLanguage.Changed += MarkLayoutDirty;
+            SetLoginPanelVisible(false);
+        }
+
+        private void OnDisable()
+        {
+            GameLanguage.Changed -= MarkLayoutDirty;
+            if (_loginPanelVisibility) SetLoginPanelVisible(true);
+        }
+
+        private void SetLoginPanelVisible(bool visible)
+        {
+            _loginPanelVisibility.alpha = visible ? 1 : 0;
+            _loginPanelVisibility.interactable = _loginPanelVisibility.blocksRaycasts = visible;
+        }
+
+        private void MarkLayoutDirty() => _layoutDirty = true;
+
+        private void LateUpdate() => FitCard();
 
         private void Update()
         {
             if (_step == Step.NewPassword && !_busy && _grant.ExpiresAt <= DateTimeOffset.UtcNow)
             {
                 Show(Step.ResetEmail);
-                _notice.text = "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.";
+                ShowNotice("Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
             }
             if (_step == Step.RegistrationOtp && !_busy && _submit.interactable &&
                 _challenge.ExpiresAt <= DateTimeOffset.UtcNow) RefreshActions();
@@ -115,11 +143,18 @@ namespace AlgoVenture.Features.Entry
 
         private void RefreshActions()
         {
+            _submitText.text = _busy ? Working : _step switch
+            {
+                Step.RegistrationEmail or Step.ResetEmail => "Gửi mã xác thực",
+                Step.RegistrationOtp => "Xác thực và tạo tài khoản",
+                Step.ResetOtp => "Xác thực mã",
+                _ => "Lưu mật khẩu mới"
+            };
             _submit.interactable = !_busy;
             if (_step == Step.RegistrationOtp && _challenge.ExpiresAt <= DateTimeOffset.UtcNow)
             {
                 _submit.interactable = false;
-                _notice.text = "Mã hoặc liên kết xác thực đã hết hạn. Vui lòng gửi lại mã.";
+                ShowNotice("Mã hoặc liên kết xác thực đã hết hạn. Vui lòng gửi lại mã.");
             }
             _back.interactable = !_busy;
             RefreshResend();
@@ -151,7 +186,7 @@ namespace AlgoVenture.Features.Entry
                 Step.ResetOtp => AccountValidator.ValidateOtp(_otp.text),
                 _ => AccountValidator.ValidateResetPassword(_password.text, _confirmation.text)
             };
-            if (validation != null) { _notice.text = validation; return; }
+            if (validation != null) { ShowNotice(validation); return; }
             Run(async cancellation =>
             {
                 switch (_step)
@@ -178,7 +213,7 @@ namespace AlgoVenture.Features.Entry
                         if (_grant.ExpiresAt <= DateTimeOffset.UtcNow)
                         {
                             Show(Step.ResetEmail);
-                            _notice.text = "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.";
+                            ShowNotice("Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
                             break;
                         }
                         await _api.ResetPasswordAsync(_grant.Token, _password.text, cancellation);
@@ -214,15 +249,15 @@ namespace AlgoVenture.Features.Entry
         {
             _services.Audio.PlayTap();
             _busy = true;
-            _notice.text = Working;
+            ShowNotice("");
             RefreshActions();
             try { await action(destroyCancellationToken); }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _notice.text = error.Message; }
+            catch (GameServiceException error) { if (this) ShowNotice(error.Message); }
             catch (Exception error)
             {
                 Debug.LogError($"Account verification failed ({error.GetType().Name}).");
-                if (this) _notice.text = "Không thể kết nối tài khoản. Hãy thử lại sau.";
+                if (this) ShowNotice("Không thể kết nối tài khoản. Hãy thử lại sau.");
             }
             finally
             {
@@ -240,6 +275,7 @@ namespace AlgoVenture.Features.Entry
             _otp.text = "";
             _grant = null;
             _challenge = null;
+            EventSystem.current?.SetSelectedGameObject(null);
             gameObject.SetActive(false);
             _close(notice);
         }
@@ -250,33 +286,75 @@ namespace AlgoVenture.Features.Entry
             _confirmation.text = "";
         }
 
-        private void Build(RectTransform overlay, TMP_FontAsset font)
+        private void ShowNotice(string message)
         {
-            var bounds = Rect(overlay, "Card bounds");
-            Fill(bounds, 12);
-            var card = Outline(bounds, "Verification form", Pale, Plum, 2, 20).rectTransform;
-            var stage = card.gameObject.AddComponent<ReferenceStage>();
-            stage.landscapeSize = stage.portraitSize = card.sizeDelta = new Vector2(480, 565);
-            stage.maximumScale = 1;
-            var content = Rect(card, "Fields");
-            Fill(content, 24);
-            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 8;
-            layout.childControlHeight = layout.childControlWidth = true;
-            layout.childForceExpandHeight = false;
-            _heading = AddText(content, font, 25, 38);
-            _description = AddText(content, font, 15, 58);
-            _email = AddInput(content, font, "Email", TMP_InputField.ContentType.EmailAddress, 254);
-            _otp = AddInput(content, font, "Mã xác thực (6 chữ số)", TMP_InputField.ContentType.IntegerNumber, 6);
-            _name = AddInput(content, font, "Họ và tên", TMP_InputField.ContentType.Standard, 100);
-            _username = AddInput(content, font, "Tên đăng nhập (tùy chọn)", TMP_InputField.ContentType.Standard, 30);
-            _password = AddInput(content, font, "Mật khẩu", TMP_InputField.ContentType.Password, 100);
-            _confirmation = AddInput(content, font, "Xác nhận mật khẩu", TMP_InputField.ContentType.Password, 72);
-            _notice = AddText(content, font, 15, 58);
-            _notice.color = new Color32(140, 38, 69, 255);
-            (_submit, _submitText) = AddAction(content, font, "Submit", Gold, Submit);
-            (_resend, _resendText) = AddAction(content, font, "Resend code", Lilac, Resend);
-            var (back, backText) = AddAction(content, font, "Back", Pale, () => Close(null));
+            if (_notice.text == message) return;
+            _notice.text = message;
+            _noticeBox.gameObject.SetActive(!string.IsNullOrWhiteSpace(message));
+            MarkLayoutDirty();
+        }
+
+        private void FitCard()
+        {
+            // Use the same slot as the login form in the team's desktop and portrait layouts.
+            var loginSize = _loginPanel.rect.size;
+            var center = _loginPanel.anchoredPosition + Vector2.Scale(_card.pivot - _loginPanel.pivot, loginSize);
+            if (_card.anchorMin != _loginPanel.anchorMin) _card.anchorMin = _loginPanel.anchorMin;
+            if (_card.anchorMax != _loginPanel.anchorMax) _card.anchorMax = _loginPanel.anchorMax;
+            if (_card.anchoredPosition != center) _card.anchoredPosition = center;
+            if (_layoutDirty || !Mathf.Approximately(_card.rect.width, loginSize.x))
+            {
+                _layoutDirty = false;
+                _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, loginSize.x);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+                float height = LayoutUtility.GetPreferredHeight(_content);
+                _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, ContentTop + height + ContentBottom);
+            }
+            float stageHeight = ((RectTransform)_card.parent).rect.height;
+            float scale = stageHeight > 40 ? Mathf.Min(1, (stageHeight - 40) / _card.rect.height) : 1;
+            if (!Mathf.Approximately(_card.localScale.x, scale)) _card.localScale = Vector3.one * scale;
+        }
+
+        private void Build(TMP_FontAsset headingFont, TMP_FontAsset bodyFont)
+        {
+            var plate = Outline(_card, "HeadingPlate", Gold, Ink, 3, 16, highlight: 3);
+            Depth(plate, Ink, 4);
+            plate.rectTransform.anchorMin = Vector2.up;
+            plate.rectTransform.anchorMax = Vector2.one;
+            plate.rectTransform.offsetMin = new Vector2(16, -33);
+            plate.rectTransform.offsetMax = new Vector2(-16, 17);
+            plate.rectTransform.localEulerAngles = new Vector3(0, 0, 1);
+            _heading = Text(plate.transform, headingFont, "", 24);
+            _heading.enableAutoSizing = true;
+            _heading.fontSizeMin = 17;
+            _heading.fontSizeMax = 24;
+            _heading.textWrappingMode = TextWrappingModes.NoWrap;
+            Fill(_heading.rectTransform, 8);
+
+            _content = Rect(_card, "Content");
+            Fill(_content, 26);
+            _content.offsetMin = new Vector2(26, ContentBottom);
+            _content.offsetMax = new Vector2(-26, -ContentTop);
+            AddColumn(_content, 10);
+            _progress = AddBodyText(_content, headingFont, 14);
+            _progress.color = Plum;
+            _description = AddBodyText(_content, bodyFont, 17);
+            _email = AddInput(_content, headingFont, bodyFont, "Email", "you@example.com", TMP_InputField.ContentType.EmailAddress, 254);
+            _otp = AddInput(_content, headingFont, bodyFont, "Mã xác thực (6 chữ số)", "", TMP_InputField.ContentType.IntegerNumber, 6);
+            (_resend, _resendText) = AddAction(_content, headingFont, "ResendCode", Pale, 34, Resend, raised: false);
+            _name = AddInput(_content, headingFont, bodyFont, "Họ và tên", "Your name", TMP_InputField.ContentType.Standard, 100);
+            _username = AddInput(_content, headingFont, bodyFont, "Tên đăng nhập (tùy chọn)", "", TMP_InputField.ContentType.Standard, 30);
+            _password = AddInput(_content, headingFont, bodyFont, "Mật khẩu", "Enter password", TMP_InputField.ContentType.Password, 100);
+            _confirmation = AddInput(_content, headingFont, bodyFont, "Xác nhận mật khẩu", "Repeat password", TMP_InputField.ContentType.Password, 72);
+
+            _noticeBox = Surface(_content, "Notice", NoticeSurface, radius: 10).rectTransform;
+            AddColumn(_noticeBox, 0).padding = new RectOffset(12, 12, 9, 9);
+            _notice = AddBodyText(_noticeBox, bodyFont, 15);
+            _notice.color = NoticeInk;
+            _noticeBox.gameObject.SetActive(false);
+
+            (_submit, _submitText) = AddAction(_content, headingFont, "Submit", Gold, 49, Submit);
+            var (back, backText) = AddAction(_content, headingFont, "Back", Pale, 39, () => Close(null), raised: false);
             _back = back;
             backText.text = "Về đăng nhập";
         }
@@ -290,22 +368,67 @@ namespace AlgoVenture.Features.Entry
             return text;
         }
 
+        private static VerticalLayoutGroup AddColumn(RectTransform parent, float spacing)
+        {
+            var layout = parent.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = spacing;
+            layout.childControlHeight = layout.childControlWidth = true;
+            layout.childForceExpandHeight = false;
+            return layout;
+        }
+
+        private static TMP_Text AddBodyText(Transform parent, TMP_FontAsset font, int size)
+        {
+            var text = Text(parent, font, "", size, TextAlignmentOptions.TopLeft);
+            text.richText = false;
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Overflow;
+            return text;
+        }
+
         internal static TMP_InputField AddInput(Transform parent, TMP_FontAsset font, string label,
             TMP_InputField.ContentType type, int limit)
         {
-            var field = Outline(parent, label, Color.white, Lilac, 2).rectTransform;
-            field.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
-            var image = field.GetComponent<Image>();
+            var image = Outline(parent, label, Color.white, Lilac, 2);
+            image.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
+            return CreateInput(image, font, label, type, limit, Vector2.one * 10);
+        }
+
+        private static TMP_InputField AddInput(Transform parent, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
+            string label, string hint, TMP_InputField.ContentType type, int limit)
+        {
+            var row = Rect(parent, label);
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 65;
+            var caption = Text(row, headingFont, label, 15, TextAlignmentOptions.MidlineLeft);
+            Fill(caption.rectTransform);
+            caption.rectTransform.anchorMin = Vector2.up;
+            caption.rectTransform.offsetMin = new Vector2(2, -19);
+            var image = Outline(row, "Input", Color.white, Plum, 2, 11);
+            var field = image.rectTransform;
+            Fill(field);
+            field.offsetMax = Vector2.down * 21;
+            var input = CreateInput(image, bodyFont, hint, type, limit, new Vector2(12, 4), 17, 15);
+            input.textComponent.textWrappingMode = ((TMP_Text)input.placeholder).textWrappingMode = TextWrappingModes.NoWrap;
+            input.onSelect.AddListener(_ => image.color = Ink);
+            input.onDeselect.AddListener(_ => image.color = Plum);
+            return input;
+        }
+
+        private static TMP_InputField CreateInput(Image image, TMP_FontAsset font, string hint, TMP_InputField.ContentType type,
+            int limit, Vector2 padding, int textSize = 16, int hintSize = 16)
+        {
             image.raycastTarget = true;
-            var viewport = Rect(field, "Viewport");
-            Fill(viewport, 10);
+            var viewport = Rect(image.transform, "Viewport");
+            Fill(viewport);
+            viewport.offsetMin = padding;
+            viewport.offsetMax = -padding;
             viewport.gameObject.AddComponent<RectMask2D>();
-            var text = Text(viewport, font, "", 16, TextAlignmentOptions.MidlineLeft, localize: false);
-            var placeholder = Text(viewport, font, label, 16, TextAlignmentOptions.MidlineLeft);
+            var text = Text(viewport, font, "", textSize, TextAlignmentOptions.MidlineLeft, localize: false);
+            var placeholder = Text(viewport, font, hint, hintSize, TextAlignmentOptions.MidlineLeft);
             placeholder.color = Plum;
             Fill(text.rectTransform);
             Fill(placeholder.rectTransform);
-            var input = field.gameObject.AddComponent<TMP_InputField>();
+            var input = image.gameObject.AddComponent<TMP_InputField>();
             input.targetGraphic = image;
             input.textViewport = viewport;
             input.textComponent = text;
@@ -322,6 +445,18 @@ namespace AlgoVenture.Features.Entry
             button.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;
             var text = Text(button.transform, font, "", 15);
             Fill(text.rectTransform, 4);
+            return (button, text);
+        }
+
+        private static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name,
+            Color color, int height, Action run, bool raised = true)
+        {
+            var button = Action(parent, name, color, run, raised: raised);
+            button.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
+            button.gameObject.AddComponent<ButtonFeedback>();
+            var text = Text(button.transform, font, "", raised ? 18 : 15);
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            Fill(text.rectTransform, 6);
             return (button, text);
         }
     }
