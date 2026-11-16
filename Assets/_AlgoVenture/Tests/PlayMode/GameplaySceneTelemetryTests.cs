@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -132,11 +133,10 @@ namespace AlgoVenture.Tests
                     Assert.That(attempt.OwnerUserId, Is.EqualTo(account.AccountId), lesson);
                     Assert.That(attempt.Log.Events.Any(item => item.Kind == "action"), Is.True, lesson);
                     Assert.That(attempt.Log.InputSnapshot, Is.Not.Null, lesson);
-                    if (!lesson.StartsWith("matrix"))
-                    {
-                        Assert.That(attempt.Log.ServerChallengeId, Is.EqualTo(account.Issued.ToString("D")), lesson);
-                        Assert.That(attempt.Log.Difficulty, Is.EqualTo(lesson.StartsWith("linked-") ? "easy" : "hard"), lesson);
-                    }
+                    Assert.That(attempt.Log.ServerChallengeId, Is.EqualTo(account.Issued.ToString("D")), lesson);
+                    bool matrix = MatrixExercise.TryGetAlgorithm(lesson, out _);
+                    Assert.That(attempt.Log.Difficulty, Is.EqualTo(matrix || lesson.StartsWith("linked-") ? "easy" : "hard"), lesson);
+                    if (matrix) Assert.That(attempt.ClientAttemptId, Is.EqualTo(attempt.Log.ServerChallengeId), lesson);
                 }
                 previous = account;
             }
@@ -272,6 +272,18 @@ namespace AlgoVenture.Tests
                     challenge.Input = collection.Input;
                     challenge.Difficulty = collection.Difficulty;
                     challenge.TimeLimitSeconds = collection.TimeLimitSeconds;
+                }
+                else if (MatrixExercise.TryGetAlgorithm(lesson, out var algorithm))
+                {
+                    var matrix = new MatrixExercise(42, algorithm);
+                    challenge.Boards = new MatrixChallengeBoard[3];
+                    for (int stage = 0; stage < challenge.Boards.Length; stage++)
+                    {
+                        challenge.Boards[stage] = JsonConvert.DeserializeObject<MatrixChallengeBoard>(
+                            JsonConvert.SerializeObject(matrix.InputSnapshot()));
+                        while (!matrix.PhaseComplete) matrix.StepCorrect();
+                        matrix.Advance();
+                    }
                 }
                 else if (lesson == "tree-basics" || lesson.StartsWith("bst-"))
                 {

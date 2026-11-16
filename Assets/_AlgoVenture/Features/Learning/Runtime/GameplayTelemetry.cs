@@ -24,7 +24,7 @@ namespace AlgoVenture.Features.Learning
             return telemetry;
         }
 
-        internal Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input, bool demo = false, bool serverIssued = false)
+        internal Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input, bool demo = false, bool serverIssued = false, bool shareChallengeId = false)
         {
             End("abandoned", "restart");
             _recorder = null;
@@ -33,7 +33,8 @@ namespace AlgoVenture.Features.Learning
             _started = Time.realtimeSinceStartup;
             Try(() => _recorder = new GameplayAttemptRecorder(_account.AccountId, lesson, difficulty, stage,
                 assignment, serverIssued ? challenge : (Guid?)null, input, _account.QueueGameplayAttempt,
-                () => Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _started) * 1000)), persistImmediately: false));
+                () => Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _started) * 1000)), persistImmediately: false,
+                attemptId: shareChallengeId ? challenge : (Guid?)null));
             Try(() => _recorder?.Flush());
             return _recorder == null ? challenge : Guid.Parse(_recorder.Attempt.ClientAttemptId);
         }

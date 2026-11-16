@@ -32,6 +32,7 @@ namespace AlgoVenture.Tests
                 if (stage < 2) Assert.That(round.Advance(), Is.True);
             }
             Assert.That(round.Finished, Is.True);
+            Assert.That(round.CopyActions(), Is.Empty);
         }
 
         [Test]

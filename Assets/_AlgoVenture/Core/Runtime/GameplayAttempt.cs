@@ -57,7 +57,7 @@ namespace AlgoVenture.Core
 
         public GameplayAttemptRecorder(string owner, string lesson, int difficulty, int stage, string assignment,
             Guid? challenge, object input, Action<GameplayAttempt> persist, Func<int> elapsed,
-            Func<DateTime> utcNow = null, bool persistImmediately = true)
+            Func<DateTime> utcNow = null, bool persistImmediately = true, Guid? attemptId = null)
         {
             if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(lesson))
                 throw new ArgumentException("An authenticated owner and lesson are required.");
@@ -66,7 +66,7 @@ namespace AlgoVenture.Core
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
             Attempt = new GameplayAttempt
             {
-                OwnerUserId = owner, ClientAttemptId = Guid.NewGuid().ToString("D"),
+                OwnerUserId = owner, ClientAttemptId = (attemptId ?? Guid.NewGuid()).ToString("D"),
                 Log = new GameplayAttemptLog
                 {
                     LessonId = lesson, AssignmentId = assignment, Source = assignment == null ? "map" : "classroom",

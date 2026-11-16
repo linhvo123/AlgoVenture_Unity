@@ -102,6 +102,7 @@ namespace AlgoVenture.Core
         public string Difficulty { get; set; }
         public int TimeLimitSeconds { get; set; }
         public TreeChallengeRound[] Rounds { get; set; }
+        public MatrixChallengeBoard[] Boards { get; set; }
         public Guid AttemptId => Guid.Parse(ClientAttemptId);
     }
 

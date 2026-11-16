@@ -57,6 +57,20 @@ namespace AlgoVenture.Infrastructure.Authentication
                     Rounds = issued.Rounds.Select(round => new TreeChallengeRound
                     { Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots }).ToArray() };
             }
+            if (MatrixExercise.TryGetAlgorithm(lessonId, out _))
+            {
+                var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
+                if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+                string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
+                if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+                var challenge = await SendAsync<LessonChallenge>("POST", "/me/matrix-challenges" + query,
+                    session, null, cancellation);
+                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+                if (challenge?.Boards?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
+                    attempt == Guid.Empty)
+                    throw new GameServiceException("Đề Matrix trả về không hợp lệ.");
+                return challenge;
+            }
             throw new ArgumentException("Unsupported challenge lesson.", nameof(lessonId));
         }
     }
