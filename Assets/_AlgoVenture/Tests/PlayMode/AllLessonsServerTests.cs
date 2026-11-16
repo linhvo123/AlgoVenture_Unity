@@ -108,8 +108,12 @@ namespace AlgoVenture.Tests
                     else
                     {
                         lesson.enabled = false;
-                        Solve(lesson, id);
-                        Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : matrix ? "SaveCompletion" : "SaveWin");
+                        if (matrix) SolveMatrix(lesson);
+                        else
+                        {
+                            Solve(lesson, id);
+                            Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
+                        }
                     }
                     yield return Wait(() => services.Progress.IsCompleted(id), id + " completion", account);
                     Assert.That(account.SyncStatus, Is.Null.Or.Empty, id);
@@ -270,7 +274,32 @@ namespace AlgoVenture.Tests
                     Assert.That(model.TrySettle(next), Is.True); while (model.Pending.HasValue) model.ApplyRelaxation();
                 }
             }
-            else { var model = Get<MatrixExercise>(lesson, "_round"); int guard = 0; while (!model.Finished) { Assert.That(++guard, Is.LessThan(300)); model.StepCorrect(); } }
+        }
+
+        private static void SolveMatrix(MonoBehaviour lesson)
+        {
+            var model = Get<MatrixExercise>(lesson, "_round");
+            Assert.That(Get<Guid>(lesson, "_attempt"), Is.Not.EqualTo(Guid.Empty), model.Id);
+            Invoke(lesson, "OnApplicationFocus", true);
+            for (int stage = 0; stage < 3; stage++)
+            {
+                Assert.That(model.Stage, Is.EqualTo(stage), model.Id);
+                while (!model.PhaseComplete)
+                {
+                    int before = model.CompletedActions;
+                    int cell = model.ExpectedCell;
+                    if (model.Phase == MatrixPhase.Place)
+                        Invoke(lesson, "SelectCard", model.ExpectedCard);
+                    Invoke(lesson, "SelectCell", cell);
+                    Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
+                    Invoke(lesson, "Tick", 4f);
+                }
+                if (stage < 2) Invoke(lesson, "Continue");
+            }
+            Assert.That(model.Finished, Is.True, model.Id);
+            Assert.That(model.CopyActions().Where(action => action.Action == "round").Select(action => action.Index),
+                Is.EqualTo(new[] { 0, 1, 2 }), model.Id);
+            Assert.That(Get<bool>(lesson, "_queued"), Is.True, model.Id);
         }
 
         private static void SolveLinked(MonoBehaviour lesson, string id)

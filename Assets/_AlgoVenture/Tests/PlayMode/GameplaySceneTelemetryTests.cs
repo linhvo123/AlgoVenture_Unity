@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -272,6 +273,18 @@ namespace AlgoVenture.Tests
                     challenge.Input = collection.Input;
                     challenge.Difficulty = collection.Difficulty;
                     challenge.TimeLimitSeconds = collection.TimeLimitSeconds;
+                }
+                else if (MatrixExercise.TryGetAlgorithm(lesson, out var algorithm))
+                {
+                    var matrix = new MatrixExercise(42, algorithm);
+                    challenge.Boards = new MatrixChallengeBoard[3];
+                    for (int stage = 0; stage < challenge.Boards.Length; stage++)
+                    {
+                        challenge.Boards[stage] = JsonConvert.DeserializeObject<MatrixChallengeBoard>(
+                            JsonConvert.SerializeObject(matrix.InputSnapshot()));
+                        while (!matrix.PhaseComplete) matrix.StepCorrect();
+                        matrix.Advance();
+                    }
                 }
                 else if (lesson == "tree-basics" || lesson.StartsWith("bst-"))
                 {

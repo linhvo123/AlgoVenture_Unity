@@ -7,6 +7,17 @@ namespace AlgoVenture.Core
     public enum MatrixPhase { Locate, Place, Traverse }
     public enum MatrixAlgorithm { RowTraversal, Transpose, Spiral, BreadthFirst, DepthFirst }
 
+    public sealed class MatrixChallengeBoard
+    {
+        public int Rows { get; set; }
+        public int Columns { get; set; }
+        public string Phase { get; set; }
+        public int[] Values { get; set; }
+        public int[] Targets { get; set; }
+        public int[] Holes { get; set; }
+        public bool[] Walls { get; set; }
+    }
+
     /// <summary>Rules shared by challenge gestures and replayable demos.</summary>
     public sealed class MatrixExercise
     {
@@ -15,6 +26,8 @@ namespace AlgoVenture.Core
         public static readonly string[] LessonIds = { LessonId, "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs" };
         private readonly Random _random;
         private readonly bool _demo;
+        private readonly MatrixChallengeBoard[] _boards;
+        private readonly List<GameplayAction> _proof;
         private readonly int[] _values = new int[16], _targets = new int[3], _holes = new int[16];
         private readonly int[] _distances = new int[16];
         private readonly int[] _parents = new int[16];
@@ -47,8 +60,11 @@ namespace AlgoVenture.Core
             _ => "Depth-First Search"
         };
         public int Stage { get; private set; }
-        public MatrixPhase Phase => Algorithm == MatrixAlgorithm.RowTraversal && !_demo ? (MatrixPhase)Stage :
-            Algorithm == MatrixAlgorithm.Transpose ? MatrixPhase.Place : MatrixPhase.Traverse;
+        public MatrixPhase Phase => PhaseFor(Algorithm, Stage, _demo);
+
+        private static MatrixPhase PhaseFor(MatrixAlgorithm algorithm, int stage, bool demo) =>
+            algorithm == MatrixAlgorithm.RowTraversal && !demo ? (MatrixPhase)stage :
+            algorithm == MatrixAlgorithm.Transpose ? MatrixPhase.Place : MatrixPhase.Traverse;
         public int Rows { get; private set; }
         public int Columns { get; private set; }
         public int SourceRows => Columns;
@@ -102,6 +118,36 @@ namespace AlgoVenture.Core
             SetupStage();
         }
 
+        public MatrixExercise(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards)
+        {
+            if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
+            if (boards?.Length != 3) throw new GameServiceException("Đề Matrix phải có đủ ba chặng.");
+            for (int stage = 0; stage < boards.Length; stage++)
+                if (!ValidBoard(boards[stage], PhaseFor(algorithm, stage, false), algorithm))
+                    throw new GameServiceException("Dữ liệu chặng Matrix không hợp lệ.");
+            Algorithm = algorithm;
+            _boards = boards;
+            _proof = new List<GameplayAction>();
+            SetupStage();
+        }
+
+        private static bool ValidBoard(MatrixChallengeBoard board, MatrixPhase phase, MatrixAlgorithm algorithm)
+        {
+            if (board == null || board.Rows is < 1 or > 4 || board.Columns is < 1 or > 4 ||
+                board.Phase != phase.ToString().ToLowerInvariant()) return false;
+            int count = board.Rows * board.Columns;
+            if (board.Values?.Length != count || board.Walls?.Length != count || board.Walls[0] || board.Walls[count - 1] ||
+                !ValidPositions(board.Targets, 3, count)) return false;
+            int holes = phase != MatrixPhase.Place ? 0 : algorithm == MatrixAlgorithm.Transpose ? count : 3;
+            if (!ValidPositions(board.Holes, holes, count)) return false;
+            return algorithm != MatrixAlgorithm.Transpose || board.Holes.Select((cell, card) =>
+                cell == card % board.Rows * board.Columns + card / board.Rows).All(matches => matches);
+        }
+
+        private static bool ValidPositions(int[] positions, int length, int limit) =>
+            positions?.Length == length && positions.Distinct().Count() == length &&
+            positions.All(position => position >= 0 && position < limit);
+
         internal MatrixExercise(MatrixAlgorithm algorithm, int rows, int columns, int[] values, bool[] walls)
         {
             Algorithm = algorithm;
@@ -120,6 +166,19 @@ namespace AlgoVenture.Core
             _order.Clear();
             _frames.Clear();
             _depthWaiting = _path = Array.Empty<int>();
+            if (_boards != null)
+            {
+                var board = _boards[Stage];
+                Rows = board.Rows;
+                Columns = board.Columns;
+                Array.Copy(board.Values, _values, CellCount);
+                Array.Copy(board.Targets, _targets, 3);
+                Array.Copy(board.Holes, _holes, board.Holes.Length);
+                Array.Copy(board.Walls, _walls, CellCount);
+                _proof.Add(new GameplayAction { Action = "round", Index = Stage });
+                InitializeBoard();
+                return;
+            }
             Rows = Algorithm == MatrixAlgorithm.RowTraversal ? (Stage == 2 ? 3 : 2) : Stage == 0 ? 2 : 3;
             Columns = Stage == 2 && Algorithm != MatrixAlgorithm.RowTraversal ? 4 : 3;
             if (IsTranspose) (Rows, Columns) = (Columns, Rows);
@@ -286,6 +345,7 @@ namespace AlgoVenture.Core
             if (!correct) { Mistakes++; return false; }
             if (!IsDepthFirst) _done[cell] = true;
             CompletedActions++;
+            _proof?.Add(new GameplayAction { Action = "select", Index = cell });
             return true;
         }
         public bool Place(int card, int cell)
@@ -293,8 +353,14 @@ namespace AlgoVenture.Core
             if (Phase != MatrixPhase.Place || PhaseComplete || card < 0 || card >= CardCount ||
                 cell < 0 || cell >= CellCount || IsCardPlaced(card)) return false;
             if (cell != _holes[card]) { Mistakes++; return false; }
-            _done[cell] = true; CompletedActions++; return true;
+            _done[cell] = true;
+            CompletedActions++;
+            _proof?.Add(new GameplayAction { Action = "place", Index = card, Target = cell });
+            return true;
         }
+
+        public GameplayAction[] CopyActions() => _proof?.ToArray() ?? Array.Empty<GameplayAction>();
+
         public object InputSnapshot() => new
         {
             rows = Rows, columns = Columns, stage = Stage + 1, phase = Phase.ToString().ToLowerInvariant(),

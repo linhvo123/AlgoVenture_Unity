@@ -20,7 +20,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _correct, _retry, _finish, _waveSound;
         private Guid _attempt;
-        private string _assignment;
+        private string _assignment, _lessonId;
         private Vector2 _size;
         private float _canvasScale, _elapsed, _demoDelay, _feedbackTime;
         private int _selected = -1, _wrong = -1, _recent = -1, _hover = -1, _demoCursor;
@@ -49,7 +49,7 @@ namespace AlgoVenture.Features.Learning
         private float _stageStartedAt;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
-        private bool CanAct => !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
+        private bool CanAct => _round != null && !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
         private MatrixDemoFrame DemoFrame => _demoFrames[_demoCursor];
         private float WaveDuration => MatrixLessonView.WaveDuration(_waveCells.Length);
         private bool WavePending => _round.PhaseComplete && _completionTime < WaveDuration;
@@ -61,6 +61,8 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
+            _lessonId = launch.LessonId;
+            LessonChallengeLoader.Configure(this, body, back);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => ResetLesson(false));
             _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
@@ -79,6 +81,16 @@ namespace AlgoVenture.Features.Learning
 
         private void ResetLesson(bool demo)
         {
+            _telemetry.End("abandoned", "restart");
+            LessonChallengeLoader.Run(this, _services.Account, _lessonId, 0, _assignment, !demo,
+                challenge => LoadRound(demo, challenge));
+        }
+
+        private void LoadRound(bool demo, LessonChallenge challenge)
+        {
+            var round = challenge != null
+                ? new MatrixExercise(_algorithm, challenge.Boards)
+                : new MatrixExercise(demo ? MatrixDemo.Seed : UnityEngine.Random.Range(1, int.MaxValue), _algorithm, demo);
             CancelDrag();
             ClearFlight();
             _walkTime = _demoTapTime = -1;
@@ -92,8 +104,8 @@ namespace AlgoVenture.Features.Learning
             _view.SetRemainingTime(_timeLimit);
             _demoCursor = 0;
             _speed = 0;
-            _attempt = Guid.NewGuid();
-            _round = new MatrixExercise(demo ? MatrixDemo.Seed : UnityEngine.Random.Range(1, int.MaxValue), _algorithm, demo);
+            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+            _round = round;
             _telemetry.Begin(_round.Id, 0, 1, _assignment, _attempt, _round.InputSnapshot(), demo);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm) : Array.Empty<MatrixDemoFrame>();
             _selected = _wrong = _recent = _hover = -1;
@@ -290,7 +302,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Update()
         {
-            if (_view == null) return;
+            if (_view == null || _round == null) return;
             if (_size != ((RectTransform)transform).rect.size || _canvasScale != _view.CanvasScale)
             {
                 CancelDrag();
@@ -555,7 +567,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_services.Account?.IsSignedIn == true)
                 {
-                    _services.Account.QueueCompletion(_attempt, _round.Id, _assignment);
+                    _services.Account.QueueCompletion(_attempt, _round.Id, _assignment, actions: _round.CopyActions());
                     _queued = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
