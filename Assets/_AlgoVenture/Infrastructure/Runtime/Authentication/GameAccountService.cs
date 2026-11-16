@@ -502,7 +502,9 @@ namespace AlgoVenture.Infrastructure.Authentication
                     {
                         string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
                         if (File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
-                            Directory.GetFiles(directory, attempt + ".pending.json.*.rejected").Length != 0)
+                            File.Exists(Path.Combine(directory, attempt + ".gameplay.pending.json")) ||
+                            Directory.GetFiles(directory, attempt + ".pending.json.*.rejected").Length != 0 ||
+                            Directory.GetFiles(directory, attempt + ".gameplay.pending.json.*.rejected").Length != 0)
                         {
                             rejection = "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
                             continue;

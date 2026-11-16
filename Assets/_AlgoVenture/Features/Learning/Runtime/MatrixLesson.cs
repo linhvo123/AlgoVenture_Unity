@@ -94,7 +94,7 @@ namespace AlgoVenture.Features.Learning
             _speed = 0;
             _attempt = Guid.NewGuid();
             _round = new MatrixExercise(demo ? MatrixDemo.Seed : UnityEngine.Random.Range(1, int.MaxValue), _algorithm, demo);
-            _telemetry.Begin(_round.Id, 0, 1, _assignment, _attempt, _round.InputSnapshot(), demo);
+            _attempt = _telemetry.Begin(_round.Id, 0, 1, _assignment, _attempt, _round.InputSnapshot(), demo);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm) : Array.Empty<MatrixDemoFrame>();
             _selected = _wrong = _recent = _hover = -1;
             _view.HideResult();
