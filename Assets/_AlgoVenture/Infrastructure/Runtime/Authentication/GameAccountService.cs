@@ -16,7 +16,7 @@ using UnityEngine.Networking;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountGame
+    public sealed partial class GameAccountService : IAccountGame, ISandboxCollectionGrading
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
@@ -279,6 +279,22 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!validInput)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
             return challenge;
+        }
+
+        public async Task<bool> CheckSandboxCollectionAsync(string type, string[] commands, string question, string answer,
+            CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException(SignInAgain, 401);
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            var result = await SendAsync<SandboxCollectionCheck>("POST", "/me/sandbox/collection/check", session,
+                new { type, commands, question, answer }, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            return result?.Correct ?? throw new GameServiceException("Máy chủ trả về kết quả chấm không hợp lệ.");
+        }
+
+        private sealed class SandboxCollectionCheck
+        {
+            public bool? Correct { get; set; }
         }
 
         public async Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation)

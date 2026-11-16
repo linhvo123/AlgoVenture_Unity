@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -57,6 +58,38 @@ namespace AlgoVenture.Core
             }
             if (id != "linked-search") t.Output = values.Select(v => v.ToString()).ToArray();
         }
+        public static string[] CollectionSequenceCommands(string id, string text)
+        {
+            var (add, remove, peek) = id switch
+            {
+                "stack" => ("PUSH", "POP", "PEEK"),
+                "queue" => ("ENQUEUE", "DEQUEUE", "FRONT"),
+                _ => throw new ArgumentException("Mô phỏng không hỗ trợ chuỗi lệnh.", nameof(id))
+            };
+            return ParseCollectionSequence(text, add, remove, peek)
+                .Select(command => command.Op == add
+                    ? add + " " + command.Value.ToString(CultureInfo.InvariantCulture)
+                    : command.Op)
+                .ToArray();
+        }
+
+        private static IEnumerable<(string Op, int Value)> ParseCollectionSequence(string text, string add, string remove, string peek)
+        {
+            if (Regex.IsMatch(text, @"^[-\d\s,]+$")) {
+                var numbers = ParseNumbers(text);
+                return numbers.Select(n => (add, n)).Concat(numbers.Select(_ => (remove, 0)));
+            }
+
+            var commands = new List<(string, int)>();
+            foreach (string raw in Regex.Split(text, @"[,;\n]+")) {
+                var tokens = Regex.Split(raw.Trim().ToUpperInvariant(), @"\s+");
+                if (tokens.Length == 2 && tokens[0] == add) commands.Add((add, Integer(tokens[1])));
+                else if (tokens.Length == 1 && (tokens[0] == remove || tokens[0] == peek)) commands.Add((tokens[0], 0));
+                else throw new ArgumentException($"Dùng {add} số, {remove} hoặc {peek}, cách nhau bằng dấu phẩy.");
+            }
+            return commands;
+        }
+
         private static void CollectionTrace(string id, string text, Trace t)
         {
             bool stack = t.Kind == "stack";
@@ -66,18 +99,14 @@ namespace AlgoVenture.Core
             bool addOnly = id is "stack-push" or "queue-enqueue";
             bool peekOnly = id is "stack-peek" or "queue-peek";
             bool sequence = id == t.Kind;
-            if (!sequence || Regex.IsMatch(text, @"^[-\d\s,]+$")) {
+            if (sequence) commands.AddRange(ParseCollectionSequence(text, add, remove, peek));
+            else {
                 var nums = ParseNumbers(text);
-                if (sequence || addOnly) commands.AddRange(nums.Select(n => (add, n)));
+                if (addOnly) commands.AddRange(nums.Select(n => (add, n)));
                 else values.AddRange(nums);
 
                 if (peekOnly) commands.Add((peek, 0));
                 else if (!addOnly) commands.AddRange(nums.Select(_ => (remove, 0)));
-            } else foreach (string raw in Regex.Split(text, @"[,;\n]+")) {
-                var tokens = Regex.Split(raw.Trim().ToUpperInvariant(), @"\s+");
-                if (tokens.Length == 2 && tokens[0] == add) commands.Add((add, Integer(tokens[1])));
-                else if (tokens.Length == 1 && (tokens[0] == remove || tokens[0] == peek)) commands.Add((tokens[0], 0));
-                else throw new ArgumentException($"Dùng {add} số, {remove} hoặc {peek}, cách nhau bằng dấu phẩy.");
             }
             if (commands.Count > 16) throw new ArgumentException("Tối đa 16 thao tác.");
             int size = values.Count, capacity = Math.Max(3, size);
