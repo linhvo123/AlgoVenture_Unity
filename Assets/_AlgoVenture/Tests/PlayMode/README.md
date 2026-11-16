@@ -1,4 +1,4 @@
-Smoke/integration test cho scene, input, pause/resume và gameplay thật. Kiểm tra khởi động ban đầu được ghi trong Documentation/Validation.md.
+Smoke/integration test cho scene, input, pause/resume và gameplay thật.
 
 `AllLessonsServerTests` mở các lesson thật, lấy đề từ API, thực hiện thao tác qua model của game rồi gọi luồng lưu của lesson. Test đi qua 34 bài theo thứ tự tiên quyết, đủ ba chặng Linked List và ba vòng của mỗi bài cây, rồi tải lại tiến độ từ máy chủ. Có kiểm tra hoàn tác Insertion/Merge, đổi pivot Quick Sort, chơi lại vòng cây và ghi kết quả khi lượt trước còn đang đồng bộ.
 

@@ -46,7 +46,6 @@ Tools/                    Script chuẩn bị asset ngoài Editor
 - [03_UIAndArt.md](Documentation/03_UIAndArt.md): Canvas, responsive/safe area, sprite, font và 9-slice.
 - [04_GameplayArchitecture.md](Documentation/04_GameplayArchitecture.md): thêm một bài học và chia logic/view.
 - [05_DevelopmentAndRelease.md](Documentation/05_DevelopmentAndRelease.md): test, Git, build và phần còn phải làm trước phát hành.
-- [Validation.md](Documentation/Validation.md): kết quả kiểm tra thực tế của lần thiết lập này.
 
 ## Phạm vi đã làm
 
