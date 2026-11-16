@@ -259,7 +259,7 @@ namespace AlgoVenture.Features.Learning
                 Place(_selected, _model.Location(id));
                 return;
             }
-            if (_model.IsActive(id)) _selected = _selected == id ? -1 : id;
+            if (_model.CanSelect(id)) _selected = _selected == id ? -1 : id;
             RenderTiles();
         }
 
@@ -306,7 +306,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void BeginDrag(int id, PointerEventData input)
         {
-            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left || !_model.IsActive(id)) return;
+            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left || !_model.CanSelect(id)) return;
             _drag = id;
             _pointerId = input.pointerId;
             _selected = -1;

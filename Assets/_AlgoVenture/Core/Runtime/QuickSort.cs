@@ -24,7 +24,7 @@ namespace AlgoVenture.Core
         public int Partitions { get; private set; }
         public bool Finished => Count == 0;
         public bool Ready => Pivot >= 0 && _groups.Skip(1).Sum(group => group.Length) == Count;
-        public bool WillFinish => Ready && _pending.Count == 0 &&
+        public bool WillFinish => Ready && _pending.Count == 1 &&
             Group(QuickLane.Small).Count <= 1 && Group(QuickLane.Large).Count <= 1;
         public IReadOnlyList<BubbleItem> Items => _items;
         public IReadOnlyList<int> Order => _order;
@@ -32,6 +32,7 @@ namespace AlgoVenture.Core
         public QuickLane Location(int id) => _locations[id];
         public IReadOnlyList<int> Group(QuickLane lane) => _groups[(int)lane];
         public bool IsActive(int id) => Array.IndexOf(_order, id, Start, Count) >= 0;
+        public bool CanSelect(int id) => Pivot >= 0 ? IsActive(id) : FindBranch(id) >= 0;
         public QuickLane Compare(int id) => _items[id].Value.CompareTo(_items[Pivot].Value) switch
         {
             < 0 => QuickLane.Small,
@@ -48,6 +49,7 @@ namespace AlgoVenture.Core
             _fixed = new bool[values.Count];
             _locations = new QuickLane[values.Count];
             Count = values.Count;
+            _pending.Add((Start, Count));
         }
 
         private QuickSort(QuickSort source)
@@ -68,7 +70,7 @@ namespace AlgoVenture.Core
         public string MoveError(int id, QuickLane destination)
         {
             if (destination < QuickLane.Source || destination > QuickLane.Large) return "Vị trí không hợp lệ.";
-            if (!IsActive(id)) return "Số này không thuộc nhóm đang được xét.";
+            if (!CanSelect(id)) return "Số này không thuộc nhóm đang được xét.";
             if (Location(id) == destination) return null;
             if (id == Pivot && destination == QuickLane.Source && _groups.Skip(1).Sum(group => group.Length) > 1)
                 return "Hãy trả các số đã phân loại về hàng chính trước khi đổi chốt.";
@@ -88,7 +90,11 @@ namespace AlgoVenture.Core
             if (destination != QuickLane.Source)
                 _groups[(int)destination] = Group(destination).Append(id).ToArray();
             if (id == Pivot) Pivot = -1;
-            else if (Pivot < 0 && destination == QuickLane.Equal) Pivot = id;
+            else if (Pivot < 0 && destination == QuickLane.Equal)
+            {
+                (Start, Count) = _pending[FindBranch(id)];
+                Pivot = id;
+            }
             _locations[id] = destination;
             return true;
         }
@@ -109,6 +115,7 @@ namespace AlgoVenture.Core
                     if (lane == QuickLane.Equal) _fixed[id] = true;
                 }
             int middle = Start + Group(QuickLane.Small).Count;
+            _pending.Remove((Start, Count));
             AddBranch(middle + Group(QuickLane.Equal).Count, Group(QuickLane.Large).Count);
             AddBranch(Start, Group(QuickLane.Small).Count);
             for (int lane = 1; lane < _groups.Length; lane++) _groups[lane] = Array.Empty<int>();
@@ -116,12 +123,14 @@ namespace AlgoVenture.Core
             Partitions++;
             Count = 0;
             if (_pending.Count > 0)
-            {
-                int last = _pending.Count - 1;
-                (Start, Count) = _pending[last];
-                _pending.RemoveAt(last);
-            }
+                (Start, Count) = _pending[_pending.Count - 1];
             return true;
+        }
+
+        private int FindBranch(int id)
+        {
+            int position = Array.IndexOf(_order, id);
+            return _pending.FindIndex(branch => position >= branch.Start && position < branch.Start + branch.Count);
         }
 
         private void AddBranch(int start, int count)

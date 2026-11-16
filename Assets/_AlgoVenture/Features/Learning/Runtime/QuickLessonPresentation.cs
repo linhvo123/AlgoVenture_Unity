@@ -384,13 +384,13 @@ namespace AlgoVenture.Features.Learning
                 var value = _model.Items[id].Value;
                 _numbers[id].text = value.ToString();
                 _numbers[id].fontSize = Mathf.Min(66, _tile * (value < -9 ? .42f : .55f));
-                bool interactable = CanMove && _model.IsActive(id);
+                bool interactable = CanMove && _model.CanSelect(id);
                 _cards[id].interactable = interactable;
                 tile.raycastTarget = interactable && id != _drag;
                 tile.rectTransform.localScale = Vector3.one * (1 + .07f * wave);
             }
             int focus = _demo ? Frame.Focus : _drag >= 0 ? _drag : _hover >= 0 ? _hover : _selected;
-            if (!_demo && (!CanInteract || _drag < 0 && !CanMove || focus >= 0 && !_model.IsActive(focus))) focus = -1;
+            if (!_demo && (!CanInteract || _drag < 0 && !CanMove || focus >= 0 && !_model.CanSelect(focus))) focus = -1;
             if (_demo && _motion > 0) focus = -1;
             PlaceHighlight(_corners, focus >= 0 ? _tiles[focus].transform : null, _portrait ? 2 : 4);
             PlaceHighlight(_pivotCorners, _demo && _motion <= 0 && Frame.Kind == QuickDemoStep.Compare ? _tiles[_model.Pivot].transform : null, _portrait ? 2 : 4);
