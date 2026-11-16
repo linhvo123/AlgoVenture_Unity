@@ -64,7 +64,6 @@ namespace AlgoVenture.Core
         public int Mistakes { get; private set; }
         public int Merged { get; private set; }
         public int Score => Math.Max(0, Moves * 100 - Mistakes * 25);
-        public string Feedback { get; private set; } = "";
         public int Depth => Phase switch
         {
             MergePhase.Split => _owners.Where(group => !group.Leaf).Min(group => group.Depth),
@@ -126,15 +125,15 @@ namespace AlgoVenture.Core
         {
             if (Finished || id < 0 || id >= _owners.Length || groupId < 0 || groupId >= _groups.Count) return MergeMove.Ignored;
             var target = _groups[groupId];
-            if (slot < 0 || slot >= target.Count) return Reject("Vị trí thả nằm ngoài nhóm.");
+            if (slot < 0 || slot >= target.Count) return Reject();
             if (slot < target.Output.Count && Owner(target.Output[slot].Id) == target) return MergeMove.Ignored;
             var source = Owner(id);
             if (TryUndo(id, source, target, slot)) return Commit(id, target, MergeMove.Undone);
             if (Phase == MergePhase.Split)
             {
                 if (target.Parent != source || !CanSplit(source))
-                    return Reject("Hãy chia nhóm nguồn vào hai nhóm con của tầng hiện tại.");
-                if (id != target.Start + slot) return Reject("Giữ nguyên thứ tự khi chia nhóm.");
+                    return Reject();
+                if (id != target.Start + slot) return Reject();
                 Commit(id, target, MergeMove.Placed);
                 if (_owners.All(owner => owner.Leaf))
                 {
@@ -146,12 +145,12 @@ namespace AlgoVenture.Core
             else
             {
                 if (source.Parent != target || !Ready(target))
-                    return Reject("Hãy ghép hai nhóm con vào nhóm cha của tầng hiện tại.");
-                if (slot != target.Output.Count) return Reject("Hãy điền ô trống đầu tiên của nhóm.");
+                    return Reject();
+                if (slot != target.Output.Count) return Reject();
                 var item = Head(source);
-                if (item?.Id != id) return Reject("Chỉ lấy số đứng đầu mỗi nhóm.");
+                if (item?.Id != id) return Reject();
                 if (item.Value.Value != Expected(target)?.Value)
-                    return Reject("Đầu nhóm bên kia còn số nhỏ hơn.");
+                    return Reject();
                 source.Taken++;
                 target.Output.Add(item.Value);
                 Commit(id, target, MergeMove.Placed);
@@ -183,14 +182,12 @@ namespace AlgoVenture.Core
             else _trace.Add(Phase == MergePhase.Split ? "split" : "merge", id, target.Id);
             _owners[id] = target;
             Moves += move == MergeMove.Undone ? -1 : 1;
-            Feedback = "";
             return move;
         }
 
-        private MergeMove Reject(string feedback)
+        private MergeMove Reject()
         {
             Mistakes++;
-            Feedback = feedback;
             return MergeMove.Rejected;
         }
 

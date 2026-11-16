@@ -11,7 +11,16 @@ namespace AlgoVenture.Features.WorldMap
         public MapRouteGraphic trunk;
         public MapLessonView[] lessons;
 
-        internal const float LandscapeSideBranchOffset = 264;
+        // Keep the facing Sort and Matrix labels and their touch areas apart.
+        internal const float LandscapeSideBranchOffset = 312;
+        private const float DiamondSpriteWidth = 44;
+        private const float DiamondSpriteHeight = 48;
+        private const float DiamondHeight = DiamondSpriteHeight * MapLessonView.DiamondBaseScale;
+        private const float LabelTop = DiamondHeight + 3;
+        private const float TouchPadding = 6;
+        private const float MapMargin = 4;
+        private const float PortraitTopicClearance = 6;
+        private const float PortraitLabelFontSize = 16;
         private const float EntryEnd = .18f;
         private const float TrunkEnd = .65f;
         [NonSerialized] private MapRouteGraphic _entryRoute;
@@ -21,14 +30,25 @@ namespace AlgoVenture.Features.WorldMap
         [NonSerialized] private Vector2[] _lessonPositions;
         [NonSerialized] private bool _portrait;
 
+        internal float PortraitRowHeight(float mapWidth)
+        {
+            const float rowGap = 8;
+            float height = 100;
+            foreach (var lesson in lessons)
+            {
+                lesson.label.fontSize = PortraitLabelFontSize;
+                float labelHeight = lesson.MeasureLabel(PortraitLabelWidth(mapWidth)).y;
+                height = Mathf.Max(height, LabelTop + labelHeight + 2 * TouchPadding + rowGap);
+            }
+            return Mathf.Ceil(height);
+        }
+
+        private static float PortraitLabelWidth(float mapWidth) =>
+            (mapWidth - MapJourneyLayout.PortraitTopicWidth) / 2 - PortraitTopicClearance - MapMargin;
+
         public void Layout(bool portrait,float width,float row,float sideEntryOffset=0,Vector2? landscapeEntry=null)
         {
-            const float diamondSpriteWidth = 44;
-            const float diamondSpriteHeight = 48;
-            const float diamondWidth = diamondSpriteWidth * MapLessonView.DiamondBaseScale;
-            const float diamondHeight = diamondSpriteHeight * MapLessonView.DiamondBaseScale;
-            const float labelTop = diamondHeight + 3;
-            const float touchPadding = 6;
+            const float diamondWidth = DiamondSpriteWidth * MapLessonView.DiamondBaseScale;
             const float referenceRow = 49;
             const float firstLessonY = 19;
             const float forkOffset = 13;
@@ -118,6 +138,14 @@ namespace AlgoVenture.Features.WorldMap
             var branchRect = (RectTransform)transform;
             float branchLeft = branchRect.anchoredPosition.x;
             float mapWidth = ((RectTransform)branchRect.parent).rect.width;
+            float labelMin = MapMargin;
+            float labelMax = mapWidth - MapMargin;
+            if (portrait)
+            {
+                float laneWidth = PortraitLabelWidth(mapWidth);
+                if (upper) labelMax = labelMin + laneWidth;
+                else labelMin = labelMax - laneWidth;
+            }
             for(int i=0;i<count;i++)
             {
                 bool right = (i % 2 == 0) == sideBranch;
@@ -146,22 +174,22 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 fork.drawJoint=true;fork.joint=fork.start;fork.raycastTarget=false;fork.SetVerticesDirty();
                 var lesson = lessons[i];
-                lesson.label.fontSize = portrait ? 16 : 15;
-                Vector2 labelSize = lesson.MeasureLabel();
+                lesson.label.fontSize = portrait ? PortraitLabelFontSize : 15;
+                Vector2 labelSize = portrait ? lesson.MeasureLabel(labelMax - labelMin) : lesson.MeasureLabel();
                 float leafX = x / 200 * width;
                 float stemX = fork.start.x / 200 * width;
                 // The next right-hand diamond is close below the first Matrix diamond.
                 float labelLeft = firstSideLesson ? diamondWidth / 2 + 7 :
-                    LabelOffset(leafX, stemX, labelSize.x, branchLeft, mapWidth) - labelSize.x / 2;
-                float labelY = firstSideLesson ? (diamondHeight - labelSize.y) / 2 : labelTop;
-                float touchLeft = Mathf.Min(-diamondWidth / 2, labelLeft) - touchPadding;
-                float touchRight = Mathf.Max(diamondWidth / 2, labelLeft + labelSize.x) + touchPadding;
+                    LabelOffset(leafX, stemX, labelSize.x, branchLeft, labelMin, labelMax) - labelSize.x / 2;
+                float labelY = firstSideLesson ? (DiamondHeight - labelSize.y) / 2 : LabelTop;
+                float touchLeft = Mathf.Min(-diamondWidth / 2, labelLeft) - TouchPadding;
+                float touchRight = Mathf.Max(diamondWidth / 2, labelLeft + labelSize.x) + TouchPadding;
                 // Keep the transparent button graphic available for raycasts around the artwork.
                 lesson.GetComponent<CanvasRenderer>().cullTransparentMesh = false;
                 var lessonRect = (RectTransform)lesson.transform;
                 Box(lessonRect, leafX + touchLeft,
-                    y / referenceHeight * height - diamondHeight / 2 - touchPadding,
-                    touchRight - touchLeft, Mathf.Max(diamondHeight, labelY + labelSize.y) + 2 * touchPadding);
+                    y / referenceHeight * height - DiamondHeight / 2 - TouchPadding,
+                    touchRight - touchLeft, Mathf.Max(DiamondHeight, labelY + labelSize.y) + 2 * TouchPadding);
                 if (animate)
                 {
                     _lessonFades[i] = GetFadeGroup(lessonRect);
@@ -172,13 +200,13 @@ namespace AlgoVenture.Features.WorldMap
                         : _entryRoute ? Mathf.Lerp(EntryEnd,TrunkEnd,reach) : TrunkEnd * reach;
                 }
                 var diamond = lesson.diamond.rectTransform;
-                Box(diamond, 0, 0, diamondSpriteWidth, diamondSpriteHeight);
+                Box(diamond, 0, 0, DiamondSpriteWidth, DiamondSpriteHeight);
                 diamond.pivot = new Vector2(.5f, .5f);
-                diamond.anchoredPosition = new Vector2(-touchLeft, -touchPadding - diamondHeight / 2);
+                diamond.anchoredPosition = new Vector2(-touchLeft, -TouchPadding - DiamondHeight / 2);
                 lesson.ApplyDiamondScale();
                 var frame = lesson.labelFrame;
                 frame.type=UnityEngine.UI.Image.Type.Sliced;frame.pixelsPerUnitMultiplier=2;
-                Box(frame.rectTransform, labelLeft - touchLeft, labelY + touchPadding, labelSize.x, labelSize.y);
+                Box(frame.rectTransform, labelLeft - touchLeft, labelY + TouchPadding, labelSize.x, labelSize.y);
                 var text=lesson.label.rectTransform;
                 text.anchorMin=Vector2.zero;text.anchorMax=Vector2.one;
                 text.offsetMin=new Vector2(7,3);text.offsetMax=new Vector2(-7,-3);
@@ -231,16 +259,15 @@ namespace AlgoVenture.Features.WorldMap
         private static float Phase(float progress, float start, float end) =>
             Mathf.InverseLerp(start, end, progress);
 
-        private static float LabelOffset(float leafX, float stemX, float labelWidth, float branchLeft, float mapWidth)
+        private static float LabelOffset(float leafX, float stemX, float labelWidth, float branchLeft, float labelMin, float labelMax)
         {
             const float clearance = 7;
-            const float mapMargin = 4;
             float halfLabel = labelWidth / 2;
             float needed = halfLabel + clearance - Mathf.Abs(leafX - stemX);
             bool left = leafX < stemX;
             float labelCenter = branchLeft + leafX;
             float preferredCenter = labelCenter + (left ? -1 : 1) * Mathf.Max(0, needed);
-            return Mathf.Clamp(preferredCenter, mapMargin + halfLabel, mapWidth - mapMargin - halfLabel) - labelCenter;
+            return Mathf.Clamp(preferredCenter, labelMin + halfLabel, labelMax - halfLabel) - labelCenter;
         }
         public static void Box(RectTransform rect,float x,float y,float width,float height)
         {

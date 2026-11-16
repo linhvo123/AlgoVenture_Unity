@@ -35,6 +35,7 @@ namespace AlgoVenture.Features.WorldMap
         [SerializeField] private MapLessonPopup lessonPopup;
         private string _selectedLesson;
         private bool _openingLesson;
+        private FoxLoadingScreen _lessonLoading;
         private int _selectedTopic = -1;
         private ApplicationServices _services;
         private ProgressService _initialProgress;
@@ -54,6 +55,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_services != null) return;
             _services = services;
+            if (catalog) services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
             _initialProgress = services.Progress;
             _initialProgress.Changed += RefreshProgress;
             if (_services.Account != null)
@@ -371,7 +373,7 @@ namespace AlgoVenture.Features.WorldMap
                                     labelsChanged = true;
                                 }
                                 view.label.richText = false;
-                                view.SetState(_services.Progress.IsCompleted(lesson.id), lesson.hasPlayableContent && _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites), i + 1, _selectedLesson == lesson.id);
+                                view.SetState(_services.Progress.IsCompleted(lesson.id), catalog.CanPlayLesson(_services.Progress, lesson), i + 1, _selectedLesson == lesson.id);
                             }
                 }
             if (labelsChanged && journeyLayout) journeyLayout.RefreshLabels();
@@ -400,7 +402,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 string state = _services.Progress.IsCompleted(lesson.id) ? "Đã hoàn thành"
                     : !lesson.hasPlayableContent ? "Sắp ra mắt"
-                    : _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites) ? "Có thể chơi" : "Chưa mở khóa";
+                    : catalog.CanPlayLesson(_services.Progress, lesson) ? "Có thể chơi" : "Chưa mở khóa";
                 text.Append(_services.Progress.LessonName(lesson.id, lesson.title)).Append("  ·  ").AppendLine(state);
             }
             details.text = text.ToString();
@@ -420,7 +422,7 @@ namespace AlgoVenture.Features.WorldMap
             string name = progress.LessonName(lesson.id, lesson.title);
             if (!lesson.hasPlayableContent) return (name, "Bài học đang được phát triển.", false);
             if (!progress.LessonPublished(lesson.id)) return (name, "Bài học hiện chưa được mở.", false);
-            if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites))
+            if (!catalog.CanPlayLesson(progress, lesson))
                 return (name, "Hoàn thành bài tiên quyết để mở khóa bài này.", false);
             return (name, "", true);
         }
@@ -461,12 +463,14 @@ namespace AlgoVenture.Features.WorldMap
             {
                 if (account != null)
                 {
+                    if (!_lessonLoading) _lessonLoading = FoxLoadingScreen.Create(transform);
+                    _lessonLoading.Show(FoxLoadingScreen.LessonMessage);
                     try { await account.RefreshLessonRulesAsync(progress, destroyCancellationToken); }
                     catch (GameServiceException error) when (error.StatusCode == 0 && account.FeatureEnabled("offline")) { }
                 }
                 if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) || _services.Navigation.IsLoading) return;
                 if (account?.Settings.Maintenance == true) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites)) { ShowLesson(lesson.id); return; }
+                if (!catalog.CanPlayLesson(progress, lesson)) { ShowLesson(lesson.id); return; }
                 _services.Audio.PlayTap();
                 _services.SelectLesson(lesson.id, progress.LessonName(lesson.id, lesson.title), mode);
                 if (lessonPopup) lessonPopup.Hide();
@@ -474,7 +478,11 @@ namespace AlgoVenture.Features.WorldMap
             }
             catch (OperationCanceledException) { }
             catch (GameServiceException error) { if (this) ShowLesson(lesson.id, error.Message); }
-            finally { _openingLesson = false; }
+            finally
+            {
+                if (_lessonLoading) _lessonLoading.Hide();
+                _openingLesson = false;
+            }
         }
 
         private void OnDestroy()

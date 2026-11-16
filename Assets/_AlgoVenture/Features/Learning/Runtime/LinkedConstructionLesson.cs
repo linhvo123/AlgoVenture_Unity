@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -60,6 +61,7 @@ namespace AlgoVenture.Features.Learning
         private Guid _attempt;
         private CancellationTokenSource _challengeCancellation;
         private bool _loadingChallenge;
+        private FoxLoadingScreen _loadingScreen;
         private bool _demo, _auto, _demoPaused, _focused = true, _timeout, _queued;
         private int _step, _speed, _clockSeconds, _dragPointer = int.MinValue;
         private float _elapsed, _beat, _feedbackFor, _celebration;
@@ -121,6 +123,8 @@ namespace AlgoVenture.Features.Learning
             Layout();
             if (_loadingChallenge)
             {
+                if (!_loadingScreen) _loadingScreen = FoxLoadingScreen.Create(transform, () => _back.onClick.Invoke());
+                _loadingScreen.Show(FoxLoadingScreen.LessonMessage);
                 _challengeCancellation = new CancellationTokenSource();
                 _ = LoadChallengeAsync(_round, _challengeCancellation.Token);
             }
@@ -152,6 +156,11 @@ namespace AlgoVenture.Features.Learning
                     note: error is GameServiceException ? error.Message : "Hãy chọn Chơi lại để thử kết nối lại.");
                 Render();
             }
+            finally
+            {
+                if (!cancellation.IsCancellationRequested && ReferenceEquals(_round, round) && _loadingScreen)
+                    _loadingScreen.Hide();
+            }
         }
 
         private void CancelChallenge()
@@ -159,6 +168,7 @@ namespace AlgoVenture.Features.Learning
             _challengeCancellation?.Cancel();
             _challengeCancellation?.Dispose();
             _challengeCancellation = null;
+            if (_loadingScreen) _loadingScreen.Hide();
         }
 
         private void Update()
@@ -330,7 +340,7 @@ namespace AlgoVenture.Features.Learning
             bool accepted = StageAccepted;
             _result.SetNextInteractable(accepted);
             if (_queued)
-                _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." :
+                _result.Sync = accepted ? null :
                     _account.SyncStatus ?? "Đang chờ xác nhận chặng từ máy chủ…";
         }
 

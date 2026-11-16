@@ -67,6 +67,7 @@ namespace AlgoVenture.Core
         public PlayerProfile Profile => Account?.Profile ?? GuestProgress.GuestProfile;
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
+        public Func<ProgressService, string, LessonLaunch> FindNextCurriculumLesson { get; set; }
         public bool HasClassroomReturn => _classroomReturn.ClassroomId != null;
         public bool OpenLoginOnEntry { get; set; }
         public string LoginNotice { get; private set; }

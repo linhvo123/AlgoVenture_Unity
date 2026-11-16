@@ -14,14 +14,17 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _title, _time, _metric, _note, _sync;
         private readonly Image _fox;
         private readonly Image[] _stars = new Image[3];
-        private readonly Button _retry, _next, _map;
+        private readonly Button _retry, _next, _algorithm, _map;
+        private readonly LearningSceneEntry _entry;
         private readonly Sprite _happy, _encouraging;
         private readonly bool _companionOnSuccess;
         private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Value)> _rows = new();
         private int _rowCount;
         private int[] _starThresholds;
+        private bool _completed;
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
+        internal bool CanAdvanceAlgorithm => IsOpen && _completed && !_next.gameObject.activeSelf;
         internal void SetStarThresholds(int[] thresholds) => _starThresholds = thresholds;
         internal string Note
         {
@@ -46,6 +49,7 @@ namespace AlgoVenture.Features.Learning
             Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool companionOnSuccess = true)
         {
             _ui = ui;
+            _entry = ui.Stage.GetComponentInParent<LearningSceneEntry>();
             _happy = happy;
             _encouraging = encouraging;
             _companionOnSuccess = companionOnSuccess;
@@ -67,6 +71,9 @@ namespace AlgoVenture.Features.Learning
                 _stars[i] = ui.Art(_panel, $"Sao {i + 1}", "icon-star");
             _retry = ui.Action(_panel, "Chơi lại", "Chơi lại", "icon-replay", retry);
             _next = ui.Action(_panel, nextLabel, nextLabel, "icon-next", next);
+            if (_entry)
+                _algorithm = ui.Action(_panel, "Thuật toán tiếp theo", "Thuật toán tiếp theo", "icon-next",
+                    () => _entry.OpenNextAlgorithm(this));
             _map = ui.Action(_panel, "Về bản đồ", "Về bản đồ", "icon-back", back);
             Hide();
         }
@@ -126,7 +133,9 @@ namespace AlgoVenture.Features.Learning
             Label(_retry).text = completed ? "Chơi lại" : "Thử lại";
             _next.gameObject.SetActive(next);
             _next.interactable = true;
+            _completed = completed;
             _overlay.gameObject.SetActive(true);
+            if (_entry) _entry.TrackResult(this);
             Layout();
         }
 
@@ -186,8 +195,15 @@ namespace AlgoVenture.Features.Learning
             _panel.localScale = Vector3.one * (scale * Mathf.Min(1, (layoutHeight - 24) / heightWithActions));
             float buttonWidth = width - 2 * edge;
             float half = (buttonWidth - 12) / 2;
-            LayoutButton(_retry, edge, buttonsTop, _next.gameObject.activeSelf ? half : buttonWidth, 51);
-            LayoutButton(_next, edge + half + 12, buttonsTop, half, 51);
+            float right = edge + half + 12;
+            bool showAlgorithm = _algorithm && CanAdvanceAlgorithm && _entry.HasNextAlgorithm;
+            bool showDifficulty = _next.gameObject.activeSelf;
+            if (_algorithm) _algorithm.gameObject.SetActive(showAlgorithm);
+            LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showDifficulty ? half : buttonWidth, 51);
+            if (showAlgorithm)
+                LayoutButton(_algorithm, right, buttonsTop, half, 51, allowWrapping: true);
+            if (showDifficulty)
+                LayoutButton(_next, right, buttonsTop, half, 51);
             LayoutButton(_map, edge, buttonsTop + 63, buttonWidth, 56, leftAligned: true);
         }
 
@@ -198,7 +214,8 @@ namespace AlgoVenture.Features.Learning
             return height;
         }
 
-        private static void LayoutButton(Button button, float x, float y, float width, float height, bool leftAligned = false)
+        private static void LayoutButton(Button button, float x, float y, float width, float height, bool leftAligned = false,
+            bool allowWrapping = false)
         {
             const float iconSize = 20, gap = 8, fontSize = 16;
             float padding = width < 180 ? 6 : 14;
@@ -210,8 +227,9 @@ namespace AlgoVenture.Features.Learning
             label.fontSize = fontSize;
             float available = width - padding * 2 - iconSize - gap;
             float preferred = label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text)).x;
-            if (preferred + 2 > available)
+            if (!allowWrapping && preferred + 2 > available)
                 label.fontSize = Mathf.Max(12, fontSize * (available - 2) / preferred);
+            if (allowWrapping) label.textWrappingMode = TextWrappingModes.Normal;
             float textWidth = Mathf.Min(label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text)).x + 2, available);
             float left = leftAligned ? padding + 6 : (width - iconSize - gap - textWidth) / 2;
             Box((RectTransform)button.transform.Find("Icon"), left, (height - iconSize) / 2 - 2, iconSize, iconSize);

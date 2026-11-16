@@ -33,7 +33,6 @@ namespace AlgoVenture.Features.Learning
         private int _level, _cursor, _speed, _seconds, _pointer;
         private char _selected, _moving, _dragFrom;
         private char[] _route = Array.Empty<char>();
-        private string _comparison = "";
         private string _roadEdge;
         private float _roadElapsed;
         private Guid _attempt;
@@ -102,7 +101,6 @@ namespace AlgoVenture.Features.Learning
             _elapsed = 0;
             _seconds = -1;
             _selected = _moving = '\0';
-            _comparison = "";
             if (IsBasics) _roads = new GraphRoadMission(level);
             else
             {
@@ -216,7 +214,7 @@ namespace AlgoVenture.Features.Learning
             if (IsTraversal)
             {
                 _telemetry.Action("visit", id - 'A', null, id == _traversal.Next);
-                if (id != _traversal.Next) { Reject(""); return; }
+                if (id != _traversal.Next) { Reject(); return; }
                 _route = _traversal.RouteTo(id);
                 _visitBefore = ChallengeFrame();
                 _traversal.BeginVisit(id);
@@ -228,12 +226,7 @@ namespace AlgoVenture.Features.Learning
 
             bool settled = _dijkstra.TrySettle(id);
             _telemetry.Action("settle", id - 'A', null, settled);
-            if (!settled)
-            {
-                string message = _dijkstra.Settled.Contains(id) ? "Đã chốt" :
-                    _dijkstra.Distance.ContainsKey(id) ? "Thử lại" : "Chưa có đường";
-                Reject(message);
-            }
+            if (!settled) Reject();
             else if (_dijkstra.Finished) StartWin();
             else if (_dijkstra.Pending.HasValue)
             {
@@ -244,9 +237,8 @@ namespace AlgoVenture.Features.Learning
             else Idle();
         }
 
-        private void Reject(string comparison)
+        private void Reject()
         {
-            _comparison = comparison;
             Animate(Activity.Reject);
             Sound(_retryClip);
         }
@@ -384,7 +376,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ?? ((_assignmentId != null
-                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(GraphLessonData.LessonId(_lesson))) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(GraphLessonData.LessonId(_lesson))) ? null : "Đang chờ đồng bộ."));
         }
 
         private void ShowResult()
@@ -530,7 +522,7 @@ namespace AlgoVenture.Features.Learning
             return new GraphFrame { Board = _dijkstra.Board, Distance = _dijkstra.Distance, Visited = _dijkstra.Settled.ToArray(),
                 Path = _dijkstra.FinalPath(), Wave = _activity == Activity.Celebrate,
                 Relaxation = update, Beat = update.HasValue ? _beat : GraphBeat.None,
-                From = update?.From ?? '\0', To = update?.To ?? '\0', Rejected = rejected, Comparison = _comparison,
+                From = update?.From ?? '\0', To = update?.To ?? '\0', Rejected = rejected,
                 Narration = "Chốt đỉnh chưa xét có khoảng cách nhỏ nhất từ A." };
         }
 

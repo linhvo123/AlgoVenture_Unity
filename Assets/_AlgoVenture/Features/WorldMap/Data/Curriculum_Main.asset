@@ -16,17 +16,6 @@ MonoBehaviour:
   - id: array
     title: Array
     lessons:
-    - id: linear
-      title: Linear Search
-      branch: Search
-      prerequisites: []
-      hasPlayableContent: 1
-    - id: binary
-      title: Binary Search
-      branch: Search
-      prerequisites:
-      - linear
-      hasPlayableContent: 1
     - id: bubble
       title: Bubble Sort
       branch: Sort
@@ -61,6 +50,17 @@ MonoBehaviour:
       - selection
       - insertion
       - merge
+      hasPlayableContent: 1
+    - id: linear
+      title: Linear Search
+      branch: Search
+      prerequisites: []
+      hasPlayableContent: 1
+    - id: binary
+      title: Binary Search
+      branch: Search
+      prerequisites:
+      - linear
       hasPlayableContent: 1
     - id: matrix
       title: Row-Major Traversal

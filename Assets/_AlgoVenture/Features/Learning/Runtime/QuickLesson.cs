@@ -165,7 +165,6 @@ namespace AlgoVenture.Features.Learning
             if (_errorTime > 0)
             {
                 _errorTime = Mathf.Max(0, _errorTime - delta);
-                if (_errorTime == 0) _feedback.text = "";
                 RenderTiles();
             }
             if (_phase == Phase.Settling && (_phaseTime -= delta) <= 0)
@@ -278,7 +277,6 @@ namespace AlgoVenture.Features.Learning
                 _mistakes++;
                 _wrong = id;
                 _errorTime = .42f;
-                _feedback.text = error;
                 Play(_retryAudio);
             }
             else if (_model.Move(id, destination))
@@ -286,7 +284,6 @@ namespace AlgoVenture.Features.Learning
                 _telemetry.Action(destination == QuickLane.Source ? undoneAction : action, id, null,
                     destination == QuickLane.Source ? "undone" : "accepted", new { destination = (int)destination, from = (int)from });
                 _errorTime = 0;
-                _feedback.text = "";
                 Play(_model.Pivot == id ? _pivotAudio : _dropAudio);
                 if (_model.Ready)
                 {

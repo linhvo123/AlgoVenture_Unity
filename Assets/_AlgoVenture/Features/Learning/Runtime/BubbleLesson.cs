@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -34,7 +35,8 @@ namespace AlgoVenture.Features.Learning
         private LessonResultView _result;
         private Button _back, _restart, _gear, _previous, _play, _next, _speed;
         private TextMeshProUGUI _title, _narration, _clock, _stats, _complexity, _steps, _relation, _ghostNumber;
-        private TextMeshProUGUI _instruction, _challengeStatus;
+        private TextMeshProUGUI _instruction;
+        private FoxLoadingScreen _loadingScreen;
         private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon;
         private Image _focusCorners, _dropOutline;
         private BubbleSort _model;
@@ -98,8 +100,6 @@ namespace AlgoVenture.Features.Learning
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
-            _challengeStatus = _view.Text(stage, "Challenge server status", "", 20, true);
-            _challengeStatus.gameObject.SetActive(false);
             for (int i = 0; i < _levelMarks.Length; i++) _levelMarks[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
 
             _board = Rect(stage, "Bubble board");
@@ -192,20 +192,24 @@ namespace AlgoVenture.Features.Learning
                 _items = Array.Empty<BubbleItem>();
                 ResetPresentation();
                 RenderLevelMarks();
-                _challengeStatus.text = _assignmentId == null ? "Đang lấy đề Bubble Sort mức Khó…" : "Đang lấy đề bài được giao…";
-                _challengeStatus.gameObject.SetActive(true);
+                if (!_loadingScreen) _loadingScreen = FoxLoadingScreen.Create(_host, () => _back.onClick.Invoke());
+                _loadingScreen.Show(FoxLoadingScreen.LessonMessage);
                 _restart.interactable = false;
                 try { challenge = await account.IssueBubbleChallengeAsync(destroyCancellationToken, _assignmentId); }
-                catch (OperationCanceledException) { return; }
+                catch (OperationCanceledException)
+                {
+                    if (_loadingScreen) _loadingScreen.Hide();
+                    return;
+                }
                 catch (GameServiceException error)
                 {
-                    if (this) _challengeStatus.text = error.Message + "\nBấm nút chơi lại để thử lại.";
+                    if (_loadingScreen) _loadingScreen.ShowError(error.Message, () => StartChallenge(_level));
                     return;
                 }
                 catch (Exception error)
                 {
                     Debug.LogWarning("Could not load Bubble challenge (" + error.GetType().Name + ").");
-                    if (this) _challengeStatus.text = "Chưa lấy được đề. Bấm nút chơi lại để thử lại.";
+                    if (_loadingScreen) _loadingScreen.ShowError("Chưa tải được lượt chơi. Hãy thử lại.", () => StartChallenge(_level));
                     return;
                 }
                 finally
@@ -220,7 +224,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (challenge != null) _timeLimit = challenge.TimeLimitSeconds ?? 300;
             _waitingForChallenge = false;
-            _challengeStatus.gameObject.SetActive(false);
+            if (_loadingScreen) _loadingScreen.Hide();
             if (_practice != null) _level = _practice.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
             int[] input = _preview?.Input != null ? (int[])_preview.Input.Clone() : _practice?.Input ?? challenge?.Input ?? CreateInput(level);
             _model = BubbleSort.Challenge(input);
@@ -334,8 +338,6 @@ namespace AlgoVenture.Features.Learning
             bool showChallengeHeader = !_demo && !_waitingForChallenge;
             _clock.gameObject.SetActive(showChallengeHeader);
             _instruction.gameObject.SetActive(showChallengeHeader);
-            Box(_challengeStatus.rectTransform, margin, _height / 2 - 50, _width - margin * 2, 100);
-            _challengeStatus.fontSize = compact ? 15 : 20;
             _clockSeconds = -1;
             if (!_demo) RenderClock();
             for (int i = 0; i < _levelMarks.Length; i++)
@@ -676,7 +678,7 @@ namespace AlgoVenture.Features.Learning
                 : Guid.TryParse(_attempt?.ClientAttemptId, out var attemptId)
                     && _services.Account.IsAssignmentAttemptAccepted(attemptId);
             _result.Note = string.IsNullOrEmpty(status) && accepted
-                ? "Đã đồng bộ tiến độ tài khoản."
+                ? "Bạn đã sắp xếp xong dãy số!"
                 : status ?? "Chưa đồng bộ được tiến độ.";
         }
 

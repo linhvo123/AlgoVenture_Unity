@@ -16,6 +16,7 @@ namespace AlgoVenture.Features.Learning
         private readonly SortLessonChallenge _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float FlightDuration = .55f;
+        private const float WrongHighlightDuration = .55f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
@@ -34,6 +35,7 @@ namespace AlgoVenture.Features.Learning
         private int _selected = -1, _wrong = -1, _hover = -1, _drag = -1, _dragPointer, _over = -1;
         private int _movingA = -1, _movingB, _from, _to, _waveSound;
         private float _elapsed, _flight, _frameTime, _wave = -1;
+        private float _wrongHighlightTime;
         private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync;
         private bool _focused = true, _background;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
@@ -148,6 +150,11 @@ namespace AlgoVenture.Features.Learning
                 if (_elapsed >= TimeLimit) Timeout();
             }
             UpdateFlight(delta);
+            if (_wrong >= 0 && _movingA < 0 && (_wrongHighlightTime -= delta) <= 0)
+            {
+                _wrong = -1;
+                RenderBoard();
+            }
             UpdateWave(delta);
         }
 
@@ -312,6 +319,7 @@ namespace AlgoVenture.Features.Learning
             {
                 _mistakes++;
                 _wrong = id;
+                _wrongHighlightTime = WrongHighlightDuration;
             }
             if (correct || drag) StartFlight(id, other, from, target, !correct);
             Sound(correct ? "bubble-swap" : "retry");
@@ -335,7 +343,8 @@ namespace AlgoVenture.Features.Learning
             if (_flight < (_incorrect ? 1.32f : FlightDuration)) { RenderFlight(); return; }
             _movingA = -1;
             if (_demo) _landed = Frame.SettledCount;
-            else if (!_incorrect) _landed = _model.SettledCount;
+            else if (_incorrect) _wrong = -1;
+            else _landed = _model.SettledCount;
             RenderBoard();
             if (_demo && DemoComplete)
             {
@@ -388,7 +397,7 @@ namespace AlgoVenture.Features.Learning
             if (!_reportSync) return;
             _result.Sync = _services.Account.SyncStatus ??
                 ((_challenge.AssignmentId != null
-                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsSelectionLevelCompleted(2)) ? "Đã đồng bộ tiến độ tài khoản." : "Chưa đồng bộ được tiến độ.");
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsSelectionLevelCompleted(2)) ? null : "Chưa đồng bộ được tiến độ.");
         }
 
         private void Timeout()
