@@ -37,10 +37,12 @@ namespace AlgoVenture.Core
         void Queue(BubbleAttempt attempt);
         void QueueGameplayAttempt(GameplayAttempt attempt);
         void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null);
+        bool IsAssignmentAttemptAccepted(Guid attemptId);
         Task SyncAsync(bool refresh = false);
         Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation);
         Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
         Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
+        Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation);
         Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation);
         Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
@@ -73,6 +75,16 @@ namespace AlgoVenture.Core
         public ClassroomQuizQuestion[] Questions { get; set; }
         public string ArchivedAt { get; set; }
         public bool IsUnarchivedQuiz => Kind == "quiz" && ArchivedAt == null;
+
+        public Dictionary<string, int[]> LinkedLevels { get; set; }
+
+        public int NextLinkedStage(string lessonId)
+        {
+            if (LinkedLevels?.TryGetValue(lessonId, out var levels) != true || levels == null) return 1;
+            for (int stage = 1; stage <= 3; stage++)
+                if (Array.IndexOf(levels, stage) == -1) return stage;
+            return 1;
+        }
     }
 
     public enum LeaderboardPeriod { Weekly, AllTime }
@@ -159,6 +171,8 @@ namespace AlgoVenture.Core
     {
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
+        public string Difficulty { get; set; } = "hard";
+        public int TimeLimitSeconds { get; set; } = 300;
     }
 
     public sealed class TreeWorkChallenge

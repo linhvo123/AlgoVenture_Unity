@@ -668,7 +668,10 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
-            _result.Note = string.IsNullOrEmpty(status) && (_assignmentId != null || _services.Progress.IsBubbleLevelCompleted(2))
+            bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(2)
+                : Guid.TryParse(_attempt?.ClientAttemptId, out var attemptId)
+                    && _services.Account.IsAssignmentAttemptAccepted(attemptId);
+            _result.Note = string.IsNullOrEmpty(status) && accepted
                 ? "Đã đồng bộ tiến độ tài khoản."
                 : status ?? "Chưa đồng bộ được tiến độ.";
         }

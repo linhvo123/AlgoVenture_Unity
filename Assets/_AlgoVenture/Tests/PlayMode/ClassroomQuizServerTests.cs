@@ -2,13 +2,17 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace AlgoVenture.Tests
 {
@@ -63,9 +67,11 @@ namespace AlgoVenture.Tests
         private static async Task ExerciseQuizAsync(GameAccountService account, Fixture fixture, CancellationToken cancellation)
         {
             var signedIn = await account.LoginAsync(fixture.email, fixture.password, cancellation);
-            await account.OpenAsync(signedIn, cancellation);
+            var progress = await account.OpenAsync(signedIn, cancellation);
             try
             {
+                if (!string.IsNullOrEmpty(fixture.inviteCode))
+                    await JoinThroughClassroomAsync(account, progress, fixture, cancellation);
                 var assignments = await account.LoadClassroomAssignmentsAsync(fixture.classroomId, cancellation);
                 Assert.IsTrue(assignments.Any(item => item.Id == fixture.publishedId && item.IsUnarchivedQuiz));
                 Assert.IsFalse(assignments.Any(item => item.Id == fixture.draftId || item.Id == fixture.closedId));
@@ -93,6 +99,69 @@ namespace AlgoVenture.Tests
             }
         }
 
+        private static async Task JoinThroughClassroomAsync(GameAccountService account, ProgressService progress,
+            Fixture fixture, CancellationToken cancellation)
+        {
+            Assert.IsFalse((await account.LoadClassroomsAsync(cancellation)).Any(item => item.Id == fixture.classroomId));
+            var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
+            catalog.topics = new[] { new TopicDefinition { lessons = new[] {
+                new LessonDefinition { id = "matrix-transpose", title = "Matrix", hasPlayableContent = true },
+            } } };
+            var canvas = new GameObject("Classroom test", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var services = new ApplicationServices(progress, new Navigation(), account, new Audio());
+                var screenType = typeof(CurriculumCatalog).Assembly.GetType("AlgoVenture.Features.WorldMap.ClassroomScreen", true);
+                var font = TMP_Settings.defaultFontAsset;
+                var screen = (Component)screenType.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { canvas.transform, services, catalog, font, font, (Action)(() => { }) });
+                Button FindButton(string text) => screen.GetComponentsInChildren<Button>()
+                    .FirstOrDefault(button => button.GetComponentInChildren<TMP_Text>()?.text == text);
+                bool HasMessage(string text) => screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == text);
+
+                await WaitUntilAsync(() => HasMessage("Bạn chưa tham gia lớp học nào."), cancellation);
+                var content = (RectTransform)screen.transform.Find("Classroom content");
+                LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+                var toolbar = (RectTransform)content.Find("Classroom toolbar");
+                Assert.That(toolbar.rect.height, Is.EqualTo(44).Within(.01));
+                var input = screen.GetComponentInChildren<TMP_InputField>();
+                input.text = "123";
+                FindButton("Tham gia lớp").onClick.Invoke();
+                Assert.IsTrue(HasMessage("Mã lớp phải gồm 8 chữ cái hoặc chữ số."));
+                Assert.IsTrue(input.isActiveAndEnabled);
+
+                input.text = " " + fixture.inviteCode.ToLowerInvariant() + " ";
+                FindButton("Tham gia lớp").onClick.Invoke();
+                await WaitUntilAsync(() => FindButton("Quiz: Quiz published") || FindButton("Trắc nghiệm: Quiz published"), cancellation);
+                Assert.IsFalse(input.isActiveAndEnabled);
+
+                if (!string.IsNullOrEmpty(fixture.challengeId))
+                {
+                    var challenge = screen.GetComponentsInChildren<Button>().Single(button =>
+                        button.GetComponentInChildren<TMP_Text>()?.text.Contains("Matrix enrollment challenge") == true);
+                    Assert.IsTrue(challenge.interactable);
+                    challenge.onClick.Invoke();
+                    await WaitUntilAsync(() => services.PendingLesson?.AssignmentId == fixture.challengeId, cancellation);
+                    Assert.AreEqual("matrix-transpose", services.PendingLesson.LessonId);
+                }
+                var quiz = FindButton("Quiz: Quiz published") ?? FindButton("Trắc nghiệm: Quiz published");
+                quiz.onClick.Invoke();
+                await WaitUntilAsync(() => screen.GetComponentsInChildren<Button>().Any(button => button.name == "Quiz option"), cancellation);
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(canvas);
+                UnityEngine.Object.Destroy(catalog);
+            }
+        }
+
+        private static async Task WaitUntilAsync(Func<bool> ready, CancellationToken cancellation)
+        {
+            var timeout = DateTime.UtcNow.AddSeconds(12);
+            while (!ready() && DateTime.UtcNow < timeout) await Task.Delay(50, cancellation);
+            Assert.IsTrue(ready(), "The expected Classroom screen did not appear.");
+        }
+
         private static async Task ExpectStatusAsync(Func<Task> operation, long expected)
         {
             try
@@ -110,6 +179,21 @@ namespace AlgoVenture.Tests
         private sealed class Fixture
         {
             public string baseUrl, email, password, classroomId, publishedId, draftId, closedId;
+            public string inviteCode, challengeId;
+        }
+
+        private sealed class Navigation : ISceneNavigator
+        {
+            public bool IsLoading => false;
+            public Task NavigateAsync(AppScene scene) => Task.CompletedTask;
+        }
+
+        private sealed class Audio : IAudioService
+        {
+            public bool Enabled { get; set; }
+            public float Volume { get; set; }
+            public void PlayTap() { }
+            public void Play(AudioCue cue) { }
         }
     }
 }

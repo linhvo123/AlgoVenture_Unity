@@ -20,6 +20,7 @@ namespace AlgoVenture.Features.Learning
         private IAudioService _gameAudio;
         private IAccountGame _account;
         private string _lessonId, _assignment;
+        private int _assignmentStage;
         private BubbleLessonView _ui;
         private LessonResultView _result;
         private LinkedInsertion _round;
@@ -42,6 +43,10 @@ namespace AlgoVenture.Features.Learning
         private bool IsDeletion => _lessonId == LinkedInsertion.DeletionLessonId;
         private bool IsReversal => _lessonId == LinkedReversal.LessonId;
         private int Stage => IsReversal ? _reversal.Values.Count - 2 : _round.Stage;
+        private int LaunchStage => _assignment == null ? _progress.NextLinkedStage(_lessonId) : _assignmentStage;
+        private bool StageAccepted => _assignment == null
+            ? _progress.IsLinkedStageCompleted(_lessonId, Stage)
+            : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
         private bool Finished => IsReversal ? _reversal.Finished : _round.Finished;
         private bool Ready => _round != null || _reversal != null;
         private int DemoCount => IsReversal ? _reversalFrames.Count : _frames.Count;
@@ -68,6 +73,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(Stage));
             _lessonId = launch.LessonId;
             _assignment = _account?.IsSignedIn == true ? launch.AssignmentId : null;
+            _assignmentStage = launch.AssignmentStage;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -80,7 +86,7 @@ namespace AlgoVenture.Features.Learning
             _title.text = launch.Title;
             _progress.Changed += SyncResult;
             if (_account != null) _account.SyncChanged += SyncResult;
-            Begin(_progress.NextLinkedStage(_lessonId), launch.Mode == LearningMode.Demo);
+            Begin(LaunchStage, launch.Mode == LearningMode.Demo);
         }
 
         private void Begin(int stage, bool demo = false)
@@ -208,7 +214,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (DemoDone) { Begin(_progress.NextLinkedStage(_lessonId)); return; }
+            if (DemoDone) { Begin(LaunchStage); return; }
             _playing = !_playing;
             _demoPaused = !_playing;
             Render();
@@ -368,14 +374,14 @@ namespace AlgoVenture.Features.Learning
 
         private void NextStage()
         {
-            if (Finished && !_timedOut && Stage < 3 && _progress.IsLinkedStageCompleted(_lessonId, Stage))
+            if (Finished && !_timedOut && Stage < 3 && StageAccepted)
                 Begin(Stage + 1);
         }
 
         private void SyncResult()
         {
             if (!Ready || _timedOut || !_result.IsOpen || !Finished) return;
-            bool accepted = _progress.IsLinkedStageCompleted(_lessonId, Stage);
+            bool accepted = StageAccepted;
             _result.SetNextInteractable(accepted);
             if (_queued)
                 _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." : _account.SyncStatus ?? "Đang chờ máy chủ xác nhận…";

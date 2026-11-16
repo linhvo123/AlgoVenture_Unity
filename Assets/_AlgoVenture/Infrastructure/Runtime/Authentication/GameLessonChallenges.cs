@@ -33,7 +33,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     "queue-dequeue" => CollectionOperation.Dequeue, _ => CollectionOperation.PeekFront
                 };
                 var issued = await IssueCollectionChallengeAsync(operation, assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input };
+                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds };
             }
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))
             {

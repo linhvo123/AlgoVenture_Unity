@@ -9,7 +9,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed class CollectionLesson : MonoBehaviour
     {
         private GameplayTelemetry _telemetry;
-        private float _timeLimit = 300;
+        private const int DefaultTimeLimit = 300;
         private const float DemoApproachDuration = .36f;
         private const float DemoReadingPause = 1.6f;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
@@ -28,7 +28,7 @@ namespace AlgoVenture.Features.Learning
         private int[] _deck;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
-        private int _level, _cursor, _speed, _clockSeconds, _waveSound;
+        private int _level, _cursor, _speed, _clockSeconds, _waveSound, _timeLimit;
         private float _elapsed, _motion, _demoDelay, _wave = -1;
         private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
         private bool _focused = true, _background;
@@ -44,7 +44,6 @@ namespace AlgoVenture.Features.Learning
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
             _lesson = lesson;
-            _timeLimit = _progress.LessonTimeLimit(CollectionExercise.LessonId(lesson), 300);
             _assignmentId = assignmentId;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -82,10 +81,11 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
-            _level = level;
+            _level = challenge?.Difficulty switch { "easy" => 0, "medium" => 1, "hard" => 2, _ => level };
+            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit);
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
             _deck = challenge?.Input ?? CreateDeck(4 + level * 2);
-            _telemetry.Begin(CollectionExercise.LessonId(_lesson), challenge != null ? 2 : level, 1,
+            _telemetry.Begin(CollectionExercise.LessonId(_lesson), _level, 1,
                 _assignmentId, _attemptId, new { input = _deck }, serverIssued: challenge != null);
             _state = new CollectionExercise(_lesson, _deck.Length);
             _action = null;
@@ -96,7 +96,7 @@ namespace AlgoVenture.Features.Learning
             _view.HideResult();
             Layout();
             RenderClock();
-            _view.RenderLevelMarks(level);
+            _view.RenderLevelMarks(_level);
             Notice();
         }
 
@@ -175,7 +175,8 @@ namespace AlgoVenture.Features.Learning
                 {
                     Sound(_finishClip);
                     if (_demo) RenderDemo();
-                    else _view.ShowResult(_state, _elapsed, _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1, _level < 2);
+                    else _view.ShowResult(_state, _elapsed, _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1,
+                        _assignmentId == null && _level < 2);
                 }
             }
             else if (_demo && _playing && (_demoDelay -= delta) <= 0)
@@ -242,7 +243,6 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.End("completed");
             try
             {
                 var account = _services.Account;
@@ -252,7 +252,6 @@ namespace AlgoVenture.Features.Learning
                     account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), _assignmentId, actions: _state.CopyActions());
                     _syncQueued = true;
                     RenderSync();
-                    _ = account.SyncAsync();
                 }
                 else _progress.CompleteCollectionLevel(_lesson, _level, !signedIn);
             }
@@ -261,13 +260,19 @@ namespace AlgoVenture.Features.Learning
                 Debug.LogWarning("Could not save " + CollectionExercise.LessonId(_lesson) + " progress (" + error.GetType().Name + ").");
                 _view.Sync("Đã thắng màn. Chưa lưu được tiến độ.");
             }
+            finally
+            {
+                _telemetry.End("completed");
+                if (_syncQueued) _ = _services.Account.SyncAsync();
+            }
         }
 
         private void RenderSync()
         {
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ??
-                (_progress.IsCollectionLevelCompleted(_lesson, 2) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                ((_assignmentId != null
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsCollectionLevelCompleted(_lesson, 2)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
         }
 
         private void TogglePlayback()

@@ -28,6 +28,9 @@ namespace AlgoVenture.Features.WorldMap
         private Button _previous, _next;
         private TMP_Text _pageLabel;
         private Button _refreshButton;
+        private RectTransform _joinControls, _paging;
+        private TMP_InputField _inviteCode;
+        private Button _joinButton;
         private ClassroomQuizAttempt _quiz;
         private ClassroomQuizResult _quizResult;
         private int _question;
@@ -60,8 +63,11 @@ namespace AlgoVenture.Features.WorldMap
 
             var title = Text(panel, heading, "Lớp học", 28);
             title.gameObject.AddComponent<LayoutElement>().minHeight = 36;
-            AddButton(panel, "Quay lại", Back, Gold);
-            _refreshButton = AddButton(panel, "Làm mới", Refresh, Pale);
+            var toolbar = ControlRow(panel, "Classroom toolbar");
+            AddButton(toolbar, "Trở về", Back, Pale).GetComponent<LayoutElement>().preferredWidth = 120;
+            _refreshButton = AddButton(toolbar, "Làm mới", Refresh, Pale);
+            _refreshButton.GetComponent<LayoutElement>().preferredWidth = 120;
+            BuildJoinControls(panel);
             _message = Text(panel, _body, "", 17);
             _message.richText = false;
             _message.gameObject.AddComponent<LayoutElement>().minHeight = 26;
@@ -84,14 +90,102 @@ namespace AlgoVenture.Features.WorldMap
             _scroll.viewport = viewport;
             _scroll.content = _rows;
             _scroll.horizontal = false;
-            var paging = Rect(panel, "Page controls");
-            paging.gameObject.AddComponent<LayoutElement>().minHeight = 46;
-            var pagingLayout = paging.gameObject.AddComponent<HorizontalLayoutGroup>();
-            pagingLayout.spacing = 6;
-            pagingLayout.childControlWidth = true;
-            _previous = AddButton(paging, "Trước", () => MovePage(-1), Pale);
-            _pageLabel = Text(paging, _body, "", 17);
-            _next = AddButton(paging, "Sau", () => MovePage(1), Pale);
+            _paging = ControlRow(panel, "Page controls");
+            _previous = AddButton(_paging, "Trước", () => MovePage(-1), Pale);
+            _previous.GetComponent<LayoutElement>().preferredWidth = 110;
+            _pageLabel = Text(_paging, _body, "", 17);
+            _pageLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            _next = AddButton(_paging, "Sau", () => MovePage(1), Pale);
+            _next.GetComponent<LayoutElement>().preferredWidth = 110;
+        }
+
+        private static RectTransform ControlRow(Transform parent, string name)
+        {
+            var row = Rect(parent, name);
+            var size = row.gameObject.AddComponent<LayoutElement>();
+            size.minHeight = size.preferredHeight = 44;
+            size.flexibleHeight = 0;
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            return row;
+        }
+
+        private void BuildJoinControls(Transform parent)
+        {
+            _joinControls = ControlRow(parent, "Join classroom controls");
+            var field = Outline(_joinControls, "Classroom invite code", Color.white, Plum, 2, radius: 9);
+            field.raycastTarget = true;
+            field.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var viewport = Rect(field.transform, "Text viewport");
+            Fill(viewport, 10);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var inputText = Text(viewport, _body, "", 17, TextAlignmentOptions.MidlineLeft, localize: false);
+            inputText.richText = false;
+            Fill(inputText.rectTransform);
+            var placeholder = Text(viewport, _body, "Mã lớp (8 ký tự)", 16, TextAlignmentOptions.MidlineLeft);
+            placeholder.color = Plum;
+            Fill(placeholder.rectTransform);
+
+            _inviteCode = field.gameObject.AddComponent<TMP_InputField>();
+            _inviteCode.targetGraphic = field;
+            _inviteCode.textViewport = viewport;
+            _inviteCode.textComponent = inputText;
+            _inviteCode.placeholder = placeholder;
+            _inviteCode.lineType = TMP_InputField.LineType.SingleLine;
+            _inviteCode.richText = false;
+            _inviteCode.characterLimit = 32;
+            _inviteCode.onSubmit.AddListener(value => _ = JoinClassroomAsync());
+            _joinButton = AddButton(_joinControls, "Tham gia lớp", () => _ = JoinClassroomAsync(), Gold);
+            _joinButton.GetComponent<LayoutElement>().preferredWidth = 150;
+        }
+
+        private async Task JoinClassroomAsync()
+        {
+            if (_busy || _classroom != null) return;
+            string code = _inviteCode.text.Trim();
+            if (code.Length != 8 || !code.All(value => value is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+            {
+                _message.text = "Mã lớp phải gồm 8 chữ cái hoặc chữ số.";
+                return;
+            }
+
+            _busy = true;
+            UpdateClassroomControls();
+            _message.text = "Đang tham gia lớp…";
+            LearnerClassroom classroom;
+            try
+            {
+                classroom = await _services.Account.JoinClassroomAsync(code, destroyCancellationToken);
+            }
+            catch (OperationCanceledException) { return; }
+            catch (GameServiceException error)
+            {
+                if (this) _message.text = error.Message;
+                return;
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (this) _message.text = "Chưa xác nhận được việc tham gia lớp. Vui lòng làm mới danh sách lớp.";
+                return;
+            }
+            finally
+            {
+                _busy = false;
+                if (this) UpdateClassroomControls();
+            }
+            if (!this) return;
+            _inviteCode.SetTextWithoutNotify("");
+            await ShowAssignmentsAsync(classroom);
+        }
+
+        private void UpdateClassroomControls()
+        {
+            _joinControls.gameObject.SetActive(_classroom == null);
+            _joinButton.interactable = _inviteCode.interactable = !_busy;
+            _refreshButton.interactable = !_busy;
         }
 
         private Button AddButton(Transform parent, string label, Action run, Color color)
@@ -102,6 +196,7 @@ namespace AlgoVenture.Features.WorldMap
             text.richText = false;
             text.enableAutoSizing = true;
             text.fontSizeMin = 11;
+            text.fontSizeMax = 18;
             Fill(text.rectTransform, 4);
             return button;
         }
@@ -181,12 +276,12 @@ namespace AlgoVenture.Features.WorldMap
                     foreach (var id in assignment.LessonIds)
                     {
                         if (!lessons.TryGetValue(id, out var lesson)) continue;
-                        bool playable = _services.Progress.CanPlayLesson(id, lesson.prerequisites);
-                        string label = $"{assignment.Title} · {_services.Progress.LessonName(id, lesson.title)}";
+                        bool playable = _services.Progress.LessonPublished(id);
+                        string label = $"{GameLanguage.Text("Bộ thử thách")}: {assignment.Title} · {_services.Progress.LessonName(id, lesson.title)}";
                         rows.Add(() =>
                         {
                             var button = AddButton(_rows, playable ? label : label + " (đang khóa)",
-                                () => { if (!_busy) _ = OpenLessonAsync(assignment.Id, lesson); }, Pale);
+                                () => { if (!_busy) _ = OpenLessonAsync(assignment, lesson); }, Pale);
                             button.interactable = playable;
                         });
                     }
@@ -208,6 +303,7 @@ namespace AlgoVenture.Features.WorldMap
             ClearRows();
             foreach (var row in _pageRows.Skip(_page * 10).Take(10)) row();
             int pages = (_pageRows.Length + 9) / 10;
+            _paging.gameObject.SetActive(pages > 1);
             _previous.interactable = _page > 0;
             _next.interactable = _page + 1 < pages;
             _pageLabel.text = pages > 0 ? $"{_page + 1}/{pages}" : "";
@@ -251,6 +347,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             ClearRows();
             var quiz = _quiz.Assignment;
+            _paging.gameObject.SetActive(QuizCanEdit && quiz.Questions.Length > 1);
             _previous.interactable = QuizCanEdit && _question > 0;
             _next.interactable = QuizCanEdit && _question + 1 < quiz.Questions.Length;
             _pageLabel.text = QuizCanEdit ? $"{_question + 1}/{quiz.Questions.Length}" : "";
@@ -349,20 +446,21 @@ namespace AlgoVenture.Features.WorldMap
             }
         }
 
-        private async Task OpenLessonAsync(string assignmentId, LessonDefinition lesson)
+        private async Task OpenLessonAsync(ClassroomAssignment assignment, LessonDefinition lesson)
         {
             _busy = true;
             try
             {
                 var progress = _services.Progress;
                 if (_services.Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge, assignmentId);
+                var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge,
+                    assignment.Id, assignmentStage: assignment.NextLinkedStage(lesson.id));
                 await _services.Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
                 await _services.Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
                 if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
-                if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites))
-                    throw new GameServiceException("Bài học hiện chưa được mở hoặc bạn chưa hoàn thành bài tiên quyết.");
-                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId);
+                if (!progress.LessonPublished(lesson.id))
+                    throw new GameServiceException("Bài học hiện chưa được mở.");
+                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
                 await _services.Navigation.NavigateAsync(AppScene.Learning);
             }
             catch (OperationCanceledException) { }
@@ -374,13 +472,22 @@ namespace AlgoVenture.Features.WorldMap
         private async Task LoadAsync(Func<Task> load)
         {
             _busy = true;
+            UpdateClassroomControls();
             SetRows(Array.Empty<Action>());
             _message.text = "Đang tải…";
             try { await load(); }
             catch (OperationCanceledException) { }
             catch (GameServiceException error) { if (this) _message.text = error.Message; }
-            catch (Exception error) { Debug.LogException(error); }
-            finally { _busy = false; }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (this) _message.text = "Chưa tải được dữ liệu lớp học. Vui lòng thử lại.";
+            }
+            finally
+            {
+                _busy = false;
+                if (this) UpdateClassroomControls();
+            }
         }
     }
 }

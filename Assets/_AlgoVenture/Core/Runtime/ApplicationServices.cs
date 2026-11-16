@@ -13,16 +13,18 @@ namespace AlgoVenture.Core
         public string Title { get; }
         public LearningMode Mode { get; }
         public string AssignmentId { get; }
+        public int AssignmentStage { get; }
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
-            PracticeExercise practiceExercise = null, string recommendationId = null)
+            PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1)
         {
             LessonId = lessonId;
             Title = title;
             Mode = mode;
             AssignmentId = assignmentId;
+            AssignmentStage = assignmentStage;
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
         }
@@ -81,8 +83,8 @@ namespace AlgoVenture.Core
             OpenLoginOnEntry = false;
             return notice;
         }
-        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null) =>
-            PendingLesson = new LessonLaunch(id, title, mode, assignmentId);
+        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1) =>
+            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage);
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);
