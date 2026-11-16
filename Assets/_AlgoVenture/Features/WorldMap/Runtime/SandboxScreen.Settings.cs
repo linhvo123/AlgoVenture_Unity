@@ -53,7 +53,6 @@ namespace AlgoVenture.Features.WorldMap
                 bool challengeChanged = _draftAlgorithm != _algorithm || _inputs[inputKey] != input;
                 // Applying settings always starts a fresh run for the selected algorithms.
                 Pause();
-                CancelGrading();
                 _inputs[inputKey] = input; _mode = _draftMode; _algorithm = _draftAlgorithm; _other = _draftOther;
                 _frames = frames; _otherFrames = other; _cursor = 0;
                 if (challengeChanged) { _question = 0; _answerText = _choice = _feedbackText = ""; if (_answer) _answer.SetTextWithoutNotify(""); _solved.Clear(); }
