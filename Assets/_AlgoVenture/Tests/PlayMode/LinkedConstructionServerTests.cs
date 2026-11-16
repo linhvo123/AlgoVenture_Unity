@@ -5,6 +5,9 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+#if UNITY_EDITOR
+using AlgoVenture.App;
+#endif
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using AlgoVenture.Infrastructure.Authentication;
@@ -148,12 +151,17 @@ namespace AlgoVenture.Tests
             _roleListener = new GameObject("Role verification audio listener", typeof(AudioListener));
             UnityEngine.Object.DontDestroyOnLoad(_roleListener);
             Application.runInBackground = true;
+            string backendUrl = fixture.baseUrl;
+#if UNITY_EDITOR
+            backendUrl = ReadFixtureBackendUrl(endpoint.Port);
+            Assert.That(backendUrl, Is.EqualTo(fixture.baseUrl));
+#endif
             foreach (var (role, email) in new[]
             {
                 ("ADMIN", fixture.admin), ("INSTRUCTOR", fixture.instructor), ("LEARNER", fixture.learner)
             })
             {
-                var account = new GameAccountService(fixture.baseUrl, Path.Combine(_roleDirectory, role));
+                var account = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, role));
                 var navigation = new Navigation();
                 var services = new ApplicationServices(new ProgressService(new MemoryStore()), navigation, account, new Audio());
                 yield return SignInThroughEntry(services, navigation, email, fixture.password, role);
@@ -190,7 +198,7 @@ namespace AlgoVenture.Tests
                 Debug.Log($"{role} signed in via Entry and completed all three linked-list stages using the lesson buttons.");
             }
 
-            var freshAccount = new GameAccountService(fixture.baseUrl, Path.Combine(_roleDirectory, "fresh-learner"));
+            var freshAccount = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, "fresh-learner"));
             var freshNavigation = new Navigation();
             var freshServices = new ApplicationServices(new ProgressService(new MemoryStore()), freshNavigation,
                 freshAccount, new Audio());
@@ -202,13 +210,38 @@ namespace AlgoVenture.Tests
             yield return WaitFor(() => close.IsCompleted, "Fresh learner sign-out");
             close.GetAwaiter().GetResult();
 
-            var suspended = new GameAccountService(fixture.baseUrl, Path.Combine(_roleDirectory, "suspended"));
+            var suspended = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, "suspended"));
             var denied = suspended.LoginAsync(fixture.suspended, fixture.password, CancellationToken.None);
             yield return WaitFor(() => denied.IsCompleted, "Suspended login response");
             var error = Assert.Throws<GameServiceException>(() => denied.GetAwaiter().GetResult());
             Assert.That(error.StatusCode, Is.EqualTo(403));
             Assert.That(suspended.IsSignedIn, Is.False);
         }
+
+#if UNITY_EDITOR
+        private string ReadFixtureBackendUrl(int backendPort)
+        {
+            string backend = Path.Combine(_roleDirectory, "Backend");
+            string assets = Path.Combine(_roleDirectory, "Unity", "AlgoVenture_Unity", "Assets");
+            Directory.CreateDirectory(backend);
+            Directory.CreateDirectory(assets);
+            File.WriteAllText(Path.Combine(backend, ".env"), $"PORT={backendPort}\n");
+
+            string previousUrl = Environment.GetEnvironmentVariable("BACKEND_URL");
+            string previousPort = Environment.GetEnvironmentVariable("PORT");
+            try
+            {
+                Environment.SetEnvironmentVariable("BACKEND_URL", null);
+                Environment.SetEnvironmentVariable("PORT", null);
+                return AppConfig.ReadSharedBackendUrl(assets);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("BACKEND_URL", previousUrl);
+                Environment.SetEnvironmentVariable("PORT", previousPort);
+            }
+        }
+#endif
 
         private static IEnumerator SignInThroughEntry(ApplicationServices services, Navigation navigation,
             string email, string password, string role)
