@@ -16,11 +16,18 @@ namespace AlgoVenture.Features.Learning
         [SerializeField] private Sprite bubbleFoxHappy;
         [SerializeField] private Sprite bubbleFoxEncouraging;
         private ApplicationServices _services;
+        private ProgressService _progress;
+        private RectTransform _lessonContent;
+        private LessonResultView _result;
+        private FoxLoadingScreen _lessonLoading;
+        private bool _openingNext;
         public async void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
             if (services.AccessRevoked) return;
+            _progress = services.Progress;
+            _progress.Changed += RefreshResult;
             var request = services.PendingLesson;
             if (request != null)
             {
@@ -33,10 +40,11 @@ namespace AlgoVenture.Features.Learning
                             throw new GameServiceException("Chỉ giảng viên được xem thử bài giao.");
                         if (services.Account.Settings.Maintenance)
                             throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+                        ShowLessonLoading();
                         var preview = await previewApi.LoadAssignmentPreviewAsync(request.Preview.Assignment.Id, destroyCancellationToken);
                         if (!this) return;
                         var isolated = preview.CreateLessonServices(services, request.LessonId, request.Title);
-                        OpenLesson(isolated, isolated.PendingLesson);
+                        _lessonContent = OpenLesson(isolated, isolated.PendingLesson);
                         ShowPreviewBanner();
                         return;
                     }
@@ -45,7 +53,9 @@ namespace AlgoVenture.Features.Learning
                     if (request.AssignmentId != null)
                     {
                         var account = services.Account ?? throw new GameServiceException("Hãy đăng nhập để mở bài giao.");
+                        ShowLessonLoading();
                         await account.CheckAssignmentLessonAccessAsync(request, destroyCancellationToken);
+                        if (!this) return;
                     }
                 }
                 catch (OperationCanceledException) { return; }
@@ -59,8 +69,9 @@ namespace AlgoVenture.Features.Learning
                     }
                     return;
                 }
+                finally { if (_lessonLoading) _lessonLoading.Hide(); }
             }
-            OpenLesson(services, request);
+            _lessonContent = OpenLesson(services, request);
         }
 
         private void ShowPreviewBanner()
@@ -82,12 +93,93 @@ namespace AlgoVenture.Features.Learning
             text.raycastTarget = false;
         }
 
-        private void OpenLesson(ApplicationServices services, LessonLaunch request)
+        private void ShowLessonLoading()
+        {
+            if (!_lessonLoading) _lessonLoading = FoxLoadingScreen.Create(transform);
+            _lessonLoading.Show(FoxLoadingScreen.LessonMessage);
+        }
+
+        internal void TrackResult(LessonResultView result) => _result = result;
+
+        internal bool HasNextAlgorithm => FindNextAlgorithm() != null;
+
+        private LessonLaunch FindNextAlgorithm()
+        {
+            var request = _services?.PendingLesson;
+            if (request == null || request.Mode != LearningMode.Challenge || request.AssignmentId != null ||
+                request.PracticeExercise != null || request.Preview != null || _services.AccessRevoked)
+                return null;
+            return _services.FindNextCurriculumLesson?.Invoke(_services.Progress, request.LessonId);
+        }
+
+        private void RefreshResult() => _result?.Layout();
+
+        internal async void OpenNextAlgorithm(LessonResultView result)
+        {
+            if (_openingNext || _services.Navigation.IsLoading || !ReferenceEquals(_result, result) || !result.CanAdvanceAlgorithm) return;
+            var current = _services.PendingLesson;
+            var progress = _services.Progress;
+            var account = _services.Account;
+            _openingNext = true;
+            try
+            {
+                _services.Audio.PlayTap();
+                if (account != null)
+                {
+                    ShowLessonLoading();
+                    try { await account.RefreshLessonRulesAsync(progress, destroyCancellationToken); }
+                    catch (GameServiceException error) when (error.StatusCode == 0 && account.FeatureEnabled("offline")) { }
+                }
+                if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress) ||
+                    !ReferenceEquals(current, _services.PendingLesson) || !ReferenceEquals(_result, result) || !result.CanAdvanceAlgorithm) return;
+                if (account?.Settings.Maintenance == true)
+                    throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+                var next = FindNextAlgorithm();
+                if (next == null) throw new GameServiceException("Bài học hiện chưa được mở.");
+
+                var previousContent = _lessonContent;
+                _lessonContent = OpenLesson(_services, next);
+                _services.SelectLesson(next.LessonId, next.Title, next.Mode);
+                _result = null;
+                previousContent.gameObject.SetActive(false);
+                Destroy(previousContent.gameObject);
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException error) { if (this && result.IsOpen) result.Note = error.Message; }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (this && result.IsOpen) result.Note = "Chưa mở được bài tiếp theo. Hãy thử lại.";
+            }
+            finally
+            {
+                if (_lessonLoading) _lessonLoading.Hide();
+                _openingNext = false;
+            }
+        }
+
+        private RectTransform OpenLesson(ApplicationServices services, LessonLaunch request)
+        {
+            var content = BubbleLessonView.Rect(transform, "Lesson content");
+            BubbleLessonView.Stretch(content);
+            try
+            {
+                BuildLesson(services, request, content);
+                return content;
+            }
+            catch
+            {
+                Destroy(content.gameObject);
+                throw;
+            }
+        }
+
+        private void BuildLesson(ApplicationServices services, LessonLaunch request, RectTransform content)
         {
             if (MatrixExercise.TryGetAlgorithm(request?.LessonId, out _))
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Matrix");
+                var screen = BubbleLessonView.Rect(content, "Matrix");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<MatrixLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -96,7 +188,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId == "linked-list")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Linked List Construction");
+                var screen = BubbleLessonView.Rect(content, "Linked List Construction");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<LinkedConstructionLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -105,7 +197,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId is LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId)
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, LinkedTraversalLesson.TitleFor(request.LessonId));
+                var screen = BubbleLessonView.Rect(content, LinkedTraversalLesson.TitleFor(request.LessonId));
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<LinkedTraversalLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -114,7 +206,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId is LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId)
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, LinkedInsertionLesson.TitleFor(request.LessonId));
+                var screen = BubbleLessonView.Rect(content, LinkedInsertionLesson.TitleFor(request.LessonId));
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<LinkedInsertionLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -123,7 +215,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId is "linear" or "binary")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, request.Title);
+                var screen = BubbleLessonView.Rect(content, request.Title);
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<SearchLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -132,7 +224,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId == "bubble")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Bubble Sort");
+                var screen = BubbleLessonView.Rect(content, "Bubble Sort");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<BubbleLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -141,7 +233,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId == "selection")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Selection Sort");
+                var screen = BubbleLessonView.Rect(content, "Selection Sort");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<SelectionLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -150,7 +242,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId == "insertion")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Insertion Sort");
+                var screen = BubbleLessonView.Rect(content, "Insertion Sort");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<InsertionLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -159,7 +251,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId == "merge")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Merge Sort");
+                var screen = BubbleLessonView.Rect(content, "Merge Sort");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<MergeLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -168,7 +260,7 @@ namespace AlgoVenture.Features.Learning
             if (request?.LessonId == "quick")
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, "Quick Sort");
+                var screen = BubbleLessonView.Rect(content, "Quick Sort");
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<QuickLesson>().Open(services, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -188,7 +280,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
                 string topic = CollectionExercise.IsQueue(collection.Value) ? "Queue" : "Stack";
-                var screen = BubbleLessonView.Rect(transform, topic + " " + request.Title);
+                var screen = BubbleLessonView.Rect(content, topic + " " + request.Title);
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<CollectionLesson>().Open(services, collection.Value, request.Mode,
                     bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back, request.AssignmentId, request.Title);
@@ -197,7 +289,7 @@ namespace AlgoVenture.Features.Learning
             if (TreeLessonRound.TryGetLesson(request?.LessonId, out TreeLessonKind tree))
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, request.Title);
+                var screen = BubbleLessonView.Rect(content, request.Title);
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<TreeLesson>().Open(services, tree, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
@@ -206,7 +298,7 @@ namespace AlgoVenture.Features.Learning
             if (GraphLessonData.TryGetLesson(request?.LessonId, out GraphLessonKind graph))
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-                var screen = BubbleLessonView.Rect(transform, request.Title);
+                var screen = BubbleLessonView.Rect(content, request.Title);
                 BubbleLessonView.Stretch(screen);
                 screen.gameObject.AddComponent<GraphLesson>().Open(services, graph, request, bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
@@ -225,6 +317,11 @@ namespace AlgoVenture.Features.Learning
             if (_services.Navigation.IsLoading) return;
             try { await _services.Navigation.NavigateAsync(AppScene.WorldMap); }
             catch (Exception exception) { Debug.LogException(exception); }
+        }
+
+        private void OnDestroy()
+        {
+            if (_progress != null) _progress.Changed -= RefreshResult;
         }
     }
 }

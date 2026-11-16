@@ -203,7 +203,8 @@ namespace AlgoVenture.Core
             _ => fallback
         };
 
-        public int LessonStartingDifficulty(string id, int nextLevel) => Math.Max(nextLevel, LessonDifficulty(id, nextLevel));
+        public int LessonStartingDifficulty(string id, int nextLevel) =>
+            IsCompleted(id) ? Math.Max(nextLevel, LessonDifficulty(id, nextLevel)) : nextLevel;
 
         public int LessonTimeLimit(string id, int fallback) =>
             _lessonRules?.GetValueOrDefault(id)?.TimeLimit is int limit && limit is >= 10 and <= 86400 ? limit : fallback;

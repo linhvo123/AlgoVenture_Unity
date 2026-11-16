@@ -48,10 +48,10 @@ namespace AlgoVenture.Editor
             popup.demo=ActionButton(popup.actions,"Demo","Demo","Map_Popup_Button_Demo");
             popup.challenge=ActionButton(popup.actions,"Challenge","Challenge","Map_Popup_Button_Challenge");
             popup.demoGroup=Get<CanvasGroup>(popup.demo.gameObject);popup.challengeGroup=Get<CanvasGroup>(popup.challenge.gameObject);
-            Icon(popup.demo.transform,"Icon","Map_Icon_Popup_Demo",-25,20);
+            Icon(popup.demo.transform,"Icon","Map_Icon_Popup_Demo",0,20);
+            ConfigureDemoContent(popup.demo);
             Icon(popup.challenge.transform,"Icon","Map_Icon_Popup_Challenge",-49,21);
             Icon(popup.challenge.transform,"Next","Map_Icon_Popup_Next",51,14);
-            var demoLabel=popup.demo.transform.Find("Label").GetComponent<RectTransform>();demoLabel.offsetMin=new Vector2(20,3);demoLabel.offsetMax=new Vector2(0,-7);
             popup.infoClose=card.Find("Close").GetComponent<Button>();popup.infoClose.gameObject.SetActive(false);
             // Keep the prefab itself reviewable before a runtime lesson supplies an anchor.
             MapBranchView.Box((RectTransform)card,12,320,300,113);
@@ -64,6 +64,23 @@ namespace AlgoVenture.Editor
             var stage=panel.GetComponent<AlgoVenture.UI.ReferenceStage>();stage.placements=stage.placements.Where(p=>p.target!=card&&!p.target.IsChildOf(card)).ToArray();
             card.gameObject.SetActive(false);
         }
+
+        internal static void ConfigureDemoContent(Button demo)
+        {
+            var icon = (RectTransform)demo.transform.Find("Icon");
+            icon.SetAsFirstSibling();
+            var size = Get<UnityEngine.UI.LayoutElement>(icon.gameObject);
+            size.minWidth = size.preferredWidth = icon.rect.width;
+            size.minHeight = size.preferredHeight = icon.rect.height;
+
+            var layout = Get<UnityEngine.UI.HorizontalLayoutGroup>(demo.gameObject);
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.padding = new RectOffset(8, 8, 3, 7);
+            layout.spacing = 5;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+        }
+
         private static Button ActionButton(Transform parent,string name,string label,string sprite)
         {
             var t=Rect(parent,name);var image=Get<Image>(t.gameObject);image.sprite=WebVisualLayout.Sprite(sprite);image.type=Image.Type.Sliced;image.pixelsPerUnitMultiplier=2;image.raycastTarget=true;

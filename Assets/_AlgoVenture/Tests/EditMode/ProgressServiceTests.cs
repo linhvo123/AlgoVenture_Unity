@@ -96,7 +96,8 @@ namespace AlgoVenture.Tests
             } });
             Assert.That(progress.LessonName("queue-peek", "Queue"), Is.EqualTo("Queue Lab"));
             Assert.That(progress.LessonDifficulty("queue-peek", 0), Is.EqualTo(1));
-            Assert.That(progress.LessonStartingDifficulty("queue-peek", 0), Is.EqualTo(1));
+            Assert.That(progress.LessonStartingDifficulty("queue-peek", 0), Is.Zero);
+            Assert.That(progress.LessonStartingDifficulty("queue-peek", 1), Is.EqualTo(1));
             Assert.That(progress.LessonStartingDifficulty("queue-peek", 2), Is.EqualTo(2));
             Assert.That(progress.LessonTimeLimit("queue-peek", 300), Is.EqualTo(137));
             Assert.That(progress.LessonStarThresholds("queue-peek"), Is.EqualTo(new[] { 110, 220, 330 }));

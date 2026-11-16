@@ -14,7 +14,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Button[] _tileButtons = new Button[8];
         private RectTransform _board, _guide, _footer, _settings;
         private LessonResultView _result;
-        private TextMeshProUGUI _title, _narration, _clock, _instruction, _feedback, _tempText, _ghostNumber, _relation;
+        private TextMeshProUGUI _title, _narration, _clock, _instruction, _tempText, _ghostNumber, _relation;
         private TextMeshProUGUI _stats, _complexity, _position;
         private Image _temp, _hole, _ghost, _focusCorners, _dropOutline, _badge, _track, _fill, _playIcon;
         private Button _back, _restart, _gear, _previous, _play, _next, _speedButton;
@@ -70,7 +70,6 @@ namespace AlgoVenture.Features.Learning
             _badge = _view.Art(_guide, "Guide caption", "badge", true);
             _relation = _view.Text(_badge.transform, "Operands", "", 20, true);
             Stretch(_relation.rectTransform);
-            _feedback = _view.Text(stage, "Move feedback", "", 16);
             BuildFooter();
             BuildSettings(services);
             BuildResult(back);
@@ -159,7 +158,6 @@ namespace AlgoVenture.Features.Learning
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
-            _feedback.gameObject.SetActive(!_demo);
             RenderLevels();
             _lastSecond = -1;
             RenderClock();
@@ -178,8 +176,6 @@ namespace AlgoVenture.Features.Learning
             Box(_board, (_width - _boardWidth * boardScale) / 2, boardTop, _boardWidth, boardHeight);
             _board.localScale = Vector3.one * boardScale;
             _centerOffset = (_height / 2 - boardTop) / boardScale - _row - _tileHeight / 2;
-            _feedback.fontSize = compact ? 14 : 16;
-            Box(_feedback.rectTransform, margin, boardTop + boardHeight * boardScale + 15, _width - 2 * margin, 40);
             ClearDrag();
             if (_demo)
             {
@@ -357,7 +353,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_reportSync)
                 _result.Sync = (_challenge.AssignmentId == null ? _progress.IsInsertionLevelCompleted(2)
-                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? "Đã đồng bộ tiến độ tài khoản."
+                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? null
                     : _account.SyncStatus ?? "Đang đồng bộ tiến độ…";
         }
 
@@ -368,7 +364,7 @@ namespace AlgoVenture.Features.Learning
             if (_timedOut)
             {
                 _result.Show("Hết giờ!", _elapsed, 0, false,
-                    note: _hintsAllowed ? "Thử lại nhé! Đưa số cần chèn vào ô tạm trước." : "Thử lại nhé!");
+                    note: "Thử lại để hoàn thành trong thời gian quy định.");
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;

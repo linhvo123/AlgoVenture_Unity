@@ -5,12 +5,6 @@ using System.Threading.Tasks;
 
 namespace AlgoVenture.Core
 {
-    public interface ISandboxCollectionGrading
-    {
-        Task<bool> CheckSandboxCollectionAsync(string type, string[] commands, string question, string answer,
-            CancellationToken cancellation);
-    }
-
     public interface IAccountGame : IAuthenticationService
     {
         bool IsSignedIn { get; }

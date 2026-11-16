@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4566647846157119157
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3959417415667931884}
+  - component: {fileID: 2490120554672252753}
+  m_Layer: 0
+  m_Name: FoxLoadingScreen
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &3959417415667931884
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4566647846157119157}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 100, y: 100}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &2490120554672252753
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4566647846157119157}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 50e254d3fcf9b5c4998291f9e16046df, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.FoxLoadingScreen
+  runFrames:
+  - {fileID: -1292692536, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: 1945539748, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: 1396570723, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: 1198428019, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: -1826389226, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: -689117793, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: -1095309515, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  - {fileID: 1745932160, guid: 6e0fbea9ce6910b42a5ba5c3217bcb70, type: 3}
+  heading: {fileID: 11400000, guid: 2c39c553eb2f6e7429224228f9853dba, type: 2}
+  body: {fileID: 11400000, guid: f41284e88a8f3cf4b923d8e9abc3426a, type: 2}

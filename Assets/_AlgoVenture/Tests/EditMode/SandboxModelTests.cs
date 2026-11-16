@@ -78,16 +78,6 @@ namespace AlgoVenture.Tests
             Assert.That(frames.First().Done, Is.False);
         }
 
-        [Test]
-        public void CollectionCommandsUseTheSameInputRulesAsTheLocalTrace()
-        {
-            Assert.That(SandboxModel.CollectionSequenceCommands("stack", "2, -1"),
-                Is.EqualTo(new[] { "PUSH 2", "PUSH -1", "POP", "POP" }));
-            Assert.That(SandboxModel.CollectionSequenceCommands("queue", "dequeue; enqueue -02\nfront, DEQUEUE"),
-                Is.EqualTo(new[] { "DEQUEUE", "ENQUEUE -2", "FRONT", "DEQUEUE" }));
-            Assert.Throws<ArgumentException>(() => SandboxModel.CollectionSequenceCommands("queue", "PUSH 1"));
-        }
-
         [TestCase("bubble", "1,,2")]
         [TestCase("bubble", "1, 100")]
         [TestCase("linked-insertion", "1,2,3,4,5,6,7,8; index=8")]

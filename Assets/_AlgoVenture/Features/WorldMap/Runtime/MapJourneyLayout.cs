@@ -25,6 +25,7 @@ namespace AlgoVenture.Features.WorldMap
         private bool _english;
         private int _closingTopic=-1;
         private float _reveal=1f;
+        internal const float PortraitTopicWidth = 116;
         private int VisibleTopic => expandedTopic >= 0 ? expandedTopic : _closingTopic;
         public bool Portrait => stage && stage.rect.width<700;
         private void OnEnable()
@@ -132,8 +133,11 @@ namespace AlgoVenture.Features.WorldMap
             float cursor=90,first=0;
             float row = portrait ? 100 : Mathf.Clamp((_size.y - 370) / 8, 54, 62);
             if (!portrait && visibleTopic == 0)
-                row = Mathf.Clamp((_size.y - header - 282) / (upperArrayRows + lowerBranchRows), 54, 62);
-            const float portraitTopicWidth = 116;
+                row = Mathf.Clamp((_size.y - header - 282) / (upperArrayRows + lowerBranchRows), 56, 62);
+            if (portrait && visibleTopic >= 0 && visibleTopic < branches.Length)
+                foreach (var group in groups)
+                    if (group.transform.parent == branches[visibleTopic].transform)
+                        row = Mathf.Max(row, group.PortraitRowHeight(content.rect.width));
             for(int i=0;i<6;i++)
             {
                 bool open = i == visibleTopic;
@@ -153,7 +157,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     float block=open?largest+110:100;
                     topicY=cursor+block/2-36;
-                    MapBranchView.Box(topics[i], (stage.rect.width - portraitTopicWidth) / 2, topicY, portraitTopicWidth, 72);
+                    MapBranchView.Box(topics[i], (stage.rect.width - PortraitTopicWidth) / 2, topicY, PortraitTopicWidth, 72);
                     cursor+=block+(open?sideHeight:0);
                 }
                 else
@@ -167,7 +171,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 if(i==0)first=topicY+36;
                 var toggle = (RectTransform)topics[i].Find("Toggle");
-                MapBranchView.Box(toggle, portrait ? (portraitTopicWidth - 30) / 2 : 77, 49, 30, 30);
+                MapBranchView.Box(toggle, portrait ? (PortraitTopicWidth - 30) / 2 : 77, 49, 30, 30);
                 foreach(var group in groups)
                 {
                     if(group.transform.parent!=branches[i].transform)continue;
@@ -203,7 +207,7 @@ namespace AlgoVenture.Features.WorldMap
                 toggle.GetComponent<Image>().sprite=i==expandedTopic?expandedToggle:collapsedToggle;
                 var badge = (RectTransform)topics[i].Find("CountBadge");
                 float badgeWidth=lessonCount>=10?52:37;
-                MapBranchView.Box(badge, portrait ? portraitTopicWidth+9-badgeWidth : 176-badgeWidth, -7, badgeWidth, 24);
+                MapBranchView.Box(badge, portrait ? PortraitTopicWidth+9-badgeWidth : 176-badgeWidth, -7, badgeWidth, 24);
                 badge.GetComponentInChildren<TMPro.TMP_Text>().fontSize = 14;
             }
             float height=portrait?cursor+100:Mathf.Max(_size.y-header,first+36+40+lowerBranchRows*row+36);

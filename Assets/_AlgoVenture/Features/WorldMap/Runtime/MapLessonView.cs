@@ -19,14 +19,15 @@ namespace AlgoVenture.Features.WorldMap
         internal void ApplyDiamondScale() =>
             diamond.rectTransform.localScale = Vector3.one * (DiamondBaseScale * (IsSelected ? 1.08f : 1));
 
-        public Vector2 MeasureLabel()
+        public Vector2 MeasureLabel(float maxWidth = float.PositiveInfinity)
         {
+            const float horizontalPadding = 14;
             label.enableAutoSizing=false;
-            label.textWrappingMode=TextWrappingModes.NoWrap;
+            label.textWrappingMode = float.IsPositiveInfinity(maxWidth) ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
             label.margin=Vector4.zero;
             string caption = Application.isPlaying ? GameLanguage.Text(label.text) : label.text;
-            Vector2 textSize=label.GetPreferredValues(caption,float.PositiveInfinity,float.PositiveInfinity);
-            return new Vector2(Mathf.Ceil(textSize.x)+14,Mathf.Ceil(textSize.y)+6);
+            Vector2 textSize = label.GetPreferredValues(caption, maxWidth - horizontalPadding, float.PositiveInfinity);
+            return new Vector2(Mathf.Min(Mathf.Ceil(textSize.x) + horizontalPadding, maxWidth), Mathf.Ceil(textSize.y) + 6);
         }
         public void SetState(bool completed,bool playable,int order,bool selected)
         {
