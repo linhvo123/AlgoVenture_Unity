@@ -65,9 +65,9 @@ Trên Unity desktop, **Đăng nhập bằng Google** xuất hiện khi Backend �
 
 Màn đăng nhập nhận email hoặc tên đăng nhập cùng mật khẩu. Tài khoản hiện có đặt tên đăng nhập ở **Hồ sơ người chơi → Tên đăng nhập**.
 
-Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượt chờ gửi theo tài khoản và gửi nhật ký trước khi yêu cầu ghi hoàn thành. Kết quả mức Khó đã xác nhận sẽ xuất hiện khi đăng nhập trên thiết bị khác. Hai nấc Dễ và Vừa lưu trên thiết bị theo tài khoản. **Chơi ngay** khi chưa đăng nhập tiếp tục dùng hồ sơ khách riêng.
+Tài khoản nhận đề Bubble Sort theo độ khó từ backend. Unity gửi nhật ký trước khi đồng bộ kết quả và gợi ý tiếp theo. Màn kết quả và chuông thông báo trên bản đồ cùng dùng gợi ý đã lưu. **Chơi ngay** khi chưa đăng nhập dùng tiến độ và gợi ý trên thiết bị.
 
-Selection Sort mở sau khi hoàn thành Bubble Sort. Bài có Demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity gửi kết quả mức Khó qua API tiến độ, còn hai mức đầu lưu trên thiết bị. Chế độ khách lưu toàn bộ tiến độ trên thiết bị.
+Selection Sort mở khi qua Bubble Sort mức Dễ. Chuông hiện ô mở bài khi người chơi chưa bắt đầu Selection Sort. Bài có demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity đồng bộ kết quả mức Khó của Selection Sort, còn hai mức đầu lưu trên thiết bị.
 
 Mở **Sandbox** từ bản đồ để chạy 36 mô phỏng trên sáu nhóm cấu trúc dữ liệu. Nhóm **Mảng** có thêm năm mô phỏng Matrix. **Thiết lập Sandbox** cho phép chuyển giữa Thử nghiệm, So sánh trên cùng đầu vào và Thử thách dự đoán kết quả. Sandbox chạy cục bộ, dùng được cả khi chơi khách và không ghi tiến trình bài học. Xem [Sandbox.md](Documentation/Sandbox.md) để biết cú pháp dữ liệu và cách tính bộ đếm.
 

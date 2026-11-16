@@ -46,9 +46,9 @@ namespace AlgoVenture.Features.WorldMap
         private (int Index, ReferenceStage.Placement SignedIn, ReferenceStage.Placement Guest) _sandboxLayout;
         private bool _guestSandboxPositioned;
         private LeaderboardScreen _leaderboard;
-        private ExtraPracticeScreen _extraPractice;
+        private NextActionsScreen _nextActions;
         private ClassroomScreen _classroom;
-        private Button _leaderboardAction, _sandboxAction, _practiceAction, _classroomAction;
+        private Button _leaderboardAction, _sandboxAction, _notificationAction, _classroomAction;
         private readonly List<Button> _accountActions = new();
 
         public void Initialize(ApplicationServices services)
@@ -91,7 +91,7 @@ namespace AlgoVenture.Features.WorldMap
                         continue;
                     }
                     bool leaderboard = selected.name is "Nav2" or "Leaderboard";
-                    bool needsAccount = leaderboard || selected.name is "Nav0" or "Extra practice" or "Nav3" or "Classroom";
+                    bool needsAccount = leaderboard || selected.name is "Nav3" or "Classroom";
                     if (needsAccount) _accountActions.Add(selected);
                     if (leaderboard)
                     {
@@ -100,10 +100,17 @@ namespace AlgoVenture.Features.WorldMap
                         selected.onClick.AddListener(OpenLeaderboard);
                         continue;
                     }
-                    if (selected.name is "Nav0" or "Extra practice")
+                    if (selected.name is "Nav0" or "Extra practice" or "Notifications")
                     {
-                        _practiceAction = selected;
-                        selected.onClick.AddListener(OpenExtraPractice);
+                        _notificationAction = selected;
+                        var oldIcon = selected.transform.Find("Icon") as RectTransform;
+                        if (oldIcon)
+                        {
+                            var graphic = oldIcon.GetComponent<Graphic>();
+                            if (graphic) graphic.enabled = false;
+                            ProfileUi.Fill(ClassroomGlyph.Add(oldIcon, ClassroomSymbol.Bell, ProfileUi.Ink));
+                        }
+                        selected.onClick.AddListener(OpenNotifications);
                         continue;
                     }
                     if (selected.name is "Nav3" or "Classroom")
@@ -201,35 +208,51 @@ namespace AlgoVenture.Features.WorldMap
             _sandbox.Show();
         }
 
-        private void OpenExtraPractice()
+        private void OpenNotifications()
         {
-            if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage ||
-                _extraPractice || _services.Account?.IsSignedIn != true ||
-                !_services.Account.FeatureEnabled("practice") || _services.Account.Settings.Maintenance) return;
+            if (_services.Navigation.IsLoading || _nextActions) return;
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
-            _extraPractice = ExtraPracticeScreen.Create(transform, _services, catalog, HeadingFont, profile.font, () =>
-            {
-                journeyLayout.stage.gameObject.SetActive(true);
-                _services.Audio.Play(AudioCue.UiClose);
-                if (_extraPractice) Destroy(_extraPractice.gameObject);
-                _extraPractice = null;
-            }, StartExtraPractice);
-            journeyLayout.stage.gameObject.SetActive(false);
+            _nextActions = NextActionsScreen.Create(transform, HeadingFont, profile.font, CloseNotifications,
+                launch => _ = OpenNotificationLesson(launch));
+            RefreshNotifications();
         }
 
-        private async Task StartExtraPractice(PracticeExercise exercise, string recommendationId)
+        private void CloseNotifications()
         {
-            if (_services.Navigation.IsLoading || exercise?.LessonId != "bubble" || exercise.CandidateKind == "review_state") return;
-            var account = _services.Account;
-            if (!account.FeatureEnabled("practice") || account.Settings.Maintenance)
-                throw new GameServiceException("Tính năng luyện tập đang tắt.");
-            await account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
-            if (!this || _services.AccessRevoked || _services.Navigation.IsLoading) return;
-            if (!_services.Progress.LessonPublished(exercise.LessonId))
-                throw new GameServiceException("Bài học hiện chưa được mở.");
-            _services.SelectPracticeLesson(exercise, recommendationId);
-            await _services.Navigation.NavigateAsync(AppScene.Learning);
+            if (!_nextActions) return;
+            _services.Audio.Play(AudioCue.UiClose);
+            Destroy(_nextActions.gameObject);
+            _nextActions = null;
+        }
+
+        private async Task OpenNotificationLesson(LessonLaunch launch)
+        {
+            var lesson = FindLesson(launch.LessonId);
+            if (lesson == null) return;
+            try { await OpenLesson(lesson, launch.Mode, launch.BubbleLevel, fromNotification: true); }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (_nextActions) _nextActions.SetMessage("Chưa mở được màn chơi. Bạn có thể thử lại.");
+            }
+        }
+
+        private void RefreshNotifications()
+        {
+            var progress = _services.Progress;
+            var unlocked = progress.SelectionStarted ? null : catalog.NextPlayableLesson(progress, "bubble");
+            var bubble = FindLesson("bubble");
+            var advice = bubble != null && catalog.CanPlayLesson(progress, bubble) ? progress.BubbleNextAction : null;
+            int count = (unlocked == null ? 0 : 1) + (advice?.IsActionable == true ? 1 : 0);
+            if (_notificationAction)
+            {
+                var label = _notificationAction.GetComponentInChildren<TMP_Text>(true);
+                if (label) label.text = count == 0 ? "Thông báo" : $"Thông báo ({count})";
+            }
+            if (_nextActions)
+                _nextActions.Show(unlocked, progress.IsBubbleLevelCompleted(0) ? "Bubble Sort – Dễ" : "Bubble Sort",
+                    advice, progress.LessonName("bubble", "Bubble Sort"));
         }
 
         private void OpenProfile()
@@ -311,7 +334,7 @@ namespace AlgoVenture.Features.WorldMap
                 if (label) label.text = preview ? "Xem thử bài giao" : "Lớp học";
             }
 
-            if (_practiceAction) _practiceAction.gameObject.SetActive(signedIn && account.FeatureEnabled("practice"));
+            RefreshNotifications();
             if (_leaderboard) _leaderboard.RefreshFeatures();
             if (_sandboxAction) _sandboxAction.gameObject.SetActive(account?.FeatureEnabled("sandbox") != false);
             if (_sandbox && (account?.FeatureEnabled("sandbox") == false || account?.Settings.Maintenance == true)) _sandbox.Close();
@@ -453,7 +476,7 @@ namespace AlgoVenture.Features.WorldMap
                     }
         }
 
-        private async Task OpenLesson(LessonDefinition lesson, LearningMode mode)
+        private async Task OpenLesson(LessonDefinition lesson, LearningMode mode, int? bubbleLevel = null, bool fromNotification = false)
         {
             if (_openingLesson || _services.Navigation.IsLoading || !lesson.hasPlayableContent) return;
             _openingLesson = true;
@@ -470,14 +493,23 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) || _services.Navigation.IsLoading) return;
                 if (account?.Settings.Maintenance == true) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                if (!catalog.CanPlayLesson(progress, lesson)) { ShowLesson(lesson.id); return; }
+                if (!catalog.CanPlayLesson(progress, lesson))
+                {
+                    if (fromNotification && _nextActions) _nextActions.SetMessage("Bài học hiện chưa được mở.");
+                    else ShowLesson(lesson.id);
+                    return;
+                }
                 _services.Audio.PlayTap();
-                _services.SelectLesson(lesson.id, progress.LessonName(lesson.id, lesson.title), mode);
+                _services.SelectLesson(lesson.id, progress.LessonName(lesson.id, lesson.title), mode, bubbleLevel: bubbleLevel);
                 if (lessonPopup) lessonPopup.Hide();
                 await _services.Navigation.NavigateAsync(AppScene.Learning);
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) ShowLesson(lesson.id, error.Message); }
+            catch (GameServiceException error)
+            {
+                if (fromNotification && _nextActions) _nextActions.SetMessage(error.Message);
+                else if (this) ShowLesson(lesson.id, error.Message);
+            }
             finally
             {
                 if (_lessonLoading) _lessonLoading.Hide();

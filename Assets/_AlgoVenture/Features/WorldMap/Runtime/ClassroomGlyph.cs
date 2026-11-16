@@ -5,7 +5,7 @@ namespace AlgoVenture.Features.WorldMap
     internal enum ClassroomSymbol
     {
         None, Back, Next, Refresh, School, People, Key, Layers, Quiz, Clock,
-        Play, Check, Lock, Trophy, History, Exit, Info, Spark, Send, Book, Plus
+        Play, Check, Lock, Trophy, History, Exit, Info, Spark, Send, Book, Plus, Bell
     }
 
     // Small vector icons, independent of the font and sharp at every Canvas scale.
@@ -76,6 +76,11 @@ namespace AlgoVenture.Features.WorldMap
                     Path(6, 11, 6, 17, 12, 20, 18, 17, 18, 11); Line(22, 9, 22, 15); break;
                 case ClassroomSymbol.Book:
                     Path(12, 7, 8, 5, 3, 5, 3, 18, 8, 18, 12, 20, 16, 18, 21, 18, 21, 5, 16, 5, 12, 7, 12, 20);
+                    break;
+                case ClassroomSymbol.Bell:
+                    Path(4, 17, 6, 14, 6, 9, 7, 6, 9, 4, 15, 4, 17, 6, 18, 9, 18, 14, 20, 17, 4, 17);
+                    Line(12, 2, 12, 4);
+                    Path(10, 20, 12, 21, 14, 20);
                     break;
                 case ClassroomSymbol.Plus:
                     Line(12, 5, 12, 19);

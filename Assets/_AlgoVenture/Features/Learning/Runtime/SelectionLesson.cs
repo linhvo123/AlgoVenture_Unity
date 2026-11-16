@@ -83,6 +83,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
+            if (_challenge.AssignmentId == null && _challenge.Preview == null)
+                _progress.MarkSelectionStarted();
             _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();

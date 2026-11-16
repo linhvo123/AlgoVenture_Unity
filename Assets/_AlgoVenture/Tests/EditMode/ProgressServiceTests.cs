@@ -114,18 +114,31 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void BubbleProgressPersistsEachLevelButMarksTheLessonOnlyAfterHard()
+        public void BubbleEasyUnlocksTheNextLessonAndDifficultyMarksStayIndependent()
         {
             var store = new Store();
             var progress = new ProgressService(store);
             Assert.That(progress.NextBubbleLevel, Is.Zero);
             progress.CompleteBubbleLevel(0);
             Assert.That(new ProgressService(store).NextBubbleLevel, Is.EqualTo(1));
-            progress.CompleteBubbleLevel(1);
-            Assert.That(progress.IsCompleted("bubble"), Is.False);
+            Assert.That(progress.IsCompleted("bubble"), Is.True);
+            Assert.That(progress.IsBubbleLevelCompleted(1), Is.False);
+            Assert.That(progress.IsBubbleLevelCompleted(2), Is.False);
             progress.CompleteBubbleLevel(2);
+            Assert.That(progress.IsBubbleLevelCompleted(1), Is.False);
             progress.CompleteBubbleLevel(2);
             Assert.That(new ProgressService(store).CompletedCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ServerBubbleEasyUnlockDoesNotAwardHard()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy" });
+            Assert.That(progress.IsCompleted("bubble"), Is.True);
+            Assert.That(progress.IsBubbleLevelCompleted(0), Is.True);
+            Assert.That(progress.IsBubbleLevelCompleted(1), Is.False);
+            Assert.That(progress.IsBubbleLevelCompleted(2), Is.False);
         }
 
         [Test]

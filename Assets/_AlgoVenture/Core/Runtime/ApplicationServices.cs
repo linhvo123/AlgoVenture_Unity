@@ -17,10 +17,11 @@ namespace AlgoVenture.Core
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
         public AssignmentPreview Preview { get; }
+        public int? BubbleLevel { get; }
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
-            AssignmentPreview preview = null)
+            AssignmentPreview preview = null, int? bubbleLevel = null)
         {
             LessonId = lessonId;
             Title = title;
@@ -30,6 +31,7 @@ namespace AlgoVenture.Core
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
             Preview = preview;
+            BubbleLevel = bubbleLevel;
         }
     }
 
@@ -89,8 +91,9 @@ namespace AlgoVenture.Core
             OpenLoginOnEntry = false;
             return notice;
         }
-        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1) =>
-            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage);
+        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1,
+            int? bubbleLevel = null) =>
+            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage, bubbleLevel: bubbleLevel);
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);

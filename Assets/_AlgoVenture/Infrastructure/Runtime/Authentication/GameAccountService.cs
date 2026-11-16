@@ -16,7 +16,7 @@ using UnityEngine.Networking;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountGame, IInstructorPreview
+    public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
@@ -176,16 +176,28 @@ namespace AlgoVenture.Infrastructure.Authentication
             catch (GameServiceException) { } // The local session is already cleared.
         }
 
-        public async Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null)
+        public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
+            IssueBubbleChallenge(cancellation, assignmentId, null);
+
+        public Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation)
+        {
+            if (level is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            return IssueBubbleChallenge(cancellation, null, level);
+        }
+
+        private async Task<BubbleChallenge> IssueBubbleChallenge(CancellationToken cancellation, string assignmentId, int? level)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = assignmentId == null ? "" : "?assignmentId=" + Uri.EscapeDataString(assignmentId);
+            if (level.HasValue) query = "?difficulty=" + BubbleNextAction.DifficultyKey(level.Value);
             var challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            int size = level == 0 ? 5 : level == 1 ? 7 : 8;
             if (!Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Input == null || challenge.TimeLimitSeconds is < 10 or > 86400 || (assignmentId == null
-                    ? challenge.Input.Length != 8 || challenge.Input.Distinct().Count() != 8 ||
+                    ? challenge.Input.Length != size || challenge.Input.Distinct().Count() != size ||
+                        (level.HasValue && challenge.Difficulty != BubbleNextAction.DifficultyKey(level.Value)) ||
                         challenge.Input.Any(value => value < 1 || value > 19)
                     : challenge.Input.Length < 2 || challenge.Input.Length > 8 ||
                         challenge.Input.Any(value => value < -99 || value > 99) ||
@@ -767,13 +779,28 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!ReferenceEquals(_session, session)) return;
             if (ack.AcknowledgedSequence < attempt.Log.Events.Count)
                 throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
-            if (string.IsNullOrEmpty(attempt.Log.Activity) && (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null)
-                && attempt.Log.Events.Last().Kind == "completed")
+            string outcome = attempt.Log.Events.Last().Kind;
+            bool minigame = string.IsNullOrEmpty(attempt.Log.Activity);
+            if (minigame && outcome == "completed" &&
+                (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null || attempt.ServerIssuedDifficulty))
             {
                 await UpdateStateAsync(session, "POST", "/me/completions",
                     new LessonCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1, AssignmentId = attempt.Log.AssignmentId });
                 if (ReferenceEquals(_session, session) && attempt.Log.AssignmentId != null)
                     _acceptedAssignmentAttempts.Add(attemptId);
+            }
+            if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
+            {
+                // Old outbox entries can still upload to an older backend.
+                await _stateGate.WaitAsync();
+                try
+                {
+                    if (!ReferenceEquals(_session, session)) return;
+                    var next = await SendAsync<BubbleNextAction>("POST", "/me/bubble-next-actions/" + bubbleId, session);
+                    if (ReferenceEquals(_session, session)) _progress.SetBubbleNextAction(next);
+                }
+                catch (GameServiceException error) when (error.StatusCode == 404) { }
+                finally { _stateGate.Release(); }
             }
         }
 
@@ -823,7 +850,13 @@ namespace AlgoVenture.Infrastructure.Authentication
             state.LinkedLevels?.TryGetValue(LinkedReversal.LessonId, out linkedReversal);
             progress.ApplyServerCompletions(state.Completed.Where(pair => pair.Value).Select(pair => pair.Key),
                 construction ?? Array.Empty<int>(), traversal ?? Array.Empty<int>(), linkedSearch ?? Array.Empty<int>(),
-                linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>());
+                linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>(),
+                state.BubbleDifficulties);
+            if (state.BubbleDifficulties != null)
+            {
+                progress.SetBubbleNextAction(state.BubbleNextAction);
+                if (state.SelectionStarted) progress.MarkSelectionStarted();
+            }
             progress.ApplyLessonRules(state.LessonRules);
         }
 
@@ -934,6 +967,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             public bool? LeaderboardEnabled { get; set; }
             public Dictionary<string, bool> Completed { get; set; }
             public Dictionary<string, int[]> LinkedLevels { get; set; }
+            public string[] BubbleDifficulties { get; set; }
+            public BubbleNextAction BubbleNextAction { get; set; }
+            public bool SelectionStarted { get; set; }
             public SearchLessonRule[] LessonRules { get; set; }
             public ProfileResponse Profile { get; set; }
         }

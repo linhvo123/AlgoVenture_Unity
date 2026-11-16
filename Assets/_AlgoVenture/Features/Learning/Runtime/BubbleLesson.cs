@@ -47,6 +47,10 @@ namespace AlgoVenture.Features.Learning
         private float _lastCanvasScale;
         private float _width, _height, _tile, _pitch, _boardWidth;
         private int _cursor, _speedIndex, _level, _clockSeconds;
+        private int? _demoTargetLevel;
+        private string _resultAttemptId;
+        private BubbleNextAction _resultAdvice;
+        private bool UsesNextActions => _assignmentId == null && _practice == null && _preview == null;
         private float _elapsed, _nextFrame, _flight, _wave;
         private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hoveredTile = -1, _dropSlot = -1;
         private bool _demo, _demoWave, _playing, _motionPaused, _incorrect, _focused = true, _applicationPaused, _finished, _timedOut;
@@ -79,9 +83,10 @@ namespace AlgoVenture.Features.Learning
             _title.text = request.Title;
             _configuredTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _services.Progress.Changed += RenderLevelMarks;
+            _services.Progress.Changed += RenderRecommendation;
             if (_services.Account != null) _services.Account.SyncChanged += RenderAccountResult;
-            if (request.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(services.Progress.LessonStartingDifficulty("bubble", services.Progress.NextBubbleLevel));
+            if (request.Mode == LearningMode.Demo) StartDemo(request.BubbleLevel);
+            else StartChallenge(request.BubbleLevel ?? services.Progress.NextBubbleLevel);
         }
 
         private void Build(Action back)
@@ -159,8 +164,9 @@ namespace AlgoVenture.Features.Learning
                 () => StartChallenge(_level), () => StartChallenge(_level + 1), () => { Sound("tap"); back(); });
         }
 
-        private void StartDemo()
+        private void StartDemo(int? level = null)
         {
+            _demoTargetLevel = level;
             _demo = true;
             _frames = BubbleSort.Demonstrate(DemoInput);
             _cursor = 0;
@@ -186,7 +192,9 @@ namespace AlgoVenture.Features.Learning
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
             BubbleChallenge challenge = null;
-            if (signedIn && _practice == null && (level == 2 || _assignmentId != null))
+            var difficultyChallenges = UsesNextActions ? account as IBubbleDifficultyChallenges : null;
+            if (signedIn && _practice == null && _preview == null &&
+                (difficultyChallenges != null || level == 2 || _assignmentId != null))
             {
                 _waitingForChallenge = _requestingChallenge = true;
                 _items = Array.Empty<BubbleItem>();
@@ -195,7 +203,12 @@ namespace AlgoVenture.Features.Learning
                 if (!_loadingScreen) _loadingScreen = FoxLoadingScreen.Create(_host, () => _back.onClick.Invoke());
                 _loadingScreen.Show(FoxLoadingScreen.LessonMessage);
                 _restart.interactable = false;
-                try { challenge = await account.IssueBubbleChallengeAsync(destroyCancellationToken, _assignmentId); }
+                try
+                {
+                    challenge = difficultyChallenges != null
+                        ? await difficultyChallenges.IssueMapBubbleChallengeAsync(level, destroyCancellationToken)
+                        : await account.IssueBubbleChallengeAsync(destroyCancellationToken, _assignmentId);
+                }
                 catch (OperationCanceledException)
                 {
                     if (_loadingScreen) _loadingScreen.Hide();
@@ -229,10 +242,13 @@ namespace AlgoVenture.Features.Learning
             int[] input = _preview?.Input != null ? (int[])_preview.Input.Clone() : _practice?.Input ?? challenge?.Input ?? CreateInput(level);
             _model = BubbleSort.Challenge(input);
             _items = _model.Items;
+            if (UsesNextActions)
+                _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
             if (signedIn)
             {
                 _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _level, input);
+                _attempt.ServerIssuedDifficulty = difficultyChallenges != null && challenge != null;
                 _attempt.OwnerUserId = _services.Account.AccountId;
                 _attempt.Log.TimeLimitSeconds = (int)_timeLimit;
                 if (_assignmentId != null)
@@ -264,7 +280,7 @@ namespace AlgoVenture.Features.Learning
             }
             var input = new int[level == 0 ? 5 : level == 1 ? 7 : 8];
             Array.Copy(values, input, input.Length);
-            if (level == 2 && BubbleSort.Challenge(input).Finished)
+            if (BubbleSort.Challenge(input).Finished)
                 (input[0], input[1]) = (input[1], input[0]);
             return input;
         }
@@ -277,6 +293,9 @@ namespace AlgoVenture.Features.Learning
             _demoWave = false;
             _finished = _timedOut = false;
             _result.Hide();
+            _result.SetRecommendation(null);
+            _resultAttemptId = null;
+            _resultAdvice = null;
             _settings.gameObject.SetActive(false);
             _hoveredTile = -1;
             CancelDrag();
@@ -479,7 +498,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (_cursor == _frames.Count - 1) { StartChallenge(_services.Progress.NextBubbleLevel); return; }
+            if (_cursor == _frames.Count - 1) { StartChallenge(_demoTargetLevel ?? _services.Progress.NextBubbleLevel); return; }
             _playing = !_playing;
             _motionPaused = !_playing;
             if (_playing && _cursor == 0) ShowFrame(1, true);
@@ -646,7 +665,8 @@ namespace AlgoVenture.Features.Learning
             _finished = true;
             ResetWave();
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
-            bool serverWin = (_level == 2 || _assignmentId != null) && _attempt != null;
+            bool serverWin = (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true) && _attempt != null;
+            CaptureResultAction(completed: true);
             bool queued = EndAttempt("completed");
             if (_practice != null)
             {
@@ -672,9 +692,10 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderAccountResult()
         {
+            RenderRecommendation();
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
-            bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(2)
+            bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(_level)
                 : Guid.TryParse(_attempt?.ClientAttemptId, out var attemptId)
                     && _services.Account.IsAssignmentAttemptAccepted(attemptId);
             _result.Note = string.IsNullOrEmpty(status) && accepted
@@ -765,6 +786,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
+            CaptureResultAction(completed: false);
             EndAttempt("timed_out", "timeout");
             _finished = _timedOut = true;
             _movingA = _movingB = -1;
@@ -780,11 +802,51 @@ namespace AlgoVenture.Features.Learning
         {
             int stars = _timedOut ? 0 : _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", _elapsed, stars,
-                !_timedOut && _assignmentId == null && _practice == null && _level < 2, "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
+                !UsesNextActions && !_timedOut && _assignmentId == null && _practice == null && _level < 2,
+                "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
                 ("Bước đã thực hiện", _model.Steps.ToString()),
                 ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
                 ("Cặp đã so sánh", _model.Comparisons.ToString()),
                 ("Lượt so sánh", _model.PassesCompared.ToString()));
+            RenderRecommendation();
+        }
+
+        private void CaptureResultAction(bool completed)
+        {
+            if (!UsesNextActions) return;
+            _resultAttemptId = _attempt?.ClientAttemptId;
+            if (_resultAttemptId != null) return;
+            _resultAdvice = BubbleNextAction.FromGuestResult(_level, completed, (int)_elapsed, _model.Swaps, _model.Mistakes);
+            _services.Progress.SetBubbleNextAction(_resultAdvice);
+        }
+
+        private void RenderRecommendation()
+        {
+            if (!_result.IsOpen || !UsesNextActions) return;
+            var advice = _resultAdvice;
+            if (_resultAttemptId != null)
+            {
+                var saved = _services.Progress.BubbleNextAction;
+                if (saved?.attemptId == _resultAttemptId) advice = saved;
+            }
+            if (advice == null)
+            {
+                if (_resultAttemptId != null)
+                    _result.SetRecommendation("Tiếp theo bạn nên làm gì?\n" +
+                        (_services.Account?.SyncStatus ?? "Đang đồng bộ kết quả để lấy gợi ý…"));
+                return;
+            }
+            if (!advice.IsActionable)
+            {
+                _result.SetRecommendation(null);
+                return;
+            }
+            int level = advice.TargetLevel;
+            Action play = () => StartChallenge(level);
+            string heading = advice.source == "ai" ? "Tiếp theo bạn nên làm gì? · AI thử nghiệm" : "Tiếp theo bạn nên làm gì?";
+            _result.SetRecommendation(heading + "\n" + advice.Advice,
+                advice.ActionLabel, advice.IsDemo ? () => StartDemo(level) : play,
+                advice.IsDemo ? advice.PlayLabel : null, advice.IsDemo ? play : null);
         }
 
         private void ShowSettings()
@@ -840,6 +902,7 @@ namespace AlgoVenture.Features.Learning
             if (_services == null) return;
             EndAttempt(_model?.Finished == true ? "completed" : "abandoned", _model?.Finished == true ? null : "leave");
             _services.Progress.Changed -= RenderLevelMarks;
+            _services.Progress.Changed -= RenderRecommendation;
             if (_services.Account != null) _services.Account.SyncChanged -= RenderAccountResult;
         }
 

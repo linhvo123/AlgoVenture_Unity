@@ -15,6 +15,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Image _fox;
         private readonly Image[] _stars = new Image[3];
         private readonly Button _retry, _next, _algorithm, _map;
+        private TextMeshProUGUI _nextActionMessage;
+        private Button _nextActionPrimary, _nextActionSecondary;
         private readonly LearningSceneEntry _entry;
         private readonly Sprite _happy, _encouraging;
         private readonly bool _companionOnSuccess;
@@ -142,6 +144,29 @@ namespace AlgoVenture.Features.Learning
         internal void Hide() => _overlay.gameObject.SetActive(false);
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
 
+        internal void SetRecommendation(string message, string primary = null, Action open = null,
+            string secondary = null, Action alternate = null)
+        {
+            if (_nextActionMessage == null && string.IsNullOrEmpty(message)) return;
+            _nextActionMessage ??= Text("Tiếp theo bạn nên làm gì?", 15);
+            _nextActionPrimary ??= _ui.Action(_panel, "Gợi ý", "", "icon-next", null);
+            _nextActionSecondary ??= _ui.Action(_panel, "Thử mức này", "", "icon-replay", null);
+            _nextActionMessage.text = message ?? "";
+            Bind(_nextActionPrimary, primary, open);
+            Bind(_nextActionSecondary, secondary, alternate);
+            Label(_map).text = open == null ? "Về bản đồ" : "Để sau";
+            Layout();
+
+            static void Bind(Button button, string title, Action callback)
+            {
+                button.onClick.RemoveAllListeners();
+                button.gameObject.SetActive(callback != null);
+                if (callback == null) return;
+                Label(button).text = title;
+                button.onClick.AddListener(() => callback());
+            }
+        }
+
         internal void Layout()
         {
             if (!IsOpen) return;
@@ -190,6 +215,24 @@ namespace AlgoVenture.Features.Learning
                 buttonsTop = Mathf.Max(buttonsTop, y + LayoutMessage(_sync, edge, y, width - 2 * edge) + 10);
             }
 
+            if (_nextActionMessage)
+            {
+                bool visible = !string.IsNullOrEmpty(_nextActionMessage.text);
+                _nextActionMessage.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    float actionWidth = width - 2 * edge;
+                    buttonsTop += LayoutMessage(_nextActionMessage, edge, buttonsTop, actionWidth) + 8;
+                    if (_nextActionPrimary.gameObject.activeSelf)
+                    {
+                        bool second = _nextActionSecondary.gameObject.activeSelf;
+                        float actionHalf = (actionWidth - 12) / 2;
+                        LayoutButton(_nextActionPrimary, edge, buttonsTop, second ? actionHalf : actionWidth, 47);
+                        if (second) LayoutButton(_nextActionSecondary, edge + actionHalf + 12, buttonsTop, actionHalf, 47);
+                        buttonsTop += 57;
+                    }
+                }
+            }
             float heightWithActions = buttonsTop + 154;
             Center(_panel, 0, 0, width, heightWithActions);
             _panel.localScale = Vector3.one * (scale * Mathf.Min(1, (layoutHeight - 24) / heightWithActions));
