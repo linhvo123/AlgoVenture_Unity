@@ -74,6 +74,10 @@ Mở **Sandbox** từ bản đồ để chạy 36 mô phỏng trên sáu nhóm c
 
 Mở **Xếp hạng** trên bản đồ để xem Top 3, danh sách người chơi và hạng của bạn theo **Tuần này** hoặc **Tất cả**. Bảng xếp hạng yêu cầu tài khoản và dùng dữ liệu từ cùng API với bản web.
 
+Admin, Instructor và Learner dùng chung bản đồ, gameplay, Sandbox, hồ sơ và tiến độ cá nhân. Mục **Lớp học** chỉ hiện với Learner. Admin/Instructor có thể xem bảng xếp hạng học viên nhưng không được tính hạng; tiến độ chơi của họ không được tính vào báo cáo học viên của lớp. Quản lý lớp tiếp tục thực hiện trên Portal.
+
+Instructor có mục **Xem thử bài giao** trên bản đồ: chọn lớp mình phụ trách, rồi chọn minigame hoặc trắc nghiệm (kể cả bản nháp và bài đã đóng, trong lớp chưa lưu trữ). Minigame giữ cấu hình bài giao; năm bài sắp xếp hỗ trợ đầu vào, độ khó và thời gian tùy chỉnh. Lượt xem thử dùng tiến độ tạm trong bộ nhớ, không gửi nhật ký/completion hoặc lưu vào hồ sơ cá nhân. Trắc nghiệm chấm thử theo trọng số ngay trên máy, không tạo bài nộp. Khi trở về bản đồ, tiến độ thật không thay đổi. Đề ngẫu nhiên là một mẫu xem thử, không phải đề đã cấp cho một học viên cụ thể.
+
 Extra practice và Classroom đang được phát triển.
 
 **Array → Matrix** gồm năm bài mở Demo hoặc Thử thách theo thứ tự:

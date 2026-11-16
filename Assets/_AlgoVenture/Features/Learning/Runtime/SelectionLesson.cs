@@ -58,6 +58,7 @@ namespace AlgoVenture.Features.Learning
             Build(foxHappy, foxEncouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevelMarks;
             if (services.Account != null) services.Account.SyncChanged += RenderSync;

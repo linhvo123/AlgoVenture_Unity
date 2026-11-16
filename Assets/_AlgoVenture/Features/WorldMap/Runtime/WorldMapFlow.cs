@@ -262,18 +262,9 @@ namespace AlgoVenture.Features.WorldMap
         private void OpenClassroom(bool returningFromLesson = false)
         {
             var account = _services.Account;
+            bool preview = (account as IInstructorPreview)?.CanPreviewAssignments == true;
             if (_classroom || (!returningFromLesson && _services.Navigation.IsLoading) || !journeyLayout || !journeyLayout.stage ||
-                account?.IsSignedIn != true) return;
-            if (!account.CanJoinClassrooms)
-            {
-                if (lessonPopup && _classroomAction)
-                {
-                    _services.Audio.Play(AudioCue.UiOpen);
-                    lessonPopup.ShowInformation("Lớp học", "Mở cổng quản trị AlgoVenture để xem và quản lý lớp học.",
-                        (RectTransform)_classroomAction.transform);
-                }
-                return;
-            }
+                account?.IsSignedIn != true || (!account.CanJoinClassrooms && !preview)) return;
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _classroom = ClassroomScreen.Create(transform, _services, catalog, HeadingFont, profile.font, () =>
@@ -307,8 +298,16 @@ namespace AlgoVenture.Features.WorldMap
             if (_mapAvatar) _mapAvatar.Show(_services.Profile);
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
+            bool preview = (account as IInstructorPreview)?.CanPreviewAssignments == true;
             foreach (var action in _accountActions)
-                action.gameObject.SetActive(signedIn && (action != _leaderboardAction || account.LeaderboardEnabled));
+                action.gameObject.SetActive(signedIn
+                    && (action != _leaderboardAction || account.LeaderboardEnabled)
+                    && (action != _classroomAction || account.CanJoinClassrooms || preview));
+            if (_classroomAction)
+            {
+                var label = _classroomAction.GetComponentInChildren<TMP_Text>(true);
+                if (label) label.text = preview ? "Xem thử bài giao" : "Lớp học";
+            }
 
             if (_practiceAction) _practiceAction.gameObject.SetActive(signedIn && account.FeatureEnabled("practice"));
             if (_leaderboard) _leaderboard.RefreshFeatures();

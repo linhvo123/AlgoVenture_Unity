@@ -249,8 +249,8 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_size.x <= 0 || _size.y <= 0) return;
             float scroll = resetScroll ? 1 : _scroll.verticalNormalizedPosition;
-            _title.text = T("Bảng xếp hạng", "Leaderboard");
-            _listTitle.text = T("NHÀ THÁM HIỂM", "EXPLORERS");
+            _title.text = T("Xếp hạng học viên", "Learner leaderboard");
+            _listTitle.text = T("HỌC VIÊN", "LEARNERS");
             bool showXp = _services.Account?.FeatureEnabled("xp") != false;
             _points.gameObject.SetActive(showXp);
             _pointsStar.gameObject.SetActive(showXp);

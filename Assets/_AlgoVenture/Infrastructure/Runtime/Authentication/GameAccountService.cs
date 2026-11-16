@@ -16,7 +16,7 @@ using UnityEngine.Networking;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountGame
+    public sealed partial class GameAccountService : IAccountGame, IInstructorPreview
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
@@ -39,6 +39,25 @@ namespace AlgoVenture.Infrastructure.Authentication
         public bool IsSignedIn => _session != null;
         public string AccountId => _session?.UserId;
         public bool CanJoinClassrooms => _session?.Role == "LEARNER";
+        public bool CanPreviewAssignments => _session?.Role == "INSTRUCTOR";
+
+        public Task<LearnerClassroom[]> LoadPreviewClassesAsync(CancellationToken cancellation) =>
+            SendPreviewAsync<LearnerClassroom[]>("/classes", cancellation);
+
+        public Task<ClassroomAssignment[]> LoadPreviewAssignmentsAsync(string classId, CancellationToken cancellation) =>
+            SendPreviewAsync<ClassroomAssignment[]>("/classes/" + Uri.EscapeDataString(classId) + "/assignments", cancellation);
+
+        public Task<AssignmentPreview> LoadAssignmentPreviewAsync(string assignmentId, CancellationToken cancellation) =>
+            SendPreviewAsync<AssignmentPreview>("/assignments/" + Uri.EscapeDataString(assignmentId), cancellation);
+
+        private async Task<T> SendPreviewAsync<T>(string path, CancellationToken cancellation)
+        {
+            if (!CanPreviewAssignments) throw new GameServiceException("Chỉ giảng viên được xem thử bài giao.", 403);
+            var session = _session;
+            var result = await SendAsync<T>("GET", "/instructor-preview" + path, session, null, cancellation);
+            if (!ReferenceEquals(session, _session)) throw new OperationCanceledException();
+            return result;
+        }
         public bool LeaderboardEnabled { get; private set; } = true;
         public GameSettings Settings { get; private set; } = new GameSettings();
         public bool FeatureEnabled(string id) => !_features.TryGetValue(id, out bool enabled) || enabled;

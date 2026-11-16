@@ -9,6 +9,8 @@ namespace AlgoVenture.Core
         public string Id { get; set; }
         public string Prompt { get; set; }
         public string[] Options { get; set; }
+        public int Points { get; set; }
+        public int? CorrectIndex { get; set; }
     }
 
     public sealed class ClassroomQuizAnswer

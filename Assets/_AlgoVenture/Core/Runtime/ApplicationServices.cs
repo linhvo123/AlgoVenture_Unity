@@ -16,9 +16,11 @@ namespace AlgoVenture.Core
         public int AssignmentStage { get; }
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
+        public AssignmentPreview Preview { get; }
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
-            PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1)
+            PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
+            AssignmentPreview preview = null)
         {
             LessonId = lessonId;
             Title = title;
@@ -27,6 +29,7 @@ namespace AlgoVenture.Core
             AssignmentStage = assignmentStage;
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
+            Preview = preview;
         }
     }
 
@@ -99,6 +102,9 @@ namespace AlgoVenture.Core
             _classroomReturn = default;
             return destination;
         }
+
+        public void SelectPreviewLesson(AssignmentPreview preview, string lessonId, string title) =>
+            PendingLesson = new LessonLaunch(lessonId, title, LearningMode.Challenge, preview: preview);
 
         public void SetSoundEnabled(bool enabled)
         {

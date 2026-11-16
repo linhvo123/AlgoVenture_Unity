@@ -148,7 +148,7 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private static MonoBehaviour Open(GameObject screen, string id, ApplicationServices services)
+        internal static MonoBehaviour Open(GameObject screen, string id, ApplicationServices services, LessonLaunch launch = null)
         {
             string name = id switch {
                 "bubble" => "BubbleLesson", "selection" => "SelectionLesson", "insertion" => "InsertionLesson",
@@ -166,7 +166,7 @@ namespace AlgoVenture.Tests
             {
                 var t = parameter.ParameterType;
                 if (t == typeof(ApplicationServices)) return services;
-                if (t == typeof(LessonLaunch)) return new LessonLaunch(id, id, LearningMode.Challenge);
+                if (t == typeof(LessonLaunch)) return launch ?? new LessonLaunch(id, id, LearningMode.Challenge);
                 if (t == typeof(LearningMode)) return LearningMode.Challenge;
                 if (t == typeof(TMP_FontAsset)) return TMP_Settings.defaultFontAsset;
                 if (t == typeof(Sprite)) return null;
@@ -186,13 +186,17 @@ namespace AlgoVenture.Tests
             (id != "linked-list" || !Get<bool>(lesson, "_loadingChallenge")) &&
             (id != "bubble" || !Get<bool>(lesson, "_waitingForChallenge")), id + " challenge");
 
-        private static void Solve(MonoBehaviour lesson, string id)
+        internal static void Solve(MonoBehaviour lesson, string id)
         {
             if (id == "bubble")
             {
                 var model = Get<BubbleSort>(lesson, "_model"); var log = Get<BubbleAttempt>(lesson, "_attempt");
                 int ms = 0;
-                while (!model.Finished) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms += 100);
+                while (!model.Finished)
+                {
+                    if (log != null) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms += 100);
+                    else model.Move(model.Items[model.Pair].Id, model.Pair + 1);
+                }
                 Set(lesson, "_elapsed", (ms + 100) / 1000f);
             }
             else if (id == "selection")

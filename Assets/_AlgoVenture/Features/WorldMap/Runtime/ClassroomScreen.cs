@@ -37,9 +37,12 @@ namespace AlgoVenture.Features.WorldMap
         private bool _quizzes, _busy, _quizBlocked, _error;
         private string _code = "", _notice;
         private TMP_InputField _inviteField;
+        private IInstructorPreview _previewApi;
+        private AssignmentPreview _quizPreview;
 
         private IAccountGame Account => _services.Account;
         private RectTransform Content => _view.Content;
+        private bool IsPreview => _previewApi != null;
 
         internal static ClassroomScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
             TMP_FontAsset heading, TMP_FontAsset body, Action close)
@@ -49,6 +52,8 @@ namespace AlgoVenture.Features.WorldMap
             Fill(host.rectTransform);
             var screen = host.gameObject.AddComponent<ClassroomScreen>();
             screen._services = services;
+            if (services.Account is IInstructorPreview { CanPreviewAssignments: true } preview)
+                screen._previewApi = preview;
             screen._lessons = catalog.topics.SelectMany(topic => topic.lessons)
                 .Where(lesson => lesson.hasPlayableContent).ToDictionary(lesson => lesson.id);
             screen._close = close;
@@ -80,7 +85,8 @@ namespace AlgoVenture.Features.WorldMap
         {
             _inviteField = null;
             _view.Begin(Back, _busy,
-                _screen is Screen.Classes or Screen.Classroom or Screen.Quiz ? Refresh : null);
+                (_screen is Screen.Classes or Screen.Classroom || (_screen == Screen.Quiz && !IsPreview)) ? Refresh : null);
+            if (IsPreview) _view.Notice(Content, "Xem thử bài giao · Không lưu kết quả", false);
             switch (_screen)
             {
                 case Screen.Classes: DrawClasses(); break;
@@ -102,7 +108,7 @@ namespace AlgoVenture.Features.WorldMap
                 var state = Centered(Content, "Classroom loading", 540);
                 _view.State(state, _busy ? ClassroomSymbol.Refresh : ClassroomSymbol.Info,
                     _busy ? "Đang tải lớp học…" : "Chưa tải được lớp học", _busy ? null : "Dùng nút làm mới để thử lại.");
-                if (!_busy) DrawOpenJoin(state);
+                if (!_busy && !IsPreview) DrawOpenJoin(state);
                 return;
             }
             if (_classes.Length == 0)
@@ -112,10 +118,13 @@ namespace AlgoVenture.Features.WorldMap
                 _view.StudyIllustration(empty);
                 _view.Label(empty, "Chưa có lớp học nào", _view.Narrow ? 29 : 35, true, Dark,
                     align: TextAlignmentOptions.Center);
-                _view.Label(empty, "Nhập mã mời từ giảng viên.", 21, false, Muted, align: TextAlignmentOptions.Center);
-                var actions = Rect(empty, "Empty classroom actions");
-                Horizontal(actions, 0).childAlignment = TextAnchor.MiddleCenter;
-                Width(DrawOpenJoin(actions).transform, _view.Narrow ? 208 : 232);
+                if (!IsPreview)
+                {
+                    _view.Label(empty, "Nhập mã mời từ giảng viên.", 21, false, Muted, align: TextAlignmentOptions.Center);
+                    var actions = Rect(empty, "Empty classroom actions");
+                    Horizontal(actions, 0).childAlignment = TextAnchor.MiddleCenter;
+                    Width(DrawOpenJoin(actions).transform, _view.Narrow ? 208 : 232);
+                }
                 return;
             }
 
@@ -123,9 +132,12 @@ namespace AlgoVenture.Features.WorldMap
             if (_view.Narrow) Vertical(heading, 12);
             else Horizontal(heading, 16).childAlignment = TextAnchor.MiddleLeft;
             Flex(_view.Label(heading, "Lớp của tôi", _view.Narrow ? 29 : 34, true, Dark).transform);
-            var actionsRow = Rect(heading, "Class list actions");
-            Horizontal(actionsRow, 0).childAlignment = TextAnchor.MiddleLeft;
-            Width(DrawOpenJoin(actionsRow).transform, 206);
+            if (!IsPreview)
+            {
+                var actionsRow = Rect(heading, "Class list actions");
+                Horizontal(actionsRow, 0).childAlignment = TextAnchor.MiddleLeft;
+                Width(DrawOpenJoin(actionsRow).transform, 206);
+            }
 
             var page = Page(_classes).ToArray();
             if (_view.Narrow)
@@ -205,7 +217,7 @@ namespace AlgoVenture.Features.WorldMap
             if (items.Length == 0)
                 _view.State(Content, _quizzes ? ClassroomSymbol.Quiz : ClassroomSymbol.Layers,
                     _quizzes ? "Chưa có bài trắc nghiệm" : "Chưa có bộ thử thách",
-                    "Bài sẽ xuất hiện ở đây khi giảng viên giao cho bạn.");
+                    IsPreview ? null : "Bài sẽ xuất hiện ở đây khi giảng viên giao cho bạn.");
             foreach (var item in Page(items))
             {
                 bool quiz = item.Kind == "quiz";
@@ -218,9 +230,10 @@ namespace AlgoVenture.Features.WorldMap
                         IsOverdue(item) ? "Đã quá hạn" : $"{item.Questions?.Length ?? 0} câu hỏi", 19, true,
                         ReadOnly(item) ? Muted : Purple);
                 }
+                else if (IsPreview) _view.Label(copy, $"{LessonIds(item).Length} màn chơi", 19, true, Purple);
                 else DrawChallengeProgress(copy, item);
             }
-            if (_classroom.ArchivedAt == null)
+            if (!IsPreview && _classroom.ArchivedAt == null)
             {
                 var actions = Rect(Content, "Classroom membership actions");
                 Horizontal(actions, 0).childAlignment = TextAnchor.MiddleRight;
@@ -262,6 +275,7 @@ namespace AlgoVenture.Features.WorldMap
                 if (completed) status = "Đã hoàn thành";
                 else if (ReadOnly(_assignment)) status = "Chỉ xem";
                 else if (lesson == null) status = "Màn chơi chưa có trong phiên bản này.";
+                else if (IsPreview) status = "Chơi thử";
                 else if (id.StartsWith("linked-", StringComparison.Ordinal))
                     status = $"Chơi chặng {_assignment.NextLinkedStage(id)}/3";
                 else status = "Vào màn chơi";
@@ -285,10 +299,12 @@ namespace AlgoVenture.Features.WorldMap
             var intro = DrawAssignmentIntro(ClassroomSymbol.Quiz, "Trắc nghiệm", _assignment);
             if (!ReadOnly(_assignment))
             {
-                var start = ActionButton(ActionRail(intro), "Start quiz", _history?.Length > 0 ? "Làm lại" : "Làm bài", ClassroomSymbol.Play,
+                string label = IsPreview ? "Làm thử" : _history?.Length > 0 ? "Làm lại" : "Làm bài";
+                var start = ActionButton(ActionRail(intro), "Start quiz", label, ClassroomSymbol.Play,
                     () => _ = StartQuizAsync(), Sunshine);
                 if (!_view.Narrow) Width(start.transform, 220);
             }
+            if (IsPreview) return;
             _view.Label(Content, "Lịch sử làm bài", _view.Narrow ? 27 : 31, true, Dark);
             if (_history == null)
             {
@@ -314,7 +330,10 @@ namespace AlgoVenture.Features.WorldMap
             _view.IconText(overview, Deadline(assignment), ClassroomSymbol.Clock, IsOverdue(assignment) ? Berry : Muted, 21);
             if (!string.IsNullOrWhiteSpace(assignment.Description))
                 _view.Label(overview, assignment.Description, 22, false, Dark, localize: false);
-            if (assignment.Kind == "challenge") DrawChallengeProgress(overview, assignment);
+            if (assignment.Kind == "challenge")
+            {
+                if (!IsPreview) DrawChallengeProgress(overview, assignment);
+            }
             else
             {
                 _view.IconText(overview, $"{assignment.Questions?.Length ?? 0} câu hỏi", ClassroomSymbol.Quiz, Purple);
@@ -331,7 +350,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 _view.CenterBody();
                 var summary = Centered(Content, "Quiz result summary", 630);
-                _view.Chapter(summary, "Kết quả trắc nghiệm", "Đã nộp bài!", null, ClassroomSymbol.Trophy);
+                _view.Chapter(summary, "Kết quả trắc nghiệm", IsPreview ? "Kết quả xem thử" : "Đã nộp bài!", null, ClassroomSymbol.Trophy);
                 var score = _view.Panel(summary, "Submitted score", _view.Narrow ? 18 : 24, 4, Honey);
                 _view.Label(score, $"{_submitted.ScorePercent}%", _view.Narrow ? 55 : 62, true, Dark,
                     localize: false, align: TextAlignmentOptions.Center);
@@ -352,7 +371,7 @@ namespace AlgoVenture.Features.WorldMap
                 _view.Chapter(Content, "Trắc nghiệm", quiz.Title, null, ClassroomSymbol.Quiz, authoredTitle: true);
                 DrawNotice(Content);
                 if (!_busy && !_quizBlocked)
-                    ActionButton(Content, "Retry quiz submission", "Thử nộp lại", ClassroomSymbol.Send,
+                    ActionButton(Content, "Retry quiz submission", IsPreview ? "Chấm thử lại" : "Thử nộp lại", ClassroomSymbol.Send,
                         () => _ = SubmitQuizAsync(), Sunshine);
                 return;
             }
@@ -372,7 +391,7 @@ namespace AlgoVenture.Features.WorldMap
             var footer = _view.NavigationRow(multipleQuestions ? $"{_question + 1}/{quiz.Questions.Length}" : null,
                 _question > 0 ? () => MoveQuestion(-1) : null,
                 _question + 1 < quiz.Questions.Length ? () => MoveQuestion(1) : null);
-            var submit = ActionButton(footer, "Submit quiz", "Nộp bài", ClassroomSymbol.Send,
+            var submit = ActionButton(footer, "Submit quiz", IsPreview ? "Chấm thử" : "Nộp bài", ClassroomSymbol.Send,
                 () => { _confirmation = Confirmation.Submit; Render(); }, Sunshine);
             Width(submit.transform, _view.Narrow && multipleQuestions ? 132 : 178);
         }
@@ -411,12 +430,13 @@ namespace AlgoVenture.Features.WorldMap
             bool submit = _confirmation == Confirmation.Submit;
             var quiz = _attempt.Assignment;
             int remaining = quiz.Questions.Length - _attempt.AnsweredCount;
+            string title = submit ? (IsPreview ? "Chấm thử bài trắc nghiệm?" : "Xác nhận nộp bài trắc nghiệm?") : "Rời bài đang làm?";
             _view.State(Content, submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit,
-                submit ? "Xác nhận nộp bài trắc nghiệm?" : "Rời bài đang làm?",
+                title,
                 submit ? (remaining == 0 ? "Bạn đã trả lời tất cả câu hỏi." :
                     $"Còn {remaining} câu chưa trả lời. Các câu này sẽ được tính sai.") :
                     "Các câu trả lời chưa nộp sẽ bị bỏ.");
-            ActionButton(Content, "Confirm quiz action", submit ? "Xác nhận nộp" : "Bỏ lượt làm",
+            ActionButton(Content, "Confirm quiz action", submit ? (IsPreview ? "Chấm thử" : "Xác nhận nộp") : "Bỏ lượt làm",
                 submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit, () =>
                 {
                     if (submit) _ = SubmitQuizAsync();
@@ -466,7 +486,9 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task<LearnerClassroom[]> FetchClassesAsync()
         {
-            var classes = await Account.LoadClassroomsAsync(destroyCancellationToken);
+            var classes = IsPreview
+                ? await _previewApi.LoadPreviewClassesAsync(destroyCancellationToken)
+                : await Account.LoadClassroomsAsync(destroyCancellationToken);
             return classes.OrderBy(item => item.ArchivedAt != null)
                 .ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray();
         }
@@ -493,7 +515,9 @@ namespace AlgoVenture.Features.WorldMap
                 _assignments = null;
                 Switch(Screen.Classroom, keepNotice: true);
             }
-            var assignments = await Account.LoadClassroomAssignmentsAsync(classroom.Id, destroyCancellationToken);
+            var assignments = IsPreview
+                ? await _previewApi.LoadPreviewAssignmentsAsync(classroom.Id, destroyCancellationToken)
+                : await Account.LoadClassroomAssignmentsAsync(classroom.Id, destroyCancellationToken);
             if (!this) return;
             _assignments = assignments.Where(item => item != null && item.ClassroomId == classroom.Id).ToArray();
             if (entering)
@@ -507,7 +531,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Join()
         {
-            if (_busy || _screen != Screen.Join) return;
+            if (IsPreview || _busy || _screen != Screen.Join) return;
             string code = _code.Trim();
             if (code.Length != 8 || !code.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
             {
@@ -540,7 +564,7 @@ namespace AlgoVenture.Features.WorldMap
             _assignment = item;
             _history = null;
             Switch(item.Kind == "quiz" ? Screen.Quiz : Screen.Challenge);
-            if (item.Kind == "quiz") _ = LoadHistoryAsync();
+            if (item.Kind == "quiz" && !IsPreview) _ = LoadHistoryAsync();
         }
 
         private Task LoadHistoryAsync() => RunAsync("Đang tải kết quả…", async () =>
@@ -550,8 +574,13 @@ namespace AlgoVenture.Features.WorldMap
 
         private Task StartQuizAsync() => RunAsync("Đang mở bài trắc nghiệm…", async () =>
         {
-            var quiz = await Account.LoadClassroomQuizAsync(_classroom.Id, _assignment.Id, destroyCancellationToken);
+            _quizPreview = IsPreview
+                ? await _previewApi.LoadAssignmentPreviewAsync(_assignment.Id, destroyCancellationToken) : null;
+            var quiz = IsPreview ? _quizPreview.Assignment
+                : await Account.LoadClassroomQuizAsync(_classroom.Id, _assignment.Id, destroyCancellationToken);
             if (!this) return;
+            if (quiz?.ClassroomId != _classroom.Id || quiz.Id != _assignment.Id)
+                throw new GameServiceException("Bài trắc nghiệm không còn trong lớp này.");
             _assignment = quiz;
             if (ReadOnly(quiz)) throw new GameServiceException("Bài giao đã quá hạn.");
             _attempt = new ClassroomQuizAttempt(quiz);
@@ -565,6 +594,14 @@ namespace AlgoVenture.Features.WorldMap
             if (_busy || _quizBlocked || _submitted != null) return Task.CompletedTask;
             var submission = _attempt.PrepareSubmission();
             _confirmation = Confirmation.None;
+            if (IsPreview)
+            {
+                return RunAsync("Đang chấm thử…", () =>
+                {
+                    _submitted = _quizPreview.GradeQuiz(submission);
+                    return Task.CompletedTask;
+                });
+            }
             return RunAsync("Đang nộp bài…", async () =>
             {
                 try
@@ -588,13 +625,25 @@ namespace AlgoVenture.Features.WorldMap
         {
             var progress = _services.Progress;
             if (Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-            var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge,
-                _assignment.Id, assignmentStage: _assignment.NextLinkedStage(lesson.id));
-            await Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
-            await Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
-            if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
-            if (!progress.LessonPublished(lesson.id)) throw new GameServiceException("Bài học hiện chưa được mở.");
-            _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
+            string title = progress.LessonName(lesson.id, lesson.title);
+            if (IsPreview)
+            {
+                var preview = await _previewApi.LoadAssignmentPreviewAsync(_assignment.Id, destroyCancellationToken);
+                if (!this || _services.Navigation.IsLoading) return;
+                if (preview.Assignment?.ClassroomId != _classroom.Id)
+                    throw new GameServiceException("Bài giao không còn trong lớp này.");
+                _services.SelectPreviewLesson(preview, lesson.id, title);
+            }
+            else
+            {
+                var launch = new LessonLaunch(lesson.id, title, LearningMode.Challenge,
+                    _assignment.Id, assignmentStage: _assignment.NextLinkedStage(lesson.id));
+                await Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
+                await Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
+                if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
+                if (!progress.LessonPublished(lesson.id)) throw new GameServiceException("Bài học hiện chưa được mở.");
+                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
+            }
             _services.SetClassroomReturn(_classroom.Id, _assignment.Id);
             try { await _services.Navigation.NavigateAsync(AppScene.Learning); }
             catch { _services.TakeClassroomReturn(); throw; }
@@ -608,7 +657,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 case Screen.Classes: _ = LoadClassesAsync(); break;
                 case Screen.Classroom: _ = RefreshClassroomAsync(); break;
-                case Screen.Quiz: _ = LoadHistoryAsync(); break;
+                case Screen.Quiz when !IsPreview: _ = LoadHistoryAsync(); break;
             }
         }
 
@@ -744,7 +793,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private bool IsArchived(ClassroomAssignment assignment) =>
             _classroom.ArchivedAt != null || assignment.ArchivedAt != null;
-        private bool ReadOnly(ClassroomAssignment assignment) => IsArchived(assignment) || IsOverdue(assignment);
+        private bool ReadOnly(ClassroomAssignment assignment) => IsArchived(assignment) || (!IsPreview && IsOverdue(assignment));
         private static bool IsOverdue(ClassroomAssignment assignment) =>
             Due(assignment.DueAt) is DateTimeOffset due && due <= DateTimeOffset.UtcNow;
         private static DateTimeOffset? Due(string value) =>

@@ -16,6 +16,7 @@ namespace AlgoVenture.Features.Learning
         private int _configuredTimeLimit = 300;
         private float _timeLimit = 300;
         private string _assignmentId;
+        private PreviewLessonConfiguration _preview;
         private PracticeExercise _practice;
         private string _recommendationId;
         private const float FlightDuration = .58f;
@@ -60,6 +61,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             _assignmentId = request.AssignmentId;
+            _preview = request.Preview?.Configuration(request.LessonId);
             _practice = request.PracticeExercise;
             _recommendationId = request.RecommendationId;
             _foxHappy = foxHappy;
@@ -172,12 +174,14 @@ namespace AlgoVenture.Features.Learning
         private async void StartChallenge(int level)
         {
             if (_requestingChallenge) return;
+            if (_preview != null) level = _preview.Level;
             if (_practice != null) level = _practice.Difficulty == "hard" ? 2 : _practice.Difficulty == "medium" ? 1 : 0;
             EndPreviousChallenge(level == _level ? "restart" : "harder");
             _demo = false;
             _level = level;
             _elapsed = 0;
             _timeLimit = _configuredTimeLimit;
+            if (_preview?.TimeLimitSeconds is int previewLimit) _timeLimit = previewLimit;
             _reportAccountWin = false;
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
@@ -218,7 +222,7 @@ namespace AlgoVenture.Features.Learning
             _waitingForChallenge = false;
             _challengeStatus.gameObject.SetActive(false);
             if (_practice != null) _level = _practice.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
-            int[] input = _practice?.Input ?? challenge?.Input ?? CreateInput(level);
+            int[] input = _preview?.Input != null ? (int[])_preview.Input.Clone() : _practice?.Input ?? challenge?.Input ?? CreateInput(level);
             _model = BubbleSort.Challenge(input);
             _items = _model.Items;
             ResetPresentation();

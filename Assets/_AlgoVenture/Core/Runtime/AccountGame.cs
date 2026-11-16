@@ -76,6 +76,7 @@ namespace AlgoVenture.Core
         public string DueAt { get; set; }
         public string[] LessonIds { get; set; }
         public string[] CompletedLessonIds { get; set; }
+        public Dictionary<string, PreviewLessonConfiguration> LessonConfigs { get; set; }
         public ClassroomQuizQuestion[] Questions { get; set; }
         public string ArchivedAt { get; set; }
         public bool IsUnarchivedQuiz => Kind == "quiz" && ArchivedAt == null;

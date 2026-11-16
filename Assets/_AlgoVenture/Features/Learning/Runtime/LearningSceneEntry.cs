@@ -26,6 +26,20 @@ namespace AlgoVenture.Features.Learning
             {
                 try
                 {
+                    if (request.Preview != null)
+                    {
+                        var previewApi = services.Account as IInstructorPreview;
+                        if (previewApi?.CanPreviewAssignments != true)
+                            throw new GameServiceException("Chỉ giảng viên được xem thử bài giao.");
+                        if (services.Account.Settings.Maintenance)
+                            throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+                        var preview = await previewApi.LoadAssignmentPreviewAsync(request.Preview.Assignment.Id, destroyCancellationToken);
+                        if (!this) return;
+                        var isolated = preview.CreateLessonServices(services, request.LessonId, request.Title);
+                        OpenLesson(isolated, isolated.PendingLesson);
+                        ShowPreviewBanner();
+                        return;
+                    }
                     if (!services.Progress.LessonPublished(request.LessonId))
                         throw new GameServiceException("Bài học hiện chưa được mở.");
                     if (request.AssignmentId != null)
@@ -47,6 +61,25 @@ namespace AlgoVenture.Features.Learning
                 }
             }
             OpenLesson(services, request);
+        }
+
+        private void ShowPreviewBanner()
+        {
+            var banner = new GameObject("Preview notice", typeof(RectTransform), typeof(Image));
+            banner.transform.SetParent(transform, false);
+            var rect = (RectTransform)banner.transform;
+            rect.anchorMin = new Vector2(0, 1); rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(.5f, 1); rect.sizeDelta = new Vector2(0, 28);
+            banner.GetComponent<Image>().color = new Color(.18f, .12f, .28f, .95f);
+            banner.GetComponent<Image>().raycastTarget = false;
+            var text = new GameObject("Preview label", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI))
+                .GetComponent<TMPro.TextMeshProUGUI>();
+            text.transform.SetParent(banner.transform, false);
+            text.rectTransform.anchorMin = Vector2.zero; text.rectTransform.anchorMax = Vector2.one;
+            text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
+            text.font = bubbleBody; text.fontSize = 16; text.alignment = TMPro.TextAlignmentOptions.Center;
+            text.text = GameLanguage.Text("XEM THỬ · Không lưu tiến độ hoặc kết quả");
+            text.raycastTarget = false;
         }
 
         private void OpenLesson(ApplicationServices services, LessonLaunch request)
