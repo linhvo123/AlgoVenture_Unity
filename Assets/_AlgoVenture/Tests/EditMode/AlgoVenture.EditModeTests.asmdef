@@ -2,6 +2,7 @@
   "name": "AlgoVenture.EditModeTests",
   "rootNamespace": "AlgoVenture.Tests",
   "references": [
+    "AlgoVenture.App",
     "AlgoVenture.Core",
     "AlgoVenture.Infrastructure"
   ],
