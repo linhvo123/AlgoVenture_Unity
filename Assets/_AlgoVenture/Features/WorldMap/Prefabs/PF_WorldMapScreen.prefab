@@ -38088,7 +38088,7 @@ MonoBehaviour:
       width: 176
       height: 48
     hideInPortrait: 0
-    preserveVisibility: 0
+    preserveVisibility: 1
     fitPreferredHeight: 0
     centerVertically: 0
     landscapeRotation: 0

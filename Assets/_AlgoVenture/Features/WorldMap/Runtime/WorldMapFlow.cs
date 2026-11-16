@@ -255,9 +255,19 @@ namespace AlgoVenture.Features.WorldMap
 
         private void OpenClassroom()
         {
-            if (_services.Account?.CanJoinClassrooms != true) return;
+            var account = _services.Account;
             if (_classroom || _services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage ||
-                _services.Account?.IsSignedIn != true) return;
+                account?.IsSignedIn != true) return;
+            if (!account.CanJoinClassrooms)
+            {
+                if (lessonPopup && _classroomAction)
+                {
+                    _services.Audio.Play(AudioCue.UiOpen);
+                    lessonPopup.ShowInformation("Lớp học", "Mở cổng quản trị AlgoVenture để xem và quản lý lớp học.",
+                        (RectTransform)_classroomAction.transform);
+                }
+                return;
+            }
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _classroom = ClassroomScreen.Create(transform, _services, catalog, HeadingFont, profile.font, () =>
@@ -294,7 +304,6 @@ namespace AlgoVenture.Features.WorldMap
             foreach (var action in _accountActions)
                 action.gameObject.SetActive(signedIn && (action != _leaderboardAction || account.LeaderboardEnabled));
 
-            if (_classroomAction) _classroomAction.gameObject.SetActive(account?.CanJoinClassrooms == true);
             if (_practiceAction) _practiceAction.gameObject.SetActive(signedIn && account.FeatureEnabled("practice"));
             if (_leaderboard) _leaderboard.RefreshFeatures();
             if (_sandboxAction) _sandboxAction.gameObject.SetActive(account?.FeatureEnabled("sandbox") != false);

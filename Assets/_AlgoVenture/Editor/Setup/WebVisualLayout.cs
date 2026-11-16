@@ -300,7 +300,7 @@ namespace AlgoVenture.Editor
                 ButtonIcon(button,"Map_Icon_Header_"+icons[i],23,-widths[i]/2+25);
                 nav.Add(button.GetComponent<Button>());
                 var placement = Place(button,new Rect(xs[i],18,widths[i],54),new Rect(i%2==0?14:200,i<2?72:130,176,48));
-                placement.preserveVisibility = i != 1;
+                placement.preserveVisibility = true;
                 layout.Add(placement);
             }
             Transform profile=panel.Find("Profile") ?? header.Find("Profile"); profile.SetParent(header,false); Text(profile,"0 / 34 lessons",15); Box(profile,1280,21,160,28);
