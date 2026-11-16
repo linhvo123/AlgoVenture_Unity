@@ -17,11 +17,12 @@ namespace AlgoVenture.App
         public string gameApiBaseUrl = "http://127.0.0.1:8081";
 
 #if UNITY_EDITOR
-        public static string ReadSharedBackendUrl()
+        public static string ReadSharedBackendUrl(string assetsPath = null)
         {
-            string path = Path.Combine(Application.dataPath, "..", "..", "AlgoVenture_Backend", ".env");
+            var siblingRoot = Directory.GetParent(Path.GetFullPath(assetsPath ?? Application.dataPath))?.Parent;
+            string path = FindBackendEnv(siblingRoot) ?? FindBackendEnv(siblingRoot?.Parent);
             string url = null, port = null;
-            if (File.Exists(path))
+            if (path != null)
             {
                 foreach (string line in File.ReadLines(path))
                 {
@@ -47,6 +48,17 @@ namespace AlgoVenture.App
             if (!int.TryParse(port, out int number) || number < 1 || number > 65535)
                 throw new InvalidOperationException("PORT must be a valid Backend port.");
             return $"http://127.0.0.1:{number}";
+        }
+
+        private static string FindBackendEnv(DirectoryInfo root)
+        {
+            if (root == null) return null;
+            foreach (string directory in new[] { "AlgoVenture_Backend", "Backend" })
+            {
+                string path = Path.Combine(root.FullName, directory, ".env");
+                if (File.Exists(path)) return path;
+            }
+            return null;
         }
 #endif
     }
