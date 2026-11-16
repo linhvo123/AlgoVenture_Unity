@@ -285,6 +285,8 @@ namespace AlgoVenture.Tests
             }
             public Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
                 CancellationToken cancellation) => throw new NotSupportedException();
+            public Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId,
+                CancellationToken cancellation) => throw new NotSupportedException();
             public Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
                 CancellationToken cancellation) => throw new NotSupportedException();
             public void Queue(BubbleAttempt attempt) => Bubble = attempt;
@@ -298,6 +300,7 @@ namespace AlgoVenture.Tests
             public Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) => throw new NotSupportedException();
             public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) => throw new NotSupportedException();
+            public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => throw new NotSupportedException();
             public Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => throw new NotSupportedException();

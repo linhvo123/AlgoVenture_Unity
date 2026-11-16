@@ -128,8 +128,14 @@ namespace AlgoVenture.Features.WorldMap
             if (journeyLayout) journeyLayout.SetExpanded(-1);
             if (!string.IsNullOrEmpty(services.MapNotice) && lessonPopup && home)
             {
+                services.TakeClassroomReturn();
                 lessonPopup.ShowInformation("Thông báo", services.MapNotice, (RectTransform)home.transform);
                 services.MapNotice = null;
+            }
+            else if (services.HasClassroomReturn)
+            {
+                // Scene initialization runs before SceneNavigator clears its loading flag.
+                OpenClassroom(returningFromLesson: true);
             }
             if (_services.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
         }
@@ -253,10 +259,10 @@ namespace AlgoVenture.Features.WorldMap
             journeyLayout.stage.gameObject.SetActive(false);
         }
 
-        private void OpenClassroom()
+        private void OpenClassroom(bool returningFromLesson = false)
         {
             var account = _services.Account;
-            if (_classroom || _services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage ||
+            if (_classroom || (!returningFromLesson && _services.Navigation.IsLoading) || !journeyLayout || !journeyLayout.stage ||
                 account?.IsSignedIn != true) return;
             if (!account.CanJoinClassrooms)
             {

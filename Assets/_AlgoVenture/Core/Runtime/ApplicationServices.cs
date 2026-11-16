@@ -55,6 +55,7 @@ namespace AlgoVenture.Core
     public sealed class ApplicationServices
     {
         private readonly ProgressService _guestProgress;
+        private (string ClassroomId, string AssignmentId) _classroomReturn;
         public ProgressService Progress { get; private set; }
         public ProgressService GuestProgress => _guestProgress;
         public ISceneNavigator Navigation { get; }
@@ -63,6 +64,7 @@ namespace AlgoVenture.Core
         public PlayerProfile Profile => Account?.Profile ?? GuestProgress.GuestProfile;
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
+        public bool HasClassroomReturn => _classroomReturn.ClassroomId != null;
         public bool OpenLoginOnEntry { get; set; }
         public string LoginNotice { get; private set; }
         public bool AccessRevoked { get; set; }
@@ -88,6 +90,15 @@ namespace AlgoVenture.Core
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);
+
+        public void SetClassroomReturn(string classroomId, string assignmentId) => _classroomReturn = (classroomId, assignmentId);
+
+        public (string ClassroomId, string AssignmentId) TakeClassroomReturn()
+        {
+            var destination = _classroomReturn;
+            _classroomReturn = default;
+            return destination;
+        }
 
         public void SetSoundEnabled(bool enabled)
         {
@@ -118,6 +129,7 @@ namespace AlgoVenture.Core
             Progress = _guestProgress;
             Audio.Enabled = Progress.SoundEnabled;
             PendingLesson = null;
+            _classroomReturn = default;
             return Account?.CloseAsync() ?? Task.CompletedTask;
         }
     }

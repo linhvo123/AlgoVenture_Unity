@@ -641,8 +641,20 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) =>
             SendClassroomAsync<LearnerClassroom>(ClassroomSession(), "POST", "/classes/join", new { code }, cancellation);
 
+        public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) =>
+            SendClassroomAsync<object>(ClassroomSession(), "DELETE", ClassroomPath(classroomId), null, cancellation);
+
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
             SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
+
+        public async Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation)
+        {
+            var results = await SendClassroomAsync<ClassroomQuizResult[]>(ClassroomSession(), "GET",
+                QuizPath(quizId) + "/attempts", null, cancellation);
+            if (results == null || results.Any(result => !ValidQuizResult(result, quizId)))
+                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return results;
+        }
 
         public async Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
             CancellationToken cancellation)
@@ -667,14 +679,17 @@ namespace AlgoVenture.Infrastructure.Authentication
             // Retrying the same ID may return the already saved result even if the quiz has since closed.
             var result = await SendClassroomAsync<ClassroomQuizResult>(ClassroomSession(), "POST",
                 QuizPath(quizId) + "/attempts", submission, cancellation);
-            if (result.AssignmentId != quizId || string.IsNullOrEmpty(result.Id) || result.Total < 1 ||
-                result.CorrectCount < 0 || result.CorrectCount > result.Total || result.ScorePercent is < 0 or > 100)
+            if (!ValidQuizResult(result, quizId))
                 throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
             return result;
         }
 
-        private static string ClassroomAssignmentsPath(string classroomId) =>
-            "/classes/" + Uri.EscapeDataString(classroomId) + "/assignments";
+        private static bool ValidQuizResult(ClassroomQuizResult result, string quizId) =>
+            result != null && result.AssignmentId == quizId && !string.IsNullOrEmpty(result.Id) && result.Total >= 1 &&
+            result.CorrectCount >= 0 && result.CorrectCount <= result.Total && result.ScorePercent is >= 0 and <= 100;
+
+        private static string ClassroomPath(string classroomId) => "/classes/" + Uri.EscapeDataString(classroomId);
+        private static string ClassroomAssignmentsPath(string classroomId) => ClassroomPath(classroomId) + "/assignments";
 
         private static string QuizPath(string quizId) => "/assignments/" + Uri.EscapeDataString(quizId);
 

@@ -4,490 +4,762 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
-using AlgoVenture.UI;
+using UnityEngine.InputSystem;
+using static AlgoVenture.Features.WorldMap.ClassroomView;
 using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.WorldMap
 {
     internal sealed class ClassroomScreen : MonoBehaviour
     {
+        private enum Screen { Classes, Join, Classroom, Challenge, Quiz, Attempt, Leave }
+        private enum Confirmation { None, Submit, Discard }
+        private const int PageSize = 8;
+        private static readonly Color32 Amber = new(126, 77, 12, 255);
+
         private ApplicationServices _services;
-        private CurriculumCatalog _catalog;
-        private TMP_FontAsset _body;
+        private ClassroomView _view;
         private Action _close;
-        private RectTransform _rows;
-        private ScrollRect _scroll;
-        private TMP_Text _message;
+        private Dictionary<string, LessonDefinition> _lessons;
+        private Screen _screen;
+        private LearnerClassroom[] _classes;
         private LearnerClassroom _classroom;
-        private bool _busy;
-        private Action[] _pageRows = Array.Empty<Action>();
-        private int _page;
-        private Button _previous, _next;
-        private TMP_Text _pageLabel;
-        private Button _refreshButton;
-        private RectTransform _joinControls, _paging;
-        private TMP_InputField _inviteCode;
-        private Button _joinButton;
-        private ClassroomQuizAttempt _quiz;
-        private ClassroomQuizResult _quizResult;
-        private int _question;
-        private bool _confirmQuiz, _quizBlocked;
+        private ClassroomAssignment[] _assignments;
+        private ClassroomAssignment _assignment;
+        private ClassroomQuizResult[] _history;
+        private ClassroomQuizAttempt _attempt;
+        private ClassroomQuizResult _submitted;
+        private Confirmation _confirmation;
+        private int _question, _page;
+        private bool _quizzes, _busy, _quizBlocked, _error;
+        private string _code = "", _notice;
+        private TMP_InputField _inviteField;
+
+        private IAccountGame Account => _services.Account;
+        private RectTransform Content => _view.Content;
 
         internal static ClassroomScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
             TMP_FontAsset heading, TMP_FontAsset body, Action close)
         {
-            var host = Surface(parent, "Classroom", Lilac);
+            var host = Plain(parent, "Classroom", Ground);
             host.raycastTarget = true;
             Fill(host.rectTransform);
             var screen = host.gameObject.AddComponent<ClassroomScreen>();
             screen._services = services;
-            screen._catalog = catalog;
-            screen._body = body;
+            screen._lessons = catalog.topics.SelectMany(topic => topic.lessons)
+                .Where(lesson => lesson.hasPlayableContent).ToDictionary(lesson => lesson.id);
             screen._close = close;
-            screen.Build(heading);
-            screen.Refresh();
+            screen._view = new ClassroomView(host.rectTransform, heading, body);
+            _ = screen.LoadClassesAsync(services.TakeClassroomReturn());
             return screen;
         }
 
-        private void Build(TMP_FontAsset heading)
+        private void OnEnable() => GameLanguage.Changed += LanguageChanged;
+        private void OnDisable() => GameLanguage.Changed -= LanguageChanged;
+
+        private void LanguageChanged()
         {
-            var panel = Rect(transform, "Classroom content");
-            Fill(panel, 28);
-            var layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 10;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandHeight = false;
-
-            var title = Text(panel, heading, "Lớp học", 28);
-            title.gameObject.AddComponent<LayoutElement>().minHeight = 36;
-            var toolbar = ControlRow(panel, "Classroom toolbar");
-            AddButton(toolbar, "Trở về", Back, Pale).GetComponent<LayoutElement>().preferredWidth = 120;
-            _refreshButton = AddButton(toolbar, "Làm mới", Refresh, Pale);
-            _refreshButton.GetComponent<LayoutElement>().preferredWidth = 120;
-            BuildJoinControls(panel);
-            _message = Text(panel, _body, "", 17);
-            _message.richText = false;
-            _message.gameObject.AddComponent<LayoutElement>().minHeight = 26;
-
-            var viewport = Rect(panel, "Assignments viewport");
-            viewport.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1;
-            viewport.gameObject.AddComponent<RectMask2D>();
-            viewport.gameObject.AddComponent<Image>().color = Color.clear;
-            _rows = Rect(viewport, "Classroom rows");
-            _rows.anchorMin = new Vector2(0, 1);
-            _rows.anchorMax = Vector2.one;
-            _rows.pivot = new Vector2(.5f, 1);
-            _rows.sizeDelta = Vector2.zero;
-            var rows = _rows.gameObject.AddComponent<VerticalLayoutGroup>();
-            rows.spacing = 8;
-            rows.childControlWidth = rows.childControlHeight = true;
-            rows.childForceExpandHeight = false;
-            _rows.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            _scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            _scroll.viewport = viewport;
-            _scroll.content = _rows;
-            _scroll.horizontal = false;
-            _paging = ControlRow(panel, "Page controls");
-            _previous = AddButton(_paging, "Trước", () => MovePage(-1), Pale);
-            _previous.GetComponent<LayoutElement>().preferredWidth = 110;
-            _pageLabel = Text(_paging, _body, "", 17);
-            _pageLabel.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
-            _next = AddButton(_paging, "Sau", () => MovePage(1), Pale);
-            _next.GetComponent<LayoutElement>().preferredWidth = 110;
+            if (_view != null) Render(_view.ScrollPosition);
         }
 
-        private static RectTransform ControlRow(Transform parent, string name)
+        private void Update()
         {
-            var row = Rect(parent, name);
-            var size = row.gameObject.AddComponent<LayoutElement>();
-            size.minHeight = size.preferredHeight = 44;
-            size.flexibleHeight = 0;
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 8;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            return row;
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && _inviteField?.isFocused != true)
+                Back();
         }
 
-        private void BuildJoinControls(Transform parent)
+        private void LateUpdate()
         {
-            _joinControls = ControlRow(parent, "Join classroom controls");
-            var field = Outline(_joinControls, "Classroom invite code", Color.white, Plum, 2, radius: 9);
-            field.raycastTarget = true;
-            field.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
-            var viewport = Rect(field.transform, "Text viewport");
-            Fill(viewport, 10);
-            viewport.gameObject.AddComponent<RectMask2D>();
-            var inputText = Text(viewport, _body, "", 17, TextAlignmentOptions.MidlineLeft, localize: false);
-            inputText.richText = false;
-            Fill(inputText.rectTransform);
-            var placeholder = Text(viewport, _body, "Mã lớp (8 ký tự)", 16, TextAlignmentOptions.MidlineLeft);
-            placeholder.color = Plum;
-            Fill(placeholder.rectTransform);
-
-            _inviteCode = field.gameObject.AddComponent<TMP_InputField>();
-            _inviteCode.targetGraphic = field;
-            _inviteCode.textViewport = viewport;
-            _inviteCode.textComponent = inputText;
-            _inviteCode.placeholder = placeholder;
-            _inviteCode.lineType = TMP_InputField.LineType.SingleLine;
-            _inviteCode.richText = false;
-            _inviteCode.characterLimit = 32;
-            _inviteCode.onSubmit.AddListener(value => _ = JoinClassroomAsync());
-            _joinButton = AddButton(_joinControls, "Tham gia lớp", () => _ = JoinClassroomAsync(), Gold);
-            _joinButton.GetComponent<LayoutElement>().preferredWidth = 150;
+            if (_view != null && _view.Resize(out float position)) Render(position);
         }
 
-        private async Task JoinClassroomAsync()
+        private void Render(float scrollPosition = 1)
         {
-            if (_busy || _classroom != null) return;
-            string code = _inviteCode.text.Trim();
-            if (code.Length != 8 || !code.All(value => value is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+            _inviteField = null;
+            _view.Begin(Back, _busy,
+                _screen is Screen.Classes or Screen.Classroom or Screen.Quiz ? Refresh : null);
+            switch (_screen)
             {
-                _message.text = "Mã lớp phải gồm 8 chữ cái hoặc chữ số.";
+                case Screen.Classes: DrawClasses(); break;
+                case Screen.Join: DrawJoin(); break;
+                case Screen.Classroom: DrawClassroom(); break;
+                case Screen.Challenge: DrawChallenge(); break;
+                case Screen.Quiz: DrawQuiz(); break;
+                case Screen.Attempt: DrawAttempt(); break;
+                case Screen.Leave: DrawLeave(); break;
+            }
+            _view.End(scrollPosition);
+        }
+
+        private void DrawClasses()
+        {
+            if (!_busy || _classes != null) DrawNotice(Content);
+            if (_classes == null)
+            {
+                var state = Centered(Content, "Classroom loading", 540);
+                _view.State(state, _busy ? ClassroomSymbol.Refresh : ClassroomSymbol.Info,
+                    _busy ? "Đang tải lớp học…" : "Chưa tải được lớp học", _busy ? null : "Dùng nút làm mới để thử lại.");
+                if (!_busy) DrawOpenJoin(state);
+                return;
+            }
+            if (_classes.Length == 0)
+            {
+                _view.CenterBody();
+                var empty = Centered(Content, "Empty classroom", 580, _view.Short ? 5 : 10);
+                _view.StudyIllustration(empty);
+                _view.Label(empty, "Chưa có lớp học nào", _view.Narrow ? 29 : 35, true, Dark,
+                    align: TextAlignmentOptions.Center);
+                _view.Label(empty, "Nhập mã mời từ giảng viên.", 21, false, Muted, align: TextAlignmentOptions.Center);
+                var actions = Rect(empty, "Empty classroom actions");
+                Horizontal(actions, 0).childAlignment = TextAnchor.MiddleCenter;
+                Width(DrawOpenJoin(actions).transform, _view.Narrow ? 208 : 232);
                 return;
             }
 
-            _busy = true;
-            UpdateClassroomControls();
-            _message.text = "Đang tham gia lớp…";
-            LearnerClassroom classroom;
-            try
+            var heading = Rect(Content, "Class list heading");
+            if (_view.Narrow) Vertical(heading, 12);
+            else Horizontal(heading, 16).childAlignment = TextAnchor.MiddleLeft;
+            Flex(_view.Label(heading, "Lớp của tôi", _view.Narrow ? 29 : 34, true, Dark).transform);
+            var actionsRow = Rect(heading, "Class list actions");
+            Horizontal(actionsRow, 0).childAlignment = TextAnchor.MiddleLeft;
+            Width(DrawOpenJoin(actionsRow).transform, 206);
+
+            var page = Page(_classes).ToArray();
+            if (_view.Narrow)
             {
-                classroom = await _services.Account.JoinClassroomAsync(code, destroyCancellationToken);
-            }
-            catch (OperationCanceledException) { return; }
-            catch (GameServiceException error)
-            {
-                if (this) _message.text = error.Message;
+                foreach (var classroom in page) DrawClassCard(Content, classroom);
                 return;
             }
-            catch (Exception error)
+            for (int i = 0; i < page.Length; i += 2)
             {
-                Debug.LogException(error);
-                if (this) _message.text = "Chưa xác nhận được việc tham gia lớp. Vui lòng làm mới danh sách lớp.";
+                var row = Rect(Content, "Classroom card row");
+                Horizontal(row, 20);
+                Flex(DrawClassCard(row, page[i]));
+                if (i + 1 < page.Length) Flex(DrawClassCard(row, page[i + 1]));
+                else Flex(Rect(row, "Classroom card space"));
+            }
+        }
+
+        private UnityEngine.UI.Button DrawOpenJoin(Transform parent) =>
+            ActionButton(parent, "Open join", "Tham gia lớp", ClassroomSymbol.Plus, () => Switch(Screen.Join), Sunshine);
+
+        private RectTransform DrawClassCard(Transform parent, LearnerClassroom classroom)
+        {
+            var card = Plate(parent, "Classroom card", Paper, Dark, 20, raised: true);
+            Vertical(card, 11, _view.Narrow ? 17 : 24);
+            var icon = Rect(card, "Classroom card icon");
+            Horizontal(icon, 0);
+            Badge(icon, ClassroomSymbol.Book, Tint, Dark, _view.Narrow ? 46 : 58);
+            _view.Label(card, classroom.Title, _view.Narrow ? 28 : 32, true, Dark, localize: false);
+            if (!string.IsNullOrWhiteSpace(classroom.InstructorName))
+                _view.IconText(card, classroom.InstructorName, ClassroomSymbol.People, Muted, localize: false);
+            if (classroom.ArchivedAt != null)
+                _view.IconText(card, "Đã lưu trữ", ClassroomSymbol.Lock, Muted, 18);
+            ActionButton(card, "Enter classroom", "Vào lớp", ClassroomSymbol.Next,
+                () => _ = OpenClassroomAsync(classroom), Sunshine);
+            return card;
+        }
+
+        private void DrawJoin()
+        {
+            _view.CenterBody();
+            var parent = Centered(Content, "Classroom join form", 540);
+            var card = Plate(parent, "Join a classroom", Paper, Dark, 24, raised: true);
+            Vertical(card, 14, _view.Narrow ? 18 : 24);
+            var title = Rect(card, "Join heading");
+            Horizontal(title, 11).childAlignment = TextAnchor.MiddleLeft;
+            Badge(title, ClassroomSymbol.Key, Sunshine, Dark, 50);
+            Flex(_view.Label(title, "Tham gia lớp", 29, true, Dark).transform);
+            _view.Label(card, "Nhập mã mời từ giảng viên.", 20, false, Muted);
+            _inviteField = _view.InviteField(card, _code, value => _code = value, Join);
+            _inviteField.interactable = !_busy;
+            ActionButton(card, "Join classroom", "Tham gia lớp", ClassroomSymbol.Next, Join, Sunshine);
+            DrawNotice(card);
+        }
+
+        private void DrawClassroom()
+        {
+            _view.Chapter(Content, null, _classroom.Title, _classroom.InstructorName, ClassroomSymbol.Book, authoredTitle: true);
+            DrawNotice(Content);
+            if (_classroom.ArchivedAt != null)
+                _view.Notice(Content, "Lớp đã lưu trữ. Bạn vẫn có thể xem kết quả đã lưu.", false);
+            if (_assignments == null)
+            {
+                _view.State(Content, _busy ? ClassroomSymbol.Refresh : ClassroomSymbol.Info,
+                    _busy ? "Đang tải bài được giao…" : "Chưa tải được bài giao", _busy ? null : "Dùng nút làm mới để thử lại.");
                 return;
             }
-            finally
+            var tabs = Rect(Content, "Classroom tabs");
+            Horizontal(tabs, 10);
+            Tab(tabs, "Bộ thử thách", ClassroomSymbol.Layers, false);
+            Tab(tabs, "Trắc nghiệm", ClassroomSymbol.Quiz, true);
+
+            string kind = _quizzes ? "quiz" : "challenge";
+            var items = _assignments.Where(item => item.Kind == kind)
+                .OrderBy(item => IsArchived(item) || IsOverdue(item))
+                .ThenBy(item => Due(item.DueAt) ?? DateTimeOffset.MaxValue)
+                .ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray();
+            if (items.Length == 0)
+                _view.State(Content, _quizzes ? ClassroomSymbol.Quiz : ClassroomSymbol.Layers,
+                    _quizzes ? "Chưa có bài trắc nghiệm" : "Chưa có bộ thử thách",
+                    "Bài sẽ xuất hiện ở đây khi giảng viên giao cho bạn.");
+            foreach (var item in Page(items))
             {
-                _busy = false;
-                if (this) UpdateClassroomControls();
-            }
-            if (!this) return;
-            _inviteCode.SetTextWithoutNotify("");
-            await ShowAssignmentsAsync(classroom);
-        }
-
-        private void UpdateClassroomControls()
-        {
-            _joinControls.gameObject.SetActive(_classroom == null);
-            _joinButton.interactable = _inviteCode.interactable = !_busy;
-            _refreshButton.interactable = !_busy;
-        }
-
-        private Button AddButton(Transform parent, string label, Action run, Color color)
-        {
-            var button = ProfileUi.Action(parent, "Classroom action", color, run, raised: false);
-            button.gameObject.AddComponent<LayoutElement>().minHeight = 44;
-            var text = Text(button.transform, _body, label, 17);
-            text.richText = false;
-            text.enableAutoSizing = true;
-            text.fontSizeMin = 11;
-            text.fontSizeMax = 18;
-            Fill(text.rectTransform, 4);
-            return button;
-        }
-
-        private void ClearRows()
-        {
-            for (int i = _rows.childCount - 1; i >= 0; i--)
-            {
-                var row = _rows.GetChild(i).gameObject;
-                row.SetActive(false);
-                Destroy(row);
-            }
-            _scroll.verticalNormalizedPosition = 1;
-        }
-
-        private void Back()
-        {
-            if (_services.Navigation.IsLoading) return;
-            if (_quiz != null)
-            {
-                if (_busy) return;
-                _quiz = null;
-                _quizResult = null;
-                _refreshButton.gameObject.SetActive(true);
-                _ = ShowAssignmentsAsync(_classroom);
-            }
-            else if (_classroom == null) _close();
-            else if (!_busy) _ = ShowClassroomsAsync();
-        }
-
-        private void Refresh()
-        {
-            if (_busy || _quiz != null) return;
-            if (_classroom == null) _ = ShowClassroomsAsync();
-            else _ = ShowAssignmentsAsync(_classroom);
-        }
-
-        private async Task ShowClassroomsAsync()
-        {
-            _classroom = null;
-            await LoadAsync(async () =>
-            {
-                var classrooms = await _services.Account.LoadClassroomsAsync(destroyCancellationToken);
-                if (!this) return;
-                _message.text = classrooms.Length == 0 ? "Bạn chưa tham gia lớp học nào." : "Chọn lớp học";
-                SetRows(classrooms.Select<LearnerClassroom, Action>(classroom => () =>
+                bool quiz = item.Kind == "quiz";
+                var copy = _view.Record(Content, "Assignment card", quiz ? ClassroomSymbol.Quiz : ClassroomSymbol.Layers,
+                    quiz ? Honey : Tint, quiz ? Amber : Purple, item.Title, () => OpenAssignment(item));
+                _view.IconText(copy, Deadline(item), ClassroomSymbol.Clock, IsOverdue(item) ? Berry : Muted);
+                if (quiz)
                 {
-                    bool active = classroom.ArchivedAt == null;
-                    var button = AddButton(_rows, active ? classroom.Title : classroom.Title + " (đã lưu trữ)",
-                        () => { if (!_busy) _ = ShowAssignmentsAsync(classroom); }, Pale);
-                    button.interactable = active;
-                }));
-            });
-        }
-
-        private async Task ShowAssignmentsAsync(LearnerClassroom classroom)
-        {
-            _classroom = classroom;
-            await LoadAsync(async () =>
-            {
-                var assignments = await _services.Account.LoadClassroomAssignmentsAsync(classroom.Id, destroyCancellationToken);
-                if (assignments.Any(assignment => assignment.Kind == "challenge" && assignment.ArchivedAt == null))
-                    await _services.Account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
-                if (!this) return;
-                var rows = new List<Action>();
-                var lessons = _catalog.topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent)
-                    .ToDictionary(lesson => lesson.id);
-                foreach (var assignment in assignments)
-                {
-                    if (assignment.IsUnarchivedQuiz)
-                    {
-                        rows.Add(() => AddButton(_rows, $"{GameLanguage.Text("Trắc nghiệm")}: {assignment.Title}",
-                            () => { if (!_busy) _ = OpenQuizAsync(classroom, assignment.Id); }, Pale));
-                        continue;
-                    }
-                    if (assignment.Kind != "challenge" || assignment.ArchivedAt != null || assignment.LessonIds == null) continue;
-                    foreach (var id in assignment.LessonIds)
-                    {
-                        if (!lessons.TryGetValue(id, out var lesson)) continue;
-                        bool playable = _services.Progress.LessonPublished(id);
-                        string label = $"{GameLanguage.Text("Bộ thử thách")}: {assignment.Title} · {_services.Progress.LessonName(id, lesson.title)}";
-                        rows.Add(() =>
-                        {
-                            var button = AddButton(_rows, playable ? label : label + " (đang khóa)",
-                                () => { if (!_busy) _ = OpenLessonAsync(assignment, lesson); }, Pale);
-                            button.interactable = playable;
-                        });
-                    }
+                    _view.Label(copy, IsArchived(item) ? "Đã lưu trữ" :
+                        IsOverdue(item) ? "Đã quá hạn" : $"{item.Questions?.Length ?? 0} câu hỏi", 19, true,
+                        ReadOnly(item) ? Muted : Purple);
                 }
-                SetRows(rows);
-                _message.text = rows.Count == 0 ? "Lớp hiện không có bài giao đang mở." : classroom.Title;
-            });
-        }
-
-        private void SetRows(System.Collections.Generic.IEnumerable<Action> rows)
-        {
-            _pageRows = rows.ToArray();
-            _page = 0;
-            DrawPage();
-        }
-
-        private void DrawPage()
-        {
-            ClearRows();
-            foreach (var row in _pageRows.Skip(_page * 10).Take(10)) row();
-            int pages = (_pageRows.Length + 9) / 10;
-            _paging.gameObject.SetActive(pages > 1);
-            _previous.interactable = _page > 0;
-            _next.interactable = _page + 1 < pages;
-            _pageLabel.text = pages > 0 ? $"{_page + 1}/{pages}" : "";
-        }
-
-        private void MovePage(int offset)
-        {
-            if (_busy) return;
-            if (_quiz == null)
-            {
-                _page += offset;
-                DrawPage();
+                else DrawChallengeProgress(copy, item);
             }
-            else if (QuizCanEdit)
+            if (_classroom.ArchivedAt == null)
             {
-                _question += offset;
-                DrawQuiz();
+                var actions = Rect(Content, "Classroom membership actions");
+                Horizontal(actions, 0).childAlignment = TextAnchor.MiddleRight;
+                var leave = ActionButton(actions, "Leave classroom", "Rời lớp", ClassroomSymbol.Exit,
+                    () => Switch(Screen.Leave), Paper, Berry);
+                Width(leave.transform, 155);
             }
         }
 
-        private bool QuizCanEdit => _quiz != null && !_confirmQuiz && !_quizBlocked && _quiz.Submission == null;
-
-        private async Task OpenQuizAsync(LearnerClassroom classroom, string quizId)
+        private void Tab(Transform parent, string label, ClassroomSymbol icon, bool quizzes)
         {
-            await LoadAsync(async () =>
+            bool active = _quizzes == quizzes;
+            var button = ActionButton(parent, quizzes ? "Quiz tab" : "Challenge tab", label, icon, () =>
             {
-                var quiz = await _services.Account.LoadClassroomQuizAsync(classroom.Id, quizId, destroyCancellationToken);
-                if (!this) return;
+                _quizzes = quizzes;
+                _page = 0;
+                ClearNotice();
+                Render();
+            }, active ? Sunshine : Paper, Dark);
+            Flex(button.transform);
+        }
 
-                _quiz = new ClassroomQuizAttempt(quiz);
-                _quizResult = null;
-                _question = 0;
-                _confirmQuiz = _quizBlocked = false;
-                _message.text = quiz.Title;
-                _refreshButton.gameObject.SetActive(false);
-                DrawQuiz();
-            });
+        private void DrawChallenge()
+        {
+            DrawAssignmentIntro(ClassroomSymbol.Layers, "Bộ thử thách", _assignment);
+            var ids = LessonIds(_assignment);
+            if (ids.Length == 0)
+                _view.State(Content, ClassroomSymbol.Layers, "Bộ thử thách chưa có màn chơi", null);
+            foreach (var id in ids)
+            {
+                _lessons.TryGetValue(id, out var lesson);
+                bool completed = Completed(_assignment, id);
+                bool canPlay = lesson != null && !ReadOnly(_assignment);
+                var copy = _view.Record(Content, "Assigned lesson", completed ? ClassroomSymbol.Check :
+                    canPlay ? ClassroomSymbol.Play : ClassroomSymbol.Lock, completed ? Leaf : Tint,
+                    completed ? Forest : Purple, _services.Progress.LessonName(id, lesson?.title ?? id),
+                    canPlay ? () => _ = OpenLessonAsync(lesson) : null);
+                string status;
+                if (completed) status = "Đã hoàn thành";
+                else if (ReadOnly(_assignment)) status = "Chỉ xem";
+                else if (lesson == null) status = "Màn chơi chưa có trong phiên bản này.";
+                else if (id.StartsWith("linked-", StringComparison.Ordinal))
+                    status = $"Chơi chặng {_assignment.NextLinkedStage(id)}/3";
+                else status = "Vào màn chơi";
+                _view.Label(copy, status, 20, false, completed ? Forest : Muted);
+            }
+        }
+
+        private void DrawChallengeProgress(Transform parent, ClassroomAssignment assignment)
+        {
+            var ids = LessonIds(assignment);
+            int complete = ids.Count(id => Completed(assignment, id));
+            bool all = ids.Length > 0 && complete == ids.Length;
+            if (IsArchived(assignment) || IsOverdue(assignment))
+                _view.IconText(parent, IsArchived(assignment) ? "Đã lưu trữ" : "Đã quá hạn", ClassroomSymbol.Lock, Muted, 18);
+            _view.Label(parent, $"{complete}/{ids.Length} màn hoàn thành", 19, true, all ? Forest : Purple);
+            if (ids.Length != 0) Meter(parent, (float)complete / ids.Length);
         }
 
         private void DrawQuiz()
         {
-            ClearRows();
-            var quiz = _quiz.Assignment;
-            _paging.gameObject.SetActive(QuizCanEdit && quiz.Questions.Length > 1);
-            _previous.interactable = QuizCanEdit && _question > 0;
-            _next.interactable = QuizCanEdit && _question + 1 < quiz.Questions.Length;
-            _pageLabel.text = QuizCanEdit ? $"{_question + 1}/{quiz.Questions.Length}" : "";
-
-            if (_quizResult != null)
+            var intro = DrawAssignmentIntro(ClassroomSymbol.Quiz, "Trắc nghiệm", _assignment);
+            if (!ReadOnly(_assignment))
             {
-                AddQuizText($"Điểm: {_quizResult.ScorePercent}% · Đúng {_quizResult.CorrectCount}/{_quizResult.Total} câu");
+                var start = ActionButton(ActionRail(intro), "Start quiz", _history?.Length > 0 ? "Làm lại" : "Làm bài", ClassroomSymbol.Play,
+                    () => _ = StartQuizAsync(), Sunshine);
+                if (!_view.Narrow) Width(start.transform, 220);
+            }
+            _view.Label(Content, "Lịch sử làm bài", _view.Narrow ? 27 : 31, true, Dark);
+            if (_history == null)
+            {
+                _view.State(Content, _busy ? ClassroomSymbol.Refresh : ClassroomSymbol.Info,
+                    _busy ? "Đang tải kết quả…" : "Chưa tải được lịch sử làm bài", _busy ? null : "Dùng nút làm mới để thử lại.");
                 return;
             }
-            if (_quizBlocked) return;
-
-            if (_quiz.Submission != null)
+            if (_history.Length == 0)
             {
-                if (!_busy) AddButton(_rows, "Thử nộp lại", () => _ = SubmitQuizAsync(), Gold);
+                _view.State(Content, ClassroomSymbol.History, "Chưa có lượt nộp", "Điểm của bạn sẽ xuất hiện ở đây sau khi nộp bài.");
                 return;
             }
-            if (_confirmQuiz)
+            int best = _history.Max(item => item.ScorePercent);
+            _view.IconText(Content, $"Điểm cao nhất: {best}%", ClassroomSymbol.Trophy, Forest, 21);
+            foreach (var result in Page(_history)) DrawScore(result);
+        }
+
+        private RectTransform DrawAssignmentIntro(ClassroomSymbol icon, string section, ClassroomAssignment assignment)
+        {
+            _view.Chapter(Content, section, assignment.Title, null, icon, authoredTitle: true);
+            DrawNotice(Content);
+            var overview = _view.Panel(Content, "Assignment overview");
+            _view.IconText(overview, Deadline(assignment), ClassroomSymbol.Clock, IsOverdue(assignment) ? Berry : Muted, 21);
+            if (!string.IsNullOrWhiteSpace(assignment.Description))
+                _view.Label(overview, assignment.Description, 22, false, Dark, localize: false);
+            if (assignment.Kind == "challenge") DrawChallengeProgress(overview, assignment);
+            else
             {
-                int remaining = quiz.Questions.Length - _quiz.AnsweredCount;
-                AddQuizText(remaining == 0 ? "Xác nhận nộp bài trắc nghiệm?" :
-                    $"Còn {remaining} câu chưa trả lời. Các câu này sẽ được tính sai.");
-                AddButton(_rows, "Quay lại làm bài", () => { _confirmQuiz = false; DrawQuiz(); }, Pale);
-                AddButton(_rows, "Xác nhận nộp", () => _ = SubmitQuizAsync(), Gold);
+                _view.IconText(overview, $"{assignment.Questions?.Length ?? 0} câu hỏi", ClassroomSymbol.Quiz, Purple);
+                if (ReadOnly(assignment))
+                    _view.IconText(overview, IsArchived(assignment) ? "Đã lưu trữ" : "Đã quá hạn", ClassroomSymbol.Lock, Berry);
+            }
+            return overview;
+        }
+
+        private void DrawAttempt()
+        {
+            var quiz = _attempt.Assignment;
+            if (_submitted != null)
+            {
+                _view.CenterBody();
+                var summary = Centered(Content, "Quiz result summary", 630);
+                _view.Chapter(summary, "Kết quả trắc nghiệm", "Đã nộp bài!", null, ClassroomSymbol.Trophy);
+                var score = _view.Panel(summary, "Submitted score", _view.Narrow ? 18 : 24, 4, Honey);
+                _view.Label(score, $"{_submitted.ScorePercent}%", _view.Narrow ? 55 : 62, true, Dark,
+                    localize: false, align: TextAlignmentOptions.Center);
+                _view.Label(score, $"Đúng {_submitted.CorrectCount}/{_submitted.Total} câu", 23, true, Purple,
+                    align: TextAlignmentOptions.Center);
+                var back = ActionButton(ActionRail(summary), "Return to quiz", "Về bài trắc nghiệm", ClassroomSymbol.Back,
+                    () => Switch(Screen.Quiz), Sunshine);
+                if (!_view.Narrow) Width(back.transform, 245);
+                return;
+            }
+            if (_confirmation != Confirmation.None)
+            {
+                DrawQuizConfirmation();
+                return;
+            }
+            if (_attempt.Submission != null)
+            {
+                _view.Chapter(Content, "Trắc nghiệm", quiz.Title, null, ClassroomSymbol.Quiz, authoredTitle: true);
+                DrawNotice(Content);
+                if (!_busy && !_quizBlocked)
+                    ActionButton(Content, "Retry quiz submission", "Thử nộp lại", ClassroomSymbol.Send,
+                        () => _ = SubmitQuizAsync(), Sunshine);
                 return;
             }
 
-            if (_question == 0 && !string.IsNullOrWhiteSpace(quiz.Description))
-                AddQuizText(quiz.Description, false);
-            if (_question == 0 && DateTimeOffset.TryParse(quiz.DueAt, CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var due))
-                AddQuizText($"Hạn nộp: {due.ToLocalTime().ToString("g", GameLanguage.Culture)}");
+            DrawNotice(Content);
+            var header = _view.Panel(Content, "Quiz progress", _view.Narrow ? 14 : 18, 7, Tint);
+            _view.Label(header, quiz.Title, _view.Narrow ? 27 : 32, true, Dark, localize: false);
+            _view.Label(header, $"Đã trả lời {_attempt.AnsweredCount}/{quiz.Questions.Length} câu", 21, false, Purple);
+            Meter(header, (float)_attempt.AnsweredCount / quiz.Questions.Length);
             var question = quiz.Questions[_question];
-            AddQuizText($"Đã trả lời {_quiz.AnsweredCount}/{quiz.Questions.Length} câu");
-            AddQuizText(question.Prompt, false);
-            for (int i = 0; i < question.Options.Length; i++)
-                AddQuizOption(question.Options[i], i, _quiz.SelectedIndex(_question) == i);
-            AddButton(_rows, "Nộp bài", () => { _confirmQuiz = true; DrawQuiz(); }, Gold);
+            var card = _view.Panel(Content, "Quiz question", _view.Narrow ? 16 : 22, 7);
+            _view.IconText(card, $"Câu {_question + 1}/{quiz.Questions.Length}", ClassroomSymbol.Quiz, Purple);
+            _view.Label(card, question.Prompt, _view.Narrow ? 25 : 28, true, Dark, localize: false);
+            for (int i = 0; i < question.Options.Length; i++) DrawOption(question.Options[i], i);
+
+            bool multipleQuestions = quiz.Questions.Length > 1;
+            var footer = _view.NavigationRow(multipleQuestions ? $"{_question + 1}/{quiz.Questions.Length}" : null,
+                _question > 0 ? () => MoveQuestion(-1) : null,
+                _question + 1 < quiz.Questions.Length ? () => MoveQuestion(1) : null);
+            var submit = ActionButton(footer, "Submit quiz", "Nộp bài", ClassroomSymbol.Send,
+                () => { _confirmation = Confirmation.Submit; Render(); }, Sunshine);
+            Width(submit.transform, _view.Narrow && multipleQuestions ? 132 : 178);
         }
 
-        private void AddQuizText(string value, bool localize = true)
+        private void DrawOption(string option, int index)
         {
-            var text = Text(_rows, _body, value, 17, TextAlignmentOptions.Left, localize);
-            text.richText = false;
-        }
-
-        private void AddQuizOption(string option, int index, bool selected)
-        {
-            var button = ProfileUi.Action(_rows, "Quiz option", selected ? Gold : Pale, () =>
+            bool selected = _attempt.SelectedIndex(_question) == index;
+            var face = Plate(Content, "Quiz option", selected ? Honey : Paper, selected ? Dark : Edge, 15, raised: true);
+            var row = Horizontal(face.transform, 13, 11);
+            row.childAlignment = TextAnchor.MiddleLeft;
+            var letter = Outline(face, "Option letter", selected ? Sunshine : Tint, Dark, 1.5f, radius: 10);
+            Width(letter.transform, 40);
+            Height(letter.transform, 40);
+            var letterLabel = _view.Label(letter.transform, ((char)('A' + index)).ToString(), 22, true,
+                Dark, false, TextAlignmentOptions.Center);
+            Fill(letterLabel.rectTransform);
+            Flex(_view.Label(face.transform, option, 23, false, Dark, localize: false).transform);
+            if (selected)
             {
-                if (_busy || !QuizCanEdit) return;
-                _quiz.Select(_question, index);
-                DrawQuiz();
-            }, raised: false);
-            button.transform.Find("Fill").gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var layout = button.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(12, 12, 8, 8);
-            layout.childControlWidth = layout.childControlHeight = true;
-            button.gameObject.AddComponent<LayoutElement>().minHeight = 44;
-            var text = Text(button.transform, _body, $"{(selected ? "✓ " : "")}{(char)('A' + index)}. {option}",
-                17, TextAlignmentOptions.Left, localize: false);
-            text.richText = false;
+                var check = ClassroomGlyph.Add(face.transform, ClassroomSymbol.Check, Purple);
+                Width(check, 23);
+                Height(check, 23);
+            }
+            var button = Clickable(face, () =>
+            {
+                if (_busy || _attempt.Submission != null) return;
+                Tap();
+                _attempt.Select(_question, index);
+                Render(_view.ScrollPosition);
+            });
+            button.interactable = !_busy;
         }
 
-        private async Task SubmitQuizAsync()
+        private void DrawQuizConfirmation()
         {
-            if (_busy || _quizBlocked || _quizResult != null) return;
-            var submission = _quiz.PrepareSubmission();
+            bool submit = _confirmation == Confirmation.Submit;
+            var quiz = _attempt.Assignment;
+            int remaining = quiz.Questions.Length - _attempt.AnsweredCount;
+            _view.State(Content, submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit,
+                submit ? "Xác nhận nộp bài trắc nghiệm?" : "Rời bài đang làm?",
+                submit ? (remaining == 0 ? "Bạn đã trả lời tất cả câu hỏi." :
+                    $"Còn {remaining} câu chưa trả lời. Các câu này sẽ được tính sai.") :
+                    "Các câu trả lời chưa nộp sẽ bị bỏ.");
+            ActionButton(Content, "Confirm quiz action", submit ? "Xác nhận nộp" : "Bỏ lượt làm",
+                submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit, () =>
+                {
+                    if (submit) _ = SubmitQuizAsync();
+                    else Switch(Screen.Quiz);
+                }, submit ? Sunshine : Rose, submit ? Dark : Berry);
+            ActionButton(Content, "Continue quiz", "Quay lại làm bài", ClassroomSymbol.Back,
+                () => { _confirmation = Confirmation.None; Render(); }, Paper, Purple);
+        }
+
+        private void DrawScore(ClassroomQuizResult result)
+        {
+            var copy = _view.Record(Content, "Quiz score", ClassroomSymbol.Trophy, Leaf, Forest,
+                $"{result.ScorePercent}%", authored: false);
+            _view.Label(copy, $"Đúng {result.CorrectCount}/{result.Total} câu", 22, true, Forest);
+            if (Due(result.SubmittedAt) is DateTimeOffset submitted)
+                _view.IconText(copy, $"Đã nộp: {FormatDate(submitted.ToLocalTime())}", ClassroomSymbol.Clock, Muted);
+        }
+
+        private void DrawLeave()
+        {
+            _view.Chapter(Content, null, _classroom.Title, _classroom.InstructorName, ClassroomSymbol.People, authoredTitle: true);
+            DrawNotice(Content);
+            _view.State(Content, ClassroomSymbol.Exit, "Rời lớp học?",
+                "Bạn sẽ cần mã mời để vào lại lớp và xem bài được giao.");
+            ActionButton(Content, "Confirm leave", "Rời lớp", ClassroomSymbol.Exit, () => _ = LeaveAsync(), Rose, Berry);
+            ActionButton(Content, "Cancel leaving", "Ở lại lớp", ClassroomSymbol.Back, () => Switch(Screen.Classroom), Paper, Purple);
+        }
+
+        private async Task LoadClassesAsync((string ClassroomId, string AssignmentId) resume = default)
+        {
+            _screen = Screen.Classes;
+            await RunAsync("Đang tải lớp học…", async () =>
+            {
+                var classes = await FetchClassesAsync();
+                if (!this) return;
+                _classes = classes;
+                if (resume.ClassroomId != null)
+                {
+                    var classroom = _classes.FirstOrDefault(item => item.Id == resume.ClassroomId);
+                    if (classroom != null) await ReadAssignmentsAsync(classroom, true, resume.AssignmentId);
+                }
+            });
+        }
+
+        private Task OpenClassroomAsync(LearnerClassroom classroom) =>
+            RunAsync("Đang tải bài được giao…", () => ReadAssignmentsAsync(classroom, true));
+
+        private async Task<LearnerClassroom[]> FetchClassesAsync()
+        {
+            var classes = await Account.LoadClassroomsAsync(destroyCancellationToken);
+            return classes.OrderBy(item => item.ArchivedAt != null)
+                .ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray();
+        }
+
+        private Task RefreshClassroomAsync() => RunAsync("Đang tải bài được giao…", async () =>
+        {
+            var classes = await FetchClassesAsync();
+            if (!this) return;
+            _classes = classes;
+            var classroom = classes.FirstOrDefault(item => item.Id == _classroom.Id);
+            if (classroom != null) await ReadAssignmentsAsync(classroom, false);
+            else
+            {
+                Switch(Screen.Classes, keepNotice: true);
+                _notice = "Bạn không còn trong lớp này.";
+            }
+        });
+
+        private async Task ReadAssignmentsAsync(LearnerClassroom classroom, bool entering, string resumeAssignment = null)
+        {
+            _classroom = classroom;
+            if (entering)
+            {
+                _assignments = null;
+                Switch(Screen.Classroom, keepNotice: true);
+            }
+            var assignments = await Account.LoadClassroomAssignmentsAsync(classroom.Id, destroyCancellationToken);
+            if (!this) return;
+            _assignments = assignments.Where(item => item != null && item.ClassroomId == classroom.Id).ToArray();
+            if (entering)
+                _quizzes = !_assignments.Any(item => item.Kind == "challenge") && _assignments.Any(item => item.Kind == "quiz");
+            if (resumeAssignment != null)
+            {
+                _assignment = _assignments.FirstOrDefault(item => item.Id == resumeAssignment && item.Kind == "challenge");
+                if (_assignment != null) Switch(Screen.Challenge, keepNotice: true);
+            }
+        }
+
+        private void Join()
+        {
+            if (_busy || _screen != Screen.Join) return;
+            string code = _code.Trim();
+            if (code.Length != 8 || !code.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z'))
+            {
+                Feedback("Mã lớp phải gồm 8 chữ cái hoặc chữ số.");
+                return;
+            }
+            _ = RunAsync("Đang tham gia lớp…", async () =>
+            {
+                var classroom = await Account.JoinClassroomAsync(code.ToUpperInvariant(), destroyCancellationToken);
+                if (!this) return;
+                _code = "";
+                _classes = null;
+                await ReadAssignmentsAsync(classroom, true);
+            }, "Chưa xác nhận được việc tham gia lớp. Vui lòng làm mới danh sách lớp.");
+        }
+
+        private Task LeaveAsync() => RunAsync("Đang rời lớp…", async () =>
+        {
+            await Account.LeaveClassroomAsync(_classroom.Id, destroyCancellationToken);
+            if (!this) return;
+            _classes = _classes?.Where(item => item.Id != _classroom.Id).ToArray();
+            Switch(Screen.Classes, keepNotice: true);
+            _classes = await FetchClassesAsync();
+            _notice = "Bạn đã rời lớp.";
+        });
+
+        private void OpenAssignment(ClassroomAssignment item)
+        {
+            if (_busy) return;
+            _assignment = item;
+            _history = null;
+            Switch(item.Kind == "quiz" ? Screen.Quiz : Screen.Challenge);
+            if (item.Kind == "quiz") _ = LoadHistoryAsync();
+        }
+
+        private Task LoadHistoryAsync() => RunAsync("Đang tải kết quả…", async () =>
+        {
+            _history = await Account.LoadClassroomQuizAttemptsAsync(_assignment.Id, destroyCancellationToken);
+        });
+
+        private Task StartQuizAsync() => RunAsync("Đang mở bài trắc nghiệm…", async () =>
+        {
+            var quiz = await Account.LoadClassroomQuizAsync(_classroom.Id, _assignment.Id, destroyCancellationToken);
+            if (!this) return;
+            _assignment = quiz;
+            if (ReadOnly(quiz)) throw new GameServiceException("Bài giao đã quá hạn.");
+            _attempt = new ClassroomQuizAttempt(quiz);
+            _question = 0;
+            _quizBlocked = false;
+            Switch(Screen.Attempt);
+        });
+
+        private Task SubmitQuizAsync()
+        {
+            if (_busy || _quizBlocked || _submitted != null) return Task.CompletedTask;
+            var submission = _attempt.PrepareSubmission();
+            _confirmation = Confirmation.None;
+            return RunAsync("Đang nộp bài…", async () =>
+            {
+                try
+                {
+                    var result = await Account.SubmitClassroomQuizAsync(_attempt.Assignment.Id, submission, destroyCancellationToken);
+                    if (!this) return;
+                    _submitted = result;
+                    _history = new[] { result }.Concat((_history ?? Array.Empty<ClassroomQuizResult>())
+                        .Where(item => item.Id != result.Id)).ToArray();
+                }
+                catch (GameServiceException error)
+                {
+                    // Keep the frozen payload after an ambiguous failure, so a retry cannot create a second attempt.
+                    _quizBlocked = error.StatusCode is >= 400 and < 500 and not 408 and not 429;
+                    throw;
+                }
+            }, "Không xác nhận được kết quả nộp bài. Vui lòng thử lại.");
+        }
+
+        private Task OpenLessonAsync(LessonDefinition lesson) => RunAsync("Đang mở màn chơi…", async () =>
+        {
+            var progress = _services.Progress;
+            if (Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+            var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge,
+                _assignment.Id, assignmentStage: _assignment.NextLinkedStage(lesson.id));
+            await Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
+            await Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
+            if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
+            if (!progress.LessonPublished(lesson.id)) throw new GameServiceException("Bài học hiện chưa được mở.");
+            _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
+            _services.SetClassroomReturn(_classroom.Id, _assignment.Id);
+            try { await _services.Navigation.NavigateAsync(AppScene.Learning); }
+            catch { _services.TakeClassroomReturn(); throw; }
+        }, "Chưa mở được màn chơi. Vui lòng thử lại.");
+
+        private void Refresh()
+        {
+            if (_busy) return;
+            Tap();
+            switch (_screen)
+            {
+                case Screen.Classes: _ = LoadClassesAsync(); break;
+                case Screen.Classroom: _ = RefreshClassroomAsync(); break;
+                case Screen.Quiz: _ = LoadHistoryAsync(); break;
+            }
+        }
+
+        private void Back()
+        {
+            if (_busy || _services.Navigation.IsLoading) return;
+            switch (_screen)
+            {
+                case Screen.Classes:
+                    _close();
+                    break;
+                case Screen.Join:
+                    Switch(Screen.Classes);
+                    break;
+                case Screen.Classroom:
+                    if (_classes == null) _ = LoadClassesAsync();
+                    else Switch(Screen.Classes);
+                    break;
+                case Screen.Challenge:
+                case Screen.Quiz:
+                case Screen.Leave:
+                    Switch(Screen.Classroom);
+                    break;
+                case Screen.Attempt:
+                    if (_attempt.Submission != null || _attempt.AnsweredCount == 0) Switch(Screen.Quiz);
+                    else
+                    {
+                        _confirmation = _confirmation == Confirmation.None ? Confirmation.Discard : Confirmation.None;
+                        Render();
+                    }
+                    break;
+            }
+        }
+
+        private void Switch(Screen screen, bool keepNotice = false)
+        {
+            _screen = screen;
+            _page = 0;
+            _confirmation = Confirmation.None;
+            if (screen != Screen.Attempt) { _attempt = null; _submitted = null; }
+            if (!keepNotice) ClearNotice();
+            Render();
+        }
+
+        private IEnumerable<T> Page<T>(T[] items)
+        {
+            int pages = (items.Length + PageSize - 1) / PageSize;
+            _page = Mathf.Clamp(_page, 0, Mathf.Max(0, pages - 1));
+            if (pages > 1)
+                _view.NavigationRow($"{_page + 1}/{pages}", _page > 0 && !_busy ? () => MovePage(-1) : null,
+                    _page + 1 < pages && !_busy ? () => MovePage(1) : null);
+            return items.Skip(_page * PageSize).Take(PageSize);
+        }
+
+        private void MovePage(int delta)
+        {
+            if (_busy) return;
+            Tap();
+            _page += delta;
+            Render();
+        }
+
+        private void MoveQuestion(int delta)
+        {
+            if (_busy) return;
+            Tap();
+            _question += delta;
+            Render();
+        }
+
+        private async Task RunAsync(string loading, Func<Task> operation,
+            string fallback = "Chưa tải được dữ liệu lớp học. Vui lòng thử lại.")
+        {
+            if (_busy) return;
             _busy = true;
-            _message.text = "Đang nộp bài…";
-            DrawQuiz();
+            _error = false;
+            _notice = loading;
+            Render();
             try
             {
-                var result = await _services.Account.SubmitClassroomQuizAsync(_quiz.Assignment.Id, submission,
-                    destroyCancellationToken);
-                if (!this) return;
-                _quizResult = result;
-                _message.text = "Đã nộp bài trắc nghiệm.";
+                await operation();
+                if (_notice == loading) ClearNotice();
             }
-            catch (OperationCanceledException) { }
-            catch (GameServiceException error)
-            {
-                if (!this) return;
-                // A network or server error may occur after the write; retry the frozen submission.
-                _quizBlocked = error.StatusCode is >= 400 and < 500 and not 408 and not 429;
-                _message.text = error.Message;
-            }
+            catch (OperationCanceledException) { ClearNotice(); }
+            catch (GameServiceException error) { _notice = error.Message; _error = true; }
             catch (Exception error)
             {
                 Debug.LogException(error);
-                if (this) _message.text = "Không xác nhận được kết quả nộp bài. Vui lòng thử lại.";
+                _notice = fallback;
+                _error = true;
             }
             finally
             {
                 _busy = false;
-                if (this) DrawQuiz();
+                if (this) Render();
             }
         }
 
-        private async Task OpenLessonAsync(ClassroomAssignment assignment, LessonDefinition lesson)
+        private void Tap() => _services.Audio.PlayTap();
+        private void ClearNotice() { _notice = null; _error = false; }
+        private void DrawNotice(Transform parent)
         {
-            _busy = true;
-            try
-            {
-                var progress = _services.Progress;
-                if (_services.Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                var launch = new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge,
-                    assignment.Id, assignmentStage: assignment.NextLinkedStage(lesson.id));
-                await _services.Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken);
-                await _services.Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
-                if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
-                if (!progress.LessonPublished(lesson.id))
-                    throw new GameServiceException("Bài học hiện chưa được mở.");
-                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
-                await _services.Navigation.NavigateAsync(AppScene.Learning);
-            }
-            catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _message.text = error.Message; }
-            catch (Exception error) { Debug.LogException(error); }
-            finally { _busy = false; }
+            if (!string.IsNullOrWhiteSpace(_notice)) _view.Notice(parent, _notice, _error);
         }
 
-        private async Task LoadAsync(Func<Task> load)
+        private void Feedback(string message)
         {
-            _busy = true;
-            UpdateClassroomControls();
-            SetRows(Array.Empty<Action>());
-            _message.text = "Đang tải…";
-            try { await load(); }
-            catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _message.text = error.Message; }
-            catch (Exception error)
-            {
-                Debug.LogException(error);
-                if (this) _message.text = "Chưa tải được dữ liệu lớp học. Vui lòng thử lại.";
-            }
-            finally
-            {
-                _busy = false;
-                if (this) UpdateClassroomControls();
-            }
+            _notice = message;
+            _error = true;
+            Render(_view.ScrollPosition);
         }
+
+        private Transform ActionRail(Transform parent)
+        {
+            if (_view.Narrow) return parent;
+            var row = Rect(parent, "Classroom action row");
+            Horizontal(row, 10);
+            return row;
+        }
+
+        private UnityEngine.UI.Button ActionButton(Transform parent, string name, string label, ClassroomSymbol icon, Action action,
+            Color fill, Color? ink = null)
+        {
+            var button = _view.Control(parent, name, label, icon, () =>
+            {
+                if (_busy) return;
+                Tap();
+                action();
+            }, fill, ink ?? Dark, _view.Narrow ? 19 : 21);
+            button.interactable = !_busy;
+            return button;
+        }
+
+        private bool IsArchived(ClassroomAssignment assignment) =>
+            _classroom.ArchivedAt != null || assignment.ArchivedAt != null;
+        private bool ReadOnly(ClassroomAssignment assignment) => IsArchived(assignment) || IsOverdue(assignment);
+        private static bool IsOverdue(ClassroomAssignment assignment) =>
+            Due(assignment.DueAt) is DateTimeOffset due && due <= DateTimeOffset.UtcNow;
+        private static DateTimeOffset? Due(string value) =>
+            DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+        private static string Deadline(ClassroomAssignment assignment) =>
+            Due(assignment.DueAt) is DateTimeOffset due
+                ? $"Hạn nộp: {FormatDate(due.AddTicks(-1).ToLocalTime())}"
+                : "Không có hạn nộp";
+        private static string FormatDate(DateTimeOffset date) =>
+            date.ToString(GameLanguage.IsEnglish ? "g" : "dd/MM/yyyy HH:mm", GameLanguage.Culture);
+        private static string[] LessonIds(ClassroomAssignment assignment) =>
+            (assignment.LessonIds ?? Array.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray();
+        private static bool Completed(ClassroomAssignment assignment, string id) =>
+            assignment.CompletedLessonIds?.Contains(id) == true ||
+            (assignment.LinkedLevels?.TryGetValue(id, out var levels) == true && levels != null &&
+             levels.Contains(1) && levels.Contains(2) && levels.Contains(3));
     }
 }

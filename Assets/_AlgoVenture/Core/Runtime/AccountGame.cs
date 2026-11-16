@@ -43,8 +43,10 @@ namespace AlgoVenture.Core
         Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
         Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
         Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation);
+        Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation);
         Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation);
         Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId, CancellationToken cancellation);
+        Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
     }
 
@@ -60,6 +62,7 @@ namespace AlgoVenture.Core
     {
         public string Id { get; set; }
         public string Title { get; set; }
+        public string InstructorName { get; set; }
         public string ArchivedAt { get; set; }
     }
 
@@ -72,6 +75,7 @@ namespace AlgoVenture.Core
         public string Description { get; set; }
         public string DueAt { get; set; }
         public string[] LessonIds { get; set; }
+        public string[] CompletedLessonIds { get; set; }
         public ClassroomQuizQuestion[] Questions { get; set; }
         public string ArchivedAt { get; set; }
         public bool IsUnarchivedQuiz => Kind == "quiz" && ArchivedAt == null;

@@ -38,6 +38,7 @@ namespace AlgoVenture.Core
     {
         public string Id { get; set; }
         public string AssignmentId { get; set; }
+        public string SubmittedAt { get; set; }
         public int CorrectCount { get; set; }
         public int Total { get; set; }
         public int ScorePercent { get; set; }
