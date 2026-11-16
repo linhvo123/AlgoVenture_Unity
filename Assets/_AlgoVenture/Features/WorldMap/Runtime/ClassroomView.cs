@@ -51,7 +51,6 @@ namespace AlgoVenture.Features.WorldMap
             _body = body;
             _studyFox = Resources.Load<Texture2D>("Classroom/fox-studying");
             _canvas = host.GetComponentInParent<Canvas>()?.rootCanvas;
-            Backdrop(host);
             _safe = Rect(host, "Classroom safe area");
             Fill(_safe);
             _safe.gameObject.AddComponent<AlgoVenture.UI.SafeArea>();
@@ -190,7 +189,7 @@ namespace AlgoVenture.Features.WorldMap
             return _footer;
         }
 
-        internal void Chapter(Transform parent, string section, string title, string description,
+        internal RectTransform Chapter(Transform parent, string section, string title, string description,
             ClassroomSymbol symbol, bool authoredTitle = false)
         {
             var chapter = Plate(parent, "Classroom chapter", Tint, Dark, 20, raised: true);
@@ -204,6 +203,7 @@ namespace AlgoVenture.Features.WorldMap
             Label(copy, title, Narrow ? 28 : 36, true, Dark, !authoredTitle);
             if (!string.IsNullOrWhiteSpace(description))
                 Label(copy, description, 20, false, Muted, localize: false);
+            return chapter;
         }
 
         internal void StudyIllustration(Transform parent)
@@ -501,15 +501,6 @@ namespace AlgoVenture.Features.WorldMap
             var shell = Outline(frame, "Classroom window", Window, Dark, 3, radius: 29, highlight: 4);
             Fill(shell.rectTransform);
             Element(shell.transform).ignoreLayout = true;
-        }
-
-        private static void Backdrop(Transform host)
-        {
-            var glow = new Color32(223, 215, 255, 168);
-            Stamp(host, new Vector2(.04f, .75f), Vector2.zero, 24, glow);
-            Stamp(host, new Vector2(.96f, .79f), Vector2.zero, 33, glow);
-            Stamp(host, new Vector2(.057f, .24f), Vector2.zero, 32, glow);
-            Stamp(host, new Vector2(.95f, .19f), Vector2.zero, 22, glow);
         }
 
         private static void Stamp(Transform parent, Vector2 anchor, Vector2 offset, float size, Color color)

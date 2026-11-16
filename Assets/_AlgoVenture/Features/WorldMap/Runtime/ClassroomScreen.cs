@@ -194,7 +194,16 @@ namespace AlgoVenture.Features.WorldMap
 
         private void DrawClassroom()
         {
-            _view.Chapter(Content, null, _classroom.Title, _classroom.InstructorName, ClassroomSymbol.Book, authoredTitle: true);
+            var chapter = _view.Chapter(Content, null, _classroom.Title, _classroom.InstructorName, ClassroomSymbol.Book, authoredTitle: true);
+            if (!IsPreview && _classroom.ArchivedAt == null)
+            {
+                var actions = Rect(chapter, "Classroom membership actions");
+                Vertical(actions, 0);
+                Width(actions, _view.Narrow ? 126 : 155);
+                actions.GetComponent<UnityEngine.UI.LayoutElement>().flexibleHeight = 1;
+                ActionButton(actions, "Leave classroom", "Rời lớp", ClassroomSymbol.Exit,
+                    () => Switch(Screen.Leave), Paper, Berry);
+            }
             DrawNotice(Content);
             if (_classroom.ArchivedAt != null)
                 _view.Notice(Content, "Lớp đã lưu trữ. Bạn vẫn có thể xem kết quả đã lưu.", false);
@@ -232,14 +241,6 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 else if (IsPreview) _view.Label(copy, $"{LessonIds(item).Length} màn chơi", 19, true, Purple);
                 else DrawChallengeProgress(copy, item);
-            }
-            if (!IsPreview && _classroom.ArchivedAt == null)
-            {
-                var actions = Rect(Content, "Classroom membership actions");
-                Horizontal(actions, 0).childAlignment = TextAnchor.MiddleRight;
-                var leave = ActionButton(actions, "Leave classroom", "Rời lớp", ClassroomSymbol.Exit,
-                    () => Switch(Screen.Leave), Paper, Berry);
-                Width(leave.transform, 155);
             }
         }
 
@@ -461,8 +462,18 @@ namespace AlgoVenture.Features.WorldMap
             DrawNotice(Content);
             _view.State(Content, ClassroomSymbol.Exit, "Rời lớp học?",
                 "Bạn sẽ cần mã mời để vào lại lớp và xem bài được giao.");
-            ActionButton(Content, "Confirm leave", "Rời lớp", ClassroomSymbol.Exit, () => _ = LeaveAsync(), Rose, Berry);
-            ActionButton(Content, "Cancel leaving", "Ở lại lớp", ClassroomSymbol.Back, () => Switch(Screen.Classroom), Paper, Purple);
+            var actions = Rect(Content, "Leave confirmation actions");
+            if (_view.Narrow) Vertical(actions, 12);
+            else Horizontal(actions, 12);
+            var stay = ActionButton(actions, "Cancel leaving", "Ở lại lớp", ClassroomSymbol.Back,
+                () => Switch(Screen.Classroom), Paper, Purple);
+            var leave = ActionButton(actions, "Confirm leave", "Rời lớp", ClassroomSymbol.Exit,
+                () => _ = LeaveAsync(), Rose, Berry);
+            if (!_view.Narrow)
+            {
+                Flex(stay.transform);
+                Flex(leave.transform);
+            }
         }
 
         private async Task LoadClassesAsync((string ClassroomId, string AssignmentId) resume = default)
