@@ -7,6 +7,7 @@ using AlgoVenture.Core;
 using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,6 +24,7 @@ namespace AlgoVenture.Tests
         public void HeaderShowsClassesForLearnersAndPreviewForInstructors(string role, bool classroomVisible)
         {
             var host = new GameObject("Role navigation test");
+            var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
             try
             {
                 var account = new GameAccountService("http://127.0.0.1:18081", Path.GetTempPath());
@@ -33,9 +35,12 @@ namespace AlgoVenture.Tests
                 var services = new ApplicationServices(progress, new Navigation(), account, new Audio());
                 var flow = host.AddComponent<WorldMapFlow>();
                 var classroom = Button(host, "Classroom");
+                var classroomLabel = new GameObject("Classroom label", typeof(RectTransform), typeof(TextMeshProUGUI));
+                classroomLabel.transform.SetParent(classroom.transform, false);
                 var leaderboard = Button(host, "Leaderboard");
                 var sandbox = Button(host, "Sandbox");
                 Set(flow, "_services", services);
+                Set(flow, "catalog", catalog);
                 Set(flow, "_initialProgress", progress);
                 Set(flow, "_classroomAction", classroom);
                 Set(flow, "_leaderboardAction", leaderboard);
@@ -45,12 +50,19 @@ namespace AlgoVenture.Tests
                 actions.Add(leaderboard);
                 typeof(WorldMapFlow).GetMethod("RefreshAccountHeader", Fields).Invoke(flow, null);
                 Assert.That(classroom.gameObject.activeSelf, Is.EqualTo(classroomVisible));
+                if (classroomVisible)
+                    Assert.That(classroomLabel.GetComponent<TextMeshProUGUI>().text,
+                        Is.EqualTo(role == "INSTRUCTOR" ? "Xem thử bài giao" : "Lớp học"));
                 Assert.That(account.CanJoinClassrooms, Is.EqualTo(role == "LEARNER"));
                 Assert.That(account.CanPreviewAssignments, Is.EqualTo(role == "INSTRUCTOR"));
                 Assert.That(leaderboard.gameObject.activeSelf, Is.EqualTo(role != null));
                 Assert.That(sandbox.gameObject.activeSelf, Is.True);
             }
-            finally { UnityEngine.Object.DestroyImmediate(host); }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                UnityEngine.Object.DestroyImmediate(catalog);
+            }
         }
 
         private static void Set(WorldMapFlow flow, string name, object value) =>
