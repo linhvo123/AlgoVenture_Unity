@@ -64,6 +64,9 @@ namespace AlgoVenture.Features.WorldMap
                 _gameSettings.Show();
             });
             _title = Text(_stage, _heading, "Sandbox", 32);
+            _title.textWrappingMode = TextWrappingModes.NoWrap;
+            _title.enableAutoSizing = true;
+            _title.fontSizeMin = 16;
             _settings = Button(_stage, "Thiết lập Sandbox", "Thiết lập Sandbox", OpenSettings);
             var settingsIcon = Art(_settings.transform, "Settings icon", "settings"); Box(settingsIcon.rectTransform, 14, 15, 22, 22);
             _settings.GetComponentInChildren<TMP_Text>().rectTransform.offsetMin = new Vector2(39, 5);
@@ -170,7 +173,7 @@ namespace AlgoVenture.Features.WorldMap
             _stage.anchorMin = _stage.anchorMax = _stage.pivot = Vector2.one * .5f;
             _stage.anchoredPosition = Vector2.zero; _stage.sizeDelta = _size / scale; _stage.localScale = Vector3.one * scale;
             float w = _stage.rect.width, h = _stage.rect.height, margin = narrow ? 14 : 28, top = h < 550 ? 8 : 16;
-            Box((RectTransform)_back.transform, margin, top, 50, 50); Box(_title.rectTransform, w / 2 - 90, top, 180, 50); _title.fontSize = narrow ? 25 : 32;
+            Box((RectTransform)_back.transform, margin, top, 50, 50); Box(_title.rectTransform, w / 2 - 90, top, 180, 50); _title.fontSizeMax = narrow ? 25 : 32;
             Box((RectTransform)_gameSettingsButton.transform, margin + 58, top, 50, 50);
             Box((RectTransform)_settings.transform, w - margin - (narrow ? 50 : 230), top, narrow ? 50 : 230, 50);
             Label(_settings).gameObject.SetActive(!narrow);

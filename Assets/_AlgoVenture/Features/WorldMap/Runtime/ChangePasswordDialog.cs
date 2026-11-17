@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.WorldMap
                 TextAlignmentOptions.MidlineLeft);
             hint.textWrappingMode = TextWrappingModes.Normal;
             Box(hint.rectTransform, 24, 275, 368, 63);
-            _feedback = Text(panel, body, "", 15, TextAlignmentOptions.MidlineLeft, localize: false);
+            _feedback = Text(panel, body, "", 15, TextAlignmentOptions.MidlineLeft);
             _feedback.richText = false;
             _feedback.textWrappingMode = TextWrappingModes.Normal;
             Box(_feedback.rectTransform, 24, 340, 368, 45);
@@ -162,7 +162,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void SetFeedback(string message, bool error = true)
         {
-            _feedback.text = GameLanguage.Text(message);
+            _feedback.text = message;
             _feedback.color = error ? new Color32(143, 39, 61, 255) : Ink;
         }
     }

@@ -76,7 +76,7 @@ namespace AlgoVenture.Features.WorldMap
             var heading = Text(rect, _body, title, 19, TextAlignmentOptions.MidlineLeft);
             heading.fontStyle = FontStyles.Bold;
             Place(heading.rectTransform, .04f, .73f, .96f, .97f);
-            var detail = Text(rect, _body, description, 17, TextAlignmentOptions.MidlineLeft, localize: false);
+            var detail = Text(rect, _body, description, 17, TextAlignmentOptions.MidlineLeft);
             detail.enableAutoSizing = true;
             detail.fontSizeMin = 12;
             detail.fontSizeMax = 17;

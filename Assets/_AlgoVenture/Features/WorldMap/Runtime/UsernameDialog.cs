@@ -56,7 +56,7 @@ namespace AlgoVenture.Features.WorldMap
             _input.characterLimit = 30;
             _input.onSubmit.AddListener(_ => Save());
 
-            _feedback = Text(panel, body, "", 14, localize: false);
+            _feedback = Text(panel, body, "", 14);
             _feedback.richText = false;
             Box(_feedback.rectTransform, 24, 150, 368, 46);
             _cancel = Action(panel, "Close username dialog", Pale, () => gameObject.SetActive(false));
@@ -83,13 +83,13 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_busy) return;
             string error = AccountValidator.ValidateUsername(_input.text);
-            if (error != null) { _feedback.text = GameLanguage.Text(error); return; }
+            if (error != null) { _feedback.text = error; return; }
             await Run(async () => {
                 string saved = await _account.ChangeUsernameAsync(_input.text.Trim(), destroyCancellationToken);
                 if (this)
                 {
                     _input.SetTextWithoutNotify(saved);
-                    _feedback.text = GameLanguage.Text("Đã lưu tên đăng nhập.");
+                    _feedback.text = "Đã lưu tên đăng nhập.";
                 }
             });
         }
@@ -101,8 +101,8 @@ namespace AlgoVenture.Features.WorldMap
             _feedback.text = "";
             try { await action(); }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _feedback.text = GameLanguage.Text(error.Message); }
-            catch (Exception) { if (this) _feedback.text = GameLanguage.Text("Chưa lưu được hồ sơ. Hãy thử lại."); }
+            catch (GameServiceException error) { if (this) _feedback.text = error.Message; }
+            catch (Exception) { if (this) _feedback.text = "Chưa lưu được hồ sơ. Hãy thử lại."; }
             finally
             {
                 if (this)

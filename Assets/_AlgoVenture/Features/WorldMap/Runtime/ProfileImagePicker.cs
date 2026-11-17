@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using AlgoVenture.UI;
 using UnityEngine;
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
 using System.Runtime.InteropServices;
@@ -65,10 +66,10 @@ namespace AlgoVenture.Features.WorldMap
         {
 #if UNITY_EDITOR
             return Task.FromResult(UnityEditor.EditorUtility.OpenFilePanelWithFilters(
-                "Chọn ảnh đại diện", "", new[] { "Ảnh", "jpg,jpeg,png" }));
+                GameLanguage.Text("Chọn ảnh đại diện"), "", new[] { GameLanguage.Text("Ảnh"), "jpg,jpeg,png" }));
 #elif UNITY_ANDROID || UNITY_IOS
             var result = new TaskCompletionSource<string>();
-            NativeGallery.GetImageFromGallery(path => result.TrySetResult(path), "Chọn ảnh đại diện");
+            NativeGallery.GetImageFromGallery(path => result.TrySetResult(path), GameLanguage.Text("Chọn ảnh đại diện"));
             return result.Task;
 #elif UNITY_STANDALONE_WIN
             const int bufferLength = 4096;
@@ -80,10 +81,10 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     Size = Marshal.SizeOf<FileDialog>(),
                     Owner = GetActiveWindow(),
-                    Filter = "Ảnh JPG và PNG\0*.jpg;*.jpeg;*.png\0\0",
+                    Filter = GameLanguage.Text("Ảnh JPG và PNG") + "\0*.jpg;*.jpeg;*.png\0\0",
                     File = buffer,
                     MaxFile = bufferLength,
-                    Title = "Chọn ảnh đại diện",
+                    Title = GameLanguage.Text("Chọn ảnh đại diện"),
                     Flags = 0x00081808
                 };
                 if (GetOpenFileName(ref dialog)) return Task.FromResult(Marshal.PtrToStringUni(buffer));

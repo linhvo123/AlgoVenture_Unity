@@ -32,14 +32,11 @@ namespace AlgoVenture.Features.WorldMap
         private RectTransform _host, _window, _viewport, _content, _identity, _avatarFrame, _journey, _collection;
         private ScrollRect _scroll;
         private ProfileAvatarView _avatar;
-        private Button _back, _settings, _account, _photo, _edit, _save, _cancel, _next;
-        private Button _changePassword;
-        private Button _changeUsername;
-        private UsernameDialog _usernameDialog;
-        private ChangePasswordDialog _passwordDialog;
-        private TMP_InputField _nameInput;
+        private Button _back, _settings, _account, _photo, _edit, _next;
+        private EditProfileDialog _profileEditor;
+        private CanvasGroup _profileControls;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
-        private RectTransform _nameEditor, _track, _nextCard, _badgeDetailCard;
+        private RectTransform _track, _nextCard, _badgeDetailCard;
         private Image _fill;
         private Button[] _topics;
         private Image[] _topicOutlines, _topicMarks, _topicSelections;
@@ -53,7 +50,7 @@ namespace AlgoVenture.Features.WorldMap
         private LessonDefinition _nextLesson;
         private int _selectedTopic, _selectedBadge = -1;
         private Vector2 _lastSize;
-        private bool _busy, _editing;
+        private bool _busy;
 
         internal static PlayerProfileScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
             TMP_FontAsset heading, TMP_FontAsset bodyFont, Func<LessonDefinition, Task> next, Func<Task> accountAction, Action back)
@@ -84,13 +81,13 @@ namespace AlgoVenture.Features.WorldMap
         internal void Show()
         {
             if (_busy) return;
+            if (_profileEditor) _profileEditor.gameObject.SetActive(false);
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
             _selectedTopic = Array.FindIndex(_catalog.topics, topic => NextLesson(topic, allowReplay: false) != null);
             _selectedTopic = Mathf.Max(0, _selectedTopic);
             _selectedBadge = -1;
             _lastSize = Vector2.zero;
-            SetEditing(false);
             Notice("");
             Layout();
             _scroll.verticalNormalizedPosition = 1;
@@ -106,6 +103,7 @@ namespace AlgoVenture.Features.WorldMap
             var window = Outline(shadow.transform, "Profile window", Lilac, Ink, 4, radius: 32, highlight: 4);
             Depth(window, new Color32(165, 139, 201, 255), 7);
             _window = window.rectTransform;
+            _profileControls = window.gameObject.AddComponent<CanvasGroup>();
             Fill(_window);
             _window.anchoredPosition = Vector2.up * 11;
 
@@ -150,16 +148,13 @@ namespace AlgoVenture.Features.WorldMap
             _name.enableAutoSizing = true;
             _name.fontSizeMin = 16;
             _name.fontSizeMax = 28;
-            _edit = IconButton(_identity, "Edit display name", "edit", () => SetEditing(true),
+            _edit = IconButton(_identity, "Edit profile", "edit", OpenProfileEditor,
                 new Color32(216, 195, 242, 255), raised: false);
             _medalCount = Text(_identity, _heading, "", 13);
             _topicCount = Text(_identity, _heading, "", 13);
             _medalCount.color = _topicCount.color = Plum;
             _streak = Text(_identity, _heading, "", 14);
             _streak.color = new Color32(149, 80, 46, 255);
-            BuildNameEditor();
-            _changePassword = LabelButton(_identity, "Change password", "Đổi mật khẩu", Pale, OpenPasswordDialog);
-            _changeUsername = LabelButton(_identity, "Change username", "Tên đăng nhập", Pale, OpenUsernameDialog);
 
             _journey = Rect(_content, "Learning progress");
             _progressTitle = Text(_journey, _heading, "Tiến trình", 22, TextAlignmentOptions.MidlineLeft);
@@ -190,27 +185,6 @@ namespace AlgoVenture.Features.WorldMap
             _badgeDetailCard = Surface(_collection, "Achievement details", Pale).rectTransform;
             _badgeDetail = Text(_badgeDetailCard, _bodyFont, "", 14);
             Fill(_badgeDetail.rectTransform, 6);
-        }
-
-        private void BuildNameEditor()
-        {
-            _nameEditor = Rect(_identity, "Name editor");
-            var field = Outline(_nameEditor, "Display name", new Color32(250, 246, 255, 255), Plum, 2);
-            field.raycastTarget = true;
-            _nameInput = field.gameObject.AddComponent<TMP_InputField>();
-            _nameInput.targetGraphic = field;
-            _nameInput.characterLimit = 24;
-            var textArea = Rect(field.transform, "Text viewport");
-            Fill(textArea, 5);
-            textArea.gameObject.AddComponent<RectMask2D>();
-            _nameInput.textViewport = textArea;
-            _nameInput.textComponent = Text(textArea, _bodyFont, "", 19, TextAlignmentOptions.MidlineLeft, localize: false);
-            _nameInput.textComponent.richText = false;
-            _nameInput.textComponent.textWrappingMode = TextWrappingModes.NoWrap;
-            Fill(_nameInput.textComponent.rectTransform);
-            _nameInput.onSubmit.AddListener(_ => SaveName());
-            _save = IconButton(_nameEditor, "Save display name", "check", SaveName, Green);
-            _cancel = LabelButton(_nameEditor, "Cancel editing", "Hủy", Pale, () => SetEditing(false));
         }
 
         private void BuildTopics()
@@ -316,14 +290,13 @@ namespace AlgoVenture.Features.WorldMap
             Box(_notice.rectTransform, inset, height - 47, inner, 40);
             _notice.fontSize = compact ? 13 : 15;
 
-            float passwordSpace = CanChangePassword || CanChangeUsername ? 38 : 0;
-            float contentHeight = (compact ? 666 : 474) + passwordSpace;
+            float contentHeight = compact ? 666 : 474;
             Box(_content, 0, 0, inner, contentHeight);
             _scroll.vertical = bodyHeight < contentHeight;
             LayoutIdentity(compact, inner);
             float column = compact ? inner : inner - 306;
-            Box(_journey, compact ? 0 : 306, compact ? 185 + passwordSpace : 0, column, 250);
-            Box(_collection, compact ? 0 : 306, compact ? 446 + passwordSpace : 254, column, 220);
+            Box(_journey, compact ? 0 : 306, compact ? 185 : 0, column, 250);
+            Box(_collection, compact ? 0 : 306, compact ? 446 : 254, column, 220);
             LayoutProgress(compact, column);
             LayoutBadges(compact, column);
         }
@@ -331,42 +304,32 @@ namespace AlgoVenture.Features.WorldMap
         private void LayoutIdentity(bool compact, float inner)
         {
             float width = compact ? inner : 280;
-            Box(_identity, 0, 0, width, (compact ? 171 : 474) + (CanChangePassword || CanChangeUsername ? 38 : 0));
+            Box(_identity, 0, 0, width, compact ? 171 : 474);
             Box(_avatarFrame, compact ? 12 : 45, compact ? 29 : 86, compact ? 104 : 190, compact ? 104 : 190);
             Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, 42, 42);
             float x = compact ? 127 : 16;
-            float y = compact ? 13 : 304;
             float available = width - x - 12;
             _name.fontSizeMax = compact ? 22 : 30;
-            Box(_nameEditor, x, y, available, 52);
             LayoutName();
-            Box(_nameInput.GetComponent<RectTransform>(), 0, 3, available - 94, 46);
-            Box((RectTransform)_save.transform, available - 90, 3, 44, 46);
-            Box((RectTransform)_cancel.transform, available - 44, 3, 44, 46);
             float metricY = compact ? 66 : 366;
             Box(_medalCount.rectTransform, x, metricY, available / 2, 54);
             Box(_topicCount.rectTransform, x + available / 2, metricY, available / 2, 54);
             _medalCount.fontSize = _topicCount.fontSize = compact ? 10 : 12;
             Box(_streak.rectTransform, x, compact ? 126 : 427, available, 30);
             _streak.fontSize = compact ? 12 : 15;
-            float yActions = compact ? 161 : 458;
-            bool both = CanChangePassword && CanChangeUsername;
-            float actionWidth = both ? Mathf.Min(124, (width - 22) / 2) : 160;
-            float actionStart = both ? (width - (actionWidth * 2 + 8)) / 2 : (width - actionWidth) / 2;
-            Box((RectTransform)_changePassword.transform, actionStart, yActions, actionWidth, 38);
-            Box((RectTransform)_changeUsername.transform, both ? actionStart + actionWidth + 8 : actionStart,
-                yActions, actionWidth, 38);
         }
 
         private void LayoutName()
         {
             const float editSize = 38;
             const float gap = 5;
-            float width = _nameEditor.rect.width;
+            bool compact = _lastSize.x < _lastSize.y * 1.05f;
+            float x = compact ? 127 : 16;
+            float width = _identity.rect.width - x - 12;
             if (width <= editSize + gap) return;
             float nameWidth = Mathf.Min(width - editSize - gap, _name.GetPreferredValues(_name.text).x + 6);
-            float left = _nameEditor.anchoredPosition.x + (width - nameWidth - editSize - gap) / 2;
-            float top = -_nameEditor.anchoredPosition.y;
+            float left = x + (width - nameWidth - editSize - gap) / 2;
+            float top = compact ? 13 : 304;
             Box(_name.rectTransform, left, top, nameWidth, 54);
             Box((RectTransform)_edit.transform, left + nameWidth + gap, top + 8, editSize, editSize);
         }
@@ -383,9 +346,15 @@ namespace AlgoVenture.Features.WorldMap
                 Box((RectTransform)_topics[i].transform, cell * i, 65, cell, 102);
                 Box(_topicSelections[i].rectTransform, (cell - mark - 10) / 2, -3, mark + 10, mark + 14);
                 Box(_topicOutlines[i].rectTransform, (cell - mark) / 2, 2, mark, mark + 4);
-                Box(_topicNames[i].rectTransform, 1, mark + 9, cell - 2, compact ? 26 : 19);
-                _topicNames[i].fontSize = compact ? 11 : 14;
-                Box(_topicCounts[i].rectTransform, 0, mark + (compact ? 35 : 27), cell, 18);
+                float captionTop = mark + 8;
+                float captionHeight = compact ? 27 : 28;
+                var caption = _topicNames[i];
+                Box(caption.rectTransform, 1, captionTop, cell - 2, captionHeight);
+                caption.textWrappingMode = TextWrappingModes.Normal;
+                caption.enableAutoSizing = true;
+                caption.fontSizeMin = compact ? 9 : 10;
+                caption.fontSizeMax = compact ? 11 : 14;
+                Box(_topicCounts[i].rectTransform, 0, captionTop + captionHeight, cell, 18);
             }
             Box(_nextCard, 0, 175, width, 72);
             float actionWidth = compact ? 105 : 130;
@@ -484,31 +453,18 @@ namespace AlgoVenture.Features.WorldMap
                 ?? (allowReplay ? topic.lessons.FirstOrDefault(Available) : null);
         }
 
-        private void SetEditing(bool editing)
+        private void OpenProfileEditor()
         {
-            _editing = editing;
-            _name.gameObject.SetActive(!editing);
-            _edit.gameObject.SetActive(!editing);
-            _nameEditor.gameObject.SetActive(editing);
-            if (!editing) return;
-            _nameInput.text = _services.Profile.Name;
+            if (_busy) return;
+            if (!_profileEditor)
+                _profileEditor = EditProfileDialog.Create(_host, _profileControls, _heading, _bodyFont,
+                    _services, SaveProfileAsync, ReturnToLoginAfterPasswordChange, () =>
+                    {
+                        Refresh();
+                        Notice("Đã lưu hồ sơ.");
+                    });
             Notice("");
-            _nameInput.ActivateInputField();
-        }
-
-        private async void SaveName()
-        {
-            if (_busy || !_editing) return;
-            string name = _nameInput.text.Trim();
-            string error = AccountValidator.ValidateName(name);
-            if (error != null) { Notice(error, error: true); return; }
-            await RunAsync("Đang lưu tên…", async () =>
-            {
-                await SaveProfileAsync(name, _services.Profile.AvatarImage);
-                if (!this) return;
-                SetEditing(false);
-                Notice("Đã lưu tên.");
-            });
+            _profileEditor.Show();
         }
 
         private async void PickAvatar()
@@ -535,28 +491,6 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         private async void OpenAccount() => await RunAsync("Đang mở tài khoản…", _accountAction);
-
-        private bool CanChangePassword =>
-            _services.Account?.IsSignedIn == true && _services.Authentication is IAccountPasswordChange;
-
-        private bool CanChangeUsername =>
-            _services.Account?.IsSignedIn == true && _services.Authentication is IAccountUsername;
-
-        private void OpenUsernameDialog()
-        {
-            if (_busy || !CanChangeUsername || _services.Authentication is not IAccountUsername account) return;
-            if (!_usernameDialog)
-                _usernameDialog = UsernameDialog.Create(_host, _heading, _bodyFont, account);
-            _usernameDialog.Show();
-        }
-
-        private void OpenPasswordDialog()
-        {
-            if (_busy || !CanChangePassword || _services.Authentication is not IAccountPasswordChange account) return;
-            if (!_passwordDialog)
-                _passwordDialog = ChangePasswordDialog.Create(_host, _heading, _bodyFont, account, ReturnToLoginAfterPasswordChange);
-            _passwordDialog.Show();
-        }
 
         private Task ReturnToLoginAfterPasswordChange()
         {
@@ -599,13 +533,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void RefreshControls()
         {
-            _back.interactable = _account.interactable = _photo.interactable = _edit.interactable =
-                _save.interactable = _cancel.interactable = !_busy;
-            _nameInput.interactable = !_busy;
-            _changePassword.gameObject.SetActive(CanChangePassword);
-            _changePassword.interactable = !_busy;
-            _changeUsername.gameObject.SetActive(CanChangeUsername);
-            _changeUsername.interactable = !_busy;
+            _back.interactable = _account.interactable = _photo.interactable = _edit.interactable = !_busy;
             _next.interactable = !_busy && _nextLesson != null;
         }
 
