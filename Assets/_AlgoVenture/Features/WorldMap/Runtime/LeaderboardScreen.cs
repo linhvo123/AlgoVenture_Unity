@@ -15,6 +15,7 @@ namespace AlgoVenture.Features.WorldMap
 {
     internal sealed class LeaderboardScreen : MonoBehaviour
     {
+        private const int RowsPerPage = 7;
         private static readonly Color32 Background = new(145, 145, 255, 255);
         private static readonly Color32 Panel = new(203, 182, 234, 255);
         private static readonly Color32 PanelBorder = new(165, 139, 201, 255);
@@ -22,6 +23,8 @@ namespace AlgoVenture.Features.WorldMap
         private static readonly Color32 RowBorder = new(182, 156, 205, 255);
         private static readonly Color32 Muted = new(118, 82, 143, 255);
         private static readonly Color32 Amber = new(154, 108, 29, 255);
+        private static readonly Color32 Silver = new(209, 217, 231, 255);
+        private static readonly Color32 Bronze = new(230, 175, 134, 255);
 
         private ApplicationServices _services;
         private TMP_FontAsset _heading, _body;
@@ -241,6 +244,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (period == _period) return;
             _period = period;
+            _page = 0;
             _services.Audio.Play(AudioCue.IslandSelect);
             _ = LoadAsync();
         }
@@ -286,11 +290,11 @@ namespace AlgoVenture.Features.WorldMap
             if (!ready) return;
 
             DrawPodium();
-            var remaining = _result.Entries.Where(entry => entry.Rank > 3).ToArray();
-            _page = Mathf.Clamp(_page, 0, Mathf.Max(0, (remaining.Length - 1) / 7));
+            var rankings = _result.Entries;
+            _page = Mathf.Clamp(_page, 0, Mathf.Max(0, (rankings.Length - 1) / RowsPerPage));
             _previousPage.interactable = _page > 0;
-            _nextPage.interactable = (_page + 1) * 7 < remaining.Length;
-            var entries = remaining.Skip(_page * 7).Take(7).ToArray();
+            _nextPage.interactable = (_page + 1) * RowsPerPage < rankings.Length;
+            var entries = rankings.Skip(_page * RowsPerPage).Take(RowsPerPage).ToArray();
             float step = _rowHeight + 9;
             Box(_rows, 0, 0, _viewport.rect.width, Mathf.Max(_viewport.rect.height, entries.Length * step + 4));
             for (int i = 0; i < entries.Length; i++) DrawRow(_rows, entries[i], _rowWidth, _rowHeight, i * step + 2, false);
@@ -302,6 +306,14 @@ namespace AlgoVenture.Features.WorldMap
             _scroll.verticalNormalizedPosition = scroll;
         }
 
+        private static Color? MedalColor(int rank) => rank switch
+        {
+            1 => (Color)Gold,
+            2 => (Color)Silver,
+            3 => (Color)Bronze,
+            _ => null
+        };
+
         private void DrawPodium()
         {
             int[] order = { 2, 1, 3 };
@@ -312,7 +324,7 @@ namespace AlgoVenture.Features.WorldMap
                 var entry = _result.Entries.FirstOrDefault(row => row.Rank == order[i]);
                 if (entry == null) continue;
                 bool first = entry.Rank == 1;
-                Color color = first ? Gold : entry.Rank == 2 ? new Color32(196, 190, 233, 255) : new Color32(239, 196, 170, 255);
+                Color color = MedalColor(entry.Rank) ?? RowFill;
                 float pedestal = _short ? (first ? 48 : entry.Rank == 2 ? 36 : 30) : first ? 100 : entry.Rank == 2 ? 76 : 62;
                 float avatar = Mathf.Min(width + (first ? 8 : -4), _short ? (first ? 48 : 40) : _compact ? (first ? 86 : 68) : (first ? 72 : 57));
                 float x = gap + i * (width + gap);
@@ -351,15 +363,18 @@ namespace AlgoVenture.Features.WorldMap
         private void DrawRow(Transform parent, LeaderboardEntry entry, float width, float height, float y, bool dock)
         {
             bool player = dock || entry.IsPlayer || entry.Id == _result.Player?.Id;
-            Color fill = dock ? Gold : player ? new Color32(255, 240, 164, 255) : RowFill;
-            Color border = dock ? Ink : player ? Amber : RowBorder;
+            Color? medal = MedalColor(entry.Rank);
+            Color fill = dock ? (Color)Gold : medal ?? (player ? new Color32(255, 240, 164, 255) : RowFill);
+            Color border = dock || medal.HasValue ? Ink : player ? Amber : RowBorder;
             var card = Outline(parent, dock ? "Player card" : "Rank " + entry.Rank, fill, border, 2, radius: 15, highlight: 2);
-            Depth(card, player ? new Color32(173, 135, 52, 255) : new Color32(178, 154, 201, 255), 3);
+            Color shadow = !dock && medal.HasValue ? Color.Lerp(fill, Ink, .4f)
+                : player ? new Color32(173, 135, 52, 255) : new Color32(178, 154, 201, 255);
+            Depth(card, shadow, 3);
             Box(card.rectTransform, 0, y, width, height);
             float rankWidth = _compact ? 30 : 38;
             float avatarSize = _compact || _short ? 38 : 46;
             float avatarX = rankWidth + (_compact ? 8 : 15);
-            Box(Label(card.transform, "Rank", Number(entry.Rank), _compact ? 17 : 20, color: dock ? Ink : Muted).rectTransform,
+            Box(Label(card.transform, "Rank", Number(entry.Rank), _compact ? 17 : 20, color: dock || medal.HasValue ? Ink : Muted).rectTransform,
                 6, 0, rankWidth, height);
             DrawAvatar(card.transform, entry, avatarX, (height - avatarSize) / 2, avatarSize);
 
