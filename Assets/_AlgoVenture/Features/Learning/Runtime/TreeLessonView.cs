@@ -230,7 +230,7 @@ namespace AlgoVenture.Features.Learning
 
             if (demo)
             {
-                _headerBottom = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear);
+                _headerBottom = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear, touchControls: true);
                 float captionWidth = Mathf.Min(_width - 26, 1020);
                 float captionY = _headerBottom + 4;
                 float captionHeight = _shortScreen ? 32 : 46;
@@ -243,7 +243,7 @@ namespace AlgoVenture.Features.Learning
                 bool bst = _lesson.Kind is TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete;
                 if (bst) _notice.textWrappingMode = TextWrappingModes.Normal;
                 (_headerBottom, _hudBottom) = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart,
-                    _gear, _levels, _clock, _notice, emphasizeInstruction: bst);
+                    _gear, _levels, _clock, _notice, emphasizeInstruction: bst, touchControls: true);
             }
             for (int i = 0; i < _levels.Length; i++)
             {
@@ -252,7 +252,12 @@ namespace AlgoVenture.Features.Learning
             }
             _clock.gameObject.SetActive(!demo);
             _footer.gameObject.SetActive(demo);
-            if (demo) _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+            if (demo)
+            {
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                    _ui.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+                else _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+            }
             _footerTop = demo ? -_footer.anchoredPosition.y : _height;
             if (InsertionDemo) LayoutInsertionDock();
             _railStep = _shortScreen ? 44 : _narrow ? 61 : 86;
@@ -322,6 +327,8 @@ namespace AlgoVenture.Features.Learning
                     !exists ? Empty : round.Lit.Contains(slot) ? Mint : Gold);
                 node.Face.rectTransform.localScale = Vector3.one;
                 At(node.Face.rectTransform, _points[slot], _nodeSize);
+                node.Face.raycastPadding = UnityEngine.Device.Application.isMobilePlatform
+                    ? Vector4.one * ((_nodeSize - NodeTouchSize(slot)) / 2) : Vector4.zero;
                 node.Number.text = NodeText(round, slot);
                 node.Number.fontSize = _nodeSize * (_demo && _lesson.Traversal ? .32f : .36f);
                 bool role = _demo && !_shortScreen && _lesson.Kind == TreeLessonKind.Dfs && slot < 3;
@@ -388,7 +395,7 @@ namespace AlgoVenture.Features.Learning
             float span = Mathf.Min(_lesson.IsBasics ? 936 : 840, _width * .90f);
             float centerX = _width / 2;
             float top, bottom;
-            float diameter = _shortScreen ? 65 : _narrow ? 76 : 100;
+            float diameter = DefaultNodeDiameter(_narrow, _shortScreen);
             int layers = depth;
             if (_demo)
             {
@@ -897,10 +904,23 @@ namespace AlgoVenture.Features.Learning
 
         internal int SlotAt(Vector2 point)
         {
+            if (UnityEngine.Device.Application.isMobilePlatform)
+            {
+                foreach (int slot in _visibleSlots)
+                {
+                    Vector2 delta = _points[slot] - point;
+                    float half = NodeTouchSize(slot) / 2;
+                    if (Mathf.Abs(delta.x) <= half && Mathf.Abs(delta.y) <= half) return slot;
+                }
+                return -1;
+            }
             foreach (int slot in _visibleSlots)
                 if ((_points[slot] - point).sqrMagnitude <= _nodeSize * _nodeSize / 4) return slot;
             return -1;
         }
+
+        private float NodeTouchSize(int slot) =>
+            TouchNodeSize(_points[slot], _nodeSize, _visibleSlots.Select(other => _points[other]));
 
         internal bool OverResult(Vector2 point) => point.x >= 0 && point.x <= _width &&
             Mathf.Abs(point.y - _railY) <= 22;

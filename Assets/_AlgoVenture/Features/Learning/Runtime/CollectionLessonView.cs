@@ -174,11 +174,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (available.x <= 0 || available.y <= 0) return;
             _size = count;
-            bool narrow = available.x * CanvasScale <= 650;
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
             // Undo the reference Canvas scale so the web-sized controls stay the same size at larger resolutions.
             float scale = _ui.FitWebStage(available, CanvasScale);
             _width = _ui.Stage.rect.width;
             _height = _ui.Stage.rect.height;
+            bool narrow = touch ? _width < 480 : available.x * CanvasScale <= 650;
             bool shortScreen = _height <= 500;
             bool compactHeader = narrow || (shortScreen && demo);
             _result.Layout();
@@ -201,6 +202,12 @@ namespace AlgoVenture.Features.Learning
                 _title.fontSize = compactHeader ? 23 : 32;
                 _title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, _title.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(_title.text)).x));
                 Box(_title.rectTransform, titleInset, headerY, titleWidth, buttonHeight);
+                if (touch)
+                {
+                    headerY = 8;
+                    buttonHeight = 56;
+                    _ui.LayoutWebDemoHeader(_title, _back, null, _gear, touchControls: true);
+                }
                 _notice.fontSize = compact ? 14 : 16;
                 float noticeWidth = Mathf.Min(_width - 24, 680);
                 float noticeY = headerY + buttonHeight;
@@ -209,13 +216,17 @@ namespace AlgoVenture.Features.Learning
                 boardTop = noticeY + noticeHeight + 2;
                 float footerInset = shortScreen ? 118 : narrow ? 138 : 156;
                 LayoutFooter(footerInset, compactHeader, shortScreen);
+                if (touch)
+                    _ui.LayoutTouchDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
                 boardBottom = _height - footerInset - 8;
+                if (touch) boardBottom = -_footer.anchoredPosition.y - 6;
             }
             else
             {
                 HideDemoHand();
                 boardTop = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, null, _gear,
-                    _levelMarks, _clock, _notice).InstructionBottom + 2;
+                    _levelMarks, _clock, _notice, touchControls: true).InstructionBottom + 2;
+                if (touch) boardBottom -= 48;
             }
 
             // Enlarge the play area independently of the header and demo controls.
@@ -224,6 +235,8 @@ namespace AlgoVenture.Features.Learning
             _callout.fontSizeMax = _queue ? (compact ? 20 : 24) : (compact ? 23 : 27);
             if (_queue) LayoutQueue(demo, narrow, shortScreen, boardTop, boardBottom);
             else LayoutStack(demo, narrow, shortScreen, boardTop, boardBottom);
+            if (touch && !demo)
+                LayoutActions(_width / 2, _height - 64, Mathf.Min(_width - 24, 240), Mathf.Min(_width - 24, 420), 52, false);
         }
 
         private void LayoutFooter(float inset, bool compact, bool shortScreen)
@@ -248,6 +261,7 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutStack(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)
         {
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
             float tubeGap = shortScreen ? 5 : narrow ? 8 : 10;
             float trayGap = shortScreen ? 6 : narrow ? 8 : 14;
             float tubePadding = shortScreen ? 24 : narrow ? 25 : 31;
@@ -255,13 +269,21 @@ namespace AlgoVenture.Features.Learning
             float trayPadding = narrow ? 20 : 36;
             float laneGap = narrow ? (_remove ? 23 : 16) : Mathf.Clamp(_width * .08f, 60, 120);
             float endLabelRoom = narrow ? 40 : 48;
-            float cardLimit = shortScreen ? (_size == 4 ? 34 : 30) :
+            float cardLimit = UnityEngine.Device.Application.isMobilePlatform && !demo && _height > 460 ? 54 : shortScreen ? (_size == 4 ? 34 : 30) :
                 narrow ? Mathf.Clamp(_width * .09f, 28, 54) : _size == 4 ? 64 : 54;
+            if (touch && narrow)
+            {
+                laneGap = 12;
+                trayPadding = 12;
+                tubeSidePadding = 12;
+                endLabelRoom = 30;
+            }
             float widthLimit = (_width - 16 - (3 * trayGap + trayPadding + laneGap + tubeSidePadding + endLabelRoom)) / 5;
             // Leave room above the tube for the traveling card and below it for the Bottom label.
             const float bottomLabelRoom = 27;
             float heightLimit = (boardBottom - boardTop - tubePadding - (_size - 1) * tubeGap - bottomLabelRoom) / (_size + 1.1f);
             _tile = Mathf.Min(cardLimit * _boardScale, Mathf.Min(widthLimit, heightLimit));
+            if (touch) _tile = Mathf.Max(12, _tile);
             _pitch = _tile + tubeGap;
             _trayPitch = _tile + trayGap;
             float tubeHeight = _size * _tile + (_size - 1) * tubeGap + tubePadding;
@@ -291,7 +313,8 @@ namespace AlgoVenture.Features.Learning
             float rowHeight = _tile + ((_size - 1) / 4) * _pitch;
             Box(_trayLabel.rectTransform, _railX - 80, _railY - rowHeight - 25, 160, 20);
             float actionY = Mathf.Min(_railY + (shortScreen ? 20 : narrow ? 26 : 36), boardBottom - ActionHeight);
-            LayoutActions(_railX, actionY, (narrow || shortScreen ? 140 : 180) * _boardScale, railWidth, ActionHeight, narrow || shortScreen);
+            LayoutActions(_railX, actionY, (narrow || shortScreen ? 140 : 180) * _boardScale, railWidth,
+                touch && demo ? Mathf.Min(ActionHeight, 48) : ActionHeight, narrow || shortScreen);
         }
 
         private void LayoutActions(float center, float y, float singleWidth, float pairWidth, float height, bool compact)
@@ -301,7 +324,7 @@ namespace AlgoVenture.Features.Learning
             float totalWidth = Mathf.Min(_remove ? pairWidth : singleWidth, availableWidth);
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
             Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
-            Label(_mainAction).fontSize = (compact ? 15 : 18) * _boardScale;
+            Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * _boardScale;
             if (!_remove) return;
             Box(RectOf(_remove), center + gap / 2, y, width, height);
             Label(_remove).fontSize = Label(_mainAction).fontSize;

@@ -672,6 +672,15 @@ namespace AlgoVenture.Features.WorldMap
             }
         }
 
+        internal bool CanLeaveBottomTab()
+        {
+            if (_busy || _services.Navigation.IsLoading) return false;
+            if (_screen != Screen.Attempt || _attempt.Submission != null || _attempt.AnsweredCount == 0) return true;
+            _confirmation = Confirmation.Discard;
+            Render();
+            return false;
+        }
+
         private void Back()
         {
             if (_busy || _services.Navigation.IsLoading) return;

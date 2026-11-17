@@ -167,6 +167,12 @@ namespace AlgoVenture.Features.Learning
             _width = _portrait ? Mathf.Clamp(_size.x * _canvasScale, 320, 500)
                 : Mathf.Clamp(_size.x * _canvasScale, 660, 1440);
             float scale = Mathf.Min(_size.x / _width, _size.y / (_portrait ? 510 : 385));
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
+            if (touch)
+            {
+                scale = TouchStageScale(_canvasScale);
+                _width = _size.x / scale;
+            }
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
@@ -194,12 +200,27 @@ namespace AlgoVenture.Features.Learning
             Box(_caption.rectTransform, 12, captionTop, _width - 24, _demo && _portrait ? 70 : _demo ? 56 : 42);
 
             float footerHeight = _portrait ? 150 : 163;
-            LayoutFooter(footerHeight);
+            float touchHeader = 0;
+            if (touch)
+            {
+                if (_demo)
+                {
+                    _ui.LayoutWebDemoHeader(_title, _back, _replay, _gear, touchControls: true);
+                    _ui.LayoutTouchDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
+                }
+                else touchHeader = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
+            }
+            else LayoutFooter(footerHeight);
             int count = _round.Values.Count;
             float boardWidth = _portrait ? 360 : 240 + count * 210;
             float boardHeight = _portrait ? 174 + count * 154 : 330;
             float boardTop = _demo ? (_portrait ? 148 : 140) : 132;
             float boardBottom = _height - (_demo ? footerHeight + (_portrait ? 10 : 28) : _portrait ? 24 : 20);
+            if (touch)
+            {
+                boardTop = _demo ? captionTop + (_portrait ? 70 : 56) : touchHeader + 4;
+                if (_demo) boardBottom = -_footer.anchoredPosition.y - 6;
+            }
             float boardScale = Mathf.Min(_portrait ? .555f : .975f, Mathf.Min((_width - 2 * margin - 16) / boardWidth,
                 (boardBottom - boardTop) / boardHeight));
             Box(_board, (_width - boardWidth * boardScale) / 2,

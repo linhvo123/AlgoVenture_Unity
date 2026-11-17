@@ -222,9 +222,28 @@ namespace AlgoVenture.Features.Learning
             _curveY = viewportCenter.y + (curve - center.y) * _graphScale;
         }
 
+        private void EnlargeMobileVertices()
+        {
+            const float edgePadding = 6, gap = 12;
+            float target = DefaultNodeDiameter(_width <= 650, _height <= 500);
+            foreach (var vertex in _points)
+            {
+                Vector2 point = vertex.Value;
+                float clearance = Mathf.Min(Mathf.Min(point.x, _width - point.x),
+                    Mathf.Min(point.y, _graphHeight - point.y));
+                target = Mathf.Min(target, 2 * (clearance - edgePadding));
+                foreach (var neighbor in _points)
+                    if (neighbor.Key != vertex.Key)
+                        target = Mathf.Min(target, Vector2.Distance(point, neighbor.Value) - gap);
+            }
+            _diameter = Mathf.Max(_diameter, target);
+        }
+
         internal void Board(GraphFrame frame, bool interactive, bool roads)
         {
             PlaceVertices(frame.Board);
+            if (UnityEngine.Device.Application.isMobilePlatform)
+                EnlargeMobileVertices();
             _labelObstacles.Clear();
             foreach (var point in _points.Values)
                 _labelObstacles.Add(AtBounds(point, Vector2.one * (_diameter + 9)));
@@ -282,6 +301,8 @@ namespace AlgoVenture.Features.Learning
                 control.Button.interactable = interactive;
                 Vector2 point = _points[id];
                 At(control.Face.rectTransform, point, _diameter, _diameter);
+                control.Face.raycastPadding = UnityEngine.Device.Application.isMobilePlatform
+                    ? Vector4.one * ((_diameter - TouchNodeSize(point, _diameter, _points.Values)) / 2) : Vector4.zero;
                 control.Face.rectTransform.localScale = Vector3.one;
                 bool highlight = (_demoBoard || _lesson.IsBasics) && frame.Focus.Contains(id) &&
                     (!_lesson.IsTraversal || frame.Visited.Length > 0);
@@ -507,6 +528,16 @@ namespace AlgoVenture.Features.Learning
 
         internal char VertexAt(Vector2 point)
         {
+            if (UnityEngine.Device.Application.isMobilePlatform)
+            {
+                foreach (var vertex in _points)
+                {
+                    Vector2 delta = vertex.Value - point;
+                    float half = TouchNodeSize(vertex.Value, _diameter, _points.Values) / 2;
+                    if (Mathf.Abs(delta.x) <= half && Mathf.Abs(delta.y) <= half) return vertex.Key;
+                }
+                return '\0';
+            }
             foreach (var vertex in _points)
                 if ((point - vertex.Value).sqrMagnitude <= _diameter * _diameter * .33f) return vertex.Key;
             return '\0';

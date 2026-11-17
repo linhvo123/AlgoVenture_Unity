@@ -50,6 +50,9 @@ namespace AlgoVenture.Features.WorldMap
         private LessonDefinition _nextLesson;
         private int _selectedTopic, _selectedBadge = -1;
         private Vector2 _lastSize;
+        private Rect _lastSafeArea;
+        private float _lastDpi;
+        private bool _mobileProfile;
         private bool _busy;
 
         internal static PlayerProfileScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
@@ -258,13 +261,18 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Update()
         {
-            if (_lastSize != _host.rect.size) Layout();
+            bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+            if (_lastSize != _host.rect.size || mobile != _mobileProfile ||
+                (mobile && (_lastSafeArea != UnityEngine.Device.Screen.safeArea || _lastDpi != UnityEngine.Device.Screen.dpi)))
+                Layout();
         }
 
         private void Layout()
         {
             _lastSize = _host.rect.size;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
+            _mobileProfile = UnityEngine.Device.Application.isMobilePlatform;
+            if (_mobileProfile && LayoutMobile()) return;
             bool compact = _lastSize.x / _lastSize.y < 1.05f;
             float width = compact ? 370 : 1010;
             float scale = compact ? Mathf.Min(1.2f, _lastSize.x / 390, _lastSize.y / 400)
@@ -301,12 +309,66 @@ namespace AlgoVenture.Features.WorldMap
             LayoutBadges(compact, column);
         }
 
+        private bool LayoutMobile()
+        {
+            _lastSafeArea = UnityEngine.Device.Screen.safeArea;
+            _lastDpi = UnityEngine.Device.Screen.dpi;
+            Vector2 min = RectTransformUtility.WorldToScreenPoint(null, _host.TransformPoint(_host.rect.min));
+            Vector2 max = RectTransformUtility.WorldToScreenPoint(null, _host.TransformPoint(_host.rect.max));
+            min = Vector2.Max(min, _lastSafeArea.min);
+            max = Vector2.Min(max, _lastSafeArea.max);
+            if (max.x <= min.x || max.y <= min.y) return false;
+
+            float density = _lastDpi > 0 ? _lastDpi / 160f : 1;
+            float width = Mathf.Min((max.x - min.x) / density - 16, 560);
+            float height = Mathf.Min((max.y - min.y) / density - 18, 820);
+            var shadow = (RectTransform)_window.parent;
+            shadow.anchorMin = shadow.anchorMax = shadow.pivot = Vector2.one / 2;
+            shadow.sizeDelta = new Vector2(width, height);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(_host, (min + max) / 2, null, out Vector2 center);
+            shadow.anchoredPosition = center - _host.rect.center;
+            shadow.localScale = Vector3.one * (density / Mathf.Abs(_host.lossyScale.x));
+
+            const float inset = 8, top = 10, hit = 50, accountWidth = 154;
+            float inner = width - 2 * inset;
+            bool wideHeader = width >= 456;
+            float accountX = width - inset - accountWidth;
+            Box((RectTransform)_back.transform, inset, top, hit, hit);
+            Box((RectTransform)_settings.transform, wideHeader ? inset + hit + 6 : width - inset - hit, top, hit, hit);
+            float titleX = wideHeader ? inset + 2 * (hit + 6) : inset + hit + 6;
+            float titleEnd = wideHeader ? accountX - 5 : width - titleX;
+            Box(_title.rectTransform, titleX, top, titleEnd - titleX, hit);
+            _title.fontSize = wideHeader ? 17 : 19;
+            Box((RectTransform)_account.transform, accountX, wideHeader ? top : top + hit + 6, accountWidth, hit);
+            _account.GetComponentInChildren<TMP_Text>().fontSize = 14;
+
+            float bodyTop = wideHeader ? 68 : 124;
+            bool hasNotice = !string.IsNullOrEmpty(_notice.text);
+            float bodyHeight = Mathf.Max(24, height - bodyTop - (hasNotice ? 46 : 12));
+            Box(_viewport, inset, bodyTop, inner, bodyHeight);
+            Box(_notice.rectTransform, inset, height - 44, inner, 36);
+            _notice.fontSize = 13;
+
+            const float contentHeight = 666;
+            float scrollPosition = _scroll.verticalNormalizedPosition;
+            Box(_content, 0, 0, inner, contentHeight);
+            _scroll.vertical = bodyHeight < contentHeight;
+            LayoutIdentity(true, inner);
+            Box(_journey, 0, 185, inner, 250);
+            Box(_collection, 0, 446, inner, 220);
+            LayoutProgress(true, inner);
+            LayoutBadges(true, inner);
+            if (!float.IsNaN(scrollPosition)) _scroll.verticalNormalizedPosition = Mathf.Clamp01(scrollPosition);
+            return true;
+        }
+
         private void LayoutIdentity(bool compact, float inner)
         {
             float width = compact ? inner : 280;
             Box(_identity, 0, 0, width, compact ? 171 : 474);
             Box(_avatarFrame, compact ? 12 : 45, compact ? 29 : 86, compact ? 104 : 190, compact ? 104 : 190);
-            Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, 42, 42);
+            float photoSize = _mobileProfile ? 48 : 42;
+            Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, photoSize, photoSize);
             float x = compact ? 127 : 16;
             float available = width - x - 12;
             _name.fontSizeMax = compact ? 22 : 30;
@@ -321,9 +383,9 @@ namespace AlgoVenture.Features.WorldMap
 
         private void LayoutName()
         {
-            const float editSize = 38;
+            float editSize = _mobileProfile ? 48 : 38;
             const float gap = 5;
-            bool compact = _lastSize.x < _lastSize.y * 1.05f;
+            bool compact = _mobileProfile || _lastSize.x < _lastSize.y * 1.05f;
             float x = compact ? 127 : 16;
             float width = _identity.rect.width - x - 12;
             if (width <= editSize + gap) return;
@@ -331,7 +393,7 @@ namespace AlgoVenture.Features.WorldMap
             float left = x + (width - nameWidth - editSize - gap) / 2;
             float top = compact ? 13 : 304;
             Box(_name.rectTransform, left, top, nameWidth, 54);
-            Box((RectTransform)_edit.transform, left + nameWidth + gap, top + 8, editSize, editSize);
+            Box((RectTransform)_edit.transform, left + nameWidth + gap, top + (54 - editSize) / 2, editSize, editSize);
         }
 
         private void LayoutProgress(bool compact, float width)
@@ -364,7 +426,7 @@ namespace AlgoVenture.Features.WorldMap
             Box(_nextState.rectTransform, titleX, 8, width - actionWidth - titleX - 20, 21);
             Box(_nextTitle.rectTransform, titleX, 28, width - actionWidth - titleX - 20, 37);
             _nextTitle.fontSize = compact ? 17 : 20;
-            Box((RectTransform)_next.transform, width - actionWidth - 10, 13, actionWidth, 46);
+            Box((RectTransform)_next.transform, width - actionWidth - 10, _mobileProfile ? 11 : 13, actionWidth, _mobileProfile ? 50 : 46);
         }
 
         private void LayoutBadges(bool compact, float width)
@@ -539,8 +601,10 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Notice(string text, bool error = false)
         {
+            bool visibilityChanged = string.IsNullOrEmpty(_notice.text) != string.IsNullOrEmpty(text);
             _notice.text = text;
             _notice.color = error ? new Color32(143, 39, 61, 255) : Ink;
+            if (visibilityChanged && _mobileProfile && isActiveAndEnabled) Layout();
         }
 
         private void OnDestroy()

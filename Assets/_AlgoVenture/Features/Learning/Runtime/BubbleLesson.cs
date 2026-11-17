@@ -8,6 +8,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
+using DeviceApplication = UnityEngine.Device.Application;
+using DeviceScreen = UnityEngine.Device.Screen;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
@@ -26,6 +28,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<string, AudioClip> _sounds = new Dictionary<string, AudioClip>();
         private readonly Image[] _tiles = new Image[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
+        private readonly TextMeshProUGUI[] _slotLabels = new TextMeshProUGUI[8];
         private readonly Image[] _levelMarks = new Image[3];
         private ApplicationServices _services;
         private BubbleLessonView _view;
@@ -46,6 +49,8 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _lastSize;
         private float _lastCanvasScale;
         private float _width, _height, _tile, _pitch, _boardWidth;
+        private bool _touchChallenge, _wrappedBoard;
+        private float _rowPitch;
         private int _cursor, _speedIndex, _level, _clockSeconds;
         private int? _demoTargetLevel;
         private string _resultAttemptId;
@@ -307,7 +312,8 @@ namespace AlgoVenture.Features.Learning
         private void Update()
         {
             if (_view == null) return;
-            if (_lastSize != _host.rect.size || _lastCanvasScale != _canvas.scaleFactor) Layout();
+            if (_lastSize != _host.rect.size || _lastCanvasScale != _canvas.scaleFactor ||
+                _touchChallenge != (!_demo && DeviceApplication.isMobilePlatform)) Layout();
             if (Paused || _waitingForChallenge) return;
             float delta = Time.unscaledDeltaTime;
             if (_demo)
@@ -334,6 +340,14 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             _lastCanvasScale = _canvas.scaleFactor;
             var (width, scale, compact) = MeasureBubbleStage(_lastSize, _lastCanvasScale);
+            _touchChallenge = !_demo && DeviceApplication.isMobilePlatform;
+            if (_touchChallenge)
+            {
+                float density = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
+                scale = density / _lastCanvasScale;
+                width = _lastSize.x / scale;
+                compact = width < 480;
+            }
             _width = width;
             _height = _lastSize.y / scale;
             Center(_view.Stage, 0, 0, _width, _height);
@@ -349,8 +363,10 @@ namespace AlgoVenture.Features.Learning
                 _title.fontSize = compact || _height < 620 ? 23 : 32;
                 Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button - 2);
             }
-            else
+            else if (!_touchChallenge)
                 _view.LayoutChallengeHeader(_lastSize, _lastCanvasScale, _title, _back, _restart, _gear, _levelMarks, _clock, _instruction);
+            float boardTop = _touchChallenge
+                ? _view.LayoutTouchChallengeHeader(_title, _back, _restart, _gear, _levelMarks, _clock, _instruction) : 0;
             Box(_narration.rectTransform, margin, top + button + (compact ? 30 : 18), _width - margin * 2, compact ? 53 : 48);
             _narration.fontSize = NarrationSize(compact, _height);
             _narration.gameObject.SetActive(_demo);
@@ -363,11 +379,28 @@ namespace AlgoVenture.Features.Learning
                 _levelMarks[i].gameObject.SetActive(!_demo);
 
             int count = _items.Count;
-            _tile = TileSize(_width, _height, count, compact, _demo, out float gap);
+            bool wrapped = _touchChallenge && (count == 8 || count * 56 + 16 > _width);
+            if (_wrappedBoard != wrapped)
+                _instruction.text = wrapped ? WrappedArrayInstruction : ChallengeInstruction;
+            _wrappedBoard = wrapped;
+            int columns = _wrappedBoard ? 4 : count;
+            float gap;
+            if (_touchChallenge)
+            {
+                gap = 8;
+                float rowRoom = (_height - boardTop - 12 - (_wrappedBoard ? 42 : 0)) / (_wrappedBoard ? 2 : 1);
+                _tile = Mathf.Clamp(Mathf.Min((_width - 24 - (columns - 1) * gap) / Mathf.Max(1, columns),
+                    rowRoom * 96 / 104), 48, 68);
+            }
+            else _tile = TileSize(_width, _height, count, compact, _demo, out gap);
             _pitch = _tile + gap;
-            _boardWidth = Mathf.Max(0, count * _pitch - gap);
+            _boardWidth = Mathf.Max(0, columns * _pitch - gap);
             float tileHeight = _tile * 104 / 96;
+            _rowPitch = tileHeight + 22;
+            float boardHeight = tileHeight + (_wrappedBoard ? _rowPitch : 0);
             float boardCenter = _height / 2;
+            if (_touchChallenge)
+                boardCenter = Mathf.Max(boardTop + boardHeight / 2 + (_wrappedBoard ? 20 : 0), (boardTop + _height) / 2);
             float boardScale = 1;
             if (_demo)
             {
@@ -379,8 +412,9 @@ namespace AlgoVenture.Features.Learning
                 boardScale = Mathf.Min(1, (floor - ceiling) / (above + below));
                 boardCenter = Mathf.Clamp(_height * (compact ? .542f : .525f), ceiling + above * boardScale, floor - below * boardScale);
             }
-            Center(_board, 0, _height / 2 - boardCenter, _boardWidth, tileHeight);
+            Center(_board, 0, _height / 2 - boardCenter, _boardWidth, boardHeight);
             _board.localScale = Vector3.one * boardScale;
+            LayoutSlotLabels();
             CancelDrag();
             _footer.gameObject.SetActive(_demo);
             if (_demo) _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
@@ -389,6 +423,25 @@ namespace AlgoVenture.Features.Learning
             if (_demo) RenderDemo();
         }
 
+        private Vector2 SlotPosition(int slot)
+        {
+            return _wrappedBoard ? ArraySlotPoint(slot, 4, _pitch, -_rowPitch) : new Vector2(slot * _pitch, 0);
+        }
+
+        private void LayoutSlotLabels()
+        {
+            for (int i = 0; i < _slotLabels.Length; i++)
+            {
+                if (_touchChallenge && i < _items.Count && !_slotLabels[i])
+                    _slotLabels[i] = _view.Text(_board, "Index " + i, i.ToString(), 13, true);
+                if (!_slotLabels[i]) continue;
+                bool visible = _touchChallenge && i < _items.Count;
+                _slotLabels[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                Vector2 slot = SlotPosition(i);
+                Box(_slotLabels[i].rectTransform, slot.x, -slot.y - 19, _tile, 18);
+            }
+        }
 
 
         private void RenderTiles()
@@ -418,7 +471,8 @@ namespace AlgoVenture.Features.Learning
                 number.text = item.Value.ToString();
                 number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);
                 number.rectTransform.offsetMin = new Vector2(0, _tile * .08f);
-                PlaceTile(tile, slot * _pitch, 0);
+                Vector2 position = SlotPosition(slot);
+                PlaceTile(tile, position.x, position.y);
             }
             if (_movingA >= 0) AnimateFlight(_flight);
         }
@@ -569,8 +623,8 @@ namespace AlgoVenture.Features.Learning
             Vector2 point = Pointer(input);
             PlaceTile(_ghost, point.x - _tile / 2, point.y + _tile * 104 / 192);
             int slot = Target(point);
-            bool overTile = slot >= 0 && point.y <= 0 && point.y >= -_board.rect.height &&
-                Mathf.Abs(point.x - slot * _pitch - _tile / 2) <= _tile / 2;
+            bool overTile = slot >= 0 && (_wrappedBoard || (point.y <= 0 && point.y >= -_board.rect.height &&
+                Mathf.Abs(point.x - slot * _pitch - _tile / 2) <= _tile / 2));
             int dropSlot = overTile ? slot : -1;
             if (dropSlot == _dropSlot) return;
             _dropSlot = dropSlot;
@@ -602,6 +656,17 @@ namespace AlgoVenture.Features.Learning
 
         private int Target(Vector2 point)
         {
+            if (_wrappedBoard)
+            {
+                float tileHeight = _tile * 104 / 96;
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    Vector2 slot = SlotPosition(i);
+                    if (point.x >= slot.x && point.x <= slot.x + _tile &&
+                        point.y <= slot.y && point.y >= slot.y - tileHeight) return i;
+                }
+                return -1;
+            }
             if (point.x < 0 || point.x > _boardWidth || point.y > 60 || point.y < -_board.rect.height - 60) return -1;
             return Mathf.Clamp(Mathf.RoundToInt((point.x - _tile / 2) / _pitch), 0, _items.Count - 1);
         }
@@ -655,6 +720,18 @@ namespace AlgoVenture.Features.Learning
             ArraySwapPath.Sample(progress, Mathf.Abs(_to - _from), _tile, _board.rect.height, _height,
                 out float eased, out float arc, out float scale);
             float direction = _to > _from ? 1 : -1;
+            if (_wrappedBoard)
+            {
+                Vector2 from = SlotPosition(_from), to = SlotPosition(_to);
+                Vector2 normal = new Vector2(from.y - to.y, to.x - from.x).normalized;
+                float clearance = from.y == to.y ? 19 : Mathf.Min(19, (_width - _boardWidth) / 2 - 2);
+                Vector2 offset = normal * Mathf.Min(arc, clearance);
+                Vector2 a = Vector2.Lerp(from, to, eased) + offset;
+                Vector2 b = Vector2.Lerp(to, from, eased) - offset;
+                PlaceTile(_tiles[_movingA], a.x, a.y, scale);
+                PlaceTile(_tiles[_movingB], b.x, b.y, scale);
+                return;
+            }
             PlaceTile(_tiles[_movingA], Mathf.Lerp(_from, _to, eased) * _pitch, arc * direction, scale);
             PlaceTile(_tiles[_movingB], Mathf.Lerp(_to, _from, eased) * _pitch, -arc * direction, scale);
         }

@@ -3,6 +3,8 @@ using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using DeviceApplication = UnityEngine.Device.Application;
+using DeviceScreen = UnityEngine.Device.Screen;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
@@ -11,6 +13,7 @@ namespace AlgoVenture.Features.Learning
     {
         private readonly Image[] _tiles = new Image[8], _levels = new Image[3];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
+        private readonly TextMeshProUGUI[] _indexLabels = new TextMeshProUGUI[8];
         private readonly Button[] _tileButtons = new Button[8];
         private RectTransform _board, _guide, _footer, _settings;
         private LessonResultView _result;
@@ -21,12 +24,18 @@ namespace AlgoVenture.Features.Learning
         private SortGuideArrow _arrow;
         private Sprite _happy, _encouraging;
         private float _width, _height, _tile, _tileHeight, _pitch, _row, _boardWidth, _centerOffset;
+        private Canvas _canvas;
+        private bool _touchChallenge;
+        private int _columns;
+        private float _rowPitch, _canvasScale, _deviceDpi;
+        private Vector2 _arrayOrigin, _tempPoint;
 
         private void Build(ApplicationServices services, Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _happy = foxHappy;
             _encouraging = foxEncouraging;
             var stage = _view.Stage;
+            _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _title = _view.Text(stage, "Title", "Insertion Sort", 32, true);
             _title.color = Color.black;
             _back = _view.Action(stage, "Back to map", null, "icon-back", back);
@@ -130,6 +139,19 @@ namespace AlgoVenture.Features.Learning
         {
             _lastSize = ((RectTransform)transform).rect.size;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
+            bool touchChallenge = !_demo && DeviceApplication.isMobilePlatform;
+            if (_touchChallenge && !touchChallenge)
+            {
+                _instruction.text = ChallengeInstruction;
+                _title.textWrappingMode = TextWrappingModes.Normal;
+            }
+            _touchChallenge = touchChallenge;
+            if (_touchChallenge)
+            {
+                LayoutTouchChallenge();
+                FinishLayout();
+                return;
+            }
             bool compact = _lastSize.x / _lastSize.y < .9f;
             _width = compact ? 390 : Mathf.Clamp(_lastSize.x, 840, 1440);
             float scale = Mathf.Min(_lastSize.x / _width, _lastSize.y / (compact ? 565 : 480));
@@ -184,6 +206,62 @@ namespace AlgoVenture.Features.Learning
                 RenderDemoControls();
             }
             else _guide.gameObject.SetActive(false);
+            FinishLayout();
+        }
+
+        private void LayoutTouchChallenge()
+        {
+            _canvasScale = _canvas.scaleFactor;
+            _deviceDpi = DeviceScreen.dpi;
+            float scale = (_deviceDpi > 0 ? _deviceDpi / 160f : 1) / _canvasScale;
+            _width = _lastSize.x / scale;
+            _height = _lastSize.y / scale;
+            Center(_view.Stage, 0, 0, _width, _height);
+            _view.Stage.localScale = Vector3.one * scale;
+            float headerBottom = _view.LayoutTouchChallengeHeader(_title, _back, _restart, _gear, _levels, _clock, _instruction);
+            _narration.gameObject.SetActive(false);
+            _clock.gameObject.SetActive(true);
+            _instruction.gameObject.SetActive(true);
+            _footer.gameObject.SetActive(false);
+            _guide.gameObject.SetActive(false);
+            RenderLevels();
+            _lastSecond = -1;
+            RenderClock();
+
+            const float margin = 12, gap = 8, labelHeight = 20, trayGap = 20;
+            bool sideTray = _height < 440 && _width >= 440;
+            int count = _state.Items.Count;
+            float availableWidth = _width - 2 * margin;
+            float oneRowWidth = count * (48 + gap) - gap + (sideTray ? 48 + trayGap : 0);
+            bool wrap = count > 4 && (count == 8 || oneRowWidth > availableWidth);
+            _columns = wrap ? 4 : count;
+            int rows = wrap ? 2 : 1;
+            int horizontalTiles = _columns + (sideTray ? 1 : 0);
+            float maxTileWidth = (availableWidth - (_columns - 1) * gap - (sideTray ? trayGap : 0)) / horizontalTiles;
+            int verticalTiles = rows + (sideTray ? 0 : 1);
+            const float rowGap = 22;
+            float verticalSpacing = labelHeight + (rows - 1) * rowGap + (sideTray ? 0 : labelHeight + trayGap);
+            float maxTileHeight = (_height - headerBottom - margin - verticalSpacing) / verticalTiles;
+            _tile = Mathf.Clamp(Mathf.Min(maxTileWidth, maxTileHeight * 96 / 104), 48, 68);
+            _tileHeight = _tile * 104 / 96;
+            _pitch = _tile + gap;
+            _rowPitch = _tileHeight + rowGap;
+            float arrayWidth = _columns * _pitch - gap;
+            float arrayHeight = (rows - 1) * _rowPitch + _tileHeight;
+            _boardWidth = arrayWidth + (sideTray ? _tile + trayGap : 0);
+            float boardHeight = labelHeight + arrayHeight + (sideTray ? 0 : labelHeight + _tileHeight + trayGap);
+            float boardTop = headerBottom + Mathf.Max(0, (_height - headerBottom - margin - boardHeight) / 2);
+            _arrayOrigin = sideTray ? new Vector2(_tile + trayGap, labelHeight) : new Vector2(0, boardHeight - arrayHeight);
+            _tempPoint = sideTray ? new Vector2(0, labelHeight + (arrayHeight - _tileHeight) / 2) : new Vector2((_boardWidth - _tile) / 2, labelHeight);
+            Box(_board, (_width - _boardWidth) / 2, boardTop, _boardWidth, boardHeight);
+            _board.localScale = Vector3.one;
+            _centerOffset = (_height - arrayHeight) / 2 - boardTop - _arrayOrigin.y;
+            _instruction.text = wrap ? WrappedArrayInstruction : ChallengeInstruction;
+            ClearDrag();
+        }
+
+        private void FinishLayout()
+        {
             if (_motion >= 0) CompleteMotion();
             else RenderBoard();
             _result.Layout();
@@ -194,8 +272,11 @@ namespace AlgoVenture.Features.Learning
             if (position != InsertionSort.Temp)
             {
                 float offset = _centerProgress < 0 ? 0 : Mathf.SmoothStep(0, _centerOffset, _centerProgress / CenterTime);
+                if (_touchChallenge)
+                    return _arrayOrigin + ArraySlotPoint(position, _columns, _pitch, _rowPitch) + new Vector2(0, offset);
                 return new Vector2(position * _pitch, _row + offset);
             }
+            if (_touchChallenge) return _tempPoint;
             return new Vector2(_demo ? _state.Cursor * _pitch : (_boardWidth - _tile) / 2, 0);
         }
 
@@ -211,9 +292,20 @@ namespace AlgoVenture.Features.Learning
             _tempText.text = _demo ? "Số đang xét" : "Ô tạm";
             var tempPoint = TilePoint(InsertionSort.Temp);
             PositionTile(_temp.rectTransform, tempPoint);
-            Box(_tempText.rectTransform, tempPoint.x - 22, -24, _tile + 44, 22);
+            Box(_tempText.rectTransform, tempPoint.x - 22, tempPoint.y - 24, _tile + 44, 22);
             _hole.gameObject.SetActive(holding);
             if (holding) PositionTile(_hole.rectTransform, TilePoint(_state.Hole));
+            for (int i = 0; i < _indexLabels.Length; i++)
+            {
+                bool visible = _touchChallenge && i < _state.Items.Count;
+                if (visible && !_indexLabels[i])
+                    _indexLabels[i] = _view.Text(_board, "Index " + i, i.ToString(), 13, true);
+                if (!_indexLabels[i]) continue;
+                _indexLabels[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                Vector2 slotPoint = TilePoint(i);
+                Box(_indexLabels[i].rectTransform, slotPoint.x, slotPoint.y - 19, _tile, 18);
+            }
             Transform focus = _drag >= 0 ? _ghost.transform : null;
             bool showGreen = !_state.Finished || Centered;
             float progress = Mathf.Clamp01(_motion / MoveTime);

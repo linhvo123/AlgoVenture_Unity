@@ -81,8 +81,22 @@ namespace AlgoVenture.Features.Learning
             {
                 var rect = _cards[_round.TargetIndex].Root;
                 float w = _compact ? 140 : 184;
-                Box(_rememberBadge.rectTransform, rect.anchoredPosition.x + (rect.rect.width * rect.localScale.x - w) / 2,
-                    -rect.anchoredPosition.y + rect.rect.height * rect.localScale.y + 9, w, RememberHeight);
+                float h = RememberHeight;
+                float y = -rect.anchoredPosition.y + rect.rect.height * rect.localScale.y + 9;
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                {
+                    const float padding = 9;
+                    string caption = AlgoVenture.UI.GameLanguage.Text(_rememberLabel.text);
+                    w = Mathf.Min(_width - 16, Mathf.Max(w, _rememberLabel.GetPreferredValues(caption).x + 2 * padding));
+                    h = Mathf.Max(h, _rememberLabel.GetPreferredValues(caption, w - 2 * padding, float.PositiveInfinity).y + 2 * padding);
+                    _rememberLabel.margin = new Vector4(padding, 0, padding, 0);
+                    _rememberBadge.pixelsPerUnitMultiplier = _rememberBadge.sprite.rect.height / (h * _rememberBadge.pixelsPerUnit);
+                    if (y + h > _height - 8) y = Mathf.Max(8, -rect.anchoredPosition.y - h - 9);
+                }
+                else _rememberLabel.margin = Vector4.zero;
+                float x = rect.anchoredPosition.x + (rect.rect.width * rect.localScale.x - w) / 2;
+                if (UnityEngine.Device.Application.isMobilePlatform) x = Mathf.Clamp(x, 8, _width - w - 8);
+                Box(_rememberBadge.rectTransform, x, y, w, h);
             }
         }
 

@@ -74,6 +74,7 @@ namespace AlgoVenture.Features.Learning
             _width = _ui.Stage.rect.width;
             _height = _ui.Stage.rect.height;
             bool narrow = _width <= 650, shortScreen = _height <= 500;
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
             _result.Layout();
             float header;
             for (int i = 0; i < _levels.Length; i++)
@@ -86,17 +87,18 @@ namespace AlgoVenture.Features.Learning
             _footer.gameObject.SetActive(demo);
             if (demo)
             {
-                header = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear);
+                header = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear, touchControls: true);
                 float captionWidth = Mathf.Min(900, _width - 28);
                 Box(_notice.rectTransform, (_width - captionWidth) / 2, header + 5, captionWidth, shortScreen ? 40 : narrow ? 62 : 56);
                 _notice.fontSize = narrow || shortScreen ? 14 : 18;
-                _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
-                if ((_lesson.IsTraversal && ShortLandscape) || (_lesson.IsDijkstra && _height <= 410 && _width >= 440))
+                if (touch) _ui.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+                else _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+                if (!touch && ((_lesson.IsTraversal && ShortLandscape) || (_lesson.IsDijkstra && _height <= 410 && _width >= 440)))
                     LayoutCompactDemoControls();
             }
             else
                 header = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
-                    _levels, _clock, _notice).InstructionBottom;
+                    _levels, _clock, _notice, touchControls: true).InstructionBottom;
             LayoutBoard(demo, narrow, shortScreen, header);
         }
 

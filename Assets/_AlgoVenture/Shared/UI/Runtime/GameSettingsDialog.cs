@@ -4,6 +4,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using DeviceApplication = UnityEngine.Device.Application;
+using DeviceScreen = UnityEngine.Device.Screen;
 using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.UI
@@ -16,12 +18,16 @@ namespace AlgoVenture.UI
         private Canvas _rootCanvas;
         private RectTransform _panelBounds;
         private ReferenceStage _panelStage;
-        private Slider _volume;
-        private TMP_Text _percent;
+        private TMP_Text _title, _quitTitle, _quitMessage;
+        private Button _closeButton, _soundButton, _confirmQuitButton;
+        private SettingsVolumeSlider _volume;
+        private SettingsLanguageButtons _language;
         private GameObject _muteSlash;
         private CanvasGroup _settingsContent;
         private GameObject _quitConfirmation;
         private Button _quitButton, _cancelQuitButton;
+        private Rect _mobileBounds;
+        private float _mobileScale;
 
         public RectTransform RectTransform => (RectTransform)transform;
         public bool IsOpen => gameObject.activeSelf;
@@ -67,27 +73,24 @@ namespace AlgoVenture.UI
             plate.sprite = Resources.Load<Sprite>("Settings/Map_Settings_Panel");
             plate.raycastTarget = false;
 
-            Box(Text(panel, heading, "Settings", 26).rectTransform, 80, 25, 360, 44);
-            var exitPanel = IconButton(panel, "Close", Pale, "Settings/Map_Icon_Settings_Close", 22, close);
-            Box((RectTransform)exitPanel.transform, 448, 25, 42, 42);
-
-            var sound = IconButton(panel, "Sound", Gold, "Settings/Map_Icon_Settings_SoundOn", 30, ToggleSound);
-            Box((RectTransform)sound.transform, 30, 112, 56, 56);
-            var slash = Surface(sound.transform, "Mute slash", Gold, radius: 3);
+            _title = Text(panel, heading, "Settings", 26);
+            _closeButton = IconButton(panel, "Close", Pale, "Settings/Map_Icon_Settings_Close", 22, close);
+            _soundButton = IconButton(panel, "Sound", Gold, "Settings/Map_Icon_Settings_SoundOn", 30, ToggleSound);
+            var slash = Surface(_soundButton.transform, "Mute slash", Gold, radius: 3);
             Center(slash.rectTransform, 36, 7);
             slash.rectTransform.localRotation = Quaternion.Euler(0, 0, -45);
             Fill(Surface(slash.transform, "Stroke", Ink, radius: 2).rectTransform, 2);
             _muteSlash = slash.gameObject;
-            (_volume, _percent) = SettingsVolumeSlider.Add(panel, (RectTransform)sound.transform, heading, body, _services.Audio);
+            _volume = SettingsVolumeSlider.Add(panel, heading, body, _services.Audio);
 
-            SettingsLanguageButtons.Add(panel, heading);
+            _language = SettingsLanguageButtons.Add(panel, heading);
 #if !UNITY_WEBGL || UNITY_EDITOR
             _settingsContent = panel.gameObject.AddComponent<CanvasGroup>();
             _quitButton = LabelButton(panel, heading, "Quit game", "Quit game", new Color32(255, 226, 232, 255),
                 OpenQuitConfirmation);
-            Box((RectTransform)_quitButton.transform, 158, 267, 204, 46);
             BuildQuitConfirmation(stage, heading, body);
 #endif
+            LayoutDesktop();
         }
 
         private void BuildQuitConfirmation(RectTransform stage, TMP_FontAsset heading, TMP_FontAsset body)
@@ -95,21 +98,17 @@ namespace AlgoVenture.UI
             var border = Outline(stage, "QuitConfirmation", Lilac, Ink, 3, radius: 20, highlight: 3);
             Depth(border, Ink, 5);
             var card = border.rectTransform;
-            Center(card, 424, 196);
             _quitConfirmation = card.gameObject;
-            Box(Text(card, heading, "Quit game", 25).rectTransform, 24, 19, 376, 38);
-            var message = Text(card, body, "Are you sure you want to quit AlgoVenture?", 18);
-            message.textWrappingMode = TextWrappingModes.Normal;
-            Box(message.rectTransform, 24, 62, 376, 52);
+            _quitTitle = Text(card, heading, "Quit game", 25);
+            _quitMessage = Text(card, body, "Are you sure you want to quit AlgoVenture?", 18);
+            _quitMessage.textWrappingMode = TextWrappingModes.Normal;
 
             _cancelQuitButton = LabelButton(card, heading, "Cancel", "Cancel", Pale, CancelQuit);
-            Box((RectTransform)_cancelQuitButton.transform, 24, 125, 182, 46);
-            var confirm = LabelButton(card, heading, "ConfirmQuit", "Quit game", new Color32(194, 49, 72, 255),
+            _confirmQuitButton = LabelButton(card, heading, "ConfirmQuit", "Quit game", new Color32(194, 49, 72, 255),
                 QuitGame);
-            confirm.GetComponentInChildren<TMP_Text>().color = Color.white;
-            Box((RectTransform)confirm.transform, 218, 125, 182, 46);
-            _cancelQuitButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = confirm };
-            confirm.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = _cancelQuitButton };
+            _confirmQuitButton.GetComponentInChildren<TMP_Text>().color = Color.white;
+            _cancelQuitButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = _confirmQuitButton };
+            _confirmQuitButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = _cancelQuitButton };
             _quitConfirmation.SetActive(false);
         }
 
@@ -137,15 +136,107 @@ namespace AlgoVenture.UI
         private void OnEnable()
         {
             transform.SetAsLastSibling();
-            MatchMapPanelScale();
+            RefreshLayout();
             if (_quitConfirmation) SetQuitConfirmationVisible(false);
             EventSystem.current?.SetSelectedGameObject(null);
             _muteSlash.SetActive(!_services.Audio.Enabled);
-            _volume.SetValueWithoutNotify(Mathf.RoundToInt(_services.Audio.Volume * 100));
-            _percent.text = $"{_volume.value:0}%";
+            _volume.Slider.SetValueWithoutNotify(Mathf.RoundToInt(_services.Audio.Volume * 100));
+            _volume.Percent.text = $"{_volume.Slider.value:0}%";
         }
 
-        private void LateUpdate() => MatchMapPanelScale();
+        private void LateUpdate() => RefreshLayout();
+
+        private void RefreshLayout()
+        {
+            if (!_rootCanvas) return;
+            if (DeviceApplication.isMobilePlatform && LayoutMobile()) return;
+            if (!_panelStage.enabled)
+            {
+                LayoutDesktop();
+                _panelStage.enabled = true;
+            }
+            MatchMapPanelScale();
+        }
+
+        private void LayoutDesktop()
+        {
+            _title.fontSize = 26;
+            Box(_title.rectTransform, 80, 25, 360, 44);
+            Box((RectTransform)_closeButton.transform, 448, 25, 42, 42);
+            Box((RectTransform)_soundButton.transform, 30, 112, 56, 56);
+            _volume.Layout(110, 112, 380, 56, false);
+            _language.Layout(30, 199, 460, false);
+            if (!_quitButton) return;
+            Box((RectTransform)_quitButton.transform, 158, 267, 204, 46);
+            _quitButton.GetComponentInChildren<TMP_Text>().fontSize = 17;
+            LayoutQuitConfirmation(424, false);
+        }
+
+        private bool LayoutMobile()
+        {
+            var stage = (RectTransform)_panelStage.transform;
+            // The overlay can belong to the map, a lesson, or a scaled nested stage.
+            var camera = _rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _rootCanvas.worldCamera;
+            Rect overlay = RectTransform.rect;
+            Vector2 overlayMin = RectTransformUtility.WorldToScreenPoint(camera, RectTransform.TransformPoint(overlay.min));
+            Vector2 overlayMax = RectTransformUtility.WorldToScreenPoint(camera, RectTransform.TransformPoint(overlay.max));
+            Rect safe = DeviceScreen.safeArea;
+            Vector2 min = Vector2.Max(overlayMin, safe.min);
+            Vector2 max = Vector2.Min(overlayMax, safe.max);
+            var bounds = new Rect(min, max - min);
+            if (bounds.width <= 0 || bounds.height <= 0 || overlay.width <= 0) return false;
+
+            float density = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
+            float scale = density * overlay.width / (overlayMax.x - overlayMin.x);
+            if (!float.IsFinite(scale) || scale <= 0) return false;
+            if (!_panelStage.enabled && bounds == _mobileBounds && Mathf.Approximately(scale, _mobileScale)) return true;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_panelBounds, bounds.center, camera, out Vector2 center))
+                return false;
+
+            _mobileBounds = bounds;
+            _mobileScale = scale;
+            _panelStage.enabled = false;
+            float availableWidth = bounds.width / density - 16;
+            float availableHeight = bounds.height / density - 16;
+            bool landscape = availableWidth >= 444 && bounds.width > bounds.height;
+            float width = Mathf.Clamp(availableWidth, 280, landscape ? 540 : 420);
+            float height = landscape ? (_quitButton ? 220 : 166) : (_quitButton ? 304 : 246);
+            float fit = Mathf.Min(1, availableWidth / width, availableHeight / height);
+            Center(stage, width, height);
+            stage.anchoredPosition = center - _panelBounds.rect.center;
+            stage.localScale = Vector3.one * (scale * Mathf.Max(.01f, fit));
+
+            const float inset = 16, hit = 50, gap = 12;
+            _title.fontSize = 24;
+            Box(_title.rectTransform, inset + hit + gap, 12, width - 2 * (inset + hit + gap), hit);
+            Box((RectTransform)_closeButton.transform, width - inset - hit, 12, hit, hit);
+
+            float column = landscape ? (width - 2 * inset - 20) / 2 : width - 2 * inset;
+            Box((RectTransform)_soundButton.transform, inset, 97, hit, hit);
+            _volume.Layout(inset + hit + gap, 97, column - hit - gap, hit, true);
+            _language.Layout(landscape ? width - inset - column : inset, landscape ? 72 : 156, column, true);
+            if (_quitButton)
+            {
+                Box((RectTransform)_quitButton.transform, (width - 180) / 2, landscape ? 158 : 238, 180, hit);
+                _quitButton.GetComponentInChildren<TMP_Text>().fontSize = 18;
+                LayoutQuitConfirmation(Mathf.Min(width - 12, 424), true);
+            }
+            return true;
+        }
+
+        private void LayoutQuitConfirmation(float width, bool mobile)
+        {
+            var card = (RectTransform)_quitConfirmation.transform;
+            Center(card, width, 196);
+            const float inset = 24, gap = 12;
+            float inner = width - 2 * inset;
+            Box(_quitTitle.rectTransform, inset, 19, inner, 38);
+            Box(_quitMessage.rectTransform, inset, 62, inner, 52);
+            float buttonWidth = (inner - gap) / 2;
+            float height = mobile ? 50 : 46;
+            Box((RectTransform)_cancelQuitButton.transform, inset, 125, buttonWidth, height);
+            Box((RectTransform)_confirmQuitButton.transform, inset + buttonWidth + gap, 125, buttonWidth, height);
+        }
 
         private void MatchMapPanelScale()
         {

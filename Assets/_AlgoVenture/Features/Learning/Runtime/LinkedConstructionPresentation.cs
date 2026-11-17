@@ -166,6 +166,12 @@ namespace AlgoVenture.Features.Learning
             _portrait = _size.x / _size.y < .95f;
             _width = _portrait ? 390 : Mathf.Clamp(_size.x, 800, 1440);
             float scale = Mathf.Min(_size.x / _width, _size.y / (_portrait ? 620 : 460));
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
+            if (touch)
+            {
+                scale = TouchStageScale(GetComponentInParent<Canvas>().rootCanvas.scaleFactor);
+                _width = _size.x / scale;
+            }
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
@@ -187,7 +193,22 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _tags.Length; i++)
                 Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
                     levelTop + 87, tagWidth, tagWidth * 1.2f);
-            _ui.LayoutDemoFooter(_footer, _portrait, _position, _track, _prev, _play, _next, _speedButton);
+            if (touch)
+            {
+                if (_demo)
+                {
+                    _ui.LayoutWebDemoHeader(_title, _back, _replay, _gear, touchControls: true);
+                    _ui.LayoutTouchDemoFooter(_footer, null, null, _position, _track, _prev, _play, _next, _speedButton);
+                }
+                else
+                {
+                    float bottom = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
+                    for (int i = 0; i < _tags.Length; i++)
+                        Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
+                            bottom + 6, tagWidth, tagWidth * 1.2f);
+                }
+            }
+            else _ui.LayoutDemoFooter(_footer, _portrait, _position, _track, _prev, _play, _next, _speedButton);
             _result.Layout();
             Render();
         }

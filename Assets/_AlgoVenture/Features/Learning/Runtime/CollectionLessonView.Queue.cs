@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
         private void LayoutQueue(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)
         {
             bool lowDemo = demo && _height < 450;
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
             float gap = narrow ? (_size == 4 ? 10 : 6) : shortScreen ? (_size == 4 ? 16 : 6) : 18;
             float trayPadding = narrow ? 22 : shortScreen ? 34 : 40;
             const float rimOverhang = 20;
@@ -20,14 +21,23 @@ namespace AlgoVenture.Features.Learning
             float railOffset = shortScreen ? 8 : 12;
             float actionOffset = lowDemo ? 14 : shortScreen ? 18 : 47;
             float actionHeight = lowDemo ? 44 : ActionHeight;
+            if (touch && shortScreen)
+            {
+                rowGap = 18;
+                tubePadding = 12;
+                actionOffset = 10;
+                actionHeight = 44;
+            }
             const float labelRoom = 18;
             // Fit the full card outside each mouth during an enqueue or dequeue.
             float widthLimit = (_width - 16 - trayPadding - rimOverhang - gap * (_size - 1)) / (_size + 2.16f);
             float fixedHeight = labelRoom + tubePadding + rowGap + actionOffset + actionHeight;
+            if (touch && (!demo || lowDemo)) fixedHeight -= actionOffset + actionHeight;
             float heightLimit = (boardBottom - boardTop - fixedHeight) / 2;
             float cardLimit = shortScreen ? (_size == 4 ? 34 : 38) :
                 narrow ? Mathf.Clamp(_width * .095f, 28, 50) : _size == 4 ? 64 : 68;
             _tile = Mathf.Min(cardLimit * _boardScale, Mathf.Min(widthLimit, heightLimit));
+            if (touch) _tile = Mathf.Max(12, _tile);
             _pitch = _tile + gap;
             _tubeX = _width / 2;
             float railWidth = (_size - 1) * _pitch + _tile + trayPadding;
@@ -44,7 +54,9 @@ namespace AlgoVenture.Features.Learning
             _railY = tubeBottom + rowGap + _tile;
             Box(_rail.rectTransform, _tubeX - railWidth / 2, _railY + railOffset, railWidth, 3 * _boardScale);
             Box(_trayLabel.rectTransform, _tubeX - 80, tubeBottom + (rowGap - 18) / 2, 160, 18);
-            LayoutActions(_tubeX, _railY + actionOffset, Mathf.Min(260 * _boardScale, _width - 32),
+            float actionX = touch && lowDemo ? _width - 66 : _tubeX;
+            float actionY = touch && lowDemo ? boardTop : _railY + actionOffset;
+            LayoutActions(actionX, actionY, Mathf.Min(260 * _boardScale, _width - 32),
                 Mathf.Min(460 * _boardScale, _width - (demo ? 56 : 32)), actionHeight, narrow || shortScreen);
 
             _top.fontSize = _bottom.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;

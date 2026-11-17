@@ -130,7 +130,9 @@ namespace AlgoVenture.Features.Learning
         private void Update()
         {
             if (_items == null) return;
-            if (_lastSize != ((RectTransform)transform).rect.size) Layout();
+            if (_lastSize != ((RectTransform)transform).rect.size ||
+                _touchLayout != UnityEngine.Device.Application.isMobilePlatform ||
+                (_touchLayout && (_canvasScale != _canvas.scaleFactor || _deviceDpi != UnityEngine.Device.Screen.dpi))) Layout();
             if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (_settings.gameObject.activeSelf) HideSettings();
@@ -247,7 +249,7 @@ namespace AlgoVenture.Features.Learning
             _drag = id;
             _dragPointer = input.pointerId;
             _wrong = -1;
-            _grabOffset = new Vector2(slot * _pitch + _tile / 2, _tileHeight / 2) -
+            _grabOffset = SlotPosition(slot) + new Vector2(_tile / 2, _tileHeight / 2) -
                 Pointer(input.pressPosition, input.pressEventCamera);
             _ghost.sprite = _tiles[id].sprite;
             _ghostNumber.text = _numbers[id].text;
@@ -282,11 +284,21 @@ namespace AlgoVenture.Features.Learning
         private Vector2 Pointer(Vector2 position, Camera camera)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_board, position, camera, out var point);
-            return new Vector2(point.x + _boardWidth / 2, _tileHeight / 2 - point.y);
+            return new Vector2(point.x + _boardWidth / 2, _board.rect.height / 2 - point.y);
         }
 
         private int Target(Vector2 point)
         {
+            if (_wrappedBoard)
+            {
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    Vector2 slot = SlotPosition(i);
+                    if (point.x >= slot.x && point.x <= slot.x + _tile &&
+                        point.y >= slot.y && point.y <= slot.y + _tileHeight) return i;
+                }
+                return -1;
+            }
             if (point.x < 0 || point.x > _boardWidth || point.y < 0 || point.y > _tileHeight) return -1;
             int index = Mathf.FloorToInt(point.x / _pitch);
             return index < _items.Count && point.x - index * _pitch <= _tile ? index : -1;
@@ -363,6 +375,18 @@ namespace AlgoVenture.Features.Learning
                 : Mathf.Clamp01(_flight / FlightDuration);
             ArraySwapPath.Sample(progress, Mathf.Abs(_to - _from), _tile, _tileHeight, _flightStageHeight,
                 out float horizontal, out float arc, out float scale);
+            if (_wrappedBoard)
+            {
+                Vector2 from = SlotPosition(_from), to = SlotPosition(_to);
+                Vector2 normal = new Vector2(from.y - to.y, to.x - from.x).normalized;
+                float clearance = from.y == to.y ? 19 : Mathf.Min(19, (_width - _boardWidth) / 2 - 2);
+                Vector2 offset = normal * Mathf.Min(arc, clearance);
+                Vector2 a = Vector2.Lerp(from, to, horizontal) - offset;
+                Vector2 b = Vector2.Lerp(to, from, horizontal) + offset;
+                PlaceTile(_tiles[_movingA], a.x, a.y, scale);
+                PlaceTile(_tiles[_movingB], b.x, b.y, scale);
+                return;
+            }
             float direction = _to > _from ? 1 : -1;
             PlaceTile(_tiles[_movingA], Mathf.Lerp(_from, _to, horizontal) * _pitch, -arc * direction, scale);
             PlaceTile(_tiles[_movingB], Mathf.Lerp(_to, _from, horizontal) * _pitch, arc * direction, scale);

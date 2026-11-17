@@ -25,9 +25,31 @@ namespace AlgoVenture.Features.WorldMap
         private bool _english;
         private int _closingTopic=-1;
         private float _reveal=1f;
+        private float _mobileHeader;
+        private Vector4[] _togglePadding;
         internal const float PortraitTopicWidth = 116;
         private int VisibleTopic => expandedTopic >= 0 ? expandedTopic : _closingTopic;
         public bool Portrait => stage && stage.rect.width<700;
+
+        internal void SetMobileHeader(float height)
+        {
+            if (_mobileHeader == height) return;
+            if ((height > 0) != (_mobileHeader > 0))
+            {
+                if (height > 0) _togglePadding = new Vector4[topics.Length];
+                for (int i = 0; i < topics.Length; i++)
+                {
+                    var graphic = topics[i].Find("Toggle")?.GetComponent<Graphic>();
+                    if (!graphic) continue;
+                    if (height > 0) _togglePadding[i] = graphic.raycastPadding;
+                    graphic.raycastPadding = height > 0 ? Vector4.one * -15 : _togglePadding[i];
+                }
+                if (height == 0) _togglePadding = null;
+            }
+            _mobileHeader = height;
+            _size = new Vector2(-1, -1);
+            Refresh();
+        }
         private void OnEnable()
         {
             _size=new Vector2(-1,-1);Refresh();
@@ -125,7 +147,7 @@ namespace AlgoVenture.Features.WorldMap
             bool changedSelection = _expanded != visibleTopic;
             _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;_english=english;
             bool portrait=Portrait;
-            float header=portrait?230:100;
+            float header = _mobileHeader > 0 ? _mobileHeader : portrait ? 230 : 100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
             content.anchorMin=new Vector2(0,1);content.anchorMax=Vector2.one;content.pivot=new Vector2(.5f,1);content.localScale=Vector3.one;
             const int upperArrayRows = 2, lowerBranchRows = 5;

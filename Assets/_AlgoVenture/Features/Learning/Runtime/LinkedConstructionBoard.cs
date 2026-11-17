@@ -25,11 +25,13 @@ namespace AlgoVenture.Features.Learning
             bool scattered = _demo ? DemoStep == ConstructionDemoStep.Storage && (_portrait || _height > 550) : _round.Stage == 3;
             float top = _demo ? 153 : _round.Explore ? 186 : (_portrait ? 241 : 273);
             float bottom = _demo ? _height - 171 : _height - 22;
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
+            if (touch && _demo) bottom = -_footer.anchoredPosition.y - 6;
             float room = Mathf.Max(130, bottom - top);
             float gap = _portrait ? 22 : _width >= 1150 ? 48 : 26;
             float scatterScale = Mathf.Min(1, room / (_portrait ? 485 : 384));
             float scatterTop = top + (_portrait ? Mathf.Max(26, (room - 440 * scatterScale) / 2 + 14) : 0);
-            Vector2 scatterOrigin = new Vector2(_portrait ? (390 - 390 * scatterScale) / 2 : _width / 2 - 285 * scatterScale,
+            Vector2 scatterOrigin = new Vector2(_portrait ? ((touch ? _width : 390) - 390 * scatterScale) / 2 : _width / 2 - 285 * scatterScale,
                 scatterTop);
             if (scattered)
                 _nodeWidth = (_portrait ? 60 : 102) * scatterScale;

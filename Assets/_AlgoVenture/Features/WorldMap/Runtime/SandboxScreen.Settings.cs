@@ -69,7 +69,8 @@ namespace AlgoVenture.Features.WorldMap
             var window = SandboxShape.Outline(_modal, "Thiết lập Sandbox", new Color32(239, 237, 255, 255), Ink, 3, radius: 24);
             Depth(window, Ink, 6); _window = window.rectTransform; Box(_window, (sw - w) / 2, (sh - h) / 2, w, h);
             var title = Text(_window, _heading, "Thiết lập Sandbox", narrow ? 22 : 28, TextAlignmentOptions.Left); Box(title.rectTransform, pad, 14, w - 100, 50);
-            var close = Icon(_window, "Hủy thiết lập", "close", CancelSettings); Box((RectTransform)close.transform, w - pad - 46, 15, 46, 46);
+            float closeSize = _touchLayout ? TouchTarget : 46;
+            var close = Icon(_window, "Hủy thiết lập", "close", CancelSettings); Box((RectTransform)close.transform, w - pad - closeSize, 15, closeSize, closeSize);
             var viewport = Rect(_window, "Settings scroll viewport"); Box(viewport, pad, 78, w - 2 * pad - 12, h - 182);
             viewport.gameObject.AddComponent<Image>().color = Color.clear;
             viewport.gameObject.AddComponent<RectMask2D>();
@@ -82,45 +83,53 @@ namespace AlgoVenture.Features.WorldMap
             }
             Heading("Chế độ");
             string[] modes = { "explore", "compare", "challenge" }, names = { "Thử nghiệm", "So sánh", "Thử thách" };
-            float modeW = narrow ? (contentWidth - 16) / 3 : 180;
+            bool stackPickers = _touchLayout && contentWidth < 480;
+            float modeW = stackPickers ? contentWidth : narrow ? (contentWidth - 16) / 3 : 180;
             for (int i = 0; i < modes.Length; i++) {
                 string mode = modes[i]; var button = Button(_settingsContent, names[i], names[i], () => { _draftMode = mode; LayoutSettings(true); }, _draftMode == mode);
-                Box((RectTransform)button.transform, i * (modeW + 8), y, modeW, narrow ? 56 : 54);
+                Box((RectTransform)button.transform, stackPickers ? 0 : i * (modeW + 8), stackPickers ? y + i * 64 : y, modeW, narrow ? 56 : 54);
             }
-            y += 76; Heading("Cấu trúc dữ liệu");
-            int columns = narrow ? 3 : 6; float groupW = Mathf.Min(154, (contentWidth - 8 * (columns - 1)) / columns);
+            y += stackPickers ? 192 : 76; Heading("Cấu trúc dữ liệu");
+            int columns = stackPickers ? 2 : narrow ? 3 : 6;
+            float groupW = Mathf.Min(154, (contentWidth - 8 * (columns - 1)) / columns);
+            float groupStride = _touchLayout ? 56 : 51;
             for (int i = 0; i < SandboxModel.Groups.Length; i++) {
                 string group = SandboxModel.Groups[i]; string name = SandboxModel.GroupNames[i];
                 var button = Button(_settingsContent, name, name, () => SelectGroup(group), _draftGroup == group);
                 var icon = ProfileUi.Art(button.transform, "Topic icon", group); Box(icon.rectTransform, 7, 9, 23, 23);
                 Label(button).rectTransform.offsetMin = new Vector2(31, 6);
-                Box((RectTransform)button.transform, i % columns * (groupW + 8), y + i / columns * 51, groupW, 44);
+                if (_touchLayout) Label(button).textWrappingMode = TextWrappingModes.Normal;
+                Box((RectTransform)button.transform, i % columns * (groupW + 8), y + i / columns * groupStride, groupW, _touchLayout ? TouchTarget : 44);
             }
-            y += (narrow ? 114 : 63); Heading("Thuật toán");
+            y += _touchLayout ? Mathf.CeilToInt((float)SandboxModel.Groups.Length / columns) * groupStride + 12 : narrow ? 114 : 63;
+            Heading("Thuật toán");
             var algorithms = SandboxModel.Algorithms.Where(a => a.Group == _draftGroup).ToArray();
             bool compare = _draftMode == "compare";
-            float pickerW = compare ? (contentWidth - 14) / 2 : contentWidth;
-            int algoCols = narrow ? (compare ? 1 : 2) : compare ? 2 : Mathf.Min(4, algorithms.Length);
-            float algoW = (pickerW - (algoCols - 1) * 8) / algoCols, row = 48;
+            bool stackComparison = compare && stackPickers;
+            float pickerW = compare && !stackComparison ? (contentWidth - 14) / 2 : contentWidth;
+            int algoCols = stackPickers ? 1 : narrow ? (compare ? 1 : 2) : compare ? 2 : Mathf.Min(4, algorithms.Length);
+            float algoW = (pickerW - (algoCols - 1) * 8) / algoCols, row = _touchLayout ? 56 : 48;
             if (compare) y += 24;
             for (int p = 0; p < (compare ? 2 : 1); p++) {
                 bool right = p == 1;
                 var options = right ? algorithms.Where(a => a.InputKey == DraftInputKey).ToArray() : algorithms;
-                float pickerX = p * (pickerW + 14);
+                float pickerX = stackComparison ? 0 : p * (pickerW + 14);
+                float pickerY = stackComparison && right ? y + algorithms.Length * row + 32 : y;
                 if (compare) {
                     var caption = Text(_settingsContent, _body, right ? "Thuật toán B" : "Thuật toán A", 14, TextAlignmentOptions.Left);
-                    Box(caption.rectTransform, pickerX, y - 26, pickerW, 23);
+                    Box(caption.rectTransform, pickerX, pickerY - 26, pickerW, 23);
                 }
                 for (int i = 0; i < options.Length; i++) {
                     var algo = options[i]; string name = narrow ? algo.Name.Replace("Linked List ", "").Replace(" Sort", "") : algo.Name;
                     var button = Button(_settingsContent, algo.Name + (compare ? right ? " B" : " A" : ""), name,
                         () => SelectAlgorithm(algo, right), (right ? _draftOther : _draftAlgorithm) == algo.Id);
                     Label(button).fontSizeMax = narrow ? 15 : 16;
-                    if (algo.InputKey != algo.Group) Label(button).textWrappingMode = TextWrappingModes.Normal;
-                    Box((RectTransform)button.transform, pickerX + i % algoCols * (algoW + 8), y + i / algoCols * row, algoW, row - 5);
+                    if (_touchLayout || algo.InputKey != algo.Group) Label(button).textWrappingMode = TextWrappingModes.Normal;
+                    Box((RectTransform)button.transform, pickerX + i % algoCols * (algoW + 8), pickerY + i / algoCols * row, algoW, row - 5);
                 }
+                if (stackComparison && right) y = pickerY + options.Length * row + 12;
             }
-            y += Mathf.CeilToInt((float)algorithms.Length / algoCols) * row + 12;
+            if (!stackComparison) y += Mathf.CeilToInt((float)algorithms.Length / algoCols) * row + 12;
             if (_draftMode != "challenge") {
                 string inputKey = DraftInputKey;
                 Heading(compare ? "Dữ liệu chung cho hai thuật toán" : "Dữ liệu đầu vào");
@@ -133,9 +142,9 @@ namespace AlgoVenture.Features.WorldMap
                 var presets = Presets(); int presetCols = narrow ? 2 : 4; float presetW = (contentWidth - 8 * (presetCols - 1)) / presetCols;
                 for (int i = 0; i < presets.Length; i++) {
                     var preset = presets[i]; var button = Button(_settingsContent, preset.Name, preset.Name, () => _draftField.text = preset.Value(), false);
-                    Box((RectTransform)button.transform, i % presetCols * (presetW + 8), y + i / presetCols * 50, presetW, 44);
+                    Box((RectTransform)button.transform, i % presetCols * (presetW + 8), y + i / presetCols * (_touchLayout ? 56 : 50), presetW, _touchLayout ? TouchTarget : 44);
                 }
-                y += (narrow ? 100 : 50);
+                y += _touchLayout ? Mathf.CeilToInt((float)presets.Length / presetCols) * 56 : narrow ? 100 : 50;
             }
             Box(_settingsContent, 0, 0, contentWidth, Mathf.Max(viewport.rect.height, y + 10));
             if (_settingsContent.rect.height > viewport.rect.height) {

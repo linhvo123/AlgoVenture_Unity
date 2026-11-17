@@ -20,6 +20,7 @@ namespace AlgoVenture.Features.Learning
         private TextMeshProUGUI _title, _clock, _objective, _narration, _middle, _relation;
         private TextMeshProUGUI _stats, _complexity, _position;
         private Image _hand, _guide, _track, _fill, _ghost, _rememberBadge;
+        private TMP_Text _rememberLabel;
         private TextMeshProUGUI _ghostLabel;
         private readonly Image[] _levels = new Image[3];
         private readonly SearchCard[] _cards = new SearchCard[MaxCards];
@@ -132,8 +133,8 @@ namespace AlgoVenture.Features.Learning
             _hand.preserveAspect = true;
             _rememberBadge = Art(_board, "Khung ghi nhớ", ArtSprite("remember-pill"));
             _rememberBadge.type = Image.Type.Sliced;
-            var rememberLabel = Text(_rememberBadge.transform, "Ghi nhớ lá này", "Ghi nhớ lá này", 17, true);
-            Stretch(rememberLabel.rectTransform);
+            _rememberLabel = Text(_rememberBadge.transform, "Ghi nhớ lá này", "Ghi nhớ lá này", 17, true);
+            Stretch(_rememberLabel.rectTransform);
             _ghost = Art(stage, "Biên đang kéo", _badge);
             _ghostLabel = Text(_ghost.transform, "Label", size: 16, bold: true);
             Stretch(_ghostLabel.rectTransform);

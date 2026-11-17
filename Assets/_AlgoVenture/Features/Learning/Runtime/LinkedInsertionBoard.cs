@@ -147,6 +147,8 @@ namespace AlgoVenture.Features.Learning
             float top = IsDeletion ? DeletionBoardTop
                 : _portrait ? (_demo ? 155 : supply ? 220 : 155) : _demo ? 145 : 138;
             float bottom = IsDeletion ? BinBottom - BinSize - 16 : _height - (_demo ? 169 : 18);
+            if (UnityEngine.Device.Application.isMobilePlatform && _demo)
+                bottom = Mathf.Min(IsDeletion ? bottom : _height, -_footer.anchoredPosition.y - 6);
             float reserve = supply && SideSupply && !_portrait ? 96 : 0;
             float fit = Mathf.Min(_portrait ? .61f : .975f, Mathf.Min((_width - (_portrait ? 12 : 64) - reserve) / _boardWidth,
                 (bottom - top) / _boardHeight));

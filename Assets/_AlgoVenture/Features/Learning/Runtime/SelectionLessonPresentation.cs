@@ -3,6 +3,8 @@ using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using DeviceApplication = UnityEngine.Device.Application;
+using DeviceScreen = UnityEngine.Device.Screen;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
@@ -14,6 +16,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _tiles = new Image[8], _outlines = new Image[8];
         private readonly Button[] _tileButtons = new Button[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
+        private readonly TextMeshProUGUI[] _slotLabels = new TextMeshProUGUI[8];
         private readonly Image[] _levelMarks = new Image[3];
         private RectTransform _board, _guide, _footer, _settings;
         private LessonResultView _result;
@@ -23,12 +26,16 @@ namespace AlgoVenture.Features.Learning
         private SortGuideArrow _compare, _swapTop, _swapBottom;
         private Sprite _happy, _encouraging;
         private float _width, _height, _tile, _tileHeight, _pitch, _boardWidth, _flightStageHeight;
+        private bool _touchLayout, _wrappedBoard, _touchShortDemo;
+        private float _rowPitch, _canvasScale, _deviceDpi;
+        private Canvas _canvas;
 
         private void Build(Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _happy = foxHappy;
             _encouraging = foxEncouraging;
             var stage = _view.Stage;
+            _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _title = _view.Text(stage, "Title", "Selection Sort", 32, true);
             _title.color = Color.black;
             _back = _view.Action(stage, "Back to map", null, "icon-back", () =>
@@ -136,6 +143,16 @@ namespace AlgoVenture.Features.Learning
         {
             _lastSize = ((RectTransform)transform).rect.size;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
+            _canvasScale = _canvas.scaleFactor;
+            _deviceDpi = DeviceScreen.dpi;
+            _touchLayout = DeviceApplication.isMobilePlatform;
+            if (_touchLayout)
+            {
+                LayoutTouch();
+                CompleteLayout();
+                return;
+            }
+            _touchShortDemo = false;
             bool portrait = _lastSize.x / _lastSize.y < .9f;
             _width = portrait ? 390 : Mathf.Clamp(Screen.width, 840, 1440);
             float minHeight = _demo ? (portrait ? 560 : 420) : (portrait ? 565 : 410);
@@ -168,11 +185,111 @@ namespace AlgoVenture.Features.Learning
             RenderLevelMarks();
 
             LayoutBoard(portrait, top + button);
+            ShowSlotLabels(false);
             _footer.gameObject.SetActive(_demo);
             if (_demo) _view.LayoutDemoFooter(_footer, portrait, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
+            CompleteLayout();
+        }
+
+        private void CompleteLayout()
+        {
             _result.Layout();
             RenderBoard();
             if (_demo) RenderDemo();
+        }
+
+        private void LayoutTouch()
+        {
+            float unitsToPixels = _deviceDpi > 0 ? _deviceDpi / 160f : 1;
+            float scale = unitsToPixels / _canvasScale;
+            _width = _lastSize.x / scale;
+            _height = _lastSize.y / scale;
+            Center(_view.Stage, 0, 0, _width, _height);
+            _view.Stage.localScale = Vector3.one * scale;
+            _narration.gameObject.SetActive(_demo);
+            _clock.gameObject.SetActive(!_demo);
+            _instruction.gameObject.SetActive(!_demo);
+            _footer.gameObject.SetActive(_demo);
+            _touchShortDemo = _demo && _height < 440 && _width >= 440;
+
+            float boardTop;
+            float boardBottom = _height - 12;
+            if (_demo)
+            {
+                const float edge = 8, touch = 56;
+                Box(RectOf(_back), edge, edge, touch, touch);
+                Box(RectOf(_gear), _width - edge - touch, edge, touch, touch);
+                _restart.gameObject.SetActive(false);
+                _title.fontSize = 23;
+                Box(_title.rectTransform, 72, edge, _width - 144, touch);
+                _narration.fontSize = 16;
+                Box(_narration.rectTransform, edge, 68, _width - 2 * edge, 40);
+                boardTop = _touchShortDemo ? 162 : 240;
+                if (_touchShortDemo) LayoutTouchDemoFooter();
+                else _view.LayoutDemoFooter(_footer, _width < 480, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
+                boardBottom = -_footer.anchoredPosition.y - (_touchShortDemo ? (_height < 340 ? 5 : 34) : 78);
+            }
+            else
+            {
+                boardTop = _view.LayoutTouchChallengeHeader(_title, _back, _restart, _gear, _levelMarks, _clock, _instruction);
+            }
+
+            _clockSeconds = -1;
+            RenderClock();
+            RenderLevelMarks();
+            int count = _items.Count;
+            bool wrapped = !_demo && (count == 8 || count * 56 + 16 > _width);
+            int columns = wrapped ? 4 : count;
+            float rowRoom = (boardBottom - boardTop - (wrapped ? 42 : 0)) / (wrapped ? 2 : 1);
+            _tile = Mathf.Clamp(Mathf.Min((_width - 24 - (columns - 1) * 8) / columns, rowRoom * 96 / 104),
+                _demo ? 32 : 48, 68);
+            _tileHeight = _tile * 104 / 96;
+            _pitch = _tile + 8;
+            _rowPitch = _tileHeight + 22;
+            _boardWidth = columns * _pitch - 8;
+            float boardHeight = _tileHeight + (wrapped ? _rowPitch : 0);
+            float middle = (boardTop + boardBottom + (wrapped ? 20 : 0)) / 2;
+            Center(_board, 0, _height / 2 - middle, _boardWidth, boardHeight);
+            _board.localScale = Vector3.one;
+            _flightStageHeight = 2 * Mathf.Min(middle, _height - middle);
+            ShowSlotLabels(wrapped);
+            ClearDrag();
+        }
+
+        private void LayoutTouchDemoFooter()
+        {
+            float width = Mathf.Min(_width - 16, 640);
+            Box(_footer, (_width - width) / 2, _height - 79, width, 71);
+            LayoutDemoSummary(_steps, _complexity, width, true, 17);
+            Box(RectOf(_previous), 0, 21, 48, 48);
+            Box(RectOf(_play), 56, 21, 114, 48);
+            Label(_play).fontSize = 16;
+            Box(RectOf(_next), 178, 21, 48, 48);
+            Box(_position.rectTransform, 234, 21, 56, 48);
+            Box(_track.rectTransform, 294, 39, width - 354, 12);
+            Box(RectOf(_speed), width - 48, 21, 48, 48);
+            Label(_speed).fontSize = 16;
+        }
+
+        private Vector2 SlotPosition(int slot) =>
+            _wrappedBoard ? ArraySlotPoint(slot, 4, _pitch, _rowPitch) : new Vector2(slot * _pitch, 0);
+
+        private void ShowSlotLabels(bool wrapped)
+        {
+            if (_wrappedBoard != wrapped)
+                _instruction.text = wrapped ? WrappedArrayInstruction : ChallengeInstruction;
+            _wrappedBoard = wrapped;
+            for (int i = 0; i < _slotLabels.Length; i++)
+            {
+                bool visible = _touchLayout && !_demo && i < _items.Count;
+                if (visible && !_slotLabels[i])
+                    _slotLabels[i] = _view.Text(_board, "Index " + i, i.ToString(), 13, true);
+                if (!_slotLabels[i]) continue;
+                _slotLabels[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                Vector2 position = SlotPosition(i);
+                Box(_slotLabels[i].rectTransform, position.x, position.y - 19, _tile, 18);
+            }
         }
 
         private void LayoutBoard(bool portrait, float headerBottom)
@@ -225,7 +342,8 @@ namespace AlgoVenture.Features.Learning
                 number.text = item.Value.ToString();
                 number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);
                 number.rectTransform.offsetMin = new Vector2(0, _tile * .08f);
-                PlaceTile(tile, slot * _pitch, 0);
+                Vector2 position = SlotPosition(slot);
+                PlaceTile(tile, position.x, position.y);
 
                 if (!_demo && _drag < 0 && !moving && slot >= _model.SettledCount &&
                     item.Id == _hover && item.Id != _wrong)
@@ -283,22 +401,23 @@ namespace AlgoVenture.Features.Learning
             float center = (left + right) * _pitch / 2 + _tile / 2;
             float width = (right - left) * _pitch + 16;
             float arc = SwapGuideHeight;
-            const float compareHeight = 72;
+            float compareHeight = _touchShortDemo ? 20 : 72;
             float badgeW = _width <= 390 ? 65 : 92;
             float badgeH = GuideBadgeHeight;
             _relation.fontSize = _width <= 390 ? 17 : 24;
-            float badgeGap = swapping ? arc + 28 : CompareBadgeGap;
+            float badgeGap = _touchShortDemo ? (swapping ? 27 : 32) : swapping ? arc + 28 : CompareBadgeGap;
+            float swapGap = _touchShortDemo ? 4 : SwapGuideGap;
             Box(_badge.rectTransform, center - badgeW / 2, -badgeGap - badgeH, badgeW, badgeH);
             Box(_compare.rectTransform, center - width / 2, -compareHeight - 12, width, compareHeight);
-            Box(_swapTop.rectTransform, center - width / 2, -arc - SwapGuideGap, width, arc);
-            Center(_swapBottom.rectTransform, center - _boardWidth / 2, -_tileHeight / 2 - arc / 2 - SwapGuideGap, width, arc);
+            Box(_swapTop.rectTransform, center - width / 2, -arc - swapGap, width, arc);
+            Center(_swapBottom.rectTransform, center - _boardWidth / 2, -_tileHeight / 2 - arc / 2 - swapGap, width, arc);
             _compare.gameObject.SetActive(!swapping);
             _swapTop.gameObject.SetActive(swapping);
-            _swapBottom.gameObject.SetActive(swapping);
+            _swapBottom.gameObject.SetActive(swapping && (!_touchShortDemo || _height >= 340));
         }
 
-        private float GuideBadgeHeight => _width <= 390 ? 34 : 46;
-        private float SwapGuideHeight => Mathf.Clamp(_tile * .55f, 42, 64);
+        private float GuideBadgeHeight => _touchShortDemo ? 22 : _width <= 390 ? 34 : 46;
+        private float SwapGuideHeight => _touchShortDemo ? 22 : Mathf.Clamp(_tile * .55f, 42, 64);
 
         private void RenderClock()
         {

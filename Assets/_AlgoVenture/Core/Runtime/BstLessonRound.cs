@@ -49,7 +49,6 @@ namespace AlgoVenture.Core
         };
         public override string Objective => _lesson switch
         {
-            TreeLessonKind.Insert => $"Thêm {Target} · {_task + 1}/{_targets.Length}",
             TreeLessonKind.Delete => $"Xóa {Target} · {(DeletionCase == 0 ? "Nút lá" : DeletionCase == 1 ? "Nút có một con" : "Nút có hai con")}",
             _ => Title
         };

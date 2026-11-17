@@ -116,7 +116,9 @@ namespace AlgoVenture.Features.Learning
         private void Update()
         {
             if (_state == null) return;
-            if (_lastSize != ((RectTransform)transform).rect.size) Layout();
+            if (_lastSize != ((RectTransform)transform).rect.size ||
+                _touchChallenge != (!_demo && UnityEngine.Device.Application.isMobilePlatform) ||
+                (_touchChallenge && (_canvasScale != _canvas.scaleFactor || _deviceDpi != UnityEngine.Device.Screen.dpi))) Layout();
             if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (_settings.gameObject.activeSelf) HideSettings();
