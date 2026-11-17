@@ -9,6 +9,10 @@ namespace AlgoVenture.Core
 
     public sealed class QuickSort
     {
+        public string OrderDirection { get; }
+        private QuickLane[] OrderedLanes => SortDirection.IsDescending(OrderDirection)
+            ? new[] { QuickLane.Large, QuickLane.Equal, QuickLane.Small }
+            : new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large };
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         private readonly List<(int Start, int Count)> _pending = new();
@@ -40,10 +44,11 @@ namespace AlgoVenture.Core
             _ => QuickLane.Equal
         };
 
-        public QuickSort(IReadOnlyList<int> values)
+        public QuickSort(IReadOnlyList<int> values, string order = SortDirection.Ascending)
         {
             if (values == null || values.Count < 2 || values.Count > 8 || values.Any(value => value < -99 || value > 99))
                 throw new ArgumentException("Cần 2–8 số nguyên từ −99 đến 99.", nameof(values));
+            OrderDirection = order;
             _items = values.Select((value, id) => new BubbleItem(id, value)).ToArray();
             _order = Enumerable.Range(0, values.Count).ToArray();
             _fixed = new bool[values.Count];
@@ -54,6 +59,7 @@ namespace AlgoVenture.Core
 
         private QuickSort(QuickSort source)
         {
+            OrderDirection = source.OrderDirection;
             _trace.Restore(source._trace);
             _items = source._items;
             _order = (int[])source._order.Clone();
@@ -103,21 +109,23 @@ namespace AlgoVenture.Core
         {
             if (!Ready) return false;
             _trace.Add("pivot", Pivot);
-            foreach (var lane in new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large })
+            foreach (var lane in OrderedLanes)
                 foreach (int id in Group(lane))
                     if (id != Pivot) _trace.Add(lane.ToString().ToLowerInvariant(), id);
             int position = Start;
-            foreach (var lane in new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large })
+            foreach (var lane in OrderedLanes)
                 foreach (int id in Group(lane))
                 {
                     _order[position++] = id;
                     _locations[id] = QuickLane.Source;
                     if (lane == QuickLane.Equal) _fixed[id] = true;
                 }
-            int middle = Start + Group(QuickLane.Small).Count;
+            var firstLane = OrderedLanes[0];
+            var lastLane = OrderedLanes[2];
+            int middle = Start + Group(firstLane).Count;
             _pending.Remove((Start, Count));
-            AddBranch(middle + Group(QuickLane.Equal).Count, Group(QuickLane.Large).Count);
-            AddBranch(Start, Group(QuickLane.Small).Count);
+            AddBranch(middle + Group(QuickLane.Equal).Count, Group(lastLane).Count);
+            AddBranch(Start, Group(firstLane).Count);
             for (int lane = 1; lane < _groups.Length; lane++) _groups[lane] = Array.Empty<int>();
             Pivot = -1;
             Partitions++;

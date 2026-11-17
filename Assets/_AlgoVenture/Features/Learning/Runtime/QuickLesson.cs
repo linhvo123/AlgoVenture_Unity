@@ -58,6 +58,7 @@ namespace AlgoVenture.Features.Learning
             Build(happy, encouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
@@ -88,10 +89,12 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
-            _telemetry.Begin("quick", level, 1, _challenge.AssignmentId, attempt, new { input },
+            _telemetry.Begin("quick", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _level = level;
-            _model = new QuickSort(input);
+            _model = new QuickSort(input, _challenge.SortOrder);
+            _title.text = _services.Progress.LessonName("quick", "Quick Sort") + " · " +
+                (SortDirection.IsDescending(_challenge.SortOrder) ? "Lớn đến nhỏ" : "Nhỏ đến lớn");
             _attempt = attempt;
             _demo = _playing = _timeout = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;

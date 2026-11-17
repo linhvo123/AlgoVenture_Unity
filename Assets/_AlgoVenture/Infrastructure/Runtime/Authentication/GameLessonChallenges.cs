@@ -16,7 +16,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var issued = await IssueSortChallengeAsync(lessonId, assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
-                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds };
+                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
             }
             if (lessonId is "linear" or "binary")
             {

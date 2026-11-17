@@ -196,9 +196,11 @@ namespace AlgoVenture.Features.Learning
             bool returning = _phase == Phase.Returning;
             bool showGroups = !centered;
             bool hasPivot = _model.Pivot >= 0;
-            int leftSlots = GroupSlots(QuickLane.Small);
+            var leftLane = SortDirection.IsDescending(_model.OrderDirection) ? QuickLane.Large : QuickLane.Small;
+            var rightLane = SortDirection.IsDescending(_model.OrderDirection) ? QuickLane.Small : QuickLane.Large;
+            int leftSlots = GroupSlots(leftLane);
             int pivotSlots = GroupSlots(QuickLane.Equal);
-            int rightSlots = GroupSlots(QuickLane.Large);
+            int rightSlots = GroupSlots(rightLane);
 
             _gap = _demo ? (_portrait ? 8 : 16) : (_portrait ? 6 : 10);
             int sourceColumns = _portrait && total > 5 ? (total + 1) / 2 : total;
@@ -232,19 +234,19 @@ namespace AlgoVenture.Features.Learning
             {
                 SetLane(QuickLane.Equal, _width / 2, groupY, pivotSlots, showGroups);
                 float sideY = groupY + RowsHeight(pivotSlots, 3) + laneGap + 30;
-                SetLane(QuickLane.Small, _width / 4, sideY, leftSlots, showGroups && hasPivot);
-                SetLane(QuickLane.Large, _width * .75f, sideY, rightSlots, showGroups && hasPivot);
+                SetLane(leftLane, _width / 4, sideY, leftSlots, showGroups && hasPivot);
+                SetLane(rightLane, _width * .75f, sideY, rightSlots, showGroups && hasPivot);
             }
             else if (!returning)
             {
-                float leftWidth = LaneWidth(QuickLane.Small, leftSlots);
+                float leftWidth = LaneWidth(leftLane, leftSlots);
                 float centerWidth = LaneWidth(QuickLane.Equal, pivotSlots);
-                float rightWidth = LaneWidth(QuickLane.Large, rightSlots);
+                float rightWidth = LaneWidth(rightLane, rightSlots);
                 float leftover = _width - 76 - leftWidth - centerWidth - rightWidth;
                 float x = 38 + leftover / 6;
-                SetLane(QuickLane.Small, x + leftWidth / 2, groupY, leftSlots, showGroups && hasPivot);
+                SetLane(leftLane, x + leftWidth / 2, groupY, leftSlots, showGroups && hasPivot);
                 SetLane(QuickLane.Equal, _width / 2 + (leftWidth - rightWidth) / 2, groupY, pivotSlots, showGroups);
-                SetLane(QuickLane.Large, _width - x - rightWidth / 2, groupY, rightSlots, showGroups && hasPivot);
+                SetLane(rightLane, _width - x - rightWidth / 2, groupY, rightSlots, showGroups && hasPivot);
             }
 
             if (!centered && !returning)

@@ -199,7 +199,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             var challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             int size = level == 0 ? 5 : level == 1 ? 7 : 8;
-            if (!Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
+            if (challenge.SortOrder is not (null or "ascending" or "descending") ||
+                !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Input == null || challenge.TimeLimitSeconds is < 10 or > 86400 || (assignmentId == null
                     ? challenge.Input.Length != size || challenge.Input.Distinct().Count() != size ||
                         (level.HasValue && challenge.Difficulty != BubbleNextAction.DifficultyKey(level.Value)) ||
@@ -327,7 +328,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
+                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                challenge.SortOrder is not (null or "ascending" or "descending"))
                 throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
             return challenge;
         }

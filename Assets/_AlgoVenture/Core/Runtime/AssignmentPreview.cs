@@ -16,6 +16,7 @@ namespace AlgoVenture.Core
 
     public sealed class PreviewLessonConfiguration
     {
+        public string SortOrder { get; set; }
         public int[] Input { get; set; }
         public string Difficulty { get; set; }
         public int? TimeLimitSeconds { get; set; }
@@ -43,7 +44,7 @@ namespace AlgoVenture.Core
                 Id = lessonId, Published = true, Name = rule.Name, Prerequisites = Array.Empty<string>(),
                 Difficulty = config?.Difficulty == "easy" ? "Easy" : config?.Difficulty == "medium" ? "Medium" : "Hard",
                 TimeLimit = config?.TimeLimitSeconds ?? rule.TimeLimit,
-                HintsAllowed = rule.HintsAllowed, StarThresholds = rule.StarThresholds
+                HintsAllowed = rule.HintsAllowed, StarThresholds = rule.StarThresholds, SortOrder = rule.SortOrder
             } });
             progress.SetSoundEnabled(original.Progress.SoundEnabled);
             var isolated = new ApplicationServices(progress, original.Navigation, new PreviewAuthentication(), original.Audio);

@@ -362,8 +362,10 @@ namespace AlgoVenture.Features.Learning
                     Box(RectOf(view.Split), (width - splitSize) / 2, splitTop, splitSize, splitSize);
             }
             _instruction.text = _model.Phase == MergePhase.Split
-                ? "Chia số xuống hai nhóm con. Giữ nguyên thứ tự."
-                : "Lấy số nhỏ hơn ở hai đầu nhóm, kéo lên ô trống đầu tiên.";
+                ? SortDirection.Instruction(_challenge.SortOrder) + " Chia số xuống hai nhóm con, giữ nguyên thứ tự."
+                : SortDirection.IsDescending(_challenge.SortOrder)
+                    ? "Xếp giảm dần: lấy số lớn hơn ở hai đầu nhóm, kéo lên ô trống đầu tiên."
+                    : "Xếp tăng dần: lấy số nhỏ hơn ở hai đầu nhóm, kéo lên ô trống đầu tiên.";
         }
 
         private void PlanDemo()

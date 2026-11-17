@@ -137,12 +137,13 @@ namespace AlgoVenture.Features.Learning
 
         private void Layout()
         {
+            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder);
             _lastSize = ((RectTransform)transform).rect.size;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             bool touchChallenge = !_demo && DeviceApplication.isMobilePlatform;
             if (_touchChallenge && !touchChallenge)
             {
-                _instruction.text = ChallengeInstruction;
+                _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder);
                 _title.textWrappingMode = TextWrappingModes.Normal;
             }
             _touchChallenge = touchChallenge;
@@ -256,7 +257,7 @@ namespace AlgoVenture.Features.Learning
             Box(_board, (_width - _boardWidth) / 2, boardTop, _boardWidth, boardHeight);
             _board.localScale = Vector3.one;
             _centerOffset = (_height - arrayHeight) / 2 - boardTop - _arrayOrigin.y;
-            _instruction.text = wrap ? WrappedArrayInstruction : ChallengeInstruction;
+            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder, wrap);
             ClearDrag();
         }
 

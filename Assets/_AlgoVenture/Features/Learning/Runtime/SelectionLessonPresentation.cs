@@ -276,8 +276,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowSlotLabels(bool wrapped)
         {
-            if (_wrappedBoard != wrapped)
-                _instruction.text = wrapped ? WrappedArrayInstruction : ChallengeInstruction;
+                _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder, wrapped);
             _wrappedBoard = wrapped;
             for (int i = 0; i < _slotLabels.Length; i++)
             {

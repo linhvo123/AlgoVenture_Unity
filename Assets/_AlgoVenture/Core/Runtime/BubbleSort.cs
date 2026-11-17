@@ -39,9 +39,10 @@ namespace AlgoVenture.Core
         }
     }
 
-    /// <summary>Stable, ascending Bubble Sort. Neither rendering nor time is part of the model.</summary>
+    /// <summary>Stable Bubble Sort with an explicit sort order. Neither rendering nor time is part of the model.</summary>
     public sealed class BubbleSort
     {
+        public string Order { get; }
         private readonly BubbleItem[] _items;
         private int _end;
         private bool _passFinished;
@@ -58,10 +59,11 @@ namespace AlgoVenture.Core
         public double Accuracy => Steps == 0 ? (Finished ? 1 : 0) : (double)Swaps / Steps;
         public int PassesCompared => Comparisons == 0 ? 0 : !Finished && !_passFinished && Pair == 0 ? Pass - 1 : Pass;
 
-        private BubbleSort(IReadOnlyList<int> input)
+        private BubbleSort(IReadOnlyList<int> input, string order = SortDirection.Ascending)
         {
             if (input == null || input.Count < 2 || input.Count > 8)
                 throw new ArgumentException("Cần từ 2 đến 8 số nguyên trong khoảng −99 đến 99.", nameof(input));
+            Order = order;
             _items = new BubbleItem[input.Count];
             for (int i = 0; i < input.Count; i++)
             {
@@ -72,9 +74,9 @@ namespace AlgoVenture.Core
             _end = _items.Length - 1;
         }
 
-        public static BubbleSort Challenge(IReadOnlyList<int> input)
+        public static BubbleSort Challenge(IReadOnlyList<int> input, string order = SortDirection.Ascending)
         {
-            var model = new BubbleSort(input);
+            var model = new BubbleSort(input, order);
             model.SkipOrderedPairs();
             return model;
         }
@@ -96,9 +98,9 @@ namespace AlgoVenture.Core
             return BubbleMoveResult.Correct;
         }
 
-        public static IReadOnlyList<BubbleStep> Demonstrate(IReadOnlyList<int> input)
+        public static IReadOnlyList<BubbleStep> Demonstrate(IReadOnlyList<int> input, string order = SortDirection.Ascending)
         {
-            var model = new BubbleSort(input);
+            var model = new BubbleSort(input, order);
             var steps = new List<BubbleStep>();
             void Add(BubbleStepKind kind, int pair = -1, int left = 0, int right = 0, int extraComparison = 0)
                 => steps.Add(new BubbleStep(kind, model, pair, left, right, model.Comparisons + extraComparison));
@@ -114,7 +116,7 @@ namespace AlgoVenture.Core
                 int pair = model.Pair, left = model._items[pair].Value, right = model._items[pair + 1].Value;
                 Add(BubbleStepKind.Compare, pair, left, right, 1);
                 Add(BubbleStepKind.Explain, pair, left, right, 1);
-                bool swap = left > right;
+                bool swap = SortDirection.Compare(left, right, model.Order) > 0;
                 model.Compare(swap);
                 Add(swap ? BubbleStepKind.Swap : BubbleStepKind.Keep, pair, left, right);
             }
@@ -129,7 +131,7 @@ namespace AlgoVenture.Core
             while (!Finished)
             {
                 if (_passFinished) NextPass();
-                if (_items[Pair].Value > _items[Pair + 1].Value) return;
+                if (SortDirection.Compare(_items[Pair].Value, _items[Pair + 1].Value, Order) > 0) return;
                 Compare(false);
             }
         }

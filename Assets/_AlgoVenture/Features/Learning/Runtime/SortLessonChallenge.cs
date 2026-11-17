@@ -9,6 +9,8 @@ namespace AlgoVenture.Features.Learning
         internal string AssignmentId { get; set; }
         internal int TimeLimit { get; private set; } = 300;
         internal int DefaultTimeLimit { get; set; } = 300;
+        internal string DefaultSortOrder { get; set; } = "random";
+        internal string SortOrder { get; private set; } = SortDirection.Ascending;
         internal bool ServerIssued { get; private set; }
         internal PreviewLessonConfiguration Preview { get; set; }
 
@@ -16,6 +18,7 @@ namespace AlgoVenture.Features.Learning
             Func<int, int[]> localInput, Action<int, int[], Guid> begin)
         {
             TimeLimit = DefaultTimeLimit;
+            SortOrder = SortDirection.Resolve(Preview?.SortOrder ?? DefaultSortOrder, UnityEngine.Random.Range(0, 2) == 0);
             if (Preview != null)
             {
                 ServerIssued = false;
@@ -27,7 +30,11 @@ namespace AlgoVenture.Features.Learning
                 level == 2 || AssignmentId != null, challenge =>
             {
                 ServerIssued = challenge != null;
-                if (ServerIssued) TimeLimit = challenge.TimeLimitSeconds;
+                if (ServerIssued)
+                {
+                    TimeLimit = challenge.TimeLimitSeconds;
+                    SortOrder = challenge.SortOrder ?? SortDirection.Ascending;
+                }
                 int issuedLevel = challenge == null ? level :
                     challenge.Difficulty == "easy" ? 0 : challenge.Difficulty == "medium" ? 1 : 2;
                 begin(issuedLevel, challenge?.Input ?? localInput(issuedLevel), challenge?.AttemptId ?? Guid.NewGuid());
