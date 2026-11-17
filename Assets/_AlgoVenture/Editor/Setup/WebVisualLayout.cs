@@ -259,8 +259,9 @@ namespace AlgoVenture.Editor
             ring.transform.localEulerAngles = new Vector3(0,0,12);
             Box(Art(art, "Island", "Entry_Island").transform, 5, 263, 510, 165);
             Box(Art(art, "PlanetBehind", form ? "Entry_Planet_Graph" : "Entry_Planet_Bubble").transform, 135, -48, 138, 138);
-            Transform fox = existingFox ? existingFox : Art(art,"Fox","Entry_Fox_Happy").transform;
-            fox.SetParent(art, false); SetArt(fox, "Entry_Fox_Happy"); Box(fox,115,12,285,310);
+            string foxSprite = form ? "Entry_Fox_Happy" : "Entry_Fox_Mascot";
+            Transform fox = existingFox ? existingFox : Art(art,"Fox",foxSprite).transform;
+            fox.SetParent(art, false); SetArt(fox, foxSprite); Box(fox,115,12,285,310);
             Box(Art(art, "PlanetLeft", form ? "Entry_Planet_Tree" : "Entry_Planet_Graph").transform, -10,225,138,138);
             Box(Art(art, "PlanetRight", form ? "Entry_Planet_Bubble" : "Entry_Planet_Tree").transform, 370,160,138,138);
             Box(Art(art, "SparkLarge", "Entry_Spark_Large").transform, 10,0,42,44);

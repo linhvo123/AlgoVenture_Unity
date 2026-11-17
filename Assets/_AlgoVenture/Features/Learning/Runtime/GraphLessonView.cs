@@ -64,7 +64,7 @@ namespace AlgoVenture.Features.Learning
             _settings = _ui.CreateSettings(services, () => Settings(false));
 
             _result = new LessonResultView(_ui, happy, encouraging, _lesson.Restart, _lesson.Advance, back,
-                companionOnSuccess: _lesson.IsBasics);
+                fitContent: true);
             HideResult();
         }
 
@@ -139,10 +139,11 @@ namespace AlgoVenture.Features.Learning
 
         internal void SetTitle(string title) => _title.text = title;
 
-        internal void ShowResult(string title, float elapsed, int stars, bool next, string note = null,
+        internal void ShowResult(string title, float elapsed, int stars, bool next, int? score, string note,
             params (string Label, string Value)[] stats)
         {
-            _result.Show(title, elapsed, stars, next, note: note, statistics: stats);
+            if (score is int points) _result.ShowScored(title, elapsed, points, stars, next, note, stats);
+            else _result.Show(title, elapsed, stars, next, note: note, statistics: stats);
             StageInput();
         }
 

@@ -188,7 +188,7 @@ namespace AlgoVenture.Editor
             Transform homePanel = Panel(home.transform, "HomeContent", false).transform;
             Image logo = Picture(homePanel, "Logo", Sprite("Entry_Logo_Mobile_Home"), 300);
             logo.preserveAspect = true;
-            Picture(homePanel, "Fox", Sprite("Entry_Fox_Happy"), 590).preserveAspect = true;
+            Picture(homePanel, "Fox", Sprite("Entry_Fox_Mascot"), 590).preserveAspect = true;
             Assign(flow, "play", Button(homePanel, "Play", "Chơi ngay", 140));
             Assign(flow, "loginButton", Button(homePanel, "Login", "Đăng nhập", 112, false));
             Assign(flow, "registerButton", Button(homePanel, "Register", "Đăng ký", 112, false));

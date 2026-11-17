@@ -81,6 +81,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<int, Vector2> _points = new();
         private readonly Dictionary<int, (Vector2 Point, CanvasGroup Art)> _supplyItems = new();
         private CanvasGroup _movingSource;
+        private bool _restoreRing;
         private int[] _visibleSlots = Array.Empty<int>();
         private float _width, _height, _nodeSize, _railY, _railSize, _railLeft, _railStep, _headerBottom, _footerTop;
         private float _hudBottom, _boardBottom;
@@ -238,8 +239,12 @@ namespace AlgoVenture.Features.Learning
                 _notice.fontSize = _narrow || _shortScreen ? 14 : 19;
             }
             else
+            {
+                bool bst = _lesson.Kind is TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete;
+                if (bst) _notice.textWrappingMode = TextWrappingModes.Normal;
                 (_headerBottom, _hudBottom) = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart,
-                    _gear, _levels, _clock, _notice);
+                    _gear, _levels, _clock, _notice, emphasizeInstruction: bst);
+            }
             for (int i = 0; i < _levels.Length; i++)
             {
                 _levels[i].gameObject.SetActive(!demo);
@@ -327,7 +332,8 @@ namespace AlgoVenture.Features.Learning
             }
             for (int i = _visibleSlots.Length; i < _nodePool.Count; i++) _nodePool[i].Face.gameObject.SetActive(false);
             for (int i = drawnEdges; i < _wirePool.Count; i++) _wirePool[i].gameObject.SetActive(false);
-            SetRing(_demo ? -1 : round.Cursor, new Color32(255, 240, 161, 255));
+            bool showCursor = !_demo && (!deletion || round.Nodes.ContainsKey(round.Cursor));
+            SetRing(showCursor ? round.Cursor : -1, new Color32(255, 240, 161, 255));
             _hand.gameObject.SetActive(false);
             _cueArrow.gameObject.SetActive(false);
             _comparisonCard.gameObject.SetActive(false);
@@ -909,13 +915,13 @@ namespace AlgoVenture.Features.Learning
         internal void DragToken(TreeLessonRound round, int item, bool supply, Vector2 point)
         {
             _supplyLineExpanded = !supply && OverSupply(point);
-            Vector2 size = MoveSource(item, supply);
+            Vector2 size = MoveSource(item, supply, !supply && _lesson.Kind == TreeLessonKind.Delete && item == round.Cursor);
             if (_supplyLineExpanded) point.y = Mathf.Min(point.y, _height - size.y / 2 - 4);
             Ghost(supply ? round.ItemText(item) : NodeText(round, item), point, size, Gold,
                 supply && round.Expected.Kind == TreeMoveKind.Label);
         }
 
-        private Vector2 MoveSource(int item, bool supply)
+        private Vector2 MoveSource(int item, bool supply, bool hideRing = false)
         {
             CanvasGroup source = null;
             if (supply)
@@ -930,6 +936,8 @@ namespace AlgoVenture.Features.Learning
                 RestoreSource();
                 _movingSource = source;
                 if (source) source.alpha = 0;
+                _restoreRing = source && hideRing && _ring.gameObject.activeSelf;
+                if (_restoreRing) _ring.gameObject.SetActive(false);
             }
             return source ? ((RectTransform)source.transform).rect.size : Vector2.one * _nodeSize;
         }
@@ -938,6 +946,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (_movingSource) _movingSource.alpha = 1;
             _movingSource = null;
+            if (_restoreRing) _ring.gameObject.SetActive(true);
+            _restoreRing = false;
         }
 
         internal void ClearGhost()
@@ -1066,7 +1076,8 @@ namespace AlgoVenture.Features.Learning
             }
             string label = fromSupply ? round.ItemText(item) : NodeText(round, item);
             bool isLabel = move.Kind == TreeMoveKind.Label;
-            Vector2 size = MoveSource(item, fromSupply);
+            Vector2 size = MoveSource(item, fromSupply,
+                !fromSupply && _lesson.Kind == TreeLessonKind.Delete && item == round.Cursor);
             if (accepted && move.Kind == TreeMoveKind.Place) size = Vector2.Lerp(size, Vector2.one * _nodeSize, eased);
             Vector2 position = Vector2.Lerp(from, to, eased);
             if (InsertionDemo)

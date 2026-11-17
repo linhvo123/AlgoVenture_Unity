@@ -130,7 +130,7 @@ namespace AlgoVenture.Features.Learning
 
         internal (float HeaderBottom, float InstructionBottom) LayoutChallengeHeader(Vector2 available, float canvasScale,
             TextMeshProUGUI title, Button back, Button restart, Button settings, Image[] marks,
-            TextMeshProUGUI clock, TextMeshProUGUI instruction)
+            TextMeshProUGUI clock, TextMeshProUGUI instruction, bool emphasizeInstruction = false)
         {
             var (referenceWidth, referenceScale, portrait) = MeasureBubbleStage(available, canvasScale);
             float height = available.y / referenceScale;
@@ -160,9 +160,9 @@ namespace AlgoVenture.Features.Learning
                     header + 20 * unit, 44 * unit, 12 * unit);
             clock.fontSize = (portrait ? 13 : 16) * unit;
             Box(clock.rectTransform, left, header + 35 * unit, width, 30 * unit);
-            instruction.fontSize = InstructionSize(portrait) * unit;
-            instruction.fontWeight = FontWeight.Regular;
-            float captionHeight = (portrait ? 42 : 24) * unit;
+            instruction.fontSize = InstructionSize(portrait) * (emphasizeInstruction ? 1.5f : 1) * unit;
+            instruction.fontWeight = emphasizeInstruction ? FontWeight.Bold : FontWeight.Regular;
+            float captionHeight = (emphasizeInstruction ? (portrait ? 60 : 36) : (portrait ? 42 : 24)) * unit;
             float captionTop = header + 65 * unit;
             Box(instruction.rectTransform, left + margin, captionTop, width - 2 * margin, captionHeight);
             return (header, captionTop + captionHeight);

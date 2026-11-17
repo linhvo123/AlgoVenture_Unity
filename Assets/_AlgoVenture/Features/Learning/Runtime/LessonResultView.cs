@@ -9,6 +9,10 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class LessonResultView
     {
+        private static readonly Sprite OneStarFox = Resources.Load<Sprite>("LessonResults/fox-one-star");
+        private static readonly Sprite TwoStarFox = Resources.Load<Sprite>("LessonResults/fox-two-stars");
+        private static readonly Sprite ThreeStarFox = Resources.Load<Sprite>("LessonResults/fox-three-stars");
+
         private readonly BubbleLessonView _ui;
         private readonly RectTransform _overlay, _panel;
         private readonly TextMeshProUGUI _title, _time, _metric, _note, _sync;
@@ -19,7 +23,7 @@ namespace AlgoVenture.Features.Learning
         private Button _nextActionPrimary, _nextActionSecondary;
         private readonly LearningSceneEntry _entry;
         private readonly Sprite _happy, _encouraging;
-        private readonly bool _companionOnSuccess;
+        private readonly bool _fitContent;
         private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Value)> _rows = new();
         private int _rowCount;
         private int[] _starThresholds;
@@ -48,13 +52,13 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal LessonResultView(BubbleLessonView ui, Sprite happy, Sprite encouraging,
-            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool companionOnSuccess = true)
+            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool fitContent = false)
         {
             _ui = ui;
             _entry = ui.Stage.GetComponentInParent<LearningSceneEntry>();
             _happy = happy;
             _encouraging = encouraging;
-            _companionOnSuccess = companionOnSuccess;
+            _fitContent = fitContent;
             _overlay = Rect(ui.Stage.parent, "Kết quả");
             Stretch(_overlay);
             _overlay.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
@@ -64,6 +68,7 @@ namespace AlgoVenture.Features.Learning
             _time = Text("Thời gian", 16);
             _metric = Text("Điểm hoặc độ chính xác", 21, bold: true);
             _note = Text("Thông báo", 15);
+            if (fitContent) _note.textWrappingMode = TextWrappingModes.Normal;
             _sync = Text("Đồng bộ", 13);
             _sync.alignment = TextAlignmentOptions.Center;
             _fox = Rect(_panel, "Cáo").gameObject.AddComponent<Image>();
@@ -109,8 +114,15 @@ namespace AlgoVenture.Features.Learning
             _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
             _metric.text = metric ?? "";
             _note.text = note ?? "";
-            _fox.sprite = completed || !_encouraging ? _happy : _encouraging;
-            _fox.enabled = _fox.sprite && (!completed || _companionOnSuccess);
+            Sprite expression = stars switch
+            {
+                >= 3 => ThreeStarFox,
+                2 => TwoStarFox,
+                1 => OneStarFox,
+                _ => completed ? _happy : _encouraging
+            };
+            _fox.sprite = expression ? expression : _happy;
+            _fox.enabled = _fox.sprite;
             for (int i = 0; i < _stars.Length; i++)
                 _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
 
@@ -208,10 +220,13 @@ namespace AlgoVenture.Features.Learning
                 y += 10;
                 y += LayoutMessage(_note, detailX, y, detailWidth);
             }
-            float buttonsTop = Mathf.Max(compact ? 316 : 358, y + 20);
+            float contentBottom = _fox.enabled
+                ? Mathf.Max(y, bodyTop + 26 + _fox.rectTransform.rect.height)
+                : y;
+            float buttonsTop = _fitContent ? contentBottom + 20 : Mathf.Max(compact ? 316 : 358, y + 20);
             if (!string.IsNullOrEmpty(_sync.text))
             {
-                y = Mathf.Max(y + 8, bodyTop + (compact ? 115 : 135));
+                y = _fitContent ? contentBottom + 8 : Mathf.Max(y + 8, bodyTop + (compact ? 115 : 135));
                 buttonsTop = Mathf.Max(buttonsTop, y + LayoutMessage(_sync, edge, y, width - 2 * edge) + 10);
             }
 

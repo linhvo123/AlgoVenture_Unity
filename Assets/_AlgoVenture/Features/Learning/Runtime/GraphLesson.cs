@@ -30,7 +30,7 @@ namespace AlgoVenture.Features.Learning
         private AudioClip _moveClip, _updateClip, _retryClip, _finishClip;
         private Activity _activity;
         private GraphBeat _beat;
-        private int _level, _cursor, _speed, _seconds, _pointer;
+        private int _level, _cursor, _speed, _seconds, _pointer, _mistakes;
         private char _selected, _moving, _dragFrom;
         private char[] _route = Array.Empty<char>();
         private string _roadEdge;
@@ -100,6 +100,7 @@ namespace AlgoVenture.Features.Learning
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _elapsed = 0;
             _seconds = -1;
+            _mistakes = 0;
             _selected = _moving = '\0';
             if (IsBasics) _roads = new GraphRoadMission(level);
             else
@@ -239,6 +240,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Reject()
         {
+            _mistakes++;
             Animate(Activity.Reject);
             Sound(_retryClip);
         }
@@ -383,24 +385,30 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _view.ShowResult("Hết giờ!", _elapsed, 0, false, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
+                _view.ShowResult("Hết giờ!", _elapsed, 0, false, null, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
                 return;
             }
             int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
             bool next = _assignmentId == null && _level < 2;
             if (IsBasics)
-                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", _elapsed, stars, next,
+                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", _elapsed, stars, next, null,
                     "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
                     ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"));
             else if (IsDijkstra)
-                _view.ShowResult("Đường ngắn nhất!", _elapsed, stars, next,
-                    string.Join(" → ", _dijkstra.FinalPath()) + " = " + _dijkstra.Distance['G']);
+            {
+                int score = Mathf.Max(0, 1000 - _mistakes * 25);
+                _view.ShowResult("Đường ngắn nhất!", _elapsed, stars, next, score,
+                    string.Join(" → ", _dijkstra.FinalPath()), ("Tổng trọng số", _dijkstra.Distance['G'].ToString()),
+                    ("Đỉnh đã chốt", _dijkstra.Settled.Count.ToString()), ("Lần chọn sai", _mistakes.ToString()));
+            }
             else
             {
                 string summary = string.Join(" → ", _traversal.Visited);
                 if (!DepthFirst && _level == 2)
                     summary += "\nĐường ít cạnh nhất: " + string.Join(" → ", _traversal.PathFromStart('G'));
-                _view.ShowResult("Đã duyệt hết đồ thị!", _elapsed, stars, next, summary);
+                int visited = _traversal.Visited.Count;
+                _view.ShowResult("Đã duyệt hết đồ thị!", _elapsed, stars, next, visited * 100, summary,
+                    ("Đỉnh đã duyệt", visited.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
         }
 

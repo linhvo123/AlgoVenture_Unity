@@ -347,7 +347,10 @@ namespace AlgoVenture.Features.Entry
             _password = AddInput(_content, headingFont, bodyFont, "Mật khẩu", "Enter password", TMP_InputField.ContentType.Password, 100);
             _confirmation = AddInput(_content, headingFont, bodyFont, "Xác nhận mật khẩu", "Repeat password", TMP_InputField.ContentType.Password, 72);
 
-            _noticeBox = Surface(_content, "Notice", NoticeSurface, radius: 10).rectTransform;
+            _noticeBox = Rect(_content, "Notice");
+            var noticeBackground = Surface(_noticeBox, "Background", NoticeSurface, radius: 10);
+            noticeBackground.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+            Fill(noticeBackground.rectTransform);
             AddColumn(_noticeBox, 0).padding = new RectOffset(12, 12, 9, 9);
             _notice = AddBodyText(_noticeBox, bodyFont, 15);
             _notice.color = NoticeInk;
