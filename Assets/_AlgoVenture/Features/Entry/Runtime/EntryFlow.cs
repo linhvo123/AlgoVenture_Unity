@@ -33,7 +33,7 @@ namespace AlgoVenture.Features.Entry
         private bool _checkingGoogle;
         private TMP_Text _loginButtonText;
         private string _loginLabel, _playLabel;
-        private Vector2 _loginAnchorMin, _loginAnchorMax, _loginPosition;
+        private RectTransform _settingsButton;
         private GameObject _logoutConfirmation;
         private Button _cancelLogout, _confirmLogout;
         private TMP_Text _logoutMessage;
@@ -46,10 +46,6 @@ namespace AlgoVenture.Features.Entry
             _playLabel = play.GetComponentInChildren<TMP_Text>()?.text;
             _loginButtonText = loginButton.GetComponentInChildren<TMP_Text>(true);
             _loginLabel = _loginButtonText ? _loginButtonText.text : "";
-            var loginRect = (RectTransform)loginButton.transform;
-            _loginAnchorMin = loginRect.anchorMin;
-            _loginAnchorMax = loginRect.anchorMax;
-            _loginPosition = loginRect.anchoredPosition;
             loginButton.onClick.AddListener(LoginOrLogout);
             registerButton.onClick.AddListener(ShowRegister);
             guestBack.onClick.AddListener(() => Show("home"));
@@ -90,7 +86,7 @@ namespace AlgoVenture.Features.Entry
                 }
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
-            settings.AddCornerButton((RectTransform)transform);
+            BuildHomeSettings(settings);
             BuildLogoutConfirmation(heading ? heading.font : guestMessage.font, guestMessage.font);
             RefreshAccountActions();
             if (services.Account != null) services.Account.SyncChanged += RefreshAccountActions;
@@ -162,24 +158,51 @@ namespace AlgoVenture.Features.Entry
             bool signedIn = _services.Account?.IsSignedIn == true;
             if (_loginButtonText) _loginButtonText.text = signedIn ? "Đăng xuất" : _loginLabel;
             registerButton.gameObject.SetActive(!signedIn);
-            var loginRect = (RectTransform)loginButton.transform;
-            var playRect = (RectTransform)play.transform;
-            float playAnchorCenter = (playRect.anchorMin.x + playRect.anchorMax.x) * .5f;
-            float loginAnchorCenter = (_loginAnchorMin.x + _loginAnchorMax.x) * .5f;
-            Vector2 offset = signedIn ? Vector2.right * (playAnchorCenter - loginAnchorCenter) : Vector2.zero;
-            loginRect.anchorMin = _loginAnchorMin + offset;
-            loginRect.anchorMax = _loginAnchorMax + offset;
-            var position = _loginPosition;
-            if (signedIn)
-                position.x = playRect.anchoredPosition.x + (.5f - playRect.pivot.x) * playRect.sizeDelta.x
-                    - (.5f - loginRect.pivot.x) * loginRect.sizeDelta.x;
-            loginRect.anchoredPosition = position;
+            LayoutHomeSettings(signedIn);
             var label = play.GetComponentInChildren<TMP_Text>();
             if (label)
             {
                 string platform = _services.Account?.Settings.PlatformName;
                 label.text = string.IsNullOrWhiteSpace(platform) || platform == "AlgoVenture" ? _playLabel : "Chơi " + platform;
             }
+        }
+
+        private void BuildHomeSettings(GameSettingsDialog settings)
+        {
+            var button = Instantiate(loginButton, loginButton.transform.parent);
+            button.name = "Settings";
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(settings.Show);
+            _settingsButton = (RectTransform)button.transform;
+
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            label.text = "Cài đặt";
+            LocalizedText.Bind(label);
+
+            var icon = _settingsButton.Find("Icon").GetComponent<Image>();
+            icon.sprite = Resources.Load<Sprite>("Leaderboard/settings");
+            icon.color = label.color;
+        }
+
+        private void LayoutHomeSettings(bool signedIn)
+        {
+            const float rowGap = 12;
+            var slot = (RectTransform)(signedIn ? registerButton : loginButton).transform;
+            _settingsButton.sizeDelta = slot.sizeDelta;
+            if (signedIn)
+            {
+                _settingsButton.anchorMin = slot.anchorMin;
+                _settingsButton.anchorMax = slot.anchorMax;
+                _settingsButton.pivot = slot.pivot;
+                _settingsButton.anchoredPosition = slot.anchoredPosition;
+                return;
+            }
+
+            float halfSpan = (slot.anchorMax.x - slot.anchorMin.x) * .5f;
+            _settingsButton.anchorMin = new Vector2(.5f - halfSpan, slot.anchorMin.y);
+            _settingsButton.anchorMax = new Vector2(.5f + halfSpan, slot.anchorMax.y);
+            _settingsButton.pivot = new Vector2(.5f, slot.pivot.y);
+            _settingsButton.anchoredPosition = new Vector2(0, slot.anchoredPosition.y - slot.sizeDelta.y - rowGap);
         }
 
         private void BuildLogoutConfirmation(TMP_FontAsset heading, TMP_FontAsset body)

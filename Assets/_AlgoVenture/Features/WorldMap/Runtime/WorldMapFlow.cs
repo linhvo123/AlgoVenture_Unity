@@ -46,7 +46,8 @@ namespace AlgoVenture.Features.WorldMap
         private SandboxScreen _sandbox;
         private ReferenceStage _sandboxStage;
         private (int Index, ReferenceStage.Placement SignedIn, ReferenceStage.Placement Guest) _sandboxLayout;
-        private bool _guestSandboxPositioned;
+        private (int Index, ReferenceStage.Placement SignedIn, ReferenceStage.Placement Guest) _notificationLayout;
+        private bool _guestHeaderPositioned;
         private LeaderboardScreen _leaderboard;
         private NextActionsScreen _nextActions;
         private ClassroomScreen _classroom;
@@ -99,7 +100,6 @@ namespace AlgoVenture.Features.WorldMap
                     {
                         _sandboxAction = selected;
                         selected.onClick.AddListener(OpenSandbox);
-                        BindSandboxPlacement((RectTransform)selected.transform);
                         continue;
                     }
                     bool leaderboard = selected.name is "Nav2" or "Leaderboard";
@@ -137,6 +137,7 @@ namespace AlgoVenture.Features.WorldMap
                         if(lessonPopup)lessonPopup.ShowInformation(selected.GetComponentInChildren<TMP_Text>().text,"Tính năng đang được phát triển.",(RectTransform)selected.transform);
                     });
                 }
+            BindGuestHeaderPlacements();
             for (int i = 0; i < topicButtons.Length && i < catalog.topics.Length; i++)
             {
                 int index = i;
@@ -251,25 +252,31 @@ namespace AlgoVenture.Features.WorldMap
             journeyLayout.SetMobileHeader(headerHeight);
         }
 
-        private void BindSandboxPlacement(RectTransform button)
+        private void BindGuestHeaderPlacements()
         {
-            if (!journeyLayout || !journeyLayout.stage || !_mapAvatar) return;
+            if (!journeyLayout || !journeyLayout.stage || !_mapAvatar || !_sandboxAction || !_notificationAction) return;
             var stage = journeyLayout.stage.GetComponent<ReferenceStage>();
             if (!stage) return;
 
             var avatarFrame = _mapAvatar.transform.parent;
-            int index = System.Array.FindIndex(stage.placements, placement => placement.target == button);
+            int sandboxIndex = System.Array.FindIndex(stage.placements, placement => placement.target == _sandboxAction.transform);
+            int notificationIndex = System.Array.FindIndex(stage.placements, placement => placement.target == _notificationAction.transform);
             int avatarIndex = System.Array.FindIndex(stage.placements, placement => placement.target == avatarFrame);
-            if (index < 0 || avatarIndex < 0) return;
+            if (sandboxIndex < 0 || notificationIndex < 0 || avatarIndex < 0) return;
 
-            var signedIn = stage.placements[index];
-            var avatar = stage.placements[avatarIndex];
-            var guest = signedIn;
-            guest.landscape.position = new Vector2(avatar.landscape.xMin - 12 - guest.landscape.width,
-                avatar.landscape.center.y - guest.landscape.height / 2);
-            guest.portrait.position = new Vector2(avatar.portrait.xMax - guest.portrait.width, avatar.portrait.yMax + 8);
+            var sandbox = stage.placements[sandboxIndex];
+            var notifications = stage.placements[notificationIndex];
+            var avatar = stage.placements[avatarIndex].landscape;
+            var guestSandbox = sandbox;
+            var guestNotifications = notifications;
+            guestSandbox.landscape.position = new Vector2(avatar.xMin - 12 - sandbox.landscape.width,
+                avatar.center.y - sandbox.landscape.height / 2);
+            float gap = sandbox.landscape.xMin - notifications.landscape.xMax;
+            guestNotifications.landscape.x = guestSandbox.landscape.xMin - gap - notifications.landscape.width;
+            guestNotifications.landscape.y = guestSandbox.landscape.y;
             _sandboxStage = stage;
-            _sandboxLayout = (index, signedIn, guest);
+            _sandboxLayout = (sandboxIndex, sandbox, guestSandbox);
+            _notificationLayout = (notificationIndex, notifications, guestNotifications);
         }
 
         private void OpenSandbox()
@@ -422,10 +429,11 @@ namespace AlgoVenture.Features.WorldMap
             if (_sandbox && (account?.FeatureEnabled("sandbox") == false || account?.Settings.Maintenance == true)) _sandbox.Close();
             if (_leaderboard && account?.FeatureEnabled("leaderboard") == false) _leaderboard.Close();
             bool guest = !signedIn;
-            if (_sandboxStage && _guestSandboxPositioned != guest)
+            if (_sandboxStage && _guestHeaderPositioned != guest)
             {
-                _guestSandboxPositioned = guest;
+                _guestHeaderPositioned = guest;
                 _sandboxStage.placements[_sandboxLayout.Index] = guest ? _sandboxLayout.Guest : _sandboxLayout.SignedIn;
+                _sandboxStage.placements[_notificationLayout.Index] = guest ? _notificationLayout.Guest : _notificationLayout.SignedIn;
                 _sandboxStage.Refresh(force: true);
             }
         }
