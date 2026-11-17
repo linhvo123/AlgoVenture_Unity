@@ -49,7 +49,7 @@ App không tham chiếu từng feature cụ thể: nó tìm `ISceneEntryPoint` t
 - **Thiết kế**: AppConfig, UiTheme, CurriculumCatalog là asset ScriptableObject trong project, được commit.
 - **Người chơi khách**: `Application.persistentDataPath/guest-progress.v1.json`, không nằm trong Assets/Git.
 - **Phiên tài khoản**: chỉ có contract, chưa có adapter hoạt động; không ghi password/token vào file progress hoặc ScriptableObject.
-- **Báo cáo phát triển**: `_Artifacts`, không commit; ghi tóm tắt kiểm chứng vào Documentation/Validation.md.
+- **Báo cáo phát triển**: `_Artifacts`, không commit.
 
 Save có schemaVersion. Bản tương lai chưa hỗ trợ sẽ bị từ chối để không ghi đè nhầm. Save commit sau khi ghi file thành công; hoàn thành lặp cùng ID không nhân đôi dữ liệu. Bản sao `.bak` giữ lần lưu trước; nếu primary sai định dạng sẽ giữ bản `.corrupt-*` và thử backup. IO/quyền truy cập không được coi là “corrupt” rồi tự xóa.
 

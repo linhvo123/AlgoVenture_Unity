@@ -16,7 +16,7 @@ Home/Login dùng stage desktop 1180×720 theo `Documentation/AssetSources/Entry/
 
 `ReferenceStage` chỉ áp dụng lại kích thước/vị trí khi viewport hoặc thông số Inspector đổi; các đối tượng vẫn là RectTransform, Image, TMP và Button. Chỉnh `placements` trên component để lưu riêng vị trí ngang/dọc. Hình cáo, đảo, hành tinh và logo là các Image riêng; chữ và icon nút vẫn tách khỏi nền nút.
 
-Các ảnh khung xuất từ CSS có lề trong suốt. Sprite ở `Assets/_AlgoVenture/Shared/UI/Sprites/Web` tham chiếu vùng có hình trên texture gốc, giữ bóng và không sửa PNG nguồn. Đường nhánh hiện dùng `MapRouteGraphic` với đường cong lấy từ SVG/mã web, giữ nét viền 8 và lõi 4 đơn vị UI. Tham chiếu sprite Trunk/Fork gốc vẫn được giữ trên component. Xem [MapPortRepair.md](MapPortRepair.md).
+Các ảnh khung xuất từ CSS có lề trong suốt. Sprite ở `Assets/_AlgoVenture/Shared/UI/Sprites/Web` tham chiếu vùng có hình trên texture gốc, giữ bóng và không sửa PNG nguồn. Đường nhánh hiện dùng `MapRouteGraphic` với đường cong lấy từ SVG/mã web, giữ nét viền 8 và lõi 4 đơn vị UI. Tham chiếu sprite Trunk/Fork gốc vẫn được giữ trên component.
 
 Menu `AlgoVenture → Design → Apply web layout to Entry and Map` áp dụng lại thiết kế tham chiếu lên prefab hiện có, giữ các reference điều hướng. Đây là lệnh đưa bố cục về thông số trong mã, nên chỉ chạy khi muốn áp dụng lại thiết kế đó. Bản trước lần áp dụng đầu được giữ ở `_Artifacts/WebParity/Before`.
 

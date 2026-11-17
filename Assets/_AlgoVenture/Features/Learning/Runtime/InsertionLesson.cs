@@ -24,7 +24,6 @@ namespace AlgoVenture.Features.Learning
         private readonly bool[] _green = new bool[8];
         private BubbleLessonView _view;
         private ProgressService _progress;
-        private bool _hintsAllowed = true;
         private IAccountGame _account;
         private IAudioService _gameAudio;
         private AudioSource _audio;
@@ -57,9 +56,9 @@ namespace AlgoVenture.Features.Learning
             Build(services, foxHappy, foxEncouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
-            _hintsAllowed = services.Progress.LessonHintsAllowed(request.LessonId);
             if (_account != null) _account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
             if (request.Mode == LearningMode.Demo)
@@ -90,7 +89,6 @@ namespace AlgoVenture.Features.Learning
             _state = new InsertionSort(input);
             ClearDrag();
             Array.Clear(_green, 0, _green.Length);
-            _feedback.text = "";
             _result.Sync = "";
             _settings.gameObject.SetActive(false);
             _result.Hide();
@@ -236,28 +234,17 @@ namespace AlgoVenture.Features.Learning
                 _mistakes++;
                 _wrong = id;
                 _errorTime = .55f;
-                _feedback.text = _hintsAllowed ? "Chưa đúng. " + HintText() : "Chưa đúng. Thử lại nhé.";
                 Sound("retry");
             }
             else if (outcome != InsertionMoveResult.Ignored)
             {
                 _wrong = -1;
-                _feedback.text = "";
                 Sound("bubble-swap");
             }
             if (HasMovement()) _motion = 0;
             else CompleteMotion();
             if (_state.Finished && !_finished) SaveWin();
             RenderBoard();
-        }
-
-        private string HintText()
-        {
-            if (_state.Finished) return "";
-            int value = _state.NextItem.Value;
-            return !_state.Key.HasValue ? $"Đưa số {value} vào ô tạm."
-                : _state.NeedsShift ? $"Dịch {value} sang ô trống bên phải."
-                : $"Chèn {value} từ ô tạm vào ô trống.";
         }
 
         internal void SetHover(int id, bool hovered)

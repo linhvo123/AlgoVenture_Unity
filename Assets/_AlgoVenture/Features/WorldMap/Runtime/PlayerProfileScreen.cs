@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
@@ -40,6 +41,7 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_InputField _nameInput;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
         private RectTransform _nameEditor, _track, _nextCard, _badgeDetailCard;
+        private TMP_Text _earnedDetails;
         private Image _fill;
         private Button[] _topics;
         private Image[] _topicOutlines, _topicMarks, _topicSelections;
@@ -190,6 +192,9 @@ namespace AlgoVenture.Features.WorldMap
             _badgeDetailCard = Surface(_collection, "Achievement details", Pale).rectTransform;
             _badgeDetail = Text(_badgeDetailCard, _bodyFont, "", 14);
             Fill(_badgeDetail.rectTransform, 6);
+            _earnedDetails = Text(_collection, _bodyFont, "", 14, TextAlignmentOptions.TopLeft, localize: false);
+            _earnedDetails.richText = false;
+            _earnedDetails.textWrappingMode = TextWrappingModes.Normal;
         }
 
         private void BuildNameEditor()
@@ -317,13 +322,16 @@ namespace AlgoVenture.Features.WorldMap
             _notice.fontSize = compact ? 13 : 15;
 
             float passwordSpace = CanChangePassword || CanChangeUsername ? 38 : 0;
-            float contentHeight = (compact ? 666 : 474) + passwordSpace;
+            float column = compact ? inner : inner - 306;
+            float achievementHeight = string.IsNullOrEmpty(_earnedDetails.text) ? 0
+                : _earnedDetails.GetPreferredValues(_earnedDetails.text, column, 0).y + 16;
+            float contentHeight = (compact ? 666 : 474) + passwordSpace + achievementHeight;
             Box(_content, 0, 0, inner, contentHeight);
             _scroll.vertical = bodyHeight < contentHeight;
             LayoutIdentity(compact, inner);
-            float column = compact ? inner : inner - 306;
             Box(_journey, compact ? 0 : 306, compact ? 185 + passwordSpace : 0, column, 250);
-            Box(_collection, compact ? 0 : 306, compact ? 446 + passwordSpace : 254, column, 220);
+            Box(_collection, compact ? 0 : 306, compact ? 446 + passwordSpace : 254, column, 220 + achievementHeight);
+            Box(_earnedDetails.rectTransform, 0, 220, column, achievementHeight);
             LayoutProgress(compact, column);
             LayoutBadges(compact, column);
         }
@@ -458,8 +466,27 @@ namespace AlgoVenture.Features.WorldMap
 
             _collection.gameObject.SetActive(_services.Account?.FeatureEnabled("badges") != false);
             _medalCount.gameObject.SetActive(_services.Account?.FeatureEnabled("badges") != false);
-            bool[] earned = { finished > 0, conquered > 0, profile.HasThreeDayStreak(), total > 0 && finished == total };
-            _medalCount.text = $"<size=210%>{earned.Count(value => value)}</size>\nHuy chương đã nhận";
+            var accountResults = signedIn ? _services.Account as IAttemptResults : null;
+            bool[] earned = accountResults == null
+                ? new[] { finished > 0, conquered > 0, profile.HasThreeDayStreak(), total > 0 && finished == total }
+                : BadgeArt.Select(id => accountResults.Achievements.Any(item => item.Id == id)).ToArray();
+            int medalCount = accountResults?.Achievements.Count ?? earned.Count(value => value);
+            _medalCount.text = $"<size=210%>{medalCount}</size>\nHuy chương đã nhận";
+            var details = accountResults?.Achievements.Where(item => !BadgeArt.Contains(item.Id))
+                .Select(item => $"{item.Name} — {item.Description}").ToList() ?? new List<string>();
+            if (accountResults?.RecentResult?.AttemptScore is OfficialAttemptScore latest)
+            {
+                string lessonId = accountResults.RecentResult.LessonId;
+                string lesson = _services.Progress.LessonName(lessonId, lessonId);
+                string result = latest.Score is int points ? $"{points} điểm · {latest.Stars} sao" : $"{latest.Stars} sao";
+                details.Insert(0, $"{lesson}: {result}");
+            }
+            string achievementDetails = string.Join("\n", details);
+            if (_earnedDetails.text != achievementDetails)
+            {
+                _earnedDetails.text = achievementDetails;
+                Layout();
+            }
             _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
             int streak = profile.CurrentStreak(DateTime.Today);
             _streak.text = streak > 0 ? $"{streak} ngày chơi liên tiếp" : "";
@@ -479,7 +506,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private LessonDefinition NextLesson(TopicDefinition topic, bool allowReplay)
         {
-            bool Available(LessonDefinition lesson) => lesson.hasPlayableContent && _services.Progress.CanPlayLesson(lesson.id, lesson.prerequisites);
+            bool Available(LessonDefinition lesson) => _catalog.CanPlayLesson(_services.Progress, lesson);
             return topic.lessons.FirstOrDefault(lesson => Available(lesson) && !_services.Progress.IsCompleted(lesson.id))
                 ?? (allowReplay ? topic.lessons.FirstOrDefault(Available) : null);
         }

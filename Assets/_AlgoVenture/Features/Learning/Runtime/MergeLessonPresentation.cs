@@ -33,7 +33,7 @@ namespace AlgoVenture.Features.Learning
         private RectTransform _board, _challengeLayer, _groupRoot, _footer, _settings;
         private LessonResultView _result;
         private Image _ghost, _corners, _dropLine, _track, _fill, _badge, _playIcon;
-        private TextMeshProUGUI _title, _clock, _instruction, _feedback, _narration, _stats, _complexity, _position,
+        private TextMeshProUGUI _title, _clock, _instruction, _narration, _stats, _complexity, _position,
             _ghostNumber, _relation;
         private Button _back, _restart, _gear, _previous, _play, _next, _speedButton;
         private Sprite _happy, _encouraging, _scissors;
@@ -54,7 +54,6 @@ namespace AlgoVenture.Features.Learning
             _gear = _view.Action(stage, "Settings", null, "icon-settings", ShowSettings);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", "", 16);
-            _feedback = _view.Text(stage, "Move feedback", "", 15);
             _narration = _view.Text(stage, "Narration", "", 21);
             for (int i = 0; i < _levels.Length; i++) _levels[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
 
@@ -215,8 +214,6 @@ namespace AlgoVenture.Features.Learning
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
             _instruction.fontSize = InstructionSize(_compact);
             Box(_instruction.rectTransform, margin, header + 62, _width - 2 * margin, 42);
-            _feedback.fontSize = _compact ? 13 : 16;
-            Box(_feedback.rectTransform, margin, _height - 54, _width - 2 * margin, 38);
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
@@ -224,7 +221,6 @@ namespace AlgoVenture.Features.Learning
             _restart.gameObject.SetActive(!_demo);
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
-            _feedback.gameObject.SetActive(!_demo);
             _challengeLayer.gameObject.SetActive(!_demo);
             _boardTop = header + (_demo ? 78 : 111);
             _boardBottom = _height - (_demo ? DemoFooterInset + 15 : 58);
@@ -640,7 +636,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_reportSync)
                 _result.Sync = (_challenge.AssignmentId == null ? _progress.IsMergeLevelCompleted(2)
-                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? "Đã đồng bộ tiến độ tài khoản."
+                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? null
                     : _account.SyncStatus ?? "Đang đồng bộ tiến độ…";
         }
 
@@ -650,7 +646,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại nhé! Khi ghép, bắt đầu từ hai số đứng đầu nhóm.");
+                _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;

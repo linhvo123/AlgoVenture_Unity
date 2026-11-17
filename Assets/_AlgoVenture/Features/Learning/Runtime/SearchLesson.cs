@@ -31,7 +31,6 @@ namespace AlgoVenture.Features.Learning
         private int _level, _frame, _speed, _wrongCard = -1, _lastWave = -1, _clockSecond;
         private float _elapsed, _intro, _revealFor, _wrongFor, _outcome, _demoElapsed, _demoMotion;
         private SearchBound? _bound, _wrongBound;
-        private string _feedback;
         private Action _back;
 
         private bool Linear => _kind == SearchKind.Linear;
@@ -109,7 +108,6 @@ namespace AlgoVenture.Features.Learning
             _lastWave = _wrongCard = -1;
             _intro = _elapsed = _outcome = _wrongFor = _revealFor = 0;
             _bound = _wrongBound = null;
-            _feedback = "";
             ResetCardMotion();
             _cards[_round.TargetIndex].Root.SetAsLastSibling();
             _rememberBadge.transform.SetAsLastSibling();
@@ -225,9 +223,6 @@ namespace AlgoVenture.Features.Learning
                 case SearchAction.Wrong:
                     _wrongCard = index;
                     _wrongFor = .55f;
-                    _feedback = Linear
-                        ? index < _round.Cursor ? "Lá này đã được dò qua." : "Lá này chưa đến lượt được dò."
-                        : "Hãy chọn thẻ ở giữa khoảng Left–Right.";
                     Play(_wrong);
                     break;
                 case SearchAction.Compare:
@@ -240,7 +235,6 @@ namespace AlgoVenture.Features.Learning
                     break;
                 case SearchAction.Missed:
                     _wrongCard = -1;
-                    _feedback = index == _round.Missed ? "Lá đã chọn không mang số cần tìm." : "Bạn đã đi qua số cần tìm.";
                     Play(_wrong);
                     break;
                 default:
@@ -272,9 +266,6 @@ namespace AlgoVenture.Features.Learning
                     _wrongCard = index;
                     _wrongBound = bound;
                     _wrongFor = .9f;
-                    int value = _round.Values[_round.Middle];
-                    _feedback = value < _round.Target ? $"{value} < {_round.Target}. Đặt Left ngay sau Middle."
-                        : $"{value} > {_round.Target}. Đặt Right ngay trước Middle.";
                     Play(_wrong);
                     break;
                 default:

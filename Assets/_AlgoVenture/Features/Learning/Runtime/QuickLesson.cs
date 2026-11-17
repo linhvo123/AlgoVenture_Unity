@@ -58,6 +58,7 @@ namespace AlgoVenture.Features.Learning
             Build(happy, encouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -164,7 +165,6 @@ namespace AlgoVenture.Features.Learning
             if (_errorTime > 0)
             {
                 _errorTime = Mathf.Max(0, _errorTime - delta);
-                if (_errorTime == 0) _feedback.text = "";
                 RenderTiles();
             }
             if (_phase == Phase.Settling && (_phaseTime -= delta) <= 0)
@@ -259,7 +259,7 @@ namespace AlgoVenture.Features.Learning
                 Place(_selected, _model.Location(id));
                 return;
             }
-            if (_model.IsActive(id)) _selected = _selected == id ? -1 : id;
+            if (_model.CanSelect(id)) _selected = _selected == id ? -1 : id;
             RenderTiles();
         }
 
@@ -277,7 +277,6 @@ namespace AlgoVenture.Features.Learning
                 _mistakes++;
                 _wrong = id;
                 _errorTime = .42f;
-                _feedback.text = error;
                 Play(_retryAudio);
             }
             else if (_model.Move(id, destination))
@@ -285,7 +284,6 @@ namespace AlgoVenture.Features.Learning
                 _telemetry.Action(destination == QuickLane.Source ? undoneAction : action, id, null,
                     destination == QuickLane.Source ? "undone" : "accepted", new { destination = (int)destination, from = (int)from });
                 _errorTime = 0;
-                _feedback.text = "";
                 Play(_model.Pivot == id ? _pivotAudio : _dropAudio);
                 if (_model.Ready)
                 {
@@ -308,7 +306,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void BeginDrag(int id, PointerEventData input)
         {
-            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left || !_model.IsActive(id)) return;
+            if (!CanMove || _drag >= 0 || input.button != PointerEventData.InputButton.Left || !_model.CanSelect(id)) return;
             _drag = id;
             _pointerId = input.pointerId;
             _selected = -1;

@@ -5,20 +5,6 @@
       "title": "Array",
       "lessons": [
         {
-          "id": "linear",
-          "title": "Linear Search",
-          "branch": "Search",
-          "prerequisites": []
-        },
-        {
-          "id": "binary",
-          "title": "Binary Search",
-          "branch": "Search",
-          "prerequisites": [
-            "linear"
-          ]
-        },
-        {
           "id": "bubble",
           "title": "Bubble Sort",
           "branch": "Sort",
@@ -60,6 +46,20 @@
             "selection",
             "insertion",
             "merge"
+          ]
+        },
+        {
+          "id": "linear",
+          "title": "Linear Search",
+          "branch": "Search",
+          "prerequisites": []
+        },
+        {
+          "id": "binary",
+          "title": "Binary Search",
+          "branch": "Search",
+          "prerequisites": [
+            "linear"
           ]
         },
         {

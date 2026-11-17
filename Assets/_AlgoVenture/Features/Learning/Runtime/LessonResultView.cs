@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,19 +10,32 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class LessonResultView
     {
+        private static readonly Sprite OneStarFox = Resources.Load<Sprite>("LessonResults/fox-one-star");
+        private static readonly Sprite TwoStarFox = Resources.Load<Sprite>("LessonResults/fox-two-stars");
+        private static readonly Sprite ThreeStarFox = Resources.Load<Sprite>("LessonResults/fox-three-stars");
+
         private readonly BubbleLessonView _ui;
         private readonly RectTransform _overlay, _panel;
         private readonly TextMeshProUGUI _title, _time, _metric, _note, _sync;
         private readonly Image _fox;
         private readonly Image[] _stars = new Image[3];
-        private readonly Button _retry, _next, _map;
+        private readonly Button _retry, _next, _algorithm, _map;
+        private TextMeshProUGUI _nextActionMessage;
+        private Button _nextActionPrimary, _nextActionSecondary;
+        private readonly LearningSceneEntry _entry;
         private readonly Sprite _happy, _encouraging;
-        private readonly bool _companionOnSuccess;
+        private readonly bool _fitContent;
         private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Value)> _rows = new();
         private int _rowCount;
         private int[] _starThresholds;
+        private bool _completed;
+        private GameplayTelemetry _telemetry;
+        private IAttemptResults _officialResults;
+        private Guid _officialAttempt;
+        private string _ordinaryMetric;
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
+        internal bool CanAdvanceAlgorithm => IsOpen && _completed && !_next.gameObject.activeSelf;
         internal void SetStarThresholds(int[] thresholds) => _starThresholds = thresholds;
         internal string Note
         {
@@ -37,18 +51,20 @@ namespace AlgoVenture.Features.Learning
         {
             set
             {
+                if (_officialResults != null) { RefreshOfficialResult(); return; }
                 _sync.text = value ?? "";
                 if (IsOpen) Layout();
             }
         }
 
         internal LessonResultView(BubbleLessonView ui, Sprite happy, Sprite encouraging,
-            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool companionOnSuccess = true)
+            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool fitContent = false)
         {
             _ui = ui;
+            _entry = ui.Stage.GetComponentInParent<LearningSceneEntry>();
             _happy = happy;
             _encouraging = encouraging;
-            _companionOnSuccess = companionOnSuccess;
+            _fitContent = fitContent;
             _overlay = Rect(ui.Stage.parent, "Kết quả");
             Stretch(_overlay);
             _overlay.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
@@ -58,6 +74,7 @@ namespace AlgoVenture.Features.Learning
             _time = Text("Thời gian", 16);
             _metric = Text("Điểm hoặc độ chính xác", 21, bold: true);
             _note = Text("Thông báo", 15);
+            if (fitContent) _note.textWrappingMode = TextWrappingModes.Normal;
             _sync = Text("Đồng bộ", 13);
             _sync.alignment = TextAlignmentOptions.Center;
             _fox = Rect(_panel, "Cáo").gameObject.AddComponent<Image>();
@@ -67,6 +84,9 @@ namespace AlgoVenture.Features.Learning
                 _stars[i] = ui.Art(_panel, $"Sao {i + 1}", "icon-star");
             _retry = ui.Action(_panel, "Chơi lại", "Chơi lại", "icon-replay", retry);
             _next = ui.Action(_panel, nextLabel, nextLabel, "icon-next", next);
+            if (_entry)
+                _algorithm = ui.Action(_panel, "Thuật toán tiếp theo", "Thuật toán tiếp theo", "icon-next",
+                    () => _entry.OpenNextAlgorithm(this));
             _map = ui.Action(_panel, "Về bản đồ", "Về bản đồ", "icon-back", back);
             Hide();
         }
@@ -80,8 +100,11 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Show(string title, float elapsed, int stars, bool next, string metric = null, string note = null,
-            params (string Label, string Value)[] statistics) =>
+            params (string Label, string Value)[] statistics)
+        {
             Render(title, elapsed, stars, next, stars > 0, metric, note, statistics);
+            WatchTelemetryResult(metric?.EndsWith(" điểm", StringComparison.Ordinal) == true);
+        }
 
         internal void ShowScored(string title, float elapsed, int points, int fallbackStars, bool next,
             string note = null, params (string Label, string Value)[] statistics)
@@ -90,6 +113,18 @@ namespace AlgoVenture.Features.Learning
             if (_starThresholds != null)
                 stars = Array.FindLastIndex(_starThresholds, threshold => points >= threshold) + 1;
             Render(title, elapsed, stars, next, true, $"{points} điểm", note, statistics);
+            WatchTelemetryResult(localPoints: true);
+        }
+
+        internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, bool completed, string note)
+        {
+            _note.richText = false;
+            Render(title, elapsed, score?.Stars ?? 0, false, completed,
+                score?.Score is int points ? $"{points} điểm" : null, note, score == null ? Array.Empty<(string, string)>() : new[]
+                {
+                    (Label: "Bước hợp lệ", Value: score.ValidMoves.ToString()),
+                    (Label: "Lỗi đã xác minh", Value: score.VerifiedErrors.ToString())
+                });
         }
 
         private void Render(string title, float elapsed, int stars, bool next, bool completed, string metric,
@@ -100,8 +135,15 @@ namespace AlgoVenture.Features.Learning
             _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
             _metric.text = metric ?? "";
             _note.text = note ?? "";
-            _fox.sprite = completed || !_encouraging ? _happy : _encouraging;
-            _fox.enabled = _fox.sprite && (!completed || _companionOnSuccess);
+            Sprite expression = stars switch
+            {
+                >= 3 => ThreeStarFox,
+                2 => TwoStarFox,
+                1 => OneStarFox,
+                _ => completed ? _happy : _encouraging
+            };
+            _fox.sprite = expression ? expression : _happy;
+            _fox.enabled = _fox.sprite;
             for (int i = 0; i < _stars.Length; i++)
                 _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
 
@@ -126,12 +168,82 @@ namespace AlgoVenture.Features.Learning
             Label(_retry).text = completed ? "Chơi lại" : "Thử lại";
             _next.gameObject.SetActive(next);
             _next.interactable = true;
+            _completed = completed;
             _overlay.gameObject.SetActive(true);
+            if (_entry) _entry.TrackResult(this);
             Layout();
         }
 
-        internal void Hide() => _overlay.gameObject.SetActive(false);
+        private void WatchTelemetryResult(bool localPoints)
+        {
+            var telemetry = _ui.Stage.GetComponentInParent<GameplayTelemetry>();
+            if (!telemetry || telemetry.CompletedAttempt == Guid.Empty) return;
+            _telemetry = telemetry;
+            WatchOfficialResult(telemetry.Account, telemetry.CompletedAttempt, localPoints);
+            telemetry.WatchResult(RefreshOfficialResult);
+        }
+
+        internal void WatchOfficialResult(IAccountGame account, Guid id, bool localPoints = false)
+        {
+            if (id == Guid.Empty || account is not IAttemptResults results) return;
+            _officialResults = results;
+            _officialAttempt = id;
+            _ordinaryMetric = localPoints ? "" : _metric.text;
+            RefreshOfficialResult();
+        }
+
+        internal void RefreshOfficialResult()
+        {
+            if (_officialResults == null || !IsOpen) return;
+            var result = _officialResults.ResultFor(_officialAttempt);
+            var score = result?.AttemptScore;
+            _metric.text = score?.Score is int points ? $"{points} điểm" : _ordinaryMetric;
+            int stars = score?.Stars ?? 0;
+            for (int i = 0; i < _stars.Length; i++) _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
+            Sprite expression = stars switch { >= 3 => ThreeStarFox, 2 => TwoStarFox, 1 => OneStarFox, _ => _happy };
+            _fox.sprite = expression ? expression : _happy;
+            _sync.text = _officialResults.SyncStateFor(_officialAttempt) switch
+            {
+                AttemptSyncState.Confirmed => score != null ? "Máy chủ đã xác nhận." : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
+                AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
+                AttemptSyncState.Rejected => "Máy chủ từ chối xác nhận lượt này.",
+                AttemptSyncState.RetryRequired => "Sẽ gửi lại khi có kết nối.",
+                _ => "Đang chờ đồng bộ kết quả…"
+            };
+            Layout();
+        }
+
+        internal void Hide()
+        {
+            if (_telemetry) _telemetry.WatchResult(null);
+            _telemetry = null;
+            _officialResults = null;
+            _overlay.gameObject.SetActive(false);
+        }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
+
+        internal void SetRecommendation(string message, string primary = null, Action open = null,
+            string secondary = null, Action alternate = null)
+        {
+            if (_nextActionMessage == null && string.IsNullOrEmpty(message)) return;
+            _nextActionMessage ??= Text("Tiếp theo bạn nên làm gì?", 15);
+            _nextActionPrimary ??= _ui.Action(_panel, "Gợi ý", "", "icon-next", null);
+            _nextActionSecondary ??= _ui.Action(_panel, "Thử mức này", "", "icon-replay", null);
+            _nextActionMessage.text = message ?? "";
+            Bind(_nextActionPrimary, primary, open);
+            Bind(_nextActionSecondary, secondary, alternate);
+            Label(_map).text = open == null ? "Về bản đồ" : "Để sau";
+            Layout();
+
+            static void Bind(Button button, string title, Action callback)
+            {
+                button.onClick.RemoveAllListeners();
+                button.gameObject.SetActive(callback != null);
+                if (callback == null) return;
+                Label(button).text = title;
+                button.onClick.AddListener(() => callback());
+            }
+        }
 
         internal void Layout()
         {
@@ -174,20 +286,48 @@ namespace AlgoVenture.Features.Learning
                 y += 10;
                 y += LayoutMessage(_note, detailX, y, detailWidth);
             }
-            float buttonsTop = Mathf.Max(compact ? 316 : 358, y + 20);
+            float contentBottom = _fox.enabled
+                ? Mathf.Max(y, bodyTop + 26 + _fox.rectTransform.rect.height)
+                : y;
+            float buttonsTop = _fitContent ? contentBottom + 20 : Mathf.Max(compact ? 316 : 358, y + 20);
             if (!string.IsNullOrEmpty(_sync.text))
             {
-                y = Mathf.Max(y + 8, bodyTop + (compact ? 115 : 135));
+                y = _fitContent ? contentBottom + 8 : Mathf.Max(y + 8, bodyTop + (compact ? 115 : 135));
                 buttonsTop = Mathf.Max(buttonsTop, y + LayoutMessage(_sync, edge, y, width - 2 * edge) + 10);
             }
 
+            if (_nextActionMessage)
+            {
+                bool visible = !string.IsNullOrEmpty(_nextActionMessage.text);
+                _nextActionMessage.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    float actionWidth = width - 2 * edge;
+                    buttonsTop += LayoutMessage(_nextActionMessage, edge, buttonsTop, actionWidth) + 8;
+                    if (_nextActionPrimary.gameObject.activeSelf)
+                    {
+                        bool second = _nextActionSecondary.gameObject.activeSelf;
+                        float actionHalf = (actionWidth - 12) / 2;
+                        LayoutButton(_nextActionPrimary, edge, buttonsTop, second ? actionHalf : actionWidth, 47);
+                        if (second) LayoutButton(_nextActionSecondary, edge + actionHalf + 12, buttonsTop, actionHalf, 47);
+                        buttonsTop += 57;
+                    }
+                }
+            }
             float heightWithActions = buttonsTop + 154;
             Center(_panel, 0, 0, width, heightWithActions);
             _panel.localScale = Vector3.one * (scale * Mathf.Min(1, (layoutHeight - 24) / heightWithActions));
             float buttonWidth = width - 2 * edge;
             float half = (buttonWidth - 12) / 2;
-            LayoutButton(_retry, edge, buttonsTop, _next.gameObject.activeSelf ? half : buttonWidth, 51);
-            LayoutButton(_next, edge + half + 12, buttonsTop, half, 51);
+            float right = edge + half + 12;
+            bool showAlgorithm = _algorithm && CanAdvanceAlgorithm && _entry.HasNextAlgorithm;
+            bool showDifficulty = _next.gameObject.activeSelf;
+            if (_algorithm) _algorithm.gameObject.SetActive(showAlgorithm);
+            LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showDifficulty ? half : buttonWidth, 51);
+            if (showAlgorithm)
+                LayoutButton(_algorithm, right, buttonsTop, half, 51, allowWrapping: true);
+            if (showDifficulty)
+                LayoutButton(_next, right, buttonsTop, half, 51);
             LayoutButton(_map, edge, buttonsTop + 63, buttonWidth, 56, leftAligned: true);
         }
 
@@ -198,7 +338,8 @@ namespace AlgoVenture.Features.Learning
             return height;
         }
 
-        private static void LayoutButton(Button button, float x, float y, float width, float height, bool leftAligned = false)
+        private static void LayoutButton(Button button, float x, float y, float width, float height, bool leftAligned = false,
+            bool allowWrapping = false)
         {
             const float iconSize = 20, gap = 8, fontSize = 16;
             float padding = width < 180 ? 6 : 14;
@@ -210,8 +351,9 @@ namespace AlgoVenture.Features.Learning
             label.fontSize = fontSize;
             float available = width - padding * 2 - iconSize - gap;
             float preferred = label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text)).x;
-            if (preferred + 2 > available)
+            if (!allowWrapping && preferred + 2 > available)
                 label.fontSize = Mathf.Max(12, fontSize * (available - 2) / preferred);
+            if (allowWrapping) label.textWrappingMode = TextWrappingModes.Normal;
             float textWidth = Mathf.Min(label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(label.text)).x + 2, available);
             float left = leftAligned ? padding + 6 : (width - iconSize - gap - textWidth) / 2;
             Box((RectTransform)button.transform.Find("Icon"), left, (height - iconSize) / 2 - 2, iconSize, iconSize);

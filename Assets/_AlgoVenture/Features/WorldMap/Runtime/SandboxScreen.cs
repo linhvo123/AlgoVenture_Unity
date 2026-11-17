@@ -2,7 +2,6 @@ using AlgoVenture.UI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -38,7 +37,6 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_Text _feedback;
         private string _choice = "", _answerText = "", _feedbackText = "";
         private bool _correct;
-        private CancellationTokenSource _grading;
         private int Length => _mode == "compare" ? Math.Max(_frames.Count, _otherFrames.Count) : _frames.Count;
 
         internal static SandboxScreen Create(Transform parent, ApplicationServices services, TMP_FontAsset heading, TMP_FontAsset body, Action back)
@@ -140,7 +138,7 @@ namespace AlgoVenture.Features.WorldMap
         private void OnApplicationFocus(bool focus) { if (!focus) Pause(); }
         private void OnApplicationPause(bool paused) { if (paused) Pause(); }
         private void Pause() { _playing = false; _elapsed = 0; if (_audio) _audio.Stop(); if (_play) UpdateControls(); }
-        private void OnDisable() { CancelGrading(); Pause(); }
+        private void OnDisable() { Pause(); }
         internal void Close() { Pause(); gameObject.SetActive(false); _backAction(); }
         private void TogglePlayback()
         {
@@ -258,83 +256,29 @@ namespace AlgoVenture.Features.WorldMap
                 var label = Text(_challenge, _heading, "Đáp án của bạn", 16, TextAlignmentOptions.Left); Box(label.rectTransform, answerX, answerY, aw, 26);
                 _answer = Input(_challenge, "Đáp án", _answerText, false); Box((RectTransform)_answer.transform, answerX, answerY + 32, aw, 52);
                 _answer.onValueChanged.AddListener(s => { _answerText = s; _feedbackText = ""; _feedback.text = ""; });
-                _answer.interactable = _grading == null;
                 _answer.onSubmit.AddListener(_ => GradeChallenge());
             } else {
                 var name = Text(_challenge, _heading, info.Name, 30); Box(name.rectTransform, shortScreen ? 0 : x, 110, shortScreen ? w / 2 - 20 : cw, shortScreen ? h - 180 : answerY - 120);
                 var choices = new[] { info.Complexity, "O(1)", "O(n)", "O(n²)", "O(log n)", "O(V + E)" }.Distinct().Take(4).OrderBy(s => s, StringComparer.Ordinal).ToArray();
                 for (int i = 0; i < choices.Length; i++) {
                     string value = choices[i]; var choice = Button(_challenge, "Độ phức tạp " + value, value, () => { _choice = value; _feedbackText = ""; BuildChallenge(); }, _choice == value);
-                    choice.interactable = _grading == null;
                     Box((RectTransform)choice.transform, answerX + i % 2 * (aw + 12) / 2, answerY - 6 + i / 2 * 54, (aw - 12) / 2, 46);
                 }
             }
             var check = Button(_challenge, "Kiểm tra", "Kiểm tra", GradeChallenge); Box((RectTransform)check.transform, answerX, answerY + 100, aw, 50);
-            check.interactable = _grading == null;
-            _feedback = Text(_challenge, _heading, _grading == null ? _feedbackText : "Đang kiểm tra đáp án…", 17);
-            _feedback.color = _correct || _grading != null ? new Color32(17, 99, 59, 255) : new Color32(125, 26, 49, 255);
+            _feedback = Text(_challenge, _heading, _feedbackText, 17); _feedback.color = _correct ? new Color32(17, 99, 59, 255) : new Color32(125, 26, 49, 255);
             Box(_feedback.rectTransform, answerX, answerY + 155, aw, 32);
             var previous = Button(_challenge, "Câu trước", "‹  Câu trước", () => ChangeQuestion(0), false); previous.interactable = _question > 0;
             var next = Button(_challenge, "Câu tiếp", "Câu tiếp  ›", () => ChangeQuestion(1)); next.interactable = _question < 1;
             Box((RectTransform)previous.transform, x, h - 51, (cw - 12) / 2, 48); Box((RectTransform)next.transform, x + (cw + 12) / 2, h - 51, (cw - 12) / 2, 48);
         }
-        private void ChangeQuestion(int q) { CancelGrading(); _question = q; _answerText = _choice = _feedbackText = ""; if (_answer) _answer.text = ""; BuildChallenge(); }
-
-        private void CancelGrading()
+        private void ChangeQuestion(int q) { _question = q; _answerText = _choice = _feedbackText = ""; if (_answer) _answer.text = ""; BuildChallenge(); }
+        private void GradeChallenge()
         {
-            var grading = _grading;
-            _grading = null;
-            grading?.Cancel();
-        }
-
-        private async void GradeChallenge()
-        {
-            if (_grading != null) return;
             string answer = _question == 0 ? _answer.text : _choice;
-            if (string.IsNullOrWhiteSpace(answer)) {
-                _correct = false;
-                _feedbackText = "Hãy nhập hoặc chọn đáp án trước khi kiểm tra.";
-                Cue("retry");
-            } else if (_services.Account?.IsSignedIn == true && _algorithm is ("stack" or "queue")) {
-                using var grading = new CancellationTokenSource();
-                _grading = grading;
-                _feedbackText = "";
-                BuildChallenge();
-                try {
-                    if (_services.Account is not ISandboxCollectionGrading service)
-                        throw new GameServiceException("Không thể kiểm tra đáp án Sandbox với phiên hiện tại.");
-                    var commands = SandboxModel.CollectionSequenceCommands(_algorithm, _inputs[_algorithm]);
-                    bool correct = await service.CheckSandboxCollectionAsync(_algorithm, commands,
-                        _question == 0 ? "output" : "complexity", answer, grading.Token);
-                    if (grading.IsCancellationRequested) return;
-                    ShowGrade(correct);
-                } catch (OperationCanceledException) {
-                    if (!grading.IsCancellationRequested) {
-                        _correct = false;
-                        _feedbackText = "Phiên đăng nhập đã thay đổi. Hãy thử lại.";
-                    }
-                } catch (GameServiceException error) {
-                    if (grading.IsCancellationRequested) return;
-                    _correct = false;
-                    _feedbackText = error.StatusCode == 404 ? "Sandbox hiện không khả dụng trên máy chủ." : error.Message;
-                } finally {
-                    if (ReferenceEquals(_grading, grading)) _grading = null;
-                }
-                if (grading.IsCancellationRequested) return;
-            } else {
-                ShowGrade(_question == 0
-                    ? SandboxModel.Grade(answer, _frames.Last().Output)
-                    : answer == SandboxModel.Info(_algorithm).Complexity);
-            }
-            BuildChallenge();
-        }
-
-        private void ShowGrade(bool correct)
-        {
-            _correct = correct;
-            _feedbackText = correct ? "Chính xác!" : "Chưa đúng.";
-            if (correct) _solved.Add(_question);
-            Cue(correct ? "correct" : "retry");
+            _correct = _question == 0 ? SandboxModel.Grade(answer, _frames.Last().Output) : answer == SandboxModel.Info(_algorithm).Complexity;
+            _feedbackText = string.IsNullOrWhiteSpace(answer) ? "Hãy nhập hoặc chọn đáp án trước khi kiểm tra." : _correct ? "Chính xác!" : "Chưa đúng.";
+            if (_correct) _solved.Add(_question); Cue(_correct ? "correct" : "retry"); BuildChallenge();
         }
     }
 }

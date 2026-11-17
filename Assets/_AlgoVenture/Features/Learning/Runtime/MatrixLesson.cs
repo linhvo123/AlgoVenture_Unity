@@ -104,9 +104,9 @@ namespace AlgoVenture.Features.Learning
             _view.SetRemainingTime(_timeLimit);
             _demoCursor = 0;
             _speed = 0;
-            _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _round = round;
-            _telemetry.Begin(_round.Id, 0, 1, _assignment, _attempt, _round.InputSnapshot(), demo);
+            _attempt = _telemetry.Begin(_round.Id, 0, 1, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
+                _round.InputSnapshot(), demo, serverIssued: challenge != null);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm) : Array.Empty<MatrixDemoFrame>();
             _selected = _wrong = _recent = _hover = -1;
             _view.HideResult();
@@ -585,7 +585,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_queued) _view.Sync(_services.Account.SyncStatus ??
                 ((_assignment != null
-                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(_round.Id)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(_round.Id)) ? null : "Đang chờ đồng bộ."));
         }
 
         private void Render()

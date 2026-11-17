@@ -57,7 +57,8 @@ namespace AlgoVenture.Editor
                 {
                     Transform groupRoot=Rect(container,"Group_"+data.Key);
                     var group=Get<MapBranchView>(groupRoot.gameObject);groups.Add(group);
-                    group.upper=topic.id!="queue"&&data.Key==topic.lessons[0].branch;
+                    string upperBranch = topic.id == "array" ? "Search" : topic.lessons[0].branch;
+                    group.upper = topic.id != "queue" && data.Key == upperBranch;
                     group.sideBranch=topic.id=="array"&&data.Key=="Matrix";
                     Transform title=Find(container,"BranchTitle_"+data.Key);
                     Transform titleContainer=Rect(groupRoot,"TitlePlate");title.SetParent(titleContainer,false);Stretch(title);

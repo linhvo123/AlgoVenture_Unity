@@ -58,6 +58,7 @@ namespace AlgoVenture.Features.Learning
             Build(services, happy, encouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
@@ -103,7 +104,6 @@ namespace AlgoVenture.Features.Learning
             _rebuildAfterLanding = _movingLayers = false;
             _hover = _selected = _wrong = -1;
             ClearDrag();
-            _feedback.text = "";
             _result.Sync = "";
             _settings.gameObject.SetActive(false);
             _result.Hide();
@@ -217,7 +217,6 @@ namespace AlgoVenture.Features.Learning
             var group = _model.Groups[groupId];
             if (!CanMove || _drag >= 0 || !_model.CanSplit(group)) return;
             _selected = _wrong = -1;
-            _feedback.text = "";
             _pendingSplit = groupId;
             foreach (var item in _model.Input) _origins[item.Id] = _positions[item.Id];
             foreach (var item in group.Items)
@@ -265,14 +264,9 @@ namespace AlgoVenture.Features.Learning
             {
                 _wrong = id;
                 _errorTime = .55f;
-                _feedback.text = _model.Feedback;
                 Sound("retry");
             }
-            else if (outcome != MergeMove.Ignored)
-            {
-                _wrong = -1;
-                _feedback.text = "";
-            }
+            else if (outcome != MergeMove.Ignored) _wrong = -1;
             if (_model.Finished) SaveWin();
             if (outcome is MergeMove.Placed or MergeMove.Undone)
             {

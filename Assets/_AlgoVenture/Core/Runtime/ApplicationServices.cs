@@ -16,9 +16,12 @@ namespace AlgoVenture.Core
         public int AssignmentStage { get; }
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
+        public AssignmentPreview Preview { get; }
+        public int? BubbleLevel { get; }
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
-            PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1)
+            PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
+            AssignmentPreview preview = null, int? bubbleLevel = null)
         {
             LessonId = lessonId;
             Title = title;
@@ -27,6 +30,8 @@ namespace AlgoVenture.Core
             AssignmentStage = assignmentStage;
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
+            Preview = preview;
+            BubbleLevel = bubbleLevel;
         }
     }
 
@@ -55,6 +60,7 @@ namespace AlgoVenture.Core
     public sealed class ApplicationServices
     {
         private readonly ProgressService _guestProgress;
+        private (string ClassroomId, string AssignmentId) _classroomReturn;
         public ProgressService Progress { get; private set; }
         public ProgressService GuestProgress => _guestProgress;
         public ISceneNavigator Navigation { get; }
@@ -63,6 +69,8 @@ namespace AlgoVenture.Core
         public PlayerProfile Profile => Account?.Profile ?? GuestProgress.GuestProfile;
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
+        public Func<ProgressService, string, LessonLaunch> FindNextCurriculumLesson { get; set; }
+        public bool HasClassroomReturn => _classroomReturn.ClassroomId != null;
         public bool OpenLoginOnEntry { get; set; }
         public string LoginNotice { get; private set; }
         public bool AccessRevoked { get; set; }
@@ -83,11 +91,24 @@ namespace AlgoVenture.Core
             OpenLoginOnEntry = false;
             return notice;
         }
-        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1) =>
-            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage);
+        public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1,
+            int? bubbleLevel = null) =>
+            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage, bubbleLevel: bubbleLevel);
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);
+
+        public void SetClassroomReturn(string classroomId, string assignmentId) => _classroomReturn = (classroomId, assignmentId);
+
+        public (string ClassroomId, string AssignmentId) TakeClassroomReturn()
+        {
+            var destination = _classroomReturn;
+            _classroomReturn = default;
+            return destination;
+        }
+
+        public void SelectPreviewLesson(AssignmentPreview preview, string lessonId, string title) =>
+            PendingLesson = new LessonLaunch(lessonId, title, LearningMode.Challenge, preview: preview);
 
         public void SetSoundEnabled(bool enabled)
         {
@@ -118,6 +139,7 @@ namespace AlgoVenture.Core
             Progress = _guestProgress;
             Audio.Enabled = Progress.SoundEnabled;
             PendingLesson = null;
+            _classroomReturn = default;
             return Account?.CloseAsync() ?? Task.CompletedTask;
         }
     }

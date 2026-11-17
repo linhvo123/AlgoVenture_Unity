@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using AlgoVenture.Core;
 using UnityEngine;
 
 namespace AlgoVenture.Features.WorldMap
@@ -26,5 +29,25 @@ namespace AlgoVenture.Features.WorldMap
     public sealed class CurriculumCatalog : ScriptableObject
     {
         public TopicDefinition[] topics = Array.Empty<TopicDefinition>();
+
+        private IEnumerable<LessonDefinition> PlayableLessons =>
+            topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent);
+
+        public bool CanPlayLesson(ProgressService progress, LessonDefinition lesson)
+        {
+            if (!lesson.hasPlayableContent || !progress.CanPlayLesson(lesson.id, lesson.prerequisites)) return false;
+            // Keep completed lessons available for replay on existing profiles.
+            return progress.IsCompleted(lesson.id) || PlayableLessons
+                .TakeWhile(previous => previous.id != lesson.id)
+                .All(previous => progress.IsCompleted(previous.id));
+        }
+
+        public LessonLaunch NextPlayableLesson(ProgressService progress, string currentId)
+        {
+            if (!progress.IsCompleted(currentId)) return null;
+            var lesson = PlayableLessons.SkipWhile(previous => previous.id != currentId).Skip(1).FirstOrDefault();
+            if (lesson == null || !CanPlayLesson(progress, lesson)) return null;
+            return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge);
+        }
     }
 }

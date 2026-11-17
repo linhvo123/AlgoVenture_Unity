@@ -17,7 +17,7 @@ namespace AlgoVenture.Features.Learning
         private RectTransform _board, _footer, _settings;
         private LessonResultView _result;
         private Button _mapBack, _gear, _restart, _previous, _play, _next, _speedButton;
-        private TextMeshProUGUI _title, _clock, _objective, _message, _narration, _middle, _relation;
+        private TextMeshProUGUI _title, _clock, _objective, _narration, _middle, _relation;
         private TextMeshProUGUI _stats, _complexity, _position;
         private Image _hand, _guide, _track, _fill, _ghost, _rememberBadge;
         private TextMeshProUGUI _ghostLabel;
@@ -77,7 +77,6 @@ namespace AlgoVenture.Features.Learning
             _restart = _view.Action(stage, "Chơi lại", null, "icon-replay", () => StartChallenge(_level));
             _clock = Text(stage, "Thời gian còn lại");
             _objective = Text(stage, "Mục tiêu", "Hai vị trí giữa: chọn trái hoặc phải.");
-            _message = Text(stage, "Phản hồi");
             _narration = Text(stage, "Lời dẫn", size: 20);
             for (int i = 0; i < _levels.Length; i++) _levels[i] = Art(stage, $"Chặng {i + 1}", _levelOff);
 
@@ -200,8 +199,6 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelsTop, 44, 12);
             Box(_clock.rectTransform, 0, levelsTop + 14, _width, 28);
             Box(_objective.rectTransform, 12, levelsTop + 42, _width - 24, 23);
-            Box(_message.rectTransform, 16, levelsTop + 66, _width - 32, 42);
-            _message.fontSize = _compact ? 14 : 17;
             Box(_narration.rectTransform, margin, _compact ? 89 : 87, _width - 2 * margin, _compact ? 55 : 66);
             _narration.fontSize = _compact ? 15 : 20;
             LayoutCards();
@@ -275,9 +272,6 @@ namespace AlgoVenture.Features.Learning
             _narration.gameObject.SetActive(_demo);
             _objective.gameObject.SetActive(!_demo && !Linear && !Intro && !_round.Finished &&
                 (_round.High - _round.Low + 1) % 2 == 0);
-            _message.gameObject.SetActive(!_demo && (!Intro && (_wrongCard >= 0 || _round.Missed >= 0)));
-            _message.text = _feedback;
-            _message.color = _wrongCard >= 0 || _round.Missed >= 0 ? Red : Ink;
             for (int i = 0; i < _levels.Length; i++)
             {
                 _levels[i].gameObject.SetActive(!_demo);

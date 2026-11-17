@@ -19,6 +19,7 @@ namespace AlgoVenture.App
         [SerializeField, HideInInspector] private string builtBackendUrl;
         private static AppBootstrap _current;
         private ApplicationServices _services;
+        private FoxLoadingScreen _sceneTransition;
         private string _failure;
         private float _nextAccountSync;
         private bool _refreshing;
@@ -62,7 +63,8 @@ namespace AlgoVenture.App
                 account.RestoreConfiguration(progress);
                 GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
                 account.SessionInvalidated += SessionInvalidated;
-                _services = new ApplicationServices(progress, new SceneNavigator(scenes), account, audioService);
+                var navigation = new SceneNavigator(scenes, ShowSceneTransition, HideSceneTransition);
+                _services = new ApplicationServices(progress, navigation, account, audioService);
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 await _services.Navigation.NavigateAsync(AppScene.Entry);
             }
@@ -71,6 +73,17 @@ namespace AlgoVenture.App
                 Debug.LogException(exception);
                 _failure = "Không thể khởi động AlgoVenture. Vui lòng mở lại trò chơi.";
             }
+        }
+
+        private void ShowSceneTransition(AppScene scene)
+        {
+            if (!_sceneTransition) _sceneTransition = FoxLoadingScreen.CreateSceneOverlay(transform);
+            _sceneTransition.Show(scene == AppScene.Learning ? FoxLoadingScreen.LessonMessage : "Đang tải…");
+        }
+
+        private void HideSceneTransition()
+        {
+            if (_sceneTransition) _sceneTransition.Hide();
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)

@@ -256,7 +256,7 @@ namespace AlgoVenture.Features.Learning
             bool accepted = StageAccepted;
             _result.SetNextInteractable(accepted);
             if (_queued)
-                _result.Sync = accepted ? "Đã đồng bộ tiến độ tài khoản." :
+                _result.Sync = accepted ? null :
                     status ?? "Đang chờ xác nhận chặng từ máy chủ…";
         }
 

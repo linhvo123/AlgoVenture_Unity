@@ -282,7 +282,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round });
             _transfer = Traversal && _accepted ? new TreeLessonView.TraversalTransfer(_state, move, dropPoint.HasValue) : null;
             _route = move.Kind == TreeMoveKind.Visit ? BinaryTreeSlots.Route(Math.Max(0, _state.Cursor), move.Slot) : Array.Empty<int>();
-            _feedback = _accepted ? null : Error(move);
+            _feedback = null;
             if (IsBasics && _accepted && move.Kind == TreeMoveKind.Remove)
             {
                 Land();
@@ -296,17 +296,6 @@ namespace AlgoVenture.Features.Learning
         {
             if (_transfer != null) _view.Transfer(_state, _transfer, _route, _motion, _dropPoint);
             else _view.Motion(_state, _move.Value, _route, _accepted, _motion, _dropPoint);
-        }
-
-        private string Error(TreeMove move)
-        {
-            if (move.Kind == TreeMoveKind.Label) return "Nhãn chưa đúng. Xem quan hệ cha–con hoặc đếm cạnh từ gốc.";
-            if (move.Kind == TreeMoveKind.Place) return "Vị trí chưa đúng. So sánh với các nút trên đường từ gốc.";
-            if (move.Kind == TreeMoveKind.Replace) return "Nút thay thế chưa đúng. Giữ thứ tự BST và nối lại cây.";
-            if (move.Kind == TreeMoveKind.Remove) return "Chỉ tháo nút được yêu cầu.";
-            if (_lesson == TreeLessonKind.Bfs) return _state.Lit.Contains(move.Slot) ? "Nút này đã được duyệt." : _state.Instruction;
-            if (_lesson == TreeLessonKind.Dfs) return _state.Instruction;
-            return "Hãy đi theo từng phép so sánh, bắt đầu từ gốc.";
         }
 
         private void Land()
@@ -365,7 +354,7 @@ namespace AlgoVenture.Features.Learning
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ??
                 ((_assignmentId != null
-                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(_id)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(_id)) ? null : "Đang chờ đồng bộ."));
         }
 
         private void ShowResult()

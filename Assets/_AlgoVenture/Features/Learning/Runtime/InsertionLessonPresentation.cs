@@ -14,7 +14,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Button[] _tileButtons = new Button[8];
         private RectTransform _board, _guide, _footer, _settings;
         private LessonResultView _result;
-        private TextMeshProUGUI _title, _narration, _clock, _instruction, _feedback, _tempText, _ghostNumber, _relation;
+        private TextMeshProUGUI _title, _narration, _clock, _instruction, _tempText, _ghostNumber, _relation;
         private TextMeshProUGUI _stats, _complexity, _position;
         private Image _temp, _hole, _ghost, _focusCorners, _dropOutline, _badge, _track, _fill, _playIcon;
         private Button _back, _restart, _gear, _previous, _play, _next, _speedButton;
@@ -70,7 +70,6 @@ namespace AlgoVenture.Features.Learning
             _badge = _view.Art(_guide, "Guide caption", "badge", true);
             _relation = _view.Text(_badge.transform, "Operands", "", 20, true);
             Stretch(_relation.rectTransform);
-            _feedback = _view.Text(stage, "Move feedback", "", 16);
             BuildFooter();
             BuildSettings(services);
             BuildResult(back);
@@ -159,7 +158,6 @@ namespace AlgoVenture.Features.Learning
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
-            _feedback.gameObject.SetActive(!_demo);
             RenderLevels();
             _lastSecond = -1;
             RenderClock();
@@ -178,8 +176,6 @@ namespace AlgoVenture.Features.Learning
             Box(_board, (_width - _boardWidth * boardScale) / 2, boardTop, _boardWidth, boardHeight);
             _board.localScale = Vector3.one * boardScale;
             _centerOffset = (_height / 2 - boardTop) / boardScale - _row - _tileHeight / 2;
-            _feedback.fontSize = compact ? 14 : 16;
-            Box(_feedback.rectTransform, margin, boardTop + boardHeight * boardScale + 15, _width - 2 * margin, 40);
             ClearDrag();
             if (_demo)
             {
@@ -355,10 +351,29 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderSync()
         {
-            if (_reportSync)
-                _result.Sync = (_challenge.AssignmentId == null ? _progress.IsInsertionLevelCompleted(2)
-                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? "Đã đồng bộ tiến độ tài khoản."
-                    : _account.SyncStatus ?? "Đang đồng bộ tiến độ…";
+            if (_reportSync && _result.IsOpen) ShowOfficialResult();
+        }
+
+        private void ShowOfficialResult()
+        {
+            var accountResults = _account as IAttemptResults;
+            var state = accountResults?.SyncStateFor(_attempt) ?? AttemptSyncState.LocalPending;
+            var confirmed = accountResults?.ResultFor(_attempt);
+            bool accepted = state == AttemptSyncState.Confirmed;
+            var names = confirmed?.NewAchievements;
+            string message = accepted
+                ? confirmed?.AttemptScore == null ? "Đã lưu tiến độ. Lượt này chưa có điểm chính thức." : "Máy chủ đã xác nhận."
+                : state switch
+                {
+                    AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
+                    AttemptSyncState.RetryRequired => "Sẽ gửi lại khi kết nối được máy chủ.",
+                    AttemptSyncState.Rejected => _account.SyncStatus ?? "Máy chủ từ chối xác nhận lượt này.",
+                    _ => "Đang chờ đồng bộ kết quả…"
+                };
+            if (_account.FeatureEnabled("badges") && names?.Length > 0)
+                message += "\nThành tựu mới: " + string.Join(", ", Array.ConvertAll(names, item => item.Name));
+            _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
+                _elapsed, confirmed?.AttemptScore, accepted, message);
         }
 
 
@@ -368,13 +383,18 @@ namespace AlgoVenture.Features.Learning
             if (_timedOut)
             {
                 _result.Show("Hết giờ!", _elapsed, 0, false,
-                    note: _hintsAllowed ? "Thử lại nhé! Đưa số cần chèn vào ô tạm trước." : "Thử lại nhé!");
+                    note: "Thử lại để hoàn thành trong thời gian quy định.");
+                return;
+            }
+            if (_reportSync)
+            {
+                ShowOfficialResult();
                 return;
             }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
             int points = Mathf.Max(0, _state.Moves * 100 - _mistakes * 25);
             _result.ShowScored("Xếp xong rồi!", _elapsed, points, stars, _level < 2,
-                "Bạn đã sắp xếp xong dãy số!",
+                _account?.IsSignedIn == true ? "Điểm luyện tập trên thiết bị." : "Bạn đã sắp xếp xong dãy số!",
                 ("Bước đã thực hiện", _state.Moves.ToString()),
                 ("Lần dịch số", _state.Shifts.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

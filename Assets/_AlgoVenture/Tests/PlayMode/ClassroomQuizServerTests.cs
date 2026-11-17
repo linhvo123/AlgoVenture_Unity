@@ -85,6 +85,10 @@ namespace AlgoVenture.Tests
                 Assert.AreEqual(1, result.CorrectCount);
                 var retry = await account.SubmitClassroomQuizAsync(quiz.Id, attempt.PrepareSubmission(), cancellation);
                 Assert.AreEqual(result.Id, retry.Id);
+                var history = await account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation);
+                var saved = history.Single(item => item.Id == result.Id);
+                Assert.AreEqual(100, saved.ScorePercent);
+                Assert.IsTrue(DateTimeOffset.TryParse(saved.SubmittedAt, out _));
 
                 await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, fixture.draftId, cancellation), 409);
                 await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, fixture.closedId, cancellation), 409);
@@ -92,6 +96,15 @@ namespace AlgoVenture.Tests
                 var newSubmission = new ClassroomQuizAttempt(quiz).PrepareSubmission();
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(fixture.draftId, newSubmission, cancellation), 404);
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(fixture.closedId, newSubmission, cancellation), 409);
+                if (!string.IsNullOrEmpty(fixture.inviteCode))
+                {
+                    await account.LeaveClassroomAsync(fixture.classroomId, cancellation);
+                    Assert.IsFalse((await account.LoadClassroomsAsync(cancellation)).Any(item => item.Id == fixture.classroomId));
+                    await ExpectStatusAsync(() => account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation), 404);
+                    await account.JoinClassroomAsync(fixture.inviteCode, cancellation);
+                    Assert.IsTrue((await account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation)).Any(item => item.Id == result.Id));
+                    await account.LeaveClassroomAsync(fixture.classroomId, cancellation);
+                }
             }
             finally
             {
@@ -115,38 +128,53 @@ namespace AlgoVenture.Tests
                 var font = TMP_Settings.defaultFontAsset;
                 var screen = (Component)screenType.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
                     .Invoke(null, new object[] { canvas.transform, services, catalog, font, font, (Action)(() => { }) });
-                Button FindButton(string text) => screen.GetComponentsInChildren<Button>()
-                    .FirstOrDefault(button => button.GetComponentInChildren<TMP_Text>()?.text == text);
+                Button FindButton(string name) => screen.GetComponentsInChildren<Button>()
+                    .FirstOrDefault(button => button.name == name && button.interactable);
+                Button Assignment(string title) => screen.GetComponentsInChildren<Button>().FirstOrDefault(button =>
+                    button.name == "Assignment card" && button.GetComponentInChildren<TMP_Text>()?.text == title);
                 bool HasMessage(string text) => screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == text);
 
-                await WaitUntilAsync(() => HasMessage("Bạn chưa tham gia lớp học nào."), cancellation);
-                var content = (RectTransform)screen.transform.Find("Classroom content");
-                LayoutRebuilder.ForceRebuildLayoutImmediate(content);
-                var toolbar = (RectTransform)content.Find("Classroom toolbar");
-                Assert.That(toolbar.rect.height, Is.EqualTo(44).Within(.01));
+                await WaitUntilAsync(() => HasMessage("Chưa có lớp học nào"), cancellation);
+                Assert.IsNull(screen.GetComponentInChildren<TMP_InputField>());
+                FindButton("Open join").onClick.Invoke();
+                Assert.IsNotNull(screen.GetComponentInChildren<TMP_InputField>());
+                FindButton("Classroom back").onClick.Invoke();
+                Assert.IsTrue(HasMessage("Chưa có lớp học nào"));
+                FindButton("Open join").onClick.Invoke();
                 var input = screen.GetComponentInChildren<TMP_InputField>();
                 input.text = "123";
-                FindButton("Tham gia lớp").onClick.Invoke();
+                FindButton("Join classroom").onClick.Invoke();
                 Assert.IsTrue(HasMessage("Mã lớp phải gồm 8 chữ cái hoặc chữ số."));
-                Assert.IsTrue(input.isActiveAndEnabled);
 
+                input = screen.GetComponentInChildren<TMP_InputField>();
                 input.text = " " + fixture.inviteCode.ToLowerInvariant() + " ";
-                FindButton("Tham gia lớp").onClick.Invoke();
-                await WaitUntilAsync(() => FindButton("Quiz: Quiz published") || FindButton("Trắc nghiệm: Quiz published"), cancellation);
-                Assert.IsFalse(input.isActiveAndEnabled);
+                FindButton("Join classroom").onClick.Invoke();
+                await WaitUntilAsync(() => FindButton("Quiz tab"), cancellation);
+                Assert.IsNull(screen.GetComponentInChildren<TMP_InputField>());
 
                 if (!string.IsNullOrEmpty(fixture.challengeId))
                 {
-                    var challenge = screen.GetComponentsInChildren<Button>().Single(button =>
-                        button.GetComponentInChildren<TMP_Text>()?.text.Contains("Matrix enrollment challenge") == true);
-                    Assert.IsTrue(challenge.interactable);
-                    challenge.onClick.Invoke();
+                    FindButton("Challenge tab").onClick.Invoke();
+                    Assignment("Matrix enrollment challenge").onClick.Invoke();
+                    FindButton("Assigned lesson").onClick.Invoke();
                     await WaitUntilAsync(() => services.PendingLesson?.AssignmentId == fixture.challengeId, cancellation);
                     Assert.AreEqual("matrix-transpose", services.PendingLesson.LessonId);
+                    Assert.AreEqual((fixture.classroomId, fixture.challengeId), services.TakeClassroomReturn());
+                    await WaitUntilAsync(() => FindButton("Classroom back"), cancellation);
+                    FindButton("Classroom back").onClick.Invoke();
                 }
-                var quiz = FindButton("Quiz: Quiz published") ?? FindButton("Trắc nghiệm: Quiz published");
-                quiz.onClick.Invoke();
-                await WaitUntilAsync(() => screen.GetComponentsInChildren<Button>().Any(button => button.name == "Quiz option"), cancellation);
+                FindButton("Quiz tab").onClick.Invoke();
+                Assignment("Quiz published").onClick.Invoke();
+                await WaitUntilAsync(() => FindButton("Start quiz"), cancellation);
+                FindButton("Start quiz").onClick.Invoke();
+                await WaitUntilAsync(() => FindButton("Quiz option"), cancellation);
+                FindButton("Quiz option").onClick.Invoke();
+                FindButton("Submit quiz").onClick.Invoke();
+                FindButton("Confirm quiz action").onClick.Invoke();
+                await WaitUntilAsync(() => HasMessage("Đã nộp bài!"), cancellation);
+                Assert.IsTrue(HasMessage("100%"));
+                FindButton("Return to quiz").onClick.Invoke();
+                Assert.IsTrue(HasMessage("Điểm cao nhất: 100%"));
             }
             finally
             {

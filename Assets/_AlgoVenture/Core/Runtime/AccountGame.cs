@@ -5,10 +5,61 @@ using System.Threading.Tasks;
 
 namespace AlgoVenture.Core
 {
-    public interface ISandboxCollectionGrading
+    public interface IBubbleDifficultyChallenges
     {
-        Task<bool> CheckSandboxCollectionAsync(string type, string[] commands, string question, string answer,
-            CancellationToken cancellation);
+        Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation);
+    }
+
+    [Serializable]
+    public sealed class BubbleNextAction
+    {
+        public string attemptId;
+        public string playedDifficulty;
+        public bool completed;
+        public int elapsedSeconds;
+        public int correctMoves;
+        public int incorrectMoves;
+        public string kind;
+        public string targetDifficulty;
+        public string source;
+
+        public bool IsActionable => !string.IsNullOrEmpty(attemptId) && kind is "demo" or "play";
+        public int TargetLevel => targetDifficulty == "hard" ? 2 : targetDifficulty == "medium" ? 1 : 0;
+        public bool IsDemo => kind == "demo";
+        public string PlayLabel => IsDemo && TargetLevel == 0 ? "Chơi lại mức Dễ" : $"Chơi mức {DifficultyName(targetDifficulty)}";
+        public string ActionLabel => IsDemo ? "Xem demo" : PlayLabel;
+        public string Advice => IsDemo
+            ? $"Xem lại cách chọn cặp cần đổi chỗ rồi thử mức {DifficultyName(targetDifficulty)}."
+            : $"Bạn có thể thử Bubble Sort mức {DifficultyName(targetDifficulty)} tiếp theo.";
+
+        public string Summary
+        {
+            get
+            {
+                int moves = correctMoves + incorrectMoves;
+                int accuracy = moves > 0 ? (int)Math.Round(100d * correctMoves / moves) : 0;
+                string level = "Bubble Sort – " + DifficultyName(playedDifficulty);
+                string time = elapsedSeconds >= 60 ? $"{elapsedSeconds / 60} phút {elapsedSeconds % 60} giây" : $"{elapsedSeconds} giây";
+                return completed ? $"Bạn đã vượt qua {level} trong {time}. Thao tác đúng {accuracy}%."
+                    : $"Bạn chưa hoàn thành {level} trong lượt này.";
+            }
+        }
+
+        public static string DifficultyName(string difficulty) => difficulty == "hard" ? "Khó" : difficulty == "medium" ? "Thường" : "Dễ";
+        public static string DifficultyKey(int level) => level == 2 ? "hard" : level == 1 ? "medium" : "easy";
+
+        public static BubbleNextAction FromGuestResult(int level, bool won, int elapsed, int correct, int incorrect) => new()
+        {
+            attemptId = Guid.NewGuid().ToString(),
+            playedDifficulty = DifficultyKey(level),
+            completed = won,
+            elapsedSeconds = elapsed,
+            correctMoves = correct,
+            incorrectMoves = incorrect,
+            kind = won ? (level == 2 ? "finished" : "play") : "demo",
+            targetDifficulty = DifficultyKey(won ? Math.Min(level + 1, 2) : Math.Max(level - 1, 0)),
+            source = "rules"
+        };
     }
 
     public interface IAccountGame : IAuthenticationService
@@ -49,8 +100,10 @@ namespace AlgoVenture.Core
         Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
         Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
         Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation);
+        Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation);
         Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation);
         Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId, CancellationToken cancellation);
+        Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
     }
 
@@ -66,6 +119,7 @@ namespace AlgoVenture.Core
     {
         public string Id { get; set; }
         public string Title { get; set; }
+        public string InstructorName { get; set; }
         public string ArchivedAt { get; set; }
     }
 
@@ -78,6 +132,8 @@ namespace AlgoVenture.Core
         public string Description { get; set; }
         public string DueAt { get; set; }
         public string[] LessonIds { get; set; }
+        public string[] CompletedLessonIds { get; set; }
+        public Dictionary<string, PreviewLessonConfiguration> LessonConfigs { get; set; }
         public ClassroomQuizQuestion[] Questions { get; set; }
         public string ArchivedAt { get; set; }
         public bool IsUnarchivedQuiz => Kind == "quiz" && ArchivedAt == null;
@@ -249,6 +305,7 @@ namespace AlgoVenture.Core
     {
         public string OwnerUserId { get; set; }
         public string ClientAttemptId { get; set; }
+        public bool ServerIssuedDifficulty { get; set; }
         public BubbleAttemptLog Log { get; set; }
 
         public static BubbleAttempt Start(string id, int level, int[] input) => new BubbleAttempt

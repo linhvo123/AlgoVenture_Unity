@@ -13,6 +13,8 @@ namespace AlgoVenture.Core
         public List<string> guestPracticeDays = new List<string>();
         public bool soundEnabled = true;
         public int bubbleLevels;
+        public BubbleNextAction bubbleNextAction;
+        public bool selectionStarted;
         public int selectionLevels;
         public int insertionLevels;
         public int mergeLevels;
@@ -38,6 +40,8 @@ namespace AlgoVenture.Core
             guestPracticeDays = new List<string>(guestPracticeDays ?? new List<string>()),
             soundEnabled = soundEnabled,
             bubbleLevels = bubbleLevels,
+            bubbleNextAction = bubbleNextAction,
+            selectionStarted = selectionStarted,
             selectionLevels = selectionLevels,
             insertionLevels = insertionLevels,
             mergeLevels = mergeLevels,
@@ -94,6 +98,25 @@ namespace AlgoVenture.Core
         public bool SoundEnabled => _snapshot.soundEnabled;
         public int CompletedCount => _snapshot.completedLessonIds.Count;
         public int NextBubbleLevel => !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2;
+        public BubbleNextAction BubbleNextAction => _snapshot.bubbleNextAction;
+        public bool SelectionStarted => _snapshot.selectionStarted || IsSelectionLevelCompleted(0) ||
+            IsSelectionLevelCompleted(1) || IsSelectionLevelCompleted(2) || IsCompleted("selection");
+
+        public void MarkSelectionStarted()
+        {
+            if (_snapshot.selectionStarted) return;
+            var next = _snapshot.Copy();
+            next.selectionStarted = true;
+            Commit(next);
+        }
+
+        public void SetBubbleNextAction(BubbleNextAction action)
+        {
+            if (_snapshot.bubbleNextAction?.attemptId == action?.attemptId) return;
+            var next = _snapshot.Copy();
+            next.bubbleNextAction = action;
+            Commit(next);
+        }
         public int NextSelectionLevel => !IsSelectionLevelCompleted(0) ? 0 : !IsSelectionLevelCompleted(1) ? 1 :
             !IsSelectionLevelCompleted(2) ? 2 : 0;
         public int NextInsertionLevel => !IsInsertionLevelCompleted(0) ? 0 : !IsInsertionLevelCompleted(1) ?
@@ -203,7 +226,8 @@ namespace AlgoVenture.Core
             _ => fallback
         };
 
-        public int LessonStartingDifficulty(string id, int nextLevel) => Math.Max(nextLevel, LessonDifficulty(id, nextLevel));
+        public int LessonStartingDifficulty(string id, int nextLevel) =>
+            IsCompleted(id) ? Math.Max(nextLevel, LessonDifficulty(id, nextLevel)) : nextLevel;
 
         public int LessonTimeLimit(string id, int fallback) =>
             _lessonRules?.GetValueOrDefault(id)?.TimeLimit is int limit && limit is >= 10 and <= 86400 ? limit : fallback;
@@ -405,8 +429,8 @@ namespace AlgoVenture.Core
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             int completed = _snapshot.bubbleLevels | (1 << level);
-            bool markLesson = level == 2 && !IsCompleted("bubble");
-            string day = recordGuestPractice && level == 2 ? PlayerProfile.DayKey(DateTime.Now) : null;
+            bool markLesson = (level == 0 || level == 2) && !IsCompleted("bubble");
+            string day = recordGuestPractice ? PlayerProfile.DayKey(DateTime.Now) : null;
             bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
             if (completed == _snapshot.bubbleLevels && !markLesson && !recordDay) return;
             ProgressSnapshot next = _snapshot.Copy();
@@ -419,7 +443,7 @@ namespace AlgoVenture.Core
         public void ApplyServerCompletions(IEnumerable<string> lessonIds, IEnumerable<int> linkedConstructionStages = null,
             IEnumerable<int> linkedTraversalStages = null, IEnumerable<int> linkedSearchStages = null,
             IEnumerable<int> linkedInsertionStages = null, IEnumerable<int> linkedDeletionStages = null,
-            IEnumerable<int> linkedReversalStages = null)
+            IEnumerable<int> linkedReversalStages = null, IEnumerable<string> bubbleDifficulties = null)
         {
             var completed = new List<string>(lessonIds);
             completed.Sort(StringComparer.Ordinal);
@@ -431,8 +455,16 @@ namespace AlgoVenture.Core
             next.linkedInsertionStages = ServerStages(LinkedInsertion.LessonId, linkedInsertionStages, next.linkedInsertionStages);
             next.linkedDeletionStages = ServerStages(LinkedInsertion.DeletionLessonId, linkedDeletionStages, next.linkedDeletionStages);
             next.linkedReversalStages = ServerStages(LinkedReversal.LessonId, linkedReversalStages, next.linkedReversalStages);
-            // The server stores the lesson completion, while the first two difficulties are device-local.
-            next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
+            // Older servers only supply a Bubble lesson completion, which indicated Hard.
+            if (bubbleDifficulties == null)
+                next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
+            else
+            {
+                int confirmed = 0;
+                foreach (string difficulty in bubbleDifficulties)
+                    confirmed |= difficulty switch { "easy" => 1, "medium" => 2, "hard" => 4, _ => 0 };
+                next.bubbleLevels = (next.bubbleLevels & 3) | confirmed;
+            }
             next.selectionLevels = (next.selectionLevels & 3) | (completed.Contains("selection") ? 4 : 0);
             next.insertionLevels = (next.insertionLevels & 3) | (completed.Contains("insertion") ? 4 : 0);
             next.mergeLevels = (next.mergeLevels & 3) | (completed.Contains("merge") ? 4 : 0);

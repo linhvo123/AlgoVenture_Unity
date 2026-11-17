@@ -46,7 +46,6 @@ Tools/                    Script chuẩn bị asset ngoài Editor
 - [03_UIAndArt.md](Documentation/03_UIAndArt.md): Canvas, responsive/safe area, sprite, font và 9-slice.
 - [04_GameplayArchitecture.md](Documentation/04_GameplayArchitecture.md): thêm một bài học và chia logic/view.
 - [05_DevelopmentAndRelease.md](Documentation/05_DevelopmentAndRelease.md): test, Git, build và phần còn phải làm trước phát hành.
-- [Validation.md](Documentation/Validation.md): kết quả kiểm tra thực tế của lần thiết lập này.
 
 ## Phạm vi đã làm
 
@@ -66,13 +65,17 @@ Trên Unity desktop, **Đăng nhập bằng Google** xuất hiện khi Backend �
 
 Màn đăng nhập nhận email hoặc tên đăng nhập cùng mật khẩu. Tài khoản hiện có đặt tên đăng nhập ở **Hồ sơ người chơi → Tên đăng nhập**.
 
-Tài khoản nhận đề Bubble Sort mức Khó từ backend. Unity lưu lượt chờ gửi theo tài khoản và gửi nhật ký trước khi yêu cầu ghi hoàn thành. Kết quả mức Khó đã xác nhận sẽ xuất hiện khi đăng nhập trên thiết bị khác. Hai nấc Dễ và Vừa lưu trên thiết bị theo tài khoản. **Chơi ngay** khi chưa đăng nhập tiếp tục dùng hồ sơ khách riêng.
+Tài khoản nhận đề Bubble Sort theo độ khó từ backend. Unity gửi nhật ký trước khi đồng bộ kết quả và gợi ý tiếp theo. Màn kết quả và chuông thông báo trên bản đồ cùng dùng gợi ý đã lưu. **Chơi ngay** khi chưa đăng nhập dùng tiến độ và gợi ý trên thiết bị.
 
-Selection Sort mở sau khi hoàn thành Bubble Sort. Bài có Demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity gửi kết quả mức Khó qua API tiến độ, còn hai mức đầu lưu trên thiết bị. Chế độ khách lưu toàn bộ tiến độ trên thiết bị.
+Selection Sort mở khi qua Bubble Sort mức Dễ. Chuông hiện ô mở bài khi người chơi chưa bắt đầu Selection Sort. Bài có demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity đồng bộ kết quả mức Khó của Selection Sort, còn hai mức đầu lưu trên thiết bị.
 
 Mở **Sandbox** từ bản đồ để chạy 36 mô phỏng trên sáu nhóm cấu trúc dữ liệu. Nhóm **Mảng** có thêm năm mô phỏng Matrix. **Thiết lập Sandbox** cho phép chuyển giữa Thử nghiệm, So sánh trên cùng đầu vào và Thử thách dự đoán kết quả. Sandbox chạy cục bộ, dùng được cả khi chơi khách và không ghi tiến trình bài học. Xem [Sandbox.md](Documentation/Sandbox.md) để biết cú pháp dữ liệu và cách tính bộ đếm.
 
 Mở **Xếp hạng** trên bản đồ để xem Top 3, danh sách người chơi và hạng của bạn theo **Tuần này** hoặc **Tất cả**. Bảng xếp hạng yêu cầu tài khoản và dùng dữ liệu từ cùng API với bản web.
+
+Admin, Instructor và Learner dùng chung bản đồ, gameplay, Sandbox, hồ sơ và tiến độ cá nhân. Mục **Lớp học** chỉ hiện với Learner. Admin/Instructor có thể xem bảng xếp hạng học viên nhưng không được tính hạng; tiến độ chơi của họ không được tính vào báo cáo học viên của lớp. Quản lý lớp tiếp tục thực hiện trên Portal.
+
+Instructor có mục **Xem thử bài giao** trên bản đồ: chọn lớp mình phụ trách, rồi chọn minigame hoặc trắc nghiệm (kể cả bản nháp và bài đã đóng, trong lớp chưa lưu trữ). Minigame giữ cấu hình bài giao; năm bài sắp xếp hỗ trợ đầu vào, độ khó và thời gian tùy chỉnh. Lượt xem thử dùng tiến độ tạm trong bộ nhớ, không gửi nhật ký/completion hoặc lưu vào hồ sơ cá nhân. Trắc nghiệm chấm thử theo trọng số ngay trên máy, không tạo bài nộp. Khi trở về bản đồ, tiến độ thật không thay đổi. Đề ngẫu nhiên là một mẫu xem thử, không phải đề đã cấp cho một học viên cụ thể.
 
 Extra practice và Classroom đang được phát triển.
 

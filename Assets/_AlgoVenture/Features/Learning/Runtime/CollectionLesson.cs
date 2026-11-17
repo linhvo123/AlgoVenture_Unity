@@ -25,6 +25,7 @@ namespace AlgoVenture.Features.Learning
         private AudioClip _moveClip, _peekClip, _errorClip, _waveClip, _finishClip, _enqueueClip, _dequeueClip;
         private Guid _attemptId;
         private string _assignmentId;
+        private PreviewLessonConfiguration _preview;
         private int[] _deck;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
@@ -45,6 +46,7 @@ namespace AlgoVenture.Features.Learning
             _progress = services.Progress;
             _lesson = lesson;
             _assignmentId = assignmentId;
+            _preview = services.PendingLesson?.Preview?.Configuration(CollectionExercise.LessonId(lesson));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _moveClip = Resources.Load<AudioClip>(Queue ? "Queue/sfx-queue-land" : "Bubble/sfx-bubble-swap");
@@ -81,10 +83,11 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
-            _level = challenge?.Difficulty switch { "easy" => 0, "medium" => 1, "hard" => 2, _ => level };
-            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit);
+            _level = _preview?.Level ?? (challenge?.Difficulty switch { "easy" => 0, "medium" => 1, "hard" => 2, _ => level });
+            _timeLimit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
+                ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit));
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
-            _deck = challenge?.Input ?? CreateDeck(4 + level * 2);
+            _deck = _preview?.Input != null ? (int[])_preview.Input.Clone() : challenge?.Input ?? CreateDeck(4 + level * 2);
             _telemetry.Begin(CollectionExercise.LessonId(_lesson), _level, 1,
                 _assignmentId, _attemptId, new { input = _deck }, serverIssued: challenge != null);
             _state = new CollectionExercise(_lesson, _deck.Length);
@@ -272,7 +275,7 @@ namespace AlgoVenture.Features.Learning
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ??
                 ((_assignmentId != null
-                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsCollectionLevelCompleted(_lesson, 2)) ? "Đã đồng bộ tiến độ." : "Đang chờ đồng bộ."));
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsCollectionLevelCompleted(_lesson, 2)) ? null : "Đang chờ đồng bộ."));
         }
 
         private void TogglePlayback()

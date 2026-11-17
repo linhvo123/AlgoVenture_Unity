@@ -10,11 +10,19 @@ namespace AlgoVenture.Features.Learning
         internal int TimeLimit { get; private set; } = 300;
         internal int DefaultTimeLimit { get; set; } = 300;
         internal bool ServerIssued { get; private set; }
+        internal PreviewLessonConfiguration Preview { get; set; }
 
         internal void Start(MonoBehaviour owner, IAccountGame account, string lesson, int level,
             Func<int, int[]> localInput, Action<int, int[], Guid> begin)
         {
             TimeLimit = DefaultTimeLimit;
+            if (Preview != null)
+            {
+                ServerIssued = false;
+                TimeLimit = Preview.TimeLimitSeconds ?? DefaultTimeLimit;
+                begin(Preview.Level, Preview.Input == null ? localInput(Preview.Level) : (int[])Preview.Input.Clone(), Guid.NewGuid());
+                return;
+            }
             LessonChallengeLoader.Run(owner, account, lesson, level, AssignmentId,
                 level == 2 || AssignmentId != null, challenge =>
             {

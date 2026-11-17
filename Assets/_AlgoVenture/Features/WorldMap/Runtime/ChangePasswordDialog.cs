@@ -46,11 +46,14 @@ namespace AlgoVenture.Features.WorldMap
             _current = AddField(panel, body, "Mật khẩu hiện tại", 61, 100);
             _password = AddField(panel, body, "Mật khẩu mới", 133, 72);
             _confirmation = AddField(panel, body, "Xác nhận mật khẩu mới", 205, 72);
-            Box(Text(panel, body, "Ít nhất 6 ký tự, gồm một chữ hoa và một ký tự đặc biệt. Tối đa 72 byte UTF-8.", 15,
-                TextAlignmentOptions.MidlineLeft).rectTransform, 24, 278, 368, 42);
+            var hint = Text(panel, body, "Ít nhất 6 ký tự, gồm một chữ hoa và một ký tự đặc biệt. Tối đa 72 byte UTF-8.", 15,
+                TextAlignmentOptions.MidlineLeft);
+            hint.textWrappingMode = TextWrappingModes.Normal;
+            Box(hint.rectTransform, 24, 275, 368, 63);
             _feedback = Text(panel, body, "", 15, TextAlignmentOptions.MidlineLeft, localize: false);
             _feedback.richText = false;
-            Box(_feedback.rectTransform, 24, 326, 368, 49);
+            _feedback.textWrappingMode = TextWrappingModes.Normal;
+            Box(_feedback.rectTransform, 24, 340, 368, 45);
 
             _cancel = Action(panel, "Cancel password change", Pale, Hide);
             _submit = Action(panel, "Submit password change", Gold, Submit);
