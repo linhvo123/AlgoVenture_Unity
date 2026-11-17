@@ -14,9 +14,9 @@ namespace AlgoVenture.Features.Entry
     internal sealed class AccountVerificationView : MonoBehaviour
     {
         private const string Working = "Đang xử lý…";
-        private const string PasswordHint = "Mật khẩu cần ít nhất 10 ký tự và tối đa 72 byte UTF-8.";
-        private const int ContentTop = 48;
-        private const int ContentBottom = 24;
+        private const string PasswordHint = "Ít nhất 10 ký tự, tối đa 72 byte UTF-8. Cần chữ hoa, chữ thường, chữ số và ký tự đặc biệt.";
+        internal const int ContentTop = 48;
+        internal const int ContentBottom = 24;
         private static readonly Color32 NoticeSurface = new Color32(255, 229, 235, 255);
         private static readonly Color32 NoticeInk = new Color32(140, 38, 69, 255);
         private enum Step { RegistrationEmail, RegistrationOtp, ResetEmail, ResetOtp, NewPassword }
@@ -317,19 +317,7 @@ namespace AlgoVenture.Features.Entry
 
         private void Build(TMP_FontAsset headingFont, TMP_FontAsset bodyFont)
         {
-            var plate = Outline(_card, "HeadingPlate", Gold, Ink, 3, 16, highlight: 3);
-            Depth(plate, Ink, 4);
-            plate.rectTransform.anchorMin = Vector2.up;
-            plate.rectTransform.anchorMax = Vector2.one;
-            plate.rectTransform.offsetMin = new Vector2(16, -33);
-            plate.rectTransform.offsetMax = new Vector2(-16, 17);
-            plate.rectTransform.localEulerAngles = new Vector3(0, 0, 1);
-            _heading = Text(plate.transform, headingFont, "", 24);
-            _heading.enableAutoSizing = true;
-            _heading.fontSizeMin = 17;
-            _heading.fontSizeMax = 24;
-            _heading.textWrappingMode = TextWrappingModes.NoWrap;
-            Fill(_heading.rectTransform, 8);
+            _heading = AddHeadingPlate(_card, headingFont);
 
             _content = Rect(_card, "Content");
             Fill(_content, 26);
@@ -347,14 +335,7 @@ namespace AlgoVenture.Features.Entry
             _password = AddInput(_content, headingFont, bodyFont, "Mật khẩu", "Enter password", TMP_InputField.ContentType.Password, 100);
             _confirmation = AddInput(_content, headingFont, bodyFont, "Xác nhận mật khẩu", "Repeat password", TMP_InputField.ContentType.Password, 72);
 
-            _noticeBox = Rect(_content, "Notice");
-            var noticeBackground = Surface(_noticeBox, "Background", NoticeSurface, radius: 10);
-            noticeBackground.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
-            Fill(noticeBackground.rectTransform);
-            AddColumn(_noticeBox, 0).padding = new RectOffset(12, 12, 9, 9);
-            _notice = AddBodyText(_noticeBox, bodyFont, 15);
-            _notice.color = NoticeInk;
-            _noticeBox.gameObject.SetActive(false);
+            (_noticeBox, _notice) = AddNotice(_content, bodyFont);
 
             (_submit, _submitText) = AddAction(_content, headingFont, "Submit", Gold, 49, Submit);
             var (back, backText) = AddAction(_content, headingFont, "Back", Pale, 39, () => Close(null), raised: false);
@@ -362,16 +343,38 @@ namespace AlgoVenture.Features.Entry
             backText.text = "Về đăng nhập";
         }
 
-        internal static TMP_Text AddText(Transform parent, TMP_FontAsset font, int size, int height)
+        internal static TMP_Text AddHeadingPlate(Transform parent, TMP_FontAsset font)
         {
-            var text = Text(parent, font, "", size);
-            text.richText = false;
-            text.overflowMode = TextOverflowModes.Truncate;
-            text.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
-            return text;
+            var plate = Outline(parent, "HeadingPlate", Gold, Ink, 3, 16, highlight: 3);
+            Depth(plate, Ink, 4);
+            plate.rectTransform.anchorMin = Vector2.up;
+            plate.rectTransform.anchorMax = Vector2.one;
+            plate.rectTransform.offsetMin = new Vector2(16, -33);
+            plate.rectTransform.offsetMax = new Vector2(-16, 17);
+            plate.rectTransform.localEulerAngles = new Vector3(0, 0, 1);
+            var heading = Text(plate.transform, font, "", 24);
+            heading.enableAutoSizing = true;
+            heading.fontSizeMin = 17;
+            heading.fontSizeMax = 24;
+            heading.textWrappingMode = TextWrappingModes.NoWrap;
+            Fill(heading.rectTransform, 8);
+            return heading;
         }
 
-        private static VerticalLayoutGroup AddColumn(RectTransform parent, float spacing)
+        internal static (RectTransform box, TMP_Text text) AddNotice(Transform parent, TMP_FontAsset font)
+        {
+            var box = Rect(parent, "Notice");
+            var background = Surface(box, "Background", NoticeSurface, radius: 10);
+            background.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+            Fill(background.rectTransform);
+            AddColumn(box, 0).padding = new RectOffset(12, 12, 9, 9);
+            var text = AddBodyText(box, font, 15);
+            text.color = NoticeInk;
+            box.gameObject.SetActive(false);
+            return (box, text);
+        }
+
+        internal static VerticalLayoutGroup AddColumn(RectTransform parent, float spacing)
         {
             var layout = parent.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = spacing;
@@ -380,7 +383,7 @@ namespace AlgoVenture.Features.Entry
             return layout;
         }
 
-        private static TMP_Text AddBodyText(Transform parent, TMP_FontAsset font, int size)
+        internal static TMP_Text AddBodyText(Transform parent, TMP_FontAsset font, int size)
         {
             var text = Text(parent, font, "", size, TextAlignmentOptions.TopLeft);
             text.richText = false;
@@ -389,15 +392,7 @@ namespace AlgoVenture.Features.Entry
             return text;
         }
 
-        internal static TMP_InputField AddInput(Transform parent, TMP_FontAsset font, string label,
-            TMP_InputField.ContentType type, int limit)
-        {
-            var image = Outline(parent, label, Color.white, Lilac, 2);
-            image.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
-            return CreateInput(image, font, label, type, limit, Vector2.one * 10);
-        }
-
-        private static TMP_InputField AddInput(Transform parent, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
+        internal static TMP_InputField AddInput(Transform parent, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
             string label, string hint, TMP_InputField.ContentType type, int limit)
         {
             var row = Rect(parent, label);
@@ -442,16 +437,7 @@ namespace AlgoVenture.Features.Entry
             return input;
         }
 
-        internal static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name, Color color, Action run)
-        {
-            var button = Action(parent, name, color, run, raised: false);
-            button.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;
-            var text = Text(button.transform, font, "", 15);
-            Fill(text.rectTransform, 4);
-            return (button, text);
-        }
-
-        private static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name,
+        internal static (Button button, TMP_Text text) AddAction(Transform parent, TMP_FontAsset font, string name,
             Color color, int height, Action run, bool raised = true)
         {
             var button = Action(parent, name, color, run, raised: raised);

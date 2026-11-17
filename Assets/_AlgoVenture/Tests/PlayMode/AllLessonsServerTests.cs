@@ -42,7 +42,7 @@ namespace AlgoVenture.Tests
                 Application.runInBackground = true;
                 string suffix = Guid.NewGuid().ToString("N");
                 string email = suffix + "@example.test";
-                string password = "Lesson-QA!" + suffix;
+                string password = "Lesson-QA1!" + suffix;
                 var login = SignIn(services, account, email, password);
                 yield return Wait(() => login.IsCompleted, "Sign in");
                 login.GetAwaiter().GetResult();

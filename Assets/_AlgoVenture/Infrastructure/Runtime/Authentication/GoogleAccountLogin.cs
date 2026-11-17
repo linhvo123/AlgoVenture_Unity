@@ -51,8 +51,9 @@ namespace AlgoVenture.Infrastructure.Authentication
                     "&client_id=" + Uri.EscapeDataString(options.ClientId) +
                     "&redirect_uri=" + Uri.EscapeDataString(redirectUri) +
                     "&state=" + state + "&nonce=" + nonce + "&code_challenge=" + challenge;
+                string callbackPage = Resources.Load<TextAsset>("GoogleLoginCallback").text;
                 Application.OpenURL(url);
-                string code = await WaitForGoogleCodeAsync(listener, new Uri(redirectUri), state, deadline.Token);
+                string code = await WaitForGoogleCodeAsync(listener, new Uri(redirectUri), state, callbackPage, deadline.Token);
                 deadline.Token.ThrowIfCancellationRequested();
                 var response = await SendAsync<AuthResponse>("POST", GooglePath, null,
                     new { code, verifier, nonce, redirectUri }, deadline.Token);
@@ -91,7 +92,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
 #if UNITY_EDITOR || UNITY_STANDALONE
         private static async Task<string> WaitForGoogleCodeAsync(
-            TcpListener listener, Uri redirect, string expectedState, CancellationToken cancellation)
+            TcpListener listener, Uri redirect, string expectedState, string callbackPage, CancellationToken cancellation)
         {
             while (true)
             {
@@ -103,15 +104,16 @@ namespace AlgoVenture.Infrastructure.Authentication
                 try
                 {
                     var stream = client.GetStream();
-                    string target = await ReadCallbackTargetAsync(stream, redirect.Authority, requestTimeout.Token);
+                    var (target, acceptLanguage) = await ReadCallbackRequestAsync(stream, redirect.Authority, requestTimeout.Token);
                     var response = ParseCallback(target, redirect, expectedState);
-                    string reply = response.valid
-                        ? "Da nhan phan hoi tu Google. Hay quay lai AlgoVenture."
-                        : "Yeu cau khong hop le.";
+                    string language = GoogleCallbackPage.SelectLanguage(acceptLanguage);
+                    string reply = GoogleCallbackPage.Render(callbackPage, language, response.valid, response.code != null);
                     var bytes = Encoding.UTF8.GetBytes(reply);
                     var header = Encoding.ASCII.GetBytes(
                         (response.valid ? "HTTP/1.1 200 OK" : "HTTP/1.1 400 Bad Request") +
-                        "\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store" +
+                        "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Language: " + language +
+                        "\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" +
+                        "\r\nCache-Control: no-store" +
                         "\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: " + bytes.Length + "\r\n\r\n");
                     await stream.WriteAsync(header, 0, header.Length, requestTimeout.Token);
                     await stream.WriteAsync(bytes, 0, bytes.Length, requestTimeout.Token);
@@ -126,7 +128,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
         }
 
-        private static async Task<string> ReadCallbackTargetAsync(NetworkStream stream, string host, CancellationToken cancellation)
+        private static async Task<(string target, string acceptLanguage)> ReadCallbackRequestAsync(
+            NetworkStream stream, string host, CancellationToken cancellation)
         {
             var buffer = new byte[8192];
             int length = 0;
@@ -142,11 +145,16 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var lines = request.Substring(0, end).Split(new[] { "\r\n" }, StringSplitOptions.None);
                 var requestLine = lines[0].Split(' ');
                 var hostHeaders = lines.Skip(1).Where(line => line.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)).ToArray();
-                return requestLine.Length == 3 && requestLine[0] == "GET" &&
+                string target = requestLine.Length == 3 && requestLine[0] == "GET" &&
                     hostHeaders.Length == 1 && string.Equals(hostHeaders[0].Substring(5).Trim(), host, StringComparison.Ordinal)
                     ? requestLine[1] : null;
+                const string languageHeader = "Accept-Language:";
+                string acceptLanguage = string.Join(",", lines.Skip(1)
+                    .Where(line => line.StartsWith(languageHeader, StringComparison.OrdinalIgnoreCase))
+                    .Select(line => line.Substring(languageHeader.Length)));
+                return (target, acceptLanguage);
             }
-            return null;
+            return (null, "");
         }
 
         private static (bool valid, string code) ParseCallback(string target, Uri redirect, string expectedState)

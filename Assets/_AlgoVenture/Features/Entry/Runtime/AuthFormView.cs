@@ -90,6 +90,8 @@ namespace AlgoVenture.Features.Entry
         private void Awake()
         {
             _normalLabel = submitLabel.text;
+            if (confirmation && transform.Find("Notice/NoticeText")?.GetComponent<TMP_Text>() is { } passwordHint)
+                passwordHint.text = "Ít nhất 6 ký tự, tối đa 72 byte UTF-8. Cần chữ hoa, chữ thường, chữ số và ký tự đặc biệt.";
             if (formStage && errorBox && TryGetComponent(out _panelLayout))
             {
                 _submitRect = (RectTransform)submit.transform;

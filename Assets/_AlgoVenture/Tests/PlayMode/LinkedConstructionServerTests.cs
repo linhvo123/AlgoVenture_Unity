@@ -299,7 +299,7 @@ namespace AlgoVenture.Tests
         {
             string suffix = Guid.NewGuid().ToString("N");
             var session = await account.RegisterAsync("Construction QA", "construction-" + suffix + "@example.test",
-                "Construction-QA!" + suffix, CancellationToken.None);
+                "Construction-QA1!" + suffix, CancellationToken.None);
             await services.SignInAsync(session, CancellationToken.None);
         }
 

@@ -149,7 +149,7 @@ namespace AlgoVenture.Editor
             Character(character, null, true);
             Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", "Entry_Logo_Mobile_Form");
             portraitLogo.transform.localEulerAngles = logo.transform.localEulerAngles;
-            float height = register ? 575 : guest ? 430 : 425;
+            float height = register ? 575 : guest ? 430 : 367;
             var panelPlacement = Place(panel, new Rect(640, register ? 94 : guest ? 145 : 40, 450, height),
                 new Rect(20, register ? 150 : guest ? 190 : 136, 350, height));
             panelPlacement.fitPreferredHeight = !guest;
@@ -180,11 +180,18 @@ namespace AlgoVenture.Editor
             }
             else
             {
-                Transform notice = Art(panel, "Notice", "Entry_Message_Notice").transform;
-                Horizontal(notice, 27, 27, 91, 46);
-                TMP_Text noticeText = Label(notice, "NoticeText", "Log in or create an account to open more features. Progress is still saved on this machine.", 11);
-                Stretch(noticeText.transform, 10, 10, 6, 6); noticeText.alignment = TextAlignmentOptions.MidlineLeft;
-                float top = 149;
+                if (register)
+                {
+                    Transform notice = Art(panel, "Notice", "Entry_Message_Notice").transform;
+                    Horizontal(notice, 27, 27, 91, 46);
+                    TMP_Text noticeText = Label(notice, "NoticeText", "Log in or create an account to open more features. Progress is still saved on this machine.", 11);
+                    Stretch(noticeText.transform, 10, 10, 6, 6); noticeText.alignment = TextAlignmentOptions.MidlineLeft;
+                }
+                else if (panel.Find("Notice") is { } loginNotice)
+                {
+                    Object.DestroyImmediate(loginNotice.gameObject);
+                }
+                float top = register ? 149 : 91;
                 if (register) { Field(panel.Find("FullNameField"), "Full name", "Your name", "Entry_Icon_UserRound_19", top); top += 76; }
                 Field(panel.Find("EmailField"), "Email", "you@example.com", "Entry_Icon_Mail_19", top);
                 Field(panel.Find("PasswordField"), "Password", "Enter password", "Entry_Icon_LockKeyhole_19", top + 78);

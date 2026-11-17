@@ -5,6 +5,9 @@ namespace AlgoVenture.Core
 {
     public static class AccountValidator
     {
+        public const string RegistrationPasswordRequirements =
+            "Mật khẩu phải có ít nhất một chữ hoa, một chữ thường, một chữ số và một ký tự đặc biệt.";
+
         private static readonly Regex EmailPattern = new Regex(
             @"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$",
             RegexOptions.CultureInvariant);
@@ -34,8 +37,22 @@ namespace AlgoVenture.Core
             if (string.IsNullOrWhiteSpace(password) || password.Length < 10)
                 return "Mật khẩu cần ít nhất 10 ký tự.";
             if (Encoding.UTF8.GetByteCount(password) > 72) return "Mật khẩu vượt quá 72 byte UTF-8.";
+            if (!HasRegistrationPasswordComplexity(password)) return RegistrationPasswordRequirements;
             if (password != confirmation) return "Mật khẩu xác nhận chưa khớp.";
             return null;
+        }
+
+        private static bool HasRegistrationPasswordComplexity(string password)
+        {
+            bool uppercase = false, lowercase = false, digit = false, special = false;
+            for (int index = 0; index < password.Length; index += char.IsSurrogatePair(password, index) ? 2 : 1)
+            {
+                uppercase |= char.IsUpper(password, index);
+                lowercase |= char.IsLower(password, index);
+                digit |= char.IsDigit(password, index);
+                special |= char.IsPunctuation(password, index) || char.IsSymbol(password, index);
+            }
+            return uppercase && lowercase && digit && special;
         }
 
         public static string ValidateResetPassword(string password, string confirmation)
@@ -82,6 +99,7 @@ namespace AlgoVenture.Core
             {
                 if (password.Length < 6 || password.Length > 72) return "Mật khẩu cần từ 6 đến 72 ký tự.";
                 if (Encoding.UTF8.GetByteCount(password) > 72) return "Mật khẩu vượt quá 72 byte UTF-8.";
+                if (!HasRegistrationPasswordComplexity(password)) return RegistrationPasswordRequirements;
                 if (string.IsNullOrEmpty(confirmation)) return "Hãy xác nhận mật khẩu.";
                 if (password != confirmation) return "Mật khẩu xác nhận chưa khớp.";
             }

@@ -66,7 +66,8 @@ namespace AlgoVenture.Features.Entry
             _google = services.Authentication as IAccountGoogleLogin;
             if (_google != null)
             {
-                _googleOnboarding = GoogleOnboardingView.Create((RectTransform)transform, guestMessage.font,
+                _googleOnboarding = GoogleOnboardingView.Create((RectTransform)transform,
+                    heading ? heading.font : guestMessage.font, guestMessage.font,
                     _google, FinishGoogleOnboarding);
                 actions.Add(("Đăng nhập bằng Google", LoginWithGoogle, "google-sign-in"));
             }

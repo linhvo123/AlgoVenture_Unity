@@ -20,9 +20,11 @@ namespace AlgoVenture.Tests
             Assert.That(AccountValidator.ValidateOtp("01234"), Is.Not.Null);
             Assert.That(AccountValidator.ValidateOtp("１２３４５６"), Is.Not.Null);
             Assert.That(AccountValidator.ValidateNewPassword("123456789", "123456789"), Is.Not.Null);
-            Assert.That(AccountValidator.ValidateNewPassword(new string('é', 36), new string('é', 36)), Is.Null);
-            Assert.That(AccountValidator.ValidateNewPassword(new string('é', 37), new string('é', 37)), Is.Not.Null);
-            Assert.That(AccountValidator.ValidateNewPassword("LongPassword", "Mismatch"), Is.Not.Null);
+            string atLimit = "A1!a" + new string('é', 34);
+            string overLimit = atLimit + "é";
+            Assert.That(AccountValidator.ValidateNewPassword(atLimit, atLimit), Is.Null);
+            Assert.That(AccountValidator.ValidateNewPassword(overLimit, overLimit), Does.Contain("72 byte"));
+            Assert.That(AccountValidator.ValidateNewPassword("LongPassword1!", "Mismatch"), Does.Contain("chưa khớp"));
         }
 
         [UnityTest]

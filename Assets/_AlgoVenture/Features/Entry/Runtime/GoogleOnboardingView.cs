@@ -18,11 +18,13 @@ namespace AlgoVenture.Features.Entry
         private Func<AuthSession, CancellationToken, Task> _signedIn;
         private GoogleOnboardingGrant _grant;
         private TMP_InputField _username, _name, _password, _confirmation, _birthday, _phone, _address;
-        private TMP_Text _email, _notice;
+        private TMP_Text _notice, _submitText;
+        private RectTransform _bounds, _card, _content, _noticeBox;
         private Button _submit, _back;
-        private bool _busy;
+        private Vector2 _fittedSize;
+        private bool _busy, _layoutDirty;
 
-        internal static GoogleOnboardingView Create(RectTransform parent, TMP_FontAsset font,
+        internal static GoogleOnboardingView Create(RectTransform parent, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
             IAccountGoogleLogin api, Func<AuthSession, CancellationToken, Task> signedIn)
         {
             var overlay = Rect(parent, "Google onboarding");
@@ -32,55 +34,91 @@ namespace AlgoVenture.Features.Entry
             var view = overlay.gameObject.AddComponent<GoogleOnboardingView>();
             view._api = api;
             view._signedIn = signedIn;
-            view.Build(overlay, font);
+            view.Build(overlay, headingFont, bodyFont);
             return view;
         }
 
         internal void Open(GoogleOnboardingGrant grant)
         {
             _grant = grant;
-            _email.text = grant.Email;
             foreach (var field in Fields()) field.SetTextWithoutNotify("");
             SetNotice("");
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
+            FitCard();
             _username.Select();
         }
 
+        private void OnEnable()
+        {
+            GameLanguage.Changed += MarkLayoutDirty;
+            MarkLayoutDirty();
+        }
+
+        private void OnDisable() => GameLanguage.Changed -= MarkLayoutDirty;
+        private void LateUpdate() => FitCard();
+        private void MarkLayoutDirty() => _layoutDirty = true;
+
         private TMP_InputField[] Fields() => new[] { _username, _name, _password, _confirmation, _birthday, _phone, _address };
 
-        private void Build(RectTransform overlay, TMP_FontAsset font)
+        private void Build(RectTransform overlay, TMP_FontAsset headingFont, TMP_FontAsset bodyFont)
         {
-            var bounds = Rect(overlay, "Card bounds");
-            Fill(bounds, 12);
-            var card = Outline(bounds, "Google profile form", Pale, Plum, 2, 20).rectTransform;
-            var stage = card.gameObject.AddComponent<ReferenceStage>();
-            stage.landscapeSize = stage.portraitSize = card.sizeDelta = new Vector2(480, 568);
-            stage.maximumScale = 1;
-            var content = Rect(card, "Profile fields");
-            Fill(content, 20);
-            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 7;
-            layout.childControlHeight = layout.childControlWidth = true;
-            layout.childForceExpandHeight = false;
-            var title = AddText(content, font, 24, 34);
-            title.text = "Hoàn thiện tài khoản Google";
-            _email = AddText(content, font, 15, 30);
-            _username = AddInput(content, font, "Tên đăng nhập", TMP_InputField.ContentType.Standard, 30);
-            _name = AddInput(content, font, "Họ và tên", TMP_InputField.ContentType.Standard, 100);
-            _password = AddInput(content, font, "Mật khẩu (ít nhất 10 ký tự)", TMP_InputField.ContentType.Password, 72);
-            _confirmation = AddInput(content, font, "Xác nhận mật khẩu", TMP_InputField.ContentType.Password, 72);
-            _birthday = AddInput(content, font, "Ngày sinh YYYY-MM-DD (tùy chọn)", TMP_InputField.ContentType.Standard, 10);
-            _phone = AddInput(content, font, "Số điện thoại (tùy chọn)", TMP_InputField.ContentType.Standard, 20);
-            _address = AddInput(content, font, "Địa chỉ (tùy chọn)", TMP_InputField.ContentType.Standard, 255);
-            _notice = AddText(content, font, 14, 42);
-            _notice.color = new Color32(140, 38, 69, 255);
-            var (submit, submitText) = AddAction(content, font, "Complete Google profile", Gold, Submit);
-            _submit = submit;
-            submitText.text = "Hoàn tất đăng ký";
-            var (back, backText) = AddAction(content, font, "Back to sign in", Pale, Close);
+            _bounds = Rect(overlay, "Card bounds");
+            Fill(_bounds, 18);
+            var panel = Outline(_bounds, "Google profile form", Lilac, Ink, 3, 20, highlight: 4);
+            Depth(panel, Ink, 6);
+            _card = panel.rectTransform;
+            AddHeadingPlate(_card, headingFont).text = "Hoàn thiện tài khoản Google";
+
+            _content = Rect(_card, "Profile fields");
+            Fill(_content);
+            _content.offsetMin = new Vector2(22, ContentBottom);
+            _content.offsetMax = new Vector2(-22, -ContentTop);
+            AddColumn(_content, 10);
+            var identity = AddRow(_content, "Account details");
+            _username = AddInput(identity, headingFont, bodyFont, "Tên đăng nhập", "Nhập tên đăng nhập", TMP_InputField.ContentType.Standard, 30);
+            _name = AddInput(identity, headingFont, bodyFont, "Họ và tên", "Your name", TMP_InputField.ContentType.Standard, 100);
+            var credentials = AddRow(_content, "Passwords");
+            _password = AddInput(credentials, headingFont, bodyFont, "Mật khẩu", "Enter password", TMP_InputField.ContentType.Password, 72);
+            _confirmation = AddInput(credentials, headingFont, bodyFont, "Xác nhận mật khẩu", "Repeat password", TMP_InputField.ContentType.Password, 72);
+            var passwordHint = AddBodyText(_content, bodyFont, 14);
+            passwordHint.color = Plum;
+            passwordHint.text = "Sử dụng 10-72 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt (VD: @, #, $, !).";
+            var contact = AddRow(_content, "Date of birth and phone");
+            _birthday = AddInput(contact, headingFont, bodyFont, "Ngày sinh (tùy chọn)", "YYYY-MM-DD", TMP_InputField.ContentType.Standard, 10);
+            _phone = AddInput(contact, headingFont, bodyFont, "Điện thoại (tùy chọn)", "", TMP_InputField.ContentType.Standard, 20);
+            _address = AddInput(_content, headingFont, bodyFont, "Địa chỉ (tùy chọn)", "", TMP_InputField.ContentType.Standard, 255);
+
+            (_noticeBox, _notice) = AddNotice(_content, bodyFont);
+            (_submit, _submitText) = AddAction(_content, headingFont, "Complete Google profile", Gold, 49, Submit);
+            _submitText.text = "Hoàn tất đăng ký";
+            var (back, backText) = AddAction(_content, headingFont, "Back to sign in", Pale, 39, Close, raised: false);
             _back = back;
             backText.text = "Về đăng nhập";
+        }
+
+        private static RectTransform AddRow(Transform parent, string name)
+        {
+            var row = Rect(parent, name);
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 12;
+            layout.childControlHeight = layout.childControlWidth = true;
+            layout.childForceExpandHeight = false;
+            return row;
+        }
+
+        private void FitCard()
+        {
+            Vector2 available = _bounds.rect.size;
+            if (available.x <= 0 || available.y <= 0 || (!_layoutDirty && available == _fittedSize)) return;
+            _layoutDirty = false;
+            _fittedSize = available;
+            float width = Mathf.Clamp(available.x, 390, 520);
+            _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+            float height = ContentTop + LayoutUtility.GetPreferredHeight(_content) + ContentBottom;
+            _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            _card.localScale = Vector3.one * Mathf.Min(1, available.x / width, available.y / height);
         }
 
         private async void Submit()
@@ -98,7 +136,7 @@ namespace AlgoVenture.Features.Entry
                 error = "Phiên thiết lập tài khoản đã hết hạn. Hãy đăng nhập lại bằng Google.";
             if (error != null) { SetNotice(error); return; }
             SetBusy(true);
-            SetNotice("Đang tạo tài khoản…");
+            SetNotice("");
 
             AuthSession session;
             try
@@ -140,10 +178,16 @@ namespace AlgoVenture.Features.Entry
         {
             _busy = busy;
             _submit.interactable = _back.interactable = !busy;
+            _submitText.text = busy ? "Đang xử lý…" : "Hoàn tất đăng ký";
             foreach (var field in Fields()) field.interactable = !busy;
         }
 
-        private void SetNotice(string message) => _notice.text = message;
+        private void SetNotice(string message)
+        {
+            _notice.text = message;
+            _noticeBox.gameObject.SetActive(!string.IsNullOrWhiteSpace(message));
+            MarkLayoutDirty();
+        }
         private static string Optional(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 }

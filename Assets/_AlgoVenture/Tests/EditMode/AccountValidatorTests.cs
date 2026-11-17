@@ -15,8 +15,20 @@ namespace AlgoVenture.Tests
         [Test]
         public void PasswordWhitespaceIsNotRewrittenBeforeConfirmation()
         {
-            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " secret ", "secret"), Is.Not.Null);
-            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " secret ", " secret "), Is.Null);
+            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " Secret1! ", "Secret1!"), Is.Not.Null);
+            Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", " Secret1! ", " Secret1! "), Is.Null);
+        }
+
+        [TestCase("secret1234!")]
+        [TestCase("SECRET1234!")]
+        [TestCase("Secretwords!")]
+        [TestCase("Secret1234")]
+        public void BothRegistrationFlowsRequireAllCharacterGroups(string password)
+        {
+            Assert.That(AccountValidator.Validate(true, "Player", "a@example.com", password, password),
+                Is.EqualTo(AccountValidator.RegistrationPasswordRequirements));
+            Assert.That(AccountValidator.ValidateNewPassword(password, password),
+                Is.EqualTo(AccountValidator.RegistrationPasswordRequirements));
         }
 
         [TestCase("Ábc12!", true)]
@@ -53,6 +65,6 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void ValidVietnameseNameAndEmailCanPass() => Assert.That(AccountValidator.Validate(true, "Nguyễn Văn An", "  a@example.com ", "secret123", "secret123"), Is.Null);
+        public void ValidVietnameseNameAndEmailCanPass() => Assert.That(AccountValidator.Validate(true, "Nguyễn Văn An", "  a@example.com ", "Ábc12!", "Ábc12!"), Is.Null);
     }
 }
