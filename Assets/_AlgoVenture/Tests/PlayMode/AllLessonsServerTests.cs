@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -7,11 +8,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
+using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.Networking;
 using UnityEngine.UI;
 
 namespace AlgoVenture.Tests
@@ -33,7 +36,12 @@ namespace AlgoVenture.Tests
         public IEnumerator EveryLessonSavesAndUnlocksItsSuccessor()
         {
             string directory = Path.Combine(Path.GetTempPath(), "av-all-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            var account = new GameAccountService("http://127.0.0.1:18081", directory);
+            string fixtureProxy = Environment.GetEnvironmentVariable("ALGOVENTURE_SCORING_PROXY");
+            string api = fixtureProxy ?? "http://127.0.0.1:18081";
+            bool verifyOffline = !string.IsNullOrEmpty(fixtureProxy);
+            Guid scoredAttempt = Guid.Empty;
+            var missingResults = new List<string>();
+            var account = new GameAccountService(api, directory);
             var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
             bool background = Application.runInBackground;
             GameObject canvas = null;
@@ -64,6 +72,12 @@ namespace AlgoVenture.Tests
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
                     if (!linked && !tree && !matrix) Invoke(lesson, "StartChallenge", 2);
                     yield return Ready(lesson, id);
+                    bool offlineInsertion = verifyOffline && id == "insertion";
+                    if (offlineInsertion)
+                    {
+                        scoredAttempt = Get<Guid>(lesson, "_attempt");
+                        yield return SetFixtureConnectivity(fixtureProxy, online: false);
+                    }
                     // All moves use the real rule model and all submissions use the real lesson's save method.
                     if (linked)
                     {
@@ -89,7 +103,7 @@ namespace AlgoVenture.Tests
                         for (int round = 0; round < 3; round++)
                         {
                             lesson.enabled = false;
-                            if (round == 1)
+                            if (round == 1 && !verifyOffline)
                             {
                                 Invoke(lesson, "StartRound", round, true);
                                 Assert.That(Get<Guid>(lesson, "_attempt"), Is.EqualTo(attempt), "Replay lost the issued multi-round challenge");
@@ -99,8 +113,8 @@ namespace AlgoVenture.Tests
                             while (!state.Finished)
                             {
                                 Assert.That(++guard, Is.LessThan(120), id);
-                                Set(lesson, "_move", state.Expected); Set(lesson, "_accepted", true);
-                                Invoke(lesson, "Land");
+                                Invoke(lesson, "Attempt", state.Expected, null);
+                                if (Get<TreeMove?>(lesson, "_move").HasValue) Invoke(lesson, "Land");
                             }
                             if (round < 2) Invoke(lesson, "Advance");
                         }
@@ -112,13 +126,85 @@ namespace AlgoVenture.Tests
                         else
                         {
                             Solve(lesson, id);
+                            if (GraphLessonData.TryGetLesson(id, out _)) Invoke(lesson, "StartWin");
                             Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
                         }
                     }
-                    yield return Wait(() => services.Progress.IsCompleted(id), id + " completion", account);
-                    Assert.That(account.SyncStatus, Is.Null.Or.Empty, id);
+                    if (offlineInsertion)
+                    {
+                        yield return Wait(() => account.SyncStateFor(scoredAttempt) == AttemptSyncState.RetryRequired,
+                            "Insertion waiting for a connection", account);
+                        Invoke(lesson, "ShowResult");
+                        var result = Get<object>(lesson, "_result");
+                        Assert.That(Get<TMP_Text>(result, "_metric").text, Is.Empty, "Unconfirmed score was displayed");
+                        Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".completion.pending.json",
+                            SearchOption.AllDirectories), Has.Length.EqualTo(1));
+                        var disconnect = services.SignOutAsync();
+                        yield return Wait(() => disconnect.IsCompleted, "Close original account while offline");
+                        disconnect.GetAwaiter().GetResult();
+                        yield return SetFixtureConnectivity(fixtureProxy, online: true);
+
+                        var otherAccount = new GameAccountService(api, directory);
+                        var other = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), otherAccount, new Audio());
+                        var otherLogin = SignIn(other, otherAccount, Guid.NewGuid().ToString("N") + "@example.test", password);
+                        yield return Wait(() => otherLogin.IsCompleted, "Open another account");
+                        otherLogin.GetAwaiter().GetResult();
+                        Assert.That(otherAccount.SyncStateFor(scoredAttempt), Is.EqualTo(AttemptSyncState.Unknown));
+                        var otherClose = other.SignOutAsync();
+                        yield return Wait(() => otherClose.IsCompleted, "Close the other account");
+                        otherClose.GetAwaiter().GetResult();
+
+                        account = new GameAccountService(api, directory);
+                        services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
+                        var reconnect = LogIn(services, account, email, password);
+                        yield return Wait(() => reconnect.IsCompleted, "Reopen the original account");
+                        reconnect.GetAwaiter().GetResult();
+                        var flush = account.SyncAsync();
+                        yield return Wait(() => flush.IsCompleted, "Replay stored attempt", account);
+                        flush.GetAwaiter().GetResult();
+                        var official = account.ResultFor(scoredAttempt);
+                        Assert.That(account.SyncStateFor(scoredAttempt), Is.EqualTo(AttemptSyncState.Confirmed));
+                        Assert.That(official, Is.Not.Null);
+                        Assert.That(official.AttemptScore, Is.Not.Null);
+                        Assert.That(official.AttemptScore.VerifiedErrors, Is.EqualTo(1));
+                        Assert.That(official.AttemptScore.Score, Is.EqualTo(80 * official.AttemptScore.ValidMoves - 25));
+                        Assert.That(official.NewAchievements, Has.Some.Property("Name").EqualTo("Unity online score"));
+                        Set(lesson, "_account", account);
+                        Invoke(lesson, "ShowResult");
+                        Assert.That(Get<TMP_Text>(result, "_metric").text, Does.Contain(official.AttemptScore.Score.ToString()));
+                        var stars = Get<Image[]>(result, "_stars");
+                        Assert.That(stars.Count(star => !star.sprite.name.Contains("empty", StringComparison.OrdinalIgnoreCase)),
+                            Is.EqualTo(official.AttemptScore.Stars));
+                    }
+                    yield return Wait(() => services.Progress.IsCompleted(id) && string.IsNullOrEmpty(account.SyncStatus),
+                        id + " completion and synchronization", account);
+                    if (verifyOffline)
+                    {
+                        string field = id == "bubble" ? "_officialResultAttempt" :
+                            id == "selection" || id.StartsWith("stack-") || id.StartsWith("queue-") ? "_attemptId" : "_attempt";
+                        Guid attemptId = Get<Guid>(lesson, field);
+                        var result = account.ResultFor(attemptId)?.AttemptScore;
+                        if (result == null) missingResults.Add(id);
+                        else
+                        {
+                            Debug.Log($"[Official result] {id}: {result.Score?.ToString() ?? "stars-only"}, {result.Stars} stars");
+                            if (id is "selection" or "merge" or "quick")
+                            {
+                                Invoke(lesson, "ShowResult");
+                                var screenResult = Get<object>(lesson, "_result");
+                                Assert.That(Get<TMP_Text>(screenResult, "_metric").text, Does.Contain(result.Score.ToString()), id);
+                                Assert.That(Get<TMP_Text>(screenResult, "_sync").text, Does.Contain("đã xác nhận"), id);
+                            }
+                        }
+                    }
                     Debug.Log("[Lesson verification] Accepted " + id);
                     UnityEngine.Object.DestroyImmediate(screen);
+                }
+                if (verifyOffline)
+                {
+                    Assert.That(missingResults, Is.Empty, "Missing server results: " + string.Join(", ", missingResults));
+                    Assert.That(account.TakeAchievementNotice(), Is.EqualTo("Unity linked round"));
+                    Assert.That(account.TakeAchievementNotice(), Is.Null);
                 }
                 var refresh = account.SyncAsync(refresh: true);
                 yield return Wait(() => refresh.IsCompleted, "Reload progress", account);
@@ -130,7 +216,7 @@ namespace AlgoVenture.Tests
                 logout.GetAwaiter().GetResult();
                 Assert.That(account.IsSignedIn, Is.False);
 
-                var freshAccount = new GameAccountService("http://127.0.0.1:18081", Path.Combine(directory, "fresh-client"));
+                var freshAccount = new GameAccountService(api, verifyOffline ? directory : Path.Combine(directory, "fresh-client"));
                 var freshServices = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(),
                     freshAccount, new Audio());
                 var relogin = LogIn(freshServices, freshAccount, email, password);
@@ -138,6 +224,12 @@ namespace AlgoVenture.Tests
                 relogin.GetAwaiter().GetResult();
                 foreach (string id in Lessons)
                     Assert.That(freshServices.Progress.IsCompleted(id), Is.True, id + " was lost after signing in again");
+                if (verifyOffline)
+                {
+                    Assert.That(freshAccount.Achievements, Has.Some.Property("Name").EqualTo("Unity online score"));
+                    Assert.That(freshAccount.RecentResult?.ClientAttemptId, Is.EqualTo(scoredAttempt.ToString("D")));
+                    VerifyProfileResults(canvas, freshServices);
+                }
                 var closeFresh = freshServices.SignOutAsync();
                 yield return Wait(() => closeFresh.IsCompleted, "Sign out fresh client", freshAccount);
                 closeFresh.GetAwaiter().GetResult();
@@ -149,6 +241,46 @@ namespace AlgoVenture.Tests
                 string owned = Path.GetFullPath(directory);
                 string prefix = Path.Combine(Path.GetFullPath(Path.GetTempPath()), "av-all-");
                 if (owned.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Directory.Exists(owned)) Directory.Delete(owned, true);
+            }
+        }
+
+        private static void VerifyProfileResults(GameObject canvas, ApplicationServices services)
+        {
+            var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
+            catalog.topics = new[] { new TopicDefinition {
+                id = "sorting", title = "Sorting", lessons = new[] {
+                    new LessonDefinition { id = "insertion", title = "Insertion Sort", hasPlayableContent = true }
+                }
+            } };
+            var type = typeof(CurriculumCatalog).Assembly.GetType(
+                "AlgoVenture.Features.WorldMap.PlayerProfileScreen", true);
+            MonoBehaviour profile = null;
+            try
+            {
+                profile = (MonoBehaviour)type.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { canvas.transform, services, catalog,
+                        TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
+                        (Func<LessonDefinition, Task>)(_ => Task.CompletedTask),
+                        (Func<Task>)(() => Task.CompletedTask), (Action)(() => { }) });
+                Invoke(profile, "Show");
+                Canvas.ForceUpdateCanvases();
+                var details = Get<TMP_Text>(profile, "_earnedDetails");
+                Assert.That(details.text, Does.Contain("Unity online score"));
+                Assert.That(details.rectTransform.rect.height, Is.GreaterThan(0), "Desktop profile hides earned achievements");
+
+                bool mobileLaidOut = (bool)type.GetMethod("LayoutMobile", Fields).Invoke(profile, null);
+                Assert.That(mobileLaidOut, Is.True);
+                float detailHeight = details.rectTransform.rect.height;
+                Assert.That(detailHeight, Is.GreaterThan(0), "Mobile profile hides earned achievements");
+                Assert.That(Get<RectTransform>(profile, "_collection").rect.height,
+                    Is.EqualTo(220 + detailHeight).Within(.1f));
+                Assert.That(Get<RectTransform>(profile, "_content").rect.height,
+                    Is.GreaterThanOrEqualTo(666 + detailHeight - .1f), "Mobile scroll clips earned achievements");
+            }
+            finally
+            {
+                if (profile) UnityEngine.Object.DestroyImmediate(profile.gameObject);
+                UnityEngine.Object.DestroyImmediate(catalog);
             }
         }
 
@@ -207,6 +339,7 @@ namespace AlgoVenture.Tests
             {
                 var model = Get<SelectionSort>(lesson, "_model");
                 while (!model.Finished) Assert.That(model.Place(model.Items.Skip(model.SettledCount).OrderBy(item => item.Value).First().Id, model.SettledCount), Is.EqualTo(SelectionPlacement.Correct));
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id == "insertion")
             {
@@ -214,10 +347,19 @@ namespace AlgoVenture.Tests
                 if (!model.Finished)
                 {
                     int key = model.NextItem.Id, origin = model.Cursor;
-                    Assert.That(model.Move(key), Is.EqualTo(InsertionMoveResult.Applied));
-                    Assert.That(model.Move(key, origin), Is.EqualTo(InsertionMoveResult.Undone));
+                    Invoke(lesson, "Act", (key + 1) % model.Items.Count, null);
+                    Invoke(lesson, "Act", key, null);
+                    Set(lesson, "_motion", -1f);
+                    Invoke(lesson, "Act", key, origin);
+                    Assert.That(model.Key, Is.Null);
                 }
-                while (!model.Finished) Assert.That(model.Move(model.NextItem.Id), Is.EqualTo(InsertionMoveResult.Applied));
+                int remaining = 128;
+                while (!model.Finished)
+                {
+                    Assert.That(remaining--, Is.GreaterThan(0), "Insertion Sort did not advance");
+                    Set(lesson, "_motion", -1f);
+                    Invoke(lesson, "Act", model.NextItem.Id, null);
+                }
             }
             else if (id == "merge")
             {
@@ -230,6 +372,7 @@ namespace AlgoVenture.Tests
                     if (model.Phase == MergePhase.Split) Assert.That(model.Split(model.Groups.First(model.CanSplit)), Is.True);
                     else { var group = model.Groups.First(group => model.Expected(group).HasValue); Assert.That(model.Place(model.Expected(group).Value.Id, group.Id, group.Items.Count), Is.EqualTo(MergeMove.Placed)); }
                 }
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id == "quick")
             {
@@ -242,6 +385,7 @@ namespace AlgoVenture.Tests
                     foreach (int item in model.Order.Skip(model.Start).Take(model.Count).Where(item => item != pivot).ToArray()) Assert.That(model.Move(item, model.Compare(item)), Is.True);
                     Assert.That(model.CommitPartition(), Is.True);
                 }
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id is "linear" or "binary")
             {
@@ -252,22 +396,26 @@ namespace AlgoVenture.Tests
                     int mid = (model.Low + model.High) / 2; model.Tap(mid); model.Tap(mid);
                     if (!model.Finished) model.Move(model.Values[mid] < model.Target ? SearchBound.Left : SearchBound.Right, model.Values[mid] < model.Target ? mid + 1 : mid - 1);
                 }
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id.StartsWith("stack-") || id.StartsWith("queue-"))
             {
                 var model = Get<CollectionExercise>(lesson, "_state");
                 while (!model.Finished) model.Apply(model.NextDemoOperation);
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id == "graph-basics")
             {
                 var model = Get<GraphRoadMission>(lesson, "_roads");
                 foreach (string edge in new[] { "AC", "CE", "DE", "EG", "FG", "BD" }) model.Connect(edge[0], edge[1]);
                 Assert.That(model.Finished, Is.True);
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id is "bfs" or "dfs")
             {
                 var model = Get<GraphTraversalExercise>(lesson, "_traversal");
                 while (!model.Finished) { Assert.That(model.BeginVisit(model.Next), Is.True); while (model.HasDiscovery) model.DiscoverNext(); }
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id == "dijkstra")
             {
@@ -277,6 +425,7 @@ namespace AlgoVenture.Tests
                     char next = model.Distance.Where(pair => !model.Settled.Contains(pair.Key)).OrderBy(pair => pair.Value).First().Key;
                     Assert.That(model.TrySettle(next), Is.True); while (model.Pending.HasValue) model.ApplyRelaxation();
                 }
+                RecordProof(lesson, model.CopyActions());
             }
         }
 
@@ -313,20 +462,28 @@ namespace AlgoVenture.Tests
                 var model = Get<LinkedConstruction>(lesson, "_round");
                 foreach (LinkedConcept concept in Enum.GetValues(typeof(LinkedConcept)))
                     if (model.Explore) model.Discover(concept); else if (concept != LinkedConcept.Node) model.Place(concept, concept, 0);
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id is "linked-traversal" or "linked-search")
             {
                 var model = Get<LinkedTraversal>(lesson, "_round");
                 for (int i = 0; i <= model.Endpoint; i++) model.Visit(i);
                 if (model.IsSearch) model.Visit(model.Endpoint);
+                RecordProof(lesson, model.CopyActions());
             }
             else if (id == "linked-reversal")
             {
                 var model = Get<LinkedReversal>(lesson, "_reversal");
                 foreach (int value in model.Values)
                 {
-                    model = model.Try(new LinkedReversal.Move(LinkedReversal.Pointer.Curr, value)).State;
-                    var step = model.Try(new LinkedReversal.Move(value, model.At(LinkedReversal.Pointer.Prev)));
+                    if (model.Current != value)
+                    {
+                        model = model.Try(new LinkedReversal.Move(LinkedReversal.Pointer.Curr, value)).State;
+                        RecordAction(lesson, "pointer", (int)LinkedReversal.Pointer.Curr, value);
+                    }
+                    int? previous = model.At(LinkedReversal.Pointer.Prev);
+                    var step = model.Try(new LinkedReversal.Move(value, previous));
+                    RecordAction(lesson, "link", value, previous ?? 0);
                     Assert.That(step.Error, Is.Null); model = step.State;
                 }
                 Assert.That(model.Finished, Is.True); Set(lesson, "_reversal", model);
@@ -339,14 +496,35 @@ namespace AlgoVenture.Tests
                 else foreach (int value in model.Supply)
                 { int before = model.Slots[0], after = model.Slots[1]; model.Place(value, 1); Assert.That(model.Connect(value, after).Changed, Is.True); Assert.That(model.Connect(before, value).Changed, Is.True); }
                 Assert.That(model.Finished, Is.True);
+                RecordProof(lesson, model.CopyActions());
             }
+        }
+
+        private static void RecordProof(MonoBehaviour lesson, IEnumerable<GameplayAction> proof)
+        {
+            foreach (var move in proof) RecordAction(lesson, move.Action, move.Index, move.Target);
+        }
+
+        private static void RecordAction(MonoBehaviour lesson, string action, int index, int? target)
+        {
+            var telemetry = Get<object>(lesson, "_telemetry");
+            var method = telemetry.GetType().GetMethod("Action", Fields, null,
+                new[] { typeof(string), typeof(int?), typeof(int?), typeof(bool), typeof(object) }, null);
+            method.Invoke(telemetry, new object[] { action, index, target, true, null });
+        }
+
+        private static IEnumerator SetFixtureConnectivity(string proxy, bool online)
+        {
+            using var message = UnityWebRequest.Put(proxy + "/_fixture/network", online ? "online" : "offline");
+            yield return message.SendWebRequest();
+            Assert.That(message.result, Is.EqualTo(UnityWebRequest.Result.Success), message.error);
         }
 
         private static IEnumerator Wait(Func<bool> done, string label, IAccountGame account = null)
         {
             double deadline = Time.realtimeSinceStartupAsDouble + 20;
             while (!done()) { Assert.That(Time.realtimeSinceStartupAsDouble, Is.LessThan(deadline), label + ": " + account?.SyncStatus); yield return null; }
-            // Sync notifications and the progress snapshot are delivered within the same request.
+            // Let the frame finish before the caller reads the resulting scene state.
             yield return null;
         }
         private static async Task SignIn(ApplicationServices services, GameAccountService account, string email, string password)

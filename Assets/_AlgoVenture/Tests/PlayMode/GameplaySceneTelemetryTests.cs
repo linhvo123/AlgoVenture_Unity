@@ -112,6 +112,8 @@ namespace AlgoVenture.Tests
                 }
                 var account = new TestAccount();
                 var progress = new ProgressService(new MemoryProgress());
+                // A returning player can start directly on Hard and receive a server-issued challenge.
+                progress.ApplyServerCompletions(new[] { lesson });
                 progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Hard" } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge);

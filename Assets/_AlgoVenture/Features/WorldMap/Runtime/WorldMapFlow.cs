@@ -490,6 +490,13 @@ namespace AlgoVenture.Features.WorldMap
                             }
                 }
             if (labelsChanged && journeyLayout) journeyLayout.RefreshLabels();
+            if (lessonPopup && home && !lessonPopup.IsOpen && !_services.HasClassroomReturn &&
+                string.IsNullOrEmpty(_services.MapNotice) && (!_profileScreen || !_profileScreen.gameObject.activeSelf) &&
+                _services.Account?.FeatureEnabled("badges") == true &&
+                _services.Account is IAttemptResults results && results.TakeAchievementNotice() is string notice)
+            {
+                lessonPopup.ShowInformation("Thành tựu mới", notice.Replace("<", "‹"), (RectTransform)home.transform);
+            }
         }
 
         private void SelectTopic(int index)

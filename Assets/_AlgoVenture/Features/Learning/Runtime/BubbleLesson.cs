@@ -44,6 +44,7 @@ namespace AlgoVenture.Features.Learning
         private Image _focusCorners, _dropOutline;
         private BubbleSort _model;
         private BubbleAttempt _attempt;
+        private Guid _officialResultAttempt;
         private IReadOnlyList<BubbleStep> _frames;
         private IReadOnlyList<BubbleItem> _items;
         private Vector2 _lastSize;
@@ -744,6 +745,7 @@ namespace AlgoVenture.Features.Learning
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
             bool serverWin = (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true) && _attempt != null;
             CaptureResultAction(completed: true);
+            _officialResultAttempt = serverWin && Guid.TryParse(_attempt?.ClientAttemptId, out var resultId) ? resultId : Guid.Empty;
             bool queued = EndAttempt("completed");
             if (_practice != null)
             {
@@ -770,6 +772,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderAccountResult()
         {
             RenderRecommendation();
+            _result.RefreshOfficialResult();
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
             bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(_level)
@@ -885,6 +888,7 @@ namespace AlgoVenture.Features.Learning
                 ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
                 ("Cặp đã so sánh", _model.Comparisons.ToString()),
                 ("Lượt so sánh", _model.PassesCompared.ToString()));
+            if (!_timedOut) _result.WatchOfficialResult(_services.Account, _officialResultAttempt);
             RenderRecommendation();
         }
 

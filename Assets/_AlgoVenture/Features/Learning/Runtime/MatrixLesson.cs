@@ -106,7 +106,7 @@ namespace AlgoVenture.Features.Learning
             _speed = 0;
             _round = round;
             _attempt = _telemetry.Begin(_round.Id, 0, 1, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
-                _round.InputSnapshot(), demo, serverIssued: challenge != null, shareChallengeId: challenge != null);
+                _round.InputSnapshot(), demo, serverIssued: challenge != null);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm) : Array.Empty<MatrixDemoFrame>();
             _selected = _wrong = _recent = _hover = -1;
             _view.HideResult();

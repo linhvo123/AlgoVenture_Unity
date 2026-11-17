@@ -443,10 +443,29 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderSync()
         {
-            if (_reportSync)
-                _result.Sync = (_challenge.AssignmentId == null ? _progress.IsInsertionLevelCompleted(2)
-                    : _account.IsAssignmentAttemptAccepted(_attempt)) ? null
-                    : _account.SyncStatus ?? "Đang đồng bộ tiến độ…";
+            if (_reportSync && _result.IsOpen) ShowOfficialResult();
+        }
+
+        private void ShowOfficialResult()
+        {
+            var accountResults = _account as IAttemptResults;
+            var state = accountResults?.SyncStateFor(_attempt) ?? AttemptSyncState.LocalPending;
+            var confirmed = accountResults?.ResultFor(_attempt);
+            bool accepted = state == AttemptSyncState.Confirmed;
+            var names = confirmed?.NewAchievements;
+            string message = accepted
+                ? confirmed?.AttemptScore == null ? "Đã lưu tiến độ. Lượt này chưa có điểm chính thức." : "Máy chủ đã xác nhận."
+                : state switch
+                {
+                    AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
+                    AttemptSyncState.RetryRequired => "Sẽ gửi lại khi kết nối được máy chủ.",
+                    AttemptSyncState.Rejected => _account.SyncStatus ?? "Máy chủ từ chối xác nhận lượt này.",
+                    _ => "Đang chờ đồng bộ kết quả…"
+                };
+            if (_account.FeatureEnabled("badges") && names?.Length > 0)
+                message += "\nThành tựu mới: " + string.Join(", ", Array.ConvertAll(names, item => item.Name));
+            _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
+                _elapsed, confirmed?.AttemptScore, accepted, message);
         }
 
 
@@ -459,10 +478,15 @@ namespace AlgoVenture.Features.Learning
                     note: "Thử lại để hoàn thành trong thời gian quy định.");
                 return;
             }
+            if (_reportSync)
+            {
+                ShowOfficialResult();
+                return;
+            }
             int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
             int points = Mathf.Max(0, _state.Moves * 100 - _mistakes * 25);
             _result.ShowScored("Xếp xong rồi!", _elapsed, points, stars, _level < 2,
-                "Bạn đã sắp xếp xong dãy số!",
+                _account?.IsSignedIn == true ? "Điểm luyện tập trên thiết bị." : "Bạn đã sắp xếp xong dãy số!",
                 ("Bước đã thực hiện", _state.Moves.ToString()),
                 ("Lần dịch số", _state.Shifts.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

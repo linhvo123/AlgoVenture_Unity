@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,10 @@ namespace AlgoVenture.Features.Learning
         private int _rowCount;
         private int[] _starThresholds;
         private bool _completed;
+        private GameplayTelemetry _telemetry;
+        private IAttemptResults _officialResults;
+        private Guid _officialAttempt;
+        private string _ordinaryMetric;
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
         internal bool CanAdvanceAlgorithm => IsOpen && _completed && !_next.gameObject.activeSelf;
@@ -46,6 +51,7 @@ namespace AlgoVenture.Features.Learning
         {
             set
             {
+                if (_officialResults != null) { RefreshOfficialResult(); return; }
                 _sync.text = value ?? "";
                 if (IsOpen) Layout();
             }
@@ -94,8 +100,11 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Show(string title, float elapsed, int stars, bool next, string metric = null, string note = null,
-            params (string Label, string Value)[] statistics) =>
+            params (string Label, string Value)[] statistics)
+        {
             Render(title, elapsed, stars, next, stars > 0, metric, note, statistics);
+            WatchTelemetryResult(metric?.EndsWith(" điểm", StringComparison.Ordinal) == true);
+        }
 
         internal void ShowScored(string title, float elapsed, int points, int fallbackStars, bool next,
             string note = null, params (string Label, string Value)[] statistics)
@@ -104,6 +113,18 @@ namespace AlgoVenture.Features.Learning
             if (_starThresholds != null)
                 stars = Array.FindLastIndex(_starThresholds, threshold => points >= threshold) + 1;
             Render(title, elapsed, stars, next, true, $"{points} điểm", note, statistics);
+            WatchTelemetryResult(localPoints: true);
+        }
+
+        internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, bool completed, string note)
+        {
+            _note.richText = false;
+            Render(title, elapsed, score?.Stars ?? 0, false, completed,
+                score?.Score is int points ? $"{points} điểm" : null, note, score == null ? Array.Empty<(string, string)>() : new[]
+                {
+                    (Label: "Bước hợp lệ", Value: score.ValidMoves.ToString()),
+                    (Label: "Lỗi đã xác minh", Value: score.VerifiedErrors.ToString())
+                });
         }
 
         private void Render(string title, float elapsed, int stars, bool next, bool completed, string metric,
@@ -153,7 +174,52 @@ namespace AlgoVenture.Features.Learning
             Layout();
         }
 
-        internal void Hide() => _overlay.gameObject.SetActive(false);
+        private void WatchTelemetryResult(bool localPoints)
+        {
+            var telemetry = _ui.Stage.GetComponentInParent<GameplayTelemetry>();
+            if (!telemetry || telemetry.CompletedAttempt == Guid.Empty) return;
+            _telemetry = telemetry;
+            WatchOfficialResult(telemetry.Account, telemetry.CompletedAttempt, localPoints);
+            telemetry.WatchResult(RefreshOfficialResult);
+        }
+
+        internal void WatchOfficialResult(IAccountGame account, Guid id, bool localPoints = false)
+        {
+            if (id == Guid.Empty || account is not IAttemptResults results) return;
+            _officialResults = results;
+            _officialAttempt = id;
+            _ordinaryMetric = localPoints ? "" : _metric.text;
+            RefreshOfficialResult();
+        }
+
+        internal void RefreshOfficialResult()
+        {
+            if (_officialResults == null || !IsOpen) return;
+            var result = _officialResults.ResultFor(_officialAttempt);
+            var score = result?.AttemptScore;
+            _metric.text = score?.Score is int points ? $"{points} điểm" : _ordinaryMetric;
+            int stars = score?.Stars ?? 0;
+            for (int i = 0; i < _stars.Length; i++) _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
+            Sprite expression = stars switch { >= 3 => ThreeStarFox, 2 => TwoStarFox, 1 => OneStarFox, _ => _happy };
+            _fox.sprite = expression ? expression : _happy;
+            _sync.text = _officialResults.SyncStateFor(_officialAttempt) switch
+            {
+                AttemptSyncState.Confirmed => score != null ? "Máy chủ đã xác nhận." : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
+                AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
+                AttemptSyncState.Rejected => "Máy chủ từ chối xác nhận lượt này.",
+                AttemptSyncState.RetryRequired => "Sẽ gửi lại khi có kết nối.",
+                _ => "Đang chờ đồng bộ kết quả…"
+            };
+            Layout();
+        }
+
+        internal void Hide()
+        {
+            if (_telemetry) _telemetry.WatchResult(null);
+            _telemetry = null;
+            _officialResults = null;
+            _overlay.gameObject.SetActive(false);
+        }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
 
         internal void SetRecommendation(string message, string primary = null, Action open = null,
