@@ -18,41 +18,38 @@ namespace AlgoVenture.Core
             }
             t.Add(title, values.ToArray(), ids.ToArray(), nodes: nodes, edges: edges.ToArray());
         }
-        private static void LinkedTrace(string id, string text, Trace t)
+        private static void LinkedTrace(string id, SandboxInput source, Trace t)
         {
-            var (data, options) = Parts(text, "target", "value", "index");
-            var input = ParseNumbers(data); var values = input.ToList(); var ids = Enumerable.Range(0, input.Length).ToList();
-            int target = Option(options, "target", input.Last()), value = Option(options, "value", 0), index = Option(options, "index", Math.Min(1, input.Length));
+            var input = ParseNumbers(source.Data); var values = input.ToList(); var ids = Enumerable.Range(0, input.Length).ToList();
+            bool insert = id == "linked-insertion", find = id is "linked-search" or "linked-deletion";
+            int target = find ? Option(source.Options, "target", input.Last()) : 0;
+            int value = insert ? Option(source.Options, "value", 0) : 0;
+            int index = insert ? Option(source.Options, "index", 1) : 0;
             if (index < 0 || index > input.Length) throw new ArgumentException($"Vị trí chèn phải từ 0 đến {input.Length}.");
-            if (id == "linked-insertion" && input.Length == 8) throw new ArgumentException("Chèn cần tối đa 7 nút đầu vào.");
+            if (insert && input.Length == 8) throw new ArgumentException("Chèn cần tối đa 7 nút đầu vào.");
             t.Context = "HEAD → " + string.Join(" → ", input) + " → NULL. " +
                 (id == "linked-insertion" ? $"Chèn {value} tại chỉ số {index}." : id == "linked-search" || id == "linked-deletion" ? $"Tìm {target}" + (id == "linked-deletion" ? " và xóa lần xuất hiện đầu tiên." : ".") : "");
             void Push(string title, int at = -1, bool reversal = false) => Chain(t, title, values, ids, at, reversal, at);
-            if (id == "linked-list") {
-                values.Clear(); ids.Clear(); Push("Bắt đầu danh sách rỗng.");
-                foreach (int v in input) { values.Add(v); ids.Add(ids.Count); t.Operations++; t.Account(0, values.Count > 1 ? 2 : 1, 1); Push($"Thêm {v}, nối next đến NULL.", values.Count - 1); }
+            Push("Bắt đầu tại HEAD.");
+            if (id == "linked-reversal") {
+                for (int i = 0; i < values.Count; i++) { t.Operations++; t.Account(1, 1, 3); Push($"Lưu next của {values[i]}, đổi next về nút trước.", i, true); }
+                values.Reverse(); ids.Reverse(); t.Account(0, 1, 3); Push("Cập nhật HEAD về nút cuối cũ.", 0);
+            } else if (insert) {
+                for (int i = 0; i < index; i++) { t.Operations++; t.Account(1, 0, 1); Push($"Theo next đến vị trí {i}.", i); }
+                values.Insert(index, value); ids.Insert(index, input.Length); t.Operations += 2; t.Account(0, 3, 2); Push($"Nối nút mới {value} tại chỉ số {index}.", index);
             } else {
-                Push("Bắt đầu tại HEAD.");
-                if (id == "linked-reversal") {
-                    for (int i = 0; i < values.Count; i++) { t.Operations++; t.Account(1, 1, 3); Push($"Lưu next của {values[i]}, đổi next về nút trước.", i, true); }
-                    values.Reverse(); ids.Reverse(); t.Account(0, 1, 3); Push("Cập nhật HEAD về nút cuối cũ.", 0);
-                } else if (id == "linked-insertion") {
-                    for (int i = 0; i < index; i++) { t.Operations++; t.Account(1, 0, 1); Push($"Theo next đến vị trí {i}.", i); }
-                    values.Insert(index, value); ids.Insert(index, input.Length); t.Operations += 2; t.Account(0, 3, 2); Push($"Nối nút mới {value} tại chỉ số {index}.", index);
-                } else {
-                    int found = -1;
-                    for (int i = 0; i < values.Count; i++) {
-                        t.Account(1, 0, id == "linked-deletion" ? 2 : 1);
-                        if (id != "linked-traversal") t.Comparisons++;
-                        Push(id == "linked-traversal" ? $"Thăm {values[i]}." : $"So sánh {values[i]} với {target}.", i);
-                        if (id != "linked-traversal" && values[i] == target) { found = i; break; }
-                        if (i + 1 < values.Count) { t.Operations++; t.Account(1); }
-                    }
-                    if (id == "linked-search") { t.Output = new[] { found.ToString() }; Push(found < 0 ? "Đến NULL: trả -1." : $"Tìm thấy ở chỉ số {found}.", found); }
-                    if (id == "linked-deletion") {
-                        if (found >= 0) { values.RemoveAt(found); ids.RemoveAt(found); t.Operations++; t.Account(1, 1, 2); }
-                        Push(found < 0 ? "Không tìm thấy; giữ nguyên danh sách." : "Nối bỏ qua nút đã xóa.");
-                    }
+                int found = -1;
+                for (int i = 0; i < values.Count; i++) {
+                    t.Account(1, 0, id == "linked-deletion" ? 2 : 1);
+                    if (find) t.Comparisons++;
+                    Push(find ? $"So sánh {values[i]} với {target}." : $"Thăm {values[i]}.", i);
+                    if (find && values[i] == target) { found = i; break; }
+                    if (i + 1 < values.Count) { t.Operations++; t.Account(1); }
+                }
+                if (id == "linked-search") { t.Output = new[] { found.ToString() }; Push(found < 0 ? "Đến NULL: trả -1." : $"Tìm thấy ở chỉ số {found}.", found); }
+                if (id == "linked-deletion") {
+                    if (found >= 0) { values.RemoveAt(found); ids.RemoveAt(found); t.Operations++; t.Account(1, 1, 2); }
+                    Push(found < 0 ? "Không tìm thấy; giữ nguyên danh sách." : "Nối bỏ qua nút đã xóa.");
                 }
             }
             if (id != "linked-search") t.Output = values.Select(v => v.ToString()).ToArray();

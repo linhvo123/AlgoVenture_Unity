@@ -112,8 +112,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_play), 49, 23, playback - 98, 44);
             Box(RectOf(_next), playback - 42, 23, 42, 44);
             Box(_position.rectTransform, playback + 12, 27, 48, 36);
-            Box(_track.rectTransform, playback + 62, 40, 75, 10);
-            Box(RectOf(_speed), width - 39, 27, 39, 36);
+            LayoutDemoSpeed(_track, _speed, width, playback + 62, 24, 42, trackHeight: 10);
         }
 
         internal void Demo(int step, int count, int operations, bool playing, bool finished, string speed)

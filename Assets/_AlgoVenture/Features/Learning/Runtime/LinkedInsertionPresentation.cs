@@ -305,8 +305,7 @@ namespace AlgoVenture.Features.Learning
             _position.fontSize = _portrait ? 13 : 14;
             float timeline = CompactDeletionDemo ? 87 : 104;
             Box(_position.rectTransform, 0, timeline + 2, 52, 34);
-            Box(_track.rectTransform, 52, timeline + 14, width - 106, 12);
-            Box(RectOf(_speedButton), width - 44, timeline, 44, 39);
+            LayoutDemoSpeed(_track, _speedButton, width, 52, timeline, 42);
         }
 
         private void Render()

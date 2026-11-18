@@ -238,9 +238,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_next), width - 44, playbackY, 44, playbackHeight);
             Label(_play).fontSize = compact ? 16 : 18;
             Box(_position.rectTransform, 0, progressY, 40, 44);
-            Box(_track.rectTransform, 40, progressY + 16, width - 92, 12);
-            Box(RectOf(_speed), width - 44, progressY, 44, 44);
-            Label(_speed).fontSize = 15;
+            LayoutDemoSpeed(_track, _speed, width, 40, progressY, 44);
         }
 
         private void LayoutStack(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)

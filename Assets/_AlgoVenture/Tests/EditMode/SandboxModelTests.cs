@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using AlgoVenture.Core;
 using NUnit.Framework;
@@ -13,12 +14,11 @@ namespace AlgoVenture.Tests
         [TestCase("insertion", "2,3,5,6,8", 9, 35, 1)]
         [TestCase("merge", "2,3,5,6,8", 8, 64, 5)]
         [TestCase("quick", "2,3,5,6,8", 6, 29, 3)]
-        [TestCase("linear", "4", 5, 5, 0)]
-        [TestCase("binary", "2", 1, 1, 0)]
+        [TestCase("linear", "2", 3, 3, 0)]
+        [TestCase("binary", "2", 3, 3, 0)]
         [TestCase("matrix", "8,3,6,2,5,9", 0, 6, 0)]
         [TestCase("matrix-transpose", "8,2,3,5,6,9", 0, 12, 6)]
         [TestCase("matrix-spiral", "8,3,6,9,5,2", 0, 6, 0)]
-        [TestCase("linked-list", "8,3,6", 0, 5, 1)]
         [TestCase("linked-traversal", "8,3,6", 0, 5, 1)]
         [TestCase("linked-search", "1", 2, 3, 1)]
         [TestCase("linked-insertion", "8,5,3,6", 0, 4, 2)]
@@ -32,13 +32,11 @@ namespace AlgoVenture.Tests
         [TestCase("queue-dequeue", "10,20,30,40,50", 0, 5, 0)]
         [TestCase("queue-peek", "10", 0, 1, 0)]
         [TestCase("queue", "10,20,30,40,50", 0, 10, 0)]
-        [TestCase("tree-basics", "10,20,30,40,50,60,70", 0, 7, 0)]
         [TestCase("tree-dfs", "40,20,10,30,60,50,70", 0, 21, 3)]
         [TestCase("tree-bfs", "40,20,60,10,30,50,70", 0, 34, 5)]
         [TestCase("bst-search", "40,20", 2, 3, 2)]
         [TestCase("bst-insert", "10,20,25,30,40,50,60,70", 3, 8, 2)]
         [TestCase("bst-delete", "10,30,40,50,60,70", 2, 7, 3)]
-        [TestCase("graph-basics", "B,C", 0, 25, 0)]
         [TestCase("bfs", "A,B,C,D,E,F,G", 0, 64, 11)]
         [TestCase("dfs", "A,B,D,E,C,F,G", 0, 64, 14)]
         [TestCase("dijkstra", "7", 30, 115, 21)]
@@ -62,7 +60,10 @@ namespace AlgoVenture.Tests
         [TestCase("stack", "POP, PEEK, PUSH -2, POP, POP", "-2")]
         [TestCase("queue", "FRONT, ENQUEUE -2, FRONT", "rỗng")]
         [TestCase("bst-delete", "5, 2, 8, 6, 7; target=5", "2,6,7,8")]
-        [TestCase("graph-basics", "A>B:0, C>A:2; start=A", "B")]
+        [TestCase("bfs", "A>B:0, C>A:2; start=A", "A,B")]
+        [TestCase("linear", "6,2,8,2; target=2", "1")]
+        [TestCase("binary", "6,2,8,2; target=2", "0")]
+        [TestCase("linked-traversal", "8,3,6; index=4", "8,3,6")]
         [TestCase("dijkstra", "A>B:0, B>C:0, A>C:9; start=A; end=C", "0")]
         [TestCase("dijkstra", "A-B:2; nodes=A,B,C; start=A; end=C", "∞")]
         [TestCase("matrix-transpose", "1,-2,3\n4,5,6", "1,4,-2,5,3,6")]
@@ -80,6 +81,8 @@ namespace AlgoVenture.Tests
 
         [TestCase("bubble", "1,,2")]
         [TestCase("bubble", "1, 100")]
+        [TestCase("linear", "1, 2, 3")]
+        [TestCase("binary", "1, 2, 3; target=100")]
         [TestCase("linked-insertion", "1,2,3,4,5,6,7,8; index=8")]
         [TestCase("stack-push", "PUSH 1, PEEK")]
         [TestCase("stack", "PUSH 1, PUSH 2, PUSH 3, PUSH 4, PUSH 5, PUSH 6, PUSH 7, PUSH 8, PUSH 9")]
@@ -96,6 +99,55 @@ namespace AlgoVenture.Tests
             Assert.Throws<ArgumentException>(() => SandboxModel.Create(algorithm, input));
 
         [Test]
+        public void OnlyDistinctAlgorithmsSolvingTheSameProblemCanBeCompared()
+        {
+            string[][] groups = {
+                new[] { "bubble", "selection", "insertion", "merge", "quick" },
+                new[] { "linear", "binary" },
+                new[] { "matrix", "matrix-spiral" },
+                new[] { "matrix-bfs", "matrix-dfs" },
+                new[] { "tree-bfs", "tree-dfs" },
+                new[] { "bfs", "dfs" }
+            };
+            var input = SandboxModel.DefaultInputs();
+            foreach (var first in SandboxModel.Algorithms)
+            {
+                foreach (var second in SandboxModel.Algorithms)
+                {
+                    bool expected = first.Id != second.Id && groups.Any(group => group.Contains(first.Id) && group.Contains(second.Id));
+                    Assert.That(SandboxModel.CanCompare(first, second), Is.EqualTo(expected), $"{first.Id} / {second.Id}");
+                    if (expected)
+                    {
+                        Assert.That(second.InputKey, Is.EqualTo(first.InputKey));
+                        Assert.DoesNotThrow(() => SandboxModel.CreateComparison(first.Id, second.Id, input[first.InputKey]));
+                    }
+                }
+            }
+            Assert.That(SandboxModel.Algorithms.Count, Is.EqualTo(33));
+            Assert.That(SandboxModel.Algorithms.Any(a => a.Id is "linked-list" or "tree-basics" or "graph-basics"), Is.False);
+            Assert.Throws<ArgumentException>(() => SandboxModel.CreateComparison("matrix", "matrix-transpose", input["matrix"]));
+        }
+
+        [TestCase("2", "0")]
+        [TestCase("7", "-1")]
+        public void SearchComparisonUsesSharedDataAndReportsTheFirstMatchOrAbsence(string target, string expectedIndex)
+        {
+            var input = new SandboxInput("2,2,2,6,8", new Dictionary<string, string> { ["target"] = target });
+            var (left, right) = SandboxModel.CreateComparison("linear", "binary", input);
+            Assert.That(left.First().Values, Is.EqualTo(right.First().Values));
+            Assert.That(left.Last().Output, Is.EqualTo(new[] { expectedIndex }));
+            Assert.That(right.Last().Output, Is.EqualTo(left.Last().Output));
+            Assert.That(right.Last().Title, Is.EqualTo(left.Last().Title));
+        }
+
+        [Test]
+        public void SearchComparisonRejectsUnsortedData()
+        {
+            var input = new SandboxInput("8,2,6", new Dictionary<string, string> { ["target"] = "2" });
+            Assert.Throws<ArgumentException>(() => SandboxModel.CreateComparison("linear", "binary", input));
+        }
+
+        [Test]
         public void MatrixFramesRetainTheOriginalShapeAndEachPartialTranspose()
         {
             var frames = SandboxModel.Create("matrix-transpose", "1,2,3;4,5,6");
@@ -108,7 +160,7 @@ namespace AlgoVenture.Tests
         [Test]
         public void MatrixGridComparisonReplaysPathsAndCanEndWithoutAGoal()
         {
-            string input = SandboxModel.DefaultInputs()["matrix-grid"];
+            var input = SandboxModel.DefaultInputs()["matrix-grid"];
             var bfs = SandboxModel.Create("matrix-bfs", input).Last();
             var dfs = SandboxModel.Create("matrix-dfs", input).Last();
             Assert.That(bfs.Matrix.Path.Count, Is.EqualTo(7));

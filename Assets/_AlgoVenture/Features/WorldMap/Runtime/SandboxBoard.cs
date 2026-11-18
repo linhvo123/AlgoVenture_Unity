@@ -27,7 +27,6 @@ namespace AlgoVenture.Features.WorldMap
         private SandboxFrame _collectionFrame;
 
         internal RectTransform Root { get; }
-        internal bool Challenge;
 
         internal SandboxBoard(Transform parent, TMP_FontAsset heading, TMP_FontAsset body)
         {
@@ -61,26 +60,26 @@ namespace AlgoVenture.Features.WorldMap
             float w = Root.rect.width, h = Root.rect.height;
             bool matrix = frame.Kind == "matrix";
             bool condensedMatrix = matrix && compact && h < 245;
-            _name.gameObject.SetActive(!Challenge);
             _name.text = info.Name;
             _name.fontSize = matrix && compact ? 16 : 21;
             Box(_name.rectTransform, 0, 0, w, condensedMatrix ? 24 : 32);
-            bool showContext = Challenge ? frame.Kind != "array" || info.Id is "linear" or "binary" : matrix ? !condensedMatrix : compact;
+            bool arraySearch = info.InputKey == "array-search";
+            bool showContext = matrix ? !condensedMatrix : compact || arraySearch;
             _context.gameObject.SetActive(showContext);
             if (showContext)
             {
-                _context.text = Challenge ? frame.Context : frame.Title;
+                _context.text = frame.Title;
                 _context.fontSize = matrix && compact ? 12 : 13;
-                Box(_context.rectTransform, 0, Challenge ? 0 : 30, w, matrix || compact ? 32 : 52);
+                Box(_context.rectTransform, 0, 30, w, matrix || compact || arraySearch ? 32 : 52);
             }
             bool grid = compact || w < 440;
-            float metricHeight = Challenge ? 0 : condensedMatrix ? 44 : compact ? 56 : grid ? 102 : 68;
-            float diagramTop = Challenge ? (showContext ? 54 : 0) : compact ? 68 : 40;
-            if (matrix) diagramTop = Challenge ? 28 : condensedMatrix ? 26 : 64;
-            float diagramHeight = Mathf.Max(36, h - diagramTop - metricHeight - (Challenge ? 0 : condensedMatrix ? 6 : 12));
+            float metricHeight = condensedMatrix ? 44 : compact ? 56 : grid ? 102 : 68;
+            float diagramTop = matrix ? condensedMatrix ? 26 : 64 : compact || arraySearch ? 68 : 40;
+            float diagramHeight = Mathf.Max(36, h - diagramTop - metricHeight - (condensedMatrix ? 6 : 12));
             float diagramWidth = frame.Kind switch {
                 "array" => w,
                 "linked" => Mathf.Min(w, compact ? 575 : 830),
+                "graph" => Mathf.Min(w, compact ? 630 : 920),
                 _ => Mathf.Min(w, compact ? 515 : 690)
             };
             Box(_drawing, (w - diagramWidth) / 2, diagramTop, diagramWidth, diagramHeight);
@@ -111,7 +110,6 @@ namespace AlgoVenture.Features.WorldMap
             for (int i = 0; i < _metrics.Length; i++)
             {
                 var metric = _metrics[i];
-                metric.gameObject.SetActive(!Challenge);
                 metric.text = compact ? $"<size=12>{labels[i]}</size>   <size=17><b>{values[i]}</b></size>" :
                     $"<size={(grid ? 22 : 27)}><b>{values[i]}</b></size>\n<size={(grid ? 13 : 14)}>{labels[i]}</size>";
                 Box(metric.rectTransform, (w - columns * cell) / 2 + i % columns * cell, h - height + i / columns * row, cell, row);
@@ -124,17 +122,10 @@ namespace AlgoVenture.Features.WorldMap
             int count = frame.Values.Length;
             float gap = compact ? 7 : 12;
             float width = Mathf.Min(compact ? 70 : 104, (w - gap * (count - 1)) / Mathf.Max(1, count));
-            if (Challenge) width = Mathf.Min(width, h - 4);
             float start = (w - count * width - (count - 1) * gap) / 2;
             for (int i = 0; i < count; i++)
             {
                 float x = start + i * (width + gap);
-                if (Challenge)
-                {
-                    Card("Input tile", frame.Values[i].ToString(), x, (h - width) / 2, width, false);
-                    continue;
-                }
-
                 float level = max == min ? .5f : (float)(frame.Values[i] - min) / (max - min);
                 float topHeight = Mathf.Max(18, Mathf.Min(compact ? 187 : 250, h - 25));
                 float barHeight = Mathf.Lerp(Mathf.Min(55, topHeight * .58f), topHeight, level);
@@ -212,7 +203,7 @@ namespace AlgoVenture.Features.WorldMap
             float stackSpacing = compact ? 16 : 28;
             float endLabelWidth = compact ? 44 : 56;
             float stackWidthLimit = (w - trayPadding - stackSpacing - 24 - endLabelWidth) / (columns + 1);
-            float queueHeightLimit = Challenge ? h - 42 : (h - 78 - (rows - 1) * trayGap) / (rows + 1);
+            float queueHeightLimit = (h - 78 - (rows - 1) * trayGap) / (rows + 1);
             float card = stack
                 ? Mathf.Min(compact ? 51 : 72, (h - 40 - (capacity - 1) * gap) / (capacity + 1), stackWidthLimit)
                 : Mathf.Min(compact ? 54 : 72, (w - 48 - (capacity - 1) * gap) / (capacity + 2),
@@ -229,7 +220,7 @@ namespace AlgoVenture.Features.WorldMap
             float tubeX = stack ? trayX + trayWidth + stackSpacing : (w - tubeWidth) / 2;
             float center = tubeX + tubeWidth / 2;
             float tubeY = stack ? Mathf.Max(card + 6, (h - tubeHeight) / 2 - 2)
-                : Mathf.Max(18, (h - tubeHeight - (Challenge ? 0 : trayHeight + 34)) / 2);
+                : Mathf.Max(18, (h - tubeHeight - trayHeight - 34) / 2);
 
             if (stack) DrawStackTube(tubeX, tubeY, tubeWidth, tubeHeight);
             else
@@ -259,7 +250,7 @@ namespace AlgoVenture.Features.WorldMap
             var before = _collectionFrame;
             _collectionFrame = frame;
             // Adjacent frames differ by one card on successful mutations, even with duplicate values.
-            bool transfer = !Challenge && animate && before != null && Mathf.Abs(count - before.Nodes.Length) == 1;
+            bool transfer = animate && before != null && Mathf.Abs(count - before.Nodes.Length) == 1;
             bool entering = transfer && count > before.Nodes.Length;
             bool addition = transfer && entering == (frame.Operations > before.Operations);
             int transferIndex = transfer && (stack || addition) ? Mathf.Max(count, before.Nodes.Length) - 1 : 0;
@@ -306,8 +297,6 @@ namespace AlgoVenture.Features.WorldMap
                 if (count != 1) Decorate(count == 0 ? "Rear ∅" : "Rear",
                     lane + Mathf.Max(1, count - 1) * pitch + card / 2 - 40, tubeY - 19, 80, 17, 12);
             }
-            if (Challenge) return;
-
             Block("Tray rail", trayX, trayTop + trayHeight + 2, trayWidth, 3, Ink, false);
             string action = frame.CollectionAction ?? "Khay thẻ";
             if (frame.PeekValue != null) action = (stack ? "PEEK" : "FRONT") + " → " + frame.PeekValue;
@@ -343,19 +332,33 @@ namespace AlgoVenture.Features.WorldMap
         {
             bool graph = frame.Kind == "graph";
             float w = _drawing.rect.width, h = _drawing.rect.height;
-            int rows = graph ? 3 : frame.Nodes.Select(n => n.Y).Distinct().Count();
-            float size = Mathf.Clamp(Mathf.Min(compact ? 58 : 80, w / (graph ? 7.2f : 6.4f),
-                (h - 13) / Mathf.Max(graph ? 3.5f : 2.7f, rows * 1.25f)), 16, 80);
-            float vertical = Mathf.Min(h - size - 27, graph ? 273 : 265);
-            float insetY = (h - size - vertical) / 2 + 5;
+            int count = frame.Nodes.Length, rows = frame.Nodes.Select(n => n.Y).Distinct().Count();
+            bool dense = count >= 6;
+            float size = graph ? Mathf.Clamp(Mathf.Min(compact ? 54 : 70, w / (dense && w < 460 ? 8.5f : dense ? 7.5f : 5.5f),
+                h / (dense ? 4.8f : 3.8f)), 16, 70) : Mathf.Clamp(Mathf.Min(compact ? 58 : 80, w / 6.4f,
+                (h - 13) / Mathf.Max(2.7f, rows * 1.25f)), 16, 80);
+            float vertical = graph ? Mathf.Max(0, h - size - 49) : Mathf.Min(h - size - 27, 265);
+            float insetY = graph ? 20 : (h - size - vertical) / 2 + 5;
+            float horizontal = Mathf.Max(0, w - size - 28);
             var positions = new Dictionary<string, Vector2>();
-            foreach (var n in frame.Nodes)
+            var occupied = new List<Rect>();
+            for (int i = 0; i < count; i++)
             {
+                var n = frame.Nodes[i];
                 var node = Node(n.Id, n.Label);
                 var face = node.GetComponent<TreeNodeDisc>();
                 face.Paint(n.Visited ? TreeNodeDisc.Mint : TreeNodeDisc.Gold);
                 bool active = n.Active && !frame.Done;
                 var center = new Vector2(size / 2 + n.X * (w - size), insetY + size / 2 + n.Y * vertical);
+                if (graph)
+                {
+                    // The ring uses the available drawing bounds instead of a fixed center cluster.
+                    float angle = -Mathf.PI / 2 + 2 * Mathf.PI * i / count;
+                    float x = count == 2 ? (i == 0 ? -.65f : .65f) : Mathf.Cos(angle);
+                    float y = count == 2 ? 0 : Mathf.Sin(angle);
+                    center = new Vector2(w / 2 + x * horizontal / 2, insetY + size / 2 + (y + 1) * vertical / 2);
+                    occupied.Add(new Rect(center - Vector2.one * (size / 2 + 3), Vector2.one * (size + 6)));
+                }
                 Place(node, center.x - size / 2, center.y - size / 2, size, size, animate, speed);
                 positions.Add(n.Id, center);
                 _labels[n.Id].fontSize = Mathf.Clamp(size * .43f, 8, 34);
@@ -364,31 +367,57 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     var fill = n.Visited ? new Color32(129, 233, 180, 255) : new Color32(255, 233, 147, 255);
                     var border = n.Visited ? new Color32(42, 127, 89, 255) : new Color32(134, 98, 38, 255);
-                    Badge(node, n.Annotation, size * .72f, size * .79f, Mathf.Max(22, size * .48f), 20, fill, border);
+                    float badgeWidth = Mathf.Max(28, size * .54f);
+                    const float badgeHeight = 19;
+                    Badge(node, n.Annotation, (size - badgeWidth) / 2, size + 3, badgeWidth, badgeHeight, fill, border);
+                    occupied.Add(new Rect(center.x - badgeWidth / 2 - 2, center.y + size / 2 + 1, badgeWidth + 4, badgeHeight + 4));
                 }
             }
             if (!graph) return;
 
-            var occupied = positions.Values.Select(p => new UnityEngine.Rect(p - Vector2.one * size * .42f, Vector2.one * size * .84f)).ToList();
-            float badgeWidth = compact ? 21 : 24;
-            float[] placements = { .5f, .38f, .62f, .27f, .73f };
-            foreach (var edge in frame.Edges.Where(e => e.Weight != null))
+            float diameter = compact || w < 390 ? 20 : 23;
+            var weightedEdges = frame.Edges.Where(edge => edge.Weight != null)
+                .OrderBy(edge => (positions[edge.To] - positions[edge.From]).sqrMagnitude);
+            foreach (var edge in weightedEdges)
             {
                 Vector2 from = positions[edge.From], to = positions[edge.To];
                 Vector2 control = SandboxConnections.GraphControl(frame, edge, from, to);
-                Vector2 point = Vector2.Lerp(Vector2.Lerp(from, control, .5f), Vector2.Lerp(control, to, .5f), .5f);
-                foreach (float t in placements)
-                {
-                    Vector2 candidate = Vector2.Lerp(Vector2.Lerp(from, control, t), Vector2.Lerp(control, to, t), t);
-                    var area = new UnityEngine.Rect(candidate - Vector2.one * badgeWidth / 2, Vector2.one * badgeWidth);
-                    if (occupied.Any(rect => rect.Overlaps(area))) continue;
-                    point = candidate;
-                    break;
-                }
-                occupied.Add(new UnityEngine.Rect(point - Vector2.one * badgeWidth / 2, Vector2.one * badgeWidth));
-                Badge(_drawing, edge.Weight, point.x - badgeWidth / 2, point.y - badgeWidth / 2, badgeWidth, badgeWidth,
+                var area = FindWeightBadge(from, to, control, diameter, w, h, occupied);
+                occupied.Add(area);
+                var badge = Badge(_drawing, edge.Weight, area.x, area.y, diameter, diameter,
                     new Color32(217, 204, 255, 255), new Color32(108, 91, 160, 255));
+                badge.SetSiblingIndex(1);
             }
+        }
+
+        private static readonly float[] EdgeLabelSteps = { .5f, .42f, .58f, .34f, .66f, .26f, .74f, .18f, .82f };
+        private static readonly float[] EdgeLabelOffsets = { 0, 8, -8, 16, -16, 24, -24, 32, -32 };
+
+        private static Rect FindWeightBadge(Vector2 from, Vector2 to, Vector2 control, float size, float width, float height, List<Rect> occupied)
+        {
+            var delta = (to - from).normalized;
+            var normal = new Vector2(-delta.y, delta.x);
+            var best = new Rect(Vector2.zero, Vector2.one * size);
+            float bestOverlap = float.PositiveInfinity;
+            foreach (float offset in EdgeLabelOffsets)
+            {
+                foreach (float t in EdgeLabelSteps)
+                {
+                    Vector2 center = Vector2.Lerp(Vector2.Lerp(from, control, t), Vector2.Lerp(control, to, t), t) + normal * offset;
+                    var area = new Rect(
+                        Mathf.Clamp(center.x - size / 2, 0, Mathf.Max(0, width - size)),
+                        Mathf.Clamp(center.y - size / 2, 0, Mathf.Max(0, height - size)), size, size);
+                    float overlap = 0;
+                    foreach (var other in occupied)
+                        overlap += Mathf.Max(0, Mathf.Min(area.xMax + 2, other.xMax) - Mathf.Max(area.xMin - 2, other.xMin)) *
+                            Mathf.Max(0, Mathf.Min(area.yMax + 2, other.yMax) - Mathf.Max(area.yMin - 2, other.yMin));
+                    if (overlap == 0) return area;
+                    if (overlap >= bestOverlap) continue;
+                    best = area;
+                    bestOverlap = overlap;
+                }
+            }
+            return best;
         }
 
         private RectTransform Node(string id, string value)
@@ -466,7 +495,7 @@ namespace AlgoVenture.Features.WorldMap
             _decorations.Add(block.gameObject);
         }
 
-        private void Badge(Transform parent, string value, float x, float y, float w, float h, Color32 fill, Color32 border)
+        private RectTransform Badge(Transform parent, string value, float x, float y, float w, float h, Color32 fill, Color32 border)
         {
             var badge = Rect(parent, "Graph badge").gameObject.AddComponent<GraphCostBadge>();
             badge.raycastTarget = false;
@@ -475,6 +504,7 @@ namespace AlgoVenture.Features.WorldMap
             var label = Text(badge.transform, _heading, value, Mathf.Clamp(w * .53f, 9, 14));
             Fill(label.rectTransform);
             _decorations.Add(badge.gameObject);
+            return badge.rectTransform;
         }
 
         private static void Place(RectTransform node, float x, float y, float w, float h, bool animate, float speed)

@@ -262,8 +262,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_play), 52, 21, width - 104, 48);
             Box(RectOf(_next), width - 44, 23, 44, 44);
             Box(_position.rectTransform, 0, 84, 50, 29);
-            Box(_track.rectTransform, 48, 93, width - 99, 12);
-            Box(RectOf(_speedButton), width - 40, 79, 40, 40);
+            LayoutDemoSpeed(_track, _speedButton, width, 48, 79, 42);
         }
 
         private void Render()

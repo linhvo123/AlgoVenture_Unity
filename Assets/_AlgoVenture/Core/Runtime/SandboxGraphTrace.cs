@@ -7,10 +7,13 @@ namespace AlgoVenture.Core
 {
     public static partial class SandboxModel
     {
-        private static void GraphTrace(string id, string text, Trace t)
+        private static void GraphTrace(string id, SandboxInput source, Trace t)
         {
-            var (data, options) = Parts(text, "nodes", "start", "end");
-            var names = options.TryGetValue("nodes", out var list) ? Regex.Split(list.Trim().ToUpperInvariant(), @"[,\s]+").ToList() : new List<string>();
+            string data = source.Data?.Trim() ?? "";
+            var options = source.Options;
+            bool path = id == "dijkstra";
+            var names = options.TryGetValue("nodes", out var list) && !string.IsNullOrWhiteSpace(list)
+                ? Regex.Split(list.Trim().ToUpperInvariant(), @"[,\s]+").ToList() : new List<string>();
             if (names.Any(n => !Regex.IsMatch(n, "^[A-Z]$")) || names.Distinct().Count() != names.Count) throw new ArgumentException("Tên đỉnh là một chữ cái A–Z, không trùng nhau.");
             var edges = new List<(string From, string To, int Weight)>(); bool? directed = null;
             foreach (var raw in data.Length == 0 ? Array.Empty<string>() : data.Split(',')) {
@@ -25,32 +28,31 @@ namespace AlgoVenture.Core
                 if (!names.Contains(from)) names.Add(from); if (!names.Contains(to)) names.Add(to);
             }
             if (names.Count < 2 || names.Count > 8 || edges.Count > 16) throw new ArgumentException("Dùng 2–8 đỉnh và tối đa 16 cạnh.");
-            string start = options.TryGetValue("start", out var s) ? s.ToUpperInvariant() : names[0], end = options.TryGetValue("end", out var e1) ? e1.ToUpperInvariant() : names.Last();
-            if (!names.Contains(start) || !names.Contains(end)) throw new ArgumentException("Điểm đầu/cuối phải nằm trong các đỉnh đã nhập.");
+            string start = options.TryGetValue("start", out var s) ? s.Trim().ToUpperInvariant() : names[0];
+            string end = path && options.TryGetValue("end", out var endText) ? endText.Trim().ToUpperInvariant() : names.Last();
+            if (!names.Contains(start)) throw new ArgumentException("Đỉnh bắt đầu phải nằm trong các đỉnh đã nhập.");
+            if (path && !names.Contains(end)) throw new ArgumentException("Đỉnh đích phải nằm trong các đỉnh đã nhập.");
             var adjacent = names.ToDictionary(n => n, n => edges.Where(e => e.From == n || directed != true && e.To == n)
                 .Select(e => (Name: e.From == n ? e.To : e.From, e.Weight)).OrderBy(e => e.Name, StringComparer.Ordinal).ToList());
             var visited = new List<string>(); var distance = names.ToDictionary(n => n, n => n == start ? 0 : int.MaxValue);
             var sceneEdges = edges.Select(e => new SandboxEdge(e.From, e.To, directed == true, e.Weight.ToString())).ToArray();
-            t.Context = (directed == true ? "Có hướng" : "Vô hướng") + $"; bắt đầu {start}" + (id == "dijkstra" ? $", đích {end}." : ". Xét đỉnh kề theo chữ cái.");
+            t.Context = (directed == true ? "Có hướng" : "Vô hướng") + $"; bắt đầu {start}" + (path ? $", đích {end}." : ". Xét đỉnh kề theo chữ cái.");
             void Push(string title, string active = null, string from = null) {
                 var nodes = names.Select((n, i) => new SandboxNode { Id = n, Label = n, Active = n == active, Visited = visited.Contains(n),
                     X = .5f + .4f * (float)Math.Cos(-Math.PI / 2 + 2 * Math.PI * i / names.Count),
                     Y = .5f + .38f * (float)Math.Sin(-Math.PI / 2 + 2 * Math.PI * i / names.Count),
-                    Annotation = id == "dijkstra" ? distance[n] == int.MaxValue ? "∞" : distance[n].ToString() : null }).ToArray();
+                    Annotation = path ? distance[n] == int.MaxValue ? "∞" : distance[n].ToString() : null }).ToArray();
                 t.Add(title, Array.Empty<int>(), nodes: nodes, edges: sceneEdges);
                 if (from != null) {
                     t.Frames.Last().EdgeOrigin = from;
                     t.Frames.Last().EdgeDestination = active;
                 }
             }
-            if (id == "dijkstra") t.Account(0, 3 * names.Count, 3 * names.Count);
+            if (path) t.Account(0, 3 * names.Count, 3 * names.Count);
             if (id == "bfs") t.Account(0, names.Count + 2, names.Count + 1);
             if (id == "dfs") t.Account(0, names.Count, names.Count);
             Push("Đồ thị đầu vào.");
-            if (id == "graph-basics") {
-                foreach (string n in names) { t.Operations++; t.Account(1 + adjacent[n].Count); Push($"Đỉnh {n}: đỉnh kề " + string.Join(", ", adjacent[n].Select(v => v.Name)), n); }
-                t.Output = adjacent[start].Select(v => v.Name).ToArray();
-            } else if (id == "dijkstra") {
+            if (path) {
                 var remaining = new HashSet<string>(names);
                 while (remaining.Count > 0) {
                     string current = null; int best = int.MaxValue;

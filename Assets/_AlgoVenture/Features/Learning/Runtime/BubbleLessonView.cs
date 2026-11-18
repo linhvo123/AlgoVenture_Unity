@@ -118,9 +118,7 @@ namespace AlgoVenture.Features.Learning
             foreach (var button in new[] { previous, next })
                 Center((RectTransform)button.transform.Find("Icon"), 0, 2.5f, 28, 28);
             Box(position.rectTransform, 0, 106, 58, 36);
-            Box(track.rectTransform, 58, 118, width - 126, 12);
-            Box(RectOf(speed), width - 58, 99, 58, 50);
-            Label(speed).fontSize = 18;
+            LayoutDemoSpeed(track, speed, width, 58, 99, 50, 18);
         }
 
         internal static void RenderDemoProgress(Image track, Image fill, float fraction)
@@ -278,15 +276,24 @@ namespace AlgoVenture.Features.Learning
             float progressX = inline ? playback + gap : 0;
             float progressY = summary + (inline ? 0 : button + gap);
             Box(position.rectTransform, progressX, progressY, 48, button);
-            Box(track.rectTransform, progressX + 52, progressY + 18, width - progressX - 110, 12);
-            Box(RectOf(speed), width - button, progressY, button, button);
+            LayoutDemoSpeed(track, speed, width, progressX + 52, progressY, button);
             Label(play).fontSize = 16;
             Label(play).enableAutoSizing = true;
             Label(play).fontSizeMin = 12;
             Label(play).fontSizeMax = 16;
             Label(play).textWrappingMode = TextWrappingModes.NoWrap;
-            Label(speed).fontSize = 15;
-            Label(speed).textWrappingMode = TextWrappingModes.NoWrap;
+        }
+
+        internal static void LayoutDemoSpeed(Image track, Button speed, float right, float trackX, float y,
+            float height, float fontSize = 15, float trackHeight = 12)
+        {
+            const float speedWidth = 60, gap = 10;
+            float speedX = right - speedWidth;
+            Box(track.rectTransform, trackX, y + (height - trackHeight) / 2, Mathf.Max(1, speedX - gap - trackX), trackHeight);
+            Box(RectOf(speed), speedX, y, speedWidth, height);
+            var label = Label(speed);
+            label.fontSize = fontSize;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         private float TouchControlUnit()
@@ -324,9 +331,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(next), width - 44, playY + (playHeight - 44) / 2, 44, 44);
             Label(play).fontSize = compact ? 15 : 17;
             Box(position.rectTransform, 0, progressY, 52, 36);
-            Box(track.rectTransform, 54, progressY + 12, width - 100, 12);
-            Box(RectOf(speed), width - 39, progressY, 39, 36);
-            Label(speed).fontSize = 15;
+            LayoutDemoSpeed(track, speed, width, 54, progressY, 42);
         }
 
         internal void WebDemoPlay(Button button, string label, bool playing, bool finished)

@@ -20,64 +20,76 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_FontAsset _heading, _body;
         private Action _backAction;
         private RectTransform _host, _stage, _boards, _footer, _challenge;
-        private Image _playIcon, _divider, _settingsIcon;
+        private Image _playIcon, _divider;
+        private RectTransform _settingsIcon;
         private Button _back, _settings, _gameSettingsButton, _reset, _previous, _play, _next, _speedButton;
         private GameSettingsDialog _gameSettings;
         private TMP_Text _title, _position;
         private Slider _timeline;
         private SandboxBoard _left, _right;
         private AudioSource _audio;
-        private Dictionary<string, string> _inputs = SandboxModel.DefaultInputs();
+        private readonly Dictionary<string, SandboxInput> _inputs = SandboxModel.DefaultInputs();
         private IReadOnlyList<SandboxFrame> _frames, _otherFrames;
         private string _algorithm = "bubble", _other = "insertion", _mode = "explore";
-        private int _cursor, _question;
-        private readonly HashSet<int> _solved = new HashSet<int>();
+        private int _cursor;
         private float _speed = 1, _elapsed;
         private bool _playing;
         private Vector2 _size;
         private Rect _safeArea;
         private float _canvasScale, _dpi;
         private bool _touchLayout;
-        private ScrollRect _challengeScroll, _boardScroll;
+        private ScrollRect _boardScroll;
         private RectMask2D _boardMask;
-        private int _laidOutQuestion = -1;
         private const float TouchTarget = 48;
-        private TMP_InputField _answer;
-        private TMP_Text _feedback;
-        private string _choice = "", _answerText = "", _feedbackText = "";
-        private bool _correct;
         private int Length => _mode == "compare" ? Math.Max(_frames.Count, _otherFrames.Count) : _frames.Count;
 
-        internal static SandboxScreen Create(Transform parent, ApplicationServices services, TMP_FontAsset heading, TMP_FontAsset body, Action back)
+        internal static SandboxScreen Create(Transform parent, ApplicationServices services, TMP_FontAsset heading,
+            TMP_FontAsset body, Action back, Sprite gameSettingsArtwork)
         {
             var host = Rect(parent, "Sandbox"); Fill(host);
             var screen = host.gameObject.AddComponent<SandboxScreen>();
             screen._host = host; screen._services = services; screen._heading = heading; screen._body = body ? body : heading; screen._backAction = back;
-            screen.Build(); screen.RebuildTimelines(); host.gameObject.SetActive(false); return screen;
+            screen.Build(gameSettingsArtwork); screen.RebuildTimelines(); host.gameObject.SetActive(false); return screen;
         }
         internal void Show()
         {
             transform.SetAsLastSibling(); gameObject.SetActive(true); _size = Vector2.zero; Layout(); Refresh(false);
         }
-        private void Build()
+        private void Build(Sprite gameSettingsArtwork)
         {
             gameObject.AddComponent<Image>().color = new Color32(145, 145, 255, 255);
             _audio = gameObject.AddComponent<AudioSource>(); _audio.playOnAwake = false;
             _stage = Rect(transform, "Sandbox stage");
             _back = Icon(_stage, "Về bản đồ", "back", Close);
             _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body);
-            _gameSettingsButton = GameSettingsDialog.SettingsButton(_stage, () =>
+            _gameSettingsButton = Button(_stage, "Settings", "", () =>
             {
                 Pause();
                 Refresh(false);
                 _gameSettings.Show();
             });
+            if (gameSettingsArtwork)
+            {
+                var background = _gameSettingsButton.image;
+                background.sprite = gameSettingsArtwork;
+                background.type = Image.Type.Simple;
+                background.preserveAspect = true;
+            }
+            _gameSettingsButton.gameObject.AddComponent<ButtonFeedback>();
+            var gear = Rect(_gameSettingsButton.transform, "Gear").gameObject.AddComponent<Image>();
+            gear.sprite = Resources.Load<Sprite>("map-settings-gear-mobile");
+            gear.preserveAspect = true;
+            gear.raycastTarget = false;
+            var gearRect = gear.rectTransform;
+            gearRect.anchorMin = gearRect.anchorMax = gearRect.pivot = Vector2.one * .5f;
+            gearRect.sizeDelta = Vector2.one * 22;
+            gearRect.anchoredPosition = new Vector2(0, 2);
             _title = Text(_stage, _heading, "Sandbox", 32);
             _title.textWrappingMode = TextWrappingModes.NoWrap;
             _title.enableAutoSizing = true;
             _title.fontSizeMin = 16;
             _settings = Button(_stage, "Thiết lập Sandbox", "Thiết lập Sandbox", OpenSettings);
-            _settingsIcon = Art(_settings.transform, "Settings icon", "settings"); Box(_settingsIcon.rectTransform, 14, 15, 22, 22);
+            _settingsIcon = ClassroomGlyph.Add(_settings.transform, ClassroomSymbol.Sliders, Ink);
             _settings.GetComponentInChildren<TMP_Text>().rectTransform.offsetMin = new Vector2(39, 5);
             var boardViewport = Rect(_stage, "Visualization viewport");
             boardViewport.gameObject.AddComponent<Image>().color = Color.clear;
@@ -108,12 +120,12 @@ namespace AlgoVenture.Features.WorldMap
             var image = MobileUiImage.Add(Rect(parent, name).gameObject); image.sprite = Resources.Load<Sprite>("Bubble/icon-" + asset);
             image.preserveAspect = true; image.raycastTarget = false; return image;
         }
-        private Button Button(Transform parent, string name, string label, Action action, bool primary = true)
+        private Button Button(Transform parent, string name, string label, Action action, bool primary = true, bool localize = true)
         {
             var image = MobileUiImage.Add(Rect(parent, name).gameObject);
             image.sprite = Resources.Load<Sprite>(primary ? "Bubble/button" : "Sandbox/button-secondary"); image.type = Image.Type.Sliced;
             var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
-            var text = Text(button.transform, _heading, label, 17); Fill(text.rectTransform, 5);
+            var text = Text(button.transform, _heading, label, 17, localize: localize); Fill(text.rectTransform, 5);
             text.enableAutoSizing = true; text.fontSizeMin = 11; text.fontSizeMax = 17; text.textWrappingMode = TextWrappingModes.NoWrap;
             button.onClick.AddListener(() => { _services.Audio.PlayTap(); action(); }); return button;
         }
@@ -125,9 +137,15 @@ namespace AlgoVenture.Features.WorldMap
         private Slider MakeSlider(Transform parent)
         {
             var root = Rect(parent, "Bước mô phỏng"); var hit = root.gameObject.AddComponent<Image>(); hit.color = Color.clear;
-            var track = SandboxShape.Outline(root, "Track", Pale, Ink, 2, radius: 7); Fill(track.rectTransform); track.rectTransform.offsetMin = new Vector2(0, 12); track.rectTransform.offsetMax = new Vector2(0, -12);
-            var fillArea = Rect(root, "Fill area"); Fill(fillArea); fillArea.offsetMin = new Vector2(6, 14); fillArea.offsetMax = new Vector2(-6, -14);
-            var fill = SandboxShape.Surface(fillArea, "Progress", Green, radius: 5); Fill(fill.rectTransform);
+            const float trackBorder = 2, trackRadius = 7;
+            var track = SandboxShape.Outline(root, "Track", Pale, Ink, trackBorder, radius: trackRadius);
+            Fill(track.rectTransform);
+            track.rectTransform.offsetMin = new Vector2(0, 12);
+            track.rectTransform.offsetMax = new Vector2(0, -12);
+            var fillArea = Rect(track.transform, "Fill area");
+            Fill(fillArea, trackBorder);
+            var fill = SandboxShape.Surface(fillArea, "Progress", Green, radius: trackRadius - trackBorder);
+            Fill(fill.rectTransform);
             var handleArea = Rect(root, "Handle area"); Fill(handleArea, 5);
             var handle = SandboxShape.Outline(handleArea, "Handle", Gold, Ink, 2, radius: 8); handle.rectTransform.sizeDelta = new Vector2(18, 0);
             var slider = root.gameObject.AddComponent<Slider>(); slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform;
@@ -135,9 +153,8 @@ namespace AlgoVenture.Features.WorldMap
         }
         private void RebuildTimelines()
         {
-            string input = _inputs[SandboxModel.Info(_algorithm).InputKey];
-            _frames = SandboxModel.Create(_algorithm, input);
-            _otherFrames = _mode == "compare" ? SandboxModel.Create(_other, input) : _frames;
+            var input = _inputs[SandboxModel.Info(_algorithm).InputKey];
+            _frames = _otherFrames = SandboxModel.Create(_algorithm, input);
         }
         private void Update()
         {
@@ -208,7 +225,7 @@ namespace AlgoVenture.Features.WorldMap
             Box((RectTransform)_back.transform, margin, top, 50, 50); Box(_title.rectTransform, w / 2 - 90, top, 180, 50); _title.fontSizeMax = narrow ? 25 : 32;
             Box((RectTransform)_gameSettingsButton.transform, margin + 58, top, 50, 50);
             Box((RectTransform)_settings.transform, w - margin - (narrow ? 50 : 230), top, narrow ? 50 : 230, 50);
-            Box(_settingsIcon.rectTransform, 14, 15, 22, 22);
+            Box(_settingsIcon, 14, 14, 22, 22);
             Label(_settings).gameObject.SetActive(!narrow);
             bool shortLandscape = !narrow && h < 520;
             float footerTop = h - (shortLandscape ? 70 : 134);
@@ -224,7 +241,7 @@ namespace AlgoVenture.Features.WorldMap
             Box(_position.rectTransform, progressX, progressY, 55, 32); Box((RectTransform)_timeline.transform, progressX + 54, progressY, fw - progressX - 114, 36);
             Box((RectTransform)_speedButton.transform, fw - 49, progressY - 3, 49, 40);
             Box(_challenge, margin, top + 70, w - 2 * margin, h - top - 92);
-            if (_modal) LayoutSettings();
+            if (_modal) LayoutSettings(true);
         }
 
         private void LayoutTouch()
@@ -255,7 +272,7 @@ namespace AlgoVenture.Features.WorldMap
             Box(_title.rectTransform, titleX, margin, settingsX - gap - titleX, headerButton);
             _title.fontSizeMax = 25;
             Box((RectTransform)_settings.transform, settingsX, margin, headerButton, headerButton);
-            Box(_settingsIcon.rectTransform, 17, 17, 22, 22);
+            Box(_settingsIcon, 17, 17, 22, 22);
             Label(_settings).gameObject.SetActive(false);
 
             const float boardTop = margin + headerButton + gap;
@@ -289,16 +306,17 @@ namespace AlgoVenture.Features.WorldMap
             bool compare = _mode == "compare", vertical = compare && (_touchLayout
                 ? _stage.rect.width < _stage.rect.height : _stage.rect.width < 600);
             Rect viewport = _boardScroll.viewport.rect;
-            float minHeight = vertical ? 440 : 235;
-            float contentHeight = _touchLayout ? Mathf.Max(minHeight, viewport.height) : viewport.height;
-            bool needsScroll = _touchLayout && contentHeight > viewport.height;
+            bool graph = _frames[0].Kind == "graph";
+            float minHeight = graph ? (vertical ? 800 : 390) : (vertical ? 440 : 235);
+            float contentHeight = _touchLayout || graph ? Mathf.Max(minHeight, viewport.height) : viewport.height;
+            bool needsScroll = contentHeight > viewport.height;
             if (_boards.rect.size != new Vector2(viewport.width, contentHeight) || needsScroll != _boardScroll.enabled)
             {
                 _boardScroll.StopMovement();
                 Box(_boards, 0, 0, viewport.width, contentHeight);
                 _boardScroll.enabled = needsScroll;
             }
-            _boardMask.enabled = _touchLayout;
+            _boardMask.enabled = _touchLayout || needsScroll;
             _boardScroll.GetComponent<Image>().raycastTarget = needsScroll;
             float w = _boards.rect.width, h = _boards.rect.height;
             _right.Root.gameObject.SetActive(compare);
@@ -336,80 +354,6 @@ namespace AlgoVenture.Features.WorldMap
             var field = image.gameObject.AddComponent<TMP_InputField>(); field.textViewport = viewport; field.textComponent = text; field.targetGraphic = image;
             field.lineType = multiline ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             field.characterLimit = 1200; field.text = value; return field;
-        }
-        private void BuildChallenge()
-        {
-            if (_answer) _answerText = _answer.text;
-            bool keepScroll = _challengeScroll && _laidOutQuestion == _question;
-            float scroll = keepScroll ? _challengeScroll.verticalNormalizedPosition : 1;
-            Clear(_challenge); _answer = null;
-            float w = _challenge.rect.width, h = _challenge.rect.height, cw = Mathf.Min(w, 650), x = (w - cw) / 2;
-            RectTransform content = _challenge;
-            if (_touchLayout)
-            {
-                var viewport = Rect(_challenge, "Challenge viewport");
-                Fill(viewport);
-                viewport.gameObject.AddComponent<Image>().color = Color.clear;
-                viewport.gameObject.AddComponent<RectMask2D>();
-                _challengeScroll = viewport.gameObject.AddComponent<ScrollRect>();
-                _challengeScroll.viewport = viewport;
-                _challengeScroll.horizontal = false;
-                _challengeScroll.movementType = ScrollRect.MovementType.Clamped;
-                content = Rect(viewport, "Challenge content");
-                _challengeScroll.content = content;
-                h = Mathf.Max(h, _question == 0 ? 636 : 530);
-                Box(content, 0, 0, w, h);
-            }
-            else _challengeScroll = null;
-            _laidOutQuestion = _question;
-            bool shortScreen = !_touchLayout && h < 410 && w > 700;
-            var info = SandboxModel.Info(_algorithm);
-            var number = Text(content, _heading, $"Câu {_question + 1} / 2", 18, TextAlignmentOptions.Left);
-            Box(number.rectTransform, x, 0, 130, 30);
-            var checkIcon = ProfileUi.Art(content, "Correct answers", "check"); Box(checkIcon.rectTransform, x + cw - 60, 6, 19, 19);
-            var score = Text(content, _heading, $"{_solved.Count}/2", 18); Box(score.rectTransform, x + cw - 40, 0, 40, 30);
-            var question = Text(content, _heading, _question == 0 ? SandboxModel.Question(_algorithm) : $"Độ phức tạp thời gian trong trường hợp xấu nhất của {info.Name} là gì?", info.InputKey.StartsWith("matrix", StringComparison.Ordinal) ? 17 : 19);
-            Box(question.rectTransform, x, 40, cw, 62);
-            float answerY = shortScreen ? 104 : Mathf.Max(225, h - (_touchLayout ? 280 : 254)), answerX = shortScreen ? w / 2 + 20 : x, aw = shortScreen ? w / 2 - 40 : cw;
-            if (_question == 0) {
-                var visual = new SandboxBoard(content, _heading, _body); visual.Challenge = true;
-                float visualY = _touchLayout ? 110 : 100;
-                Box(visual.Root, shortScreen ? 0 : x, visualY, shortScreen ? w / 2 - 20 : cw, shortScreen ? h - 170 : answerY - visualY - 8);
-                var first = _frames[0];
-                int min = first.Values.Length == 0 ? 0 : first.Values.Min(), max = first.Values.Length == 0 ? 0 : first.Values.Max();
-                visual.Render(first, info, min, max, false, false, 1);
-                var label = Text(content, _heading, "Đáp án của bạn", 16, TextAlignmentOptions.Left); Box(label.rectTransform, answerX, answerY, aw, 26);
-                _answer = Input(content, "Đáp án", _answerText, false); Box((RectTransform)_answer.transform, answerX, answerY + 32, aw, 52);
-                _answer.onValueChanged.AddListener(s => { _answerText = s; _feedbackText = ""; _feedback.text = ""; });
-                _answer.onSubmit.AddListener(_ => GradeChallenge());
-            } else {
-                var name = Text(content, _heading, info.Name, 30); Box(name.rectTransform, shortScreen ? 0 : x, 110, shortScreen ? w / 2 - 20 : cw, shortScreen ? h - 180 : answerY - 120);
-                var choices = new[] { info.Complexity, "O(1)", "O(n)", "O(n²)", "O(log n)", "O(V + E)" }.Distinct().Take(4).OrderBy(s => s, StringComparer.Ordinal).ToArray();
-                for (int i = 0; i < choices.Length; i++) {
-                    string value = choices[i]; var choice = Button(content, "Độ phức tạp " + value, value, () => { _choice = value; _feedbackText = ""; BuildChallenge(); }, _choice == value);
-                    Box((RectTransform)choice.transform, answerX + i % 2 * (aw + 12) / 2, answerY - 6 + i / 2 * 54, (aw - 12) / 2, _touchLayout ? TouchTarget : 46);
-                }
-            }
-            float checkY = answerY + (_touchLayout ? 108 : 100);
-            var check = Button(content, "Kiểm tra", "Kiểm tra", GradeChallenge); Box((RectTransform)check.transform, answerX, checkY, aw, 50);
-            _feedback = Text(content, _heading, _feedbackText, 17); _feedback.color = _correct ? new Color32(17, 99, 59, 255) : new Color32(125, 26, 49, 255);
-            Box(_feedback.rectTransform, answerX, _touchLayout ? checkY + 54 : answerY + 155, aw, _touchLayout ? 60 : 32);
-            var previous = Button(content, "Câu trước", "‹  Câu trước", () => ChangeQuestion(0), false); previous.interactable = _question > 0;
-            var next = Button(content, "Câu tiếp", "Câu tiếp  ›", () => ChangeQuestion(1)); next.interactable = _question < 1;
-            Box((RectTransform)previous.transform, x, h - 51, (cw - 12) / 2, 48); Box((RectTransform)next.transform, x + (cw + 12) / 2, h - 51, (cw - 12) / 2, 48);
-            if (_challengeScroll)
-            {
-                Canvas.ForceUpdateCanvases();
-                _challengeScroll.verticalNormalizedPosition = scroll;
-            }
-        }
-        private void ChangeQuestion(int q) { _question = q; _answerText = _choice = _feedbackText = ""; if (_answer) _answer.text = ""; BuildChallenge(); }
-        private void GradeChallenge()
-        {
-            string answer = _question == 0 ? _answer.text : _choice;
-            _correct = _question == 0 ? SandboxModel.Grade(answer, _frames.Last().Output) : answer == SandboxModel.Info(_algorithm).Complexity;
-            _feedbackText = string.IsNullOrWhiteSpace(answer) ? "Hãy nhập hoặc chọn đáp án trước khi kiểm tra." : _correct ? "Chính xác!" : "Chưa đúng.";
-            if (_correct) _solved.Add(_question); Cue(_correct ? "correct" : "retry"); BuildChallenge();
         }
     }
 }

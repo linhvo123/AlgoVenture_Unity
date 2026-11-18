@@ -8,9 +8,7 @@ namespace AlgoVenture.Core
         private static void SortTrace(string id, int[] input, Trace t)
         {
             var a = (int[])input.Clone(); var ids = Enumerable.Range(0, a.Length).ToArray();
-            int target = input[input.Length - 1];
-            if (id == "binary") Array.Sort(a, ids);
-            t.Context = id == "linear" || id == "binary" ? $"Tìm {target}. " + (id == "binary" ? "Mảng được xếp tăng trước khi tìm." : "Tìm lần xuất hiện đầu tiên.") : "Sắp xếp từ bé đến lớn.";
+            t.Context = "Sắp xếp từ bé đến lớn.";
             void Push(string text, params int[] active) => t.Add(text, a, ids, active);
             void Swap(int i, int j, int slots = 1) {
                 if (i == j) return;
@@ -94,18 +92,35 @@ namespace AlgoVenture.Core
                         Swap(p, hi, depth + 2); Quick(lo, p - 1, depth + 1); Quick(p + 1, hi, depth + 1);
                     }
                     Quick(0, a.Length - 1, 0); t.Auxiliary = ""; break;
-                case "linear": case "binary":
-                    int found = -1, low = 0, high = a.Length - 1;
-                    while (low <= high) {
-                        int i = id == "linear" ? low : (low + high) / 2;
-                        t.Comparisons++; t.Account(1); Push($"So sánh {a[i]} với {target} tại chỉ số {i}.", i);
-                        if (a[i] == target) { found = i; break; }
-                        if (id == "linear" || a[i] < target) low = i + 1; else high = i - 1;
-                    }
-                    t.Output = new[] { found.ToString() }; Push(found < 0 ? "Không tìm thấy." : $"Tìm thấy tại chỉ số {found}.", found);
-                    return;
             }
             t.Output = a.Select(v => v.ToString()).ToArray();
+        }
+
+        private static void SearchTrace(string id, int[] values, int target, Trace trace)
+        {
+            bool binary = id == "binary";
+            if (binary && !IsAscending(values)) Array.Sort(values);
+            trace.Context = binary ? $"Tìm {target} trong mảng đã xếp tăng." : $"Tìm {target}. Tìm lần xuất hiện đầu tiên.";
+            trace.Add(trace.Context, values);
+            int found = -1, low = 0, high = values.Length - 1;
+            while (low <= high)
+            {
+                int index = binary ? (low + high) / 2 : low;
+                int value = values[index];
+                trace.Comparisons++;
+                trace.Account(1);
+                trace.Add($"So sánh {value} với {target} tại chỉ số {index}.", values, active: new[] { index });
+                if (value == target)
+                {
+                    found = index;
+                    if (!binary || index == low) break;
+                }
+                if (!binary || value < target) low = index + 1;
+                else high = index - 1;
+            }
+            trace.Output = new[] { found.ToString() };
+            trace.Add(found < 0 ? "Không tìm thấy." : $"Tìm thấy tại chỉ số {found}.", values,
+                active: found < 0 ? null : new[] { found });
         }
     }
 }

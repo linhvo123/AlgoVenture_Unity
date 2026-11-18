@@ -18,8 +18,8 @@ namespace AlgoVenture.Features.WorldMap
             int count = frame.Values.Length;
             int columns = matrix.Columns, rows = count / columns;
             bool walk = matrix.Walls.Count > 0;
-            bool transpose = !Challenge && matrix.Transposed.Count > 0;
-            bool showRails = walk && !Challenge;
+            bool transpose = matrix.Transposed.Count > 0;
+            bool showRails = walk;
             float width = _drawing.rect.width, height = _drawing.rect.height;
             bool sideRails = showRails && height < 210 && width >= 280;
             float railWidth = sideRails ? width * .54f : width;

@@ -8,9 +8,24 @@ namespace AlgoVenture.Core
 {
     public sealed class SandboxAlgorithm
     {
-        public readonly string Id, Name, Group, Complexity, InputKey;
-        public SandboxAlgorithm(string id, string name, string group, string complexity, string inputKey = null)
-        { Id = id; Name = name; Group = group; Complexity = complexity; InputKey = inputKey ?? group; }
+        public readonly string Id, Name, Group, Complexity, InputKey, ComparisonGroup;
+        public SandboxAlgorithm(string id, string name, string group, string complexity, string inputKey = null, string comparisonGroup = null)
+        {
+            Id = id; Name = name; Group = group; Complexity = complexity;
+            InputKey = inputKey ?? group; ComparisonGroup = comparisonGroup;
+        }
+    }
+
+    public sealed class SandboxInput
+    {
+        public readonly string Data;
+        public readonly IReadOnlyDictionary<string, string> Options;
+
+        public SandboxInput(string data, IReadOnlyDictionary<string, string> options = null)
+        {
+            Data = data;
+            Options = options ?? new Dictionary<string, string>();
+        }
     }
 
     public sealed class SandboxNode
@@ -49,49 +64,63 @@ namespace AlgoVenture.Core
 
     public static partial class SandboxModel
     {
-        public static readonly string[] Groups = { "array", "linked", "stack", "queue", "tree", "graph" };
-        public static readonly string[] GroupNames = { "Array", "Linked List", "Stack", "Queue", "Tree / BST", "Graph" };
+        public static readonly string[] Groups = { "array", "matrix", "linked", "stack", "queue", "tree", "graph" };
+        public static readonly string[] GroupNames = { "Array", "Matrix", "Linked List", "Stack", "Queue", "Tree / BST", "Graph" };
         public static readonly IReadOnlyList<SandboxAlgorithm> Algorithms = Array.AsReadOnly(new[] {
-            A("bubble", "Bubble Sort", "array", "O(n²)"), A("selection", "Selection Sort", "array", "O(n²)"),
-            A("insertion", "Insertion Sort", "array", "O(n²)"), A("merge", "Merge Sort", "array", "O(n log n)"),
-            A("quick", "Quick Sort", "array", "O(n²)"), A("linear", "Linear Search", "array", "O(n)"), A("binary", "Binary Search", "array", "O(log n)"),
-            A("matrix", "Matrix · Row-by-row Traversal", "array", "O(m × n)", "matrix"),
-            A("matrix-transpose", "Matrix · Transpose", "array", "O(m × n)", "matrix"),
-            A("matrix-spiral", "Matrix · Spiral Traversal", "array", "O(m × n)", "matrix"),
-            A("matrix-bfs", "Matrix · Grid BFS", "array", "O(m × n)", "matrix-grid"),
-            A("matrix-dfs", "Matrix · Grid DFS", "array", "O(m × n)", "matrix-grid"),
-            A("linked-list", "Linked List Construction", "linked", "O(n)"), A("linked-traversal", "Linked List Traversal", "linked", "O(n)"),
-            A("linked-search", "Linked List Search", "linked", "O(n)"), A("linked-insertion", "Linked List Insertion", "linked", "O(n)"),
-            A("linked-deletion", "Linked List Deletion", "linked", "O(n)"), A("linked-reversal", "Linked List Reversal", "linked", "O(n)"),
+            A("bubble", "Bubble Sort", "array", "O(n²)", comparison: "sort"), A("selection", "Selection Sort", "array", "O(n²)", comparison: "sort"),
+            A("insertion", "Insertion Sort", "array", "O(n²)", comparison: "sort"), A("merge", "Merge Sort", "array", "O(n log n)", comparison: "sort"),
+            A("quick", "Quick Sort", "array", "O(n²)", comparison: "sort"),
+            A("linear", "Linear Search", "array", "O(n)", "array-search", "array-search"),
+            A("binary", "Binary Search", "array", "O(log n)", "array-search", "array-search"),
+            A("matrix", "Row-by-row Traversal", "matrix", "O(m × n)", comparison: "matrix-traversal"),
+            A("matrix-transpose", "Transpose", "matrix", "O(m × n)"),
+            A("matrix-spiral", "Spiral Traversal", "matrix", "O(m × n)", comparison: "matrix-traversal"),
+            A("matrix-bfs", "Grid BFS", "matrix", "O(m × n)", "matrix-grid", "matrix-grid"),
+            A("matrix-dfs", "Grid DFS", "matrix", "O(m × n)", "matrix-grid", "matrix-grid"),
+            A("linked-traversal", "Linked List Traversal", "linked", "O(n)"), A("linked-reversal", "Linked List Reversal", "linked", "O(n)"),
+            A("linked-search", "Linked List Search", "linked", "O(n)", "linked-target"),
+            A("linked-insertion", "Linked List Insertion", "linked", "O(n)", "linked-insert"),
+            A("linked-deletion", "Linked List Deletion", "linked", "O(n)", "linked-target"),
             A("stack-push", "Stack Push", "stack", "O(1)"), A("stack-pop", "Stack Pop", "stack", "O(1)"), A("stack-peek", "Stack Peek", "stack", "O(1)"),
-            A("stack", "Stack (command sequence)", "stack", "O(1)"),
+            A("stack", "Stack (command sequence)", "stack", "O(n)", "stack-commands"),
             A("queue-enqueue", "Queue Enqueue", "queue", "O(1)"), A("queue-dequeue", "Queue Dequeue", "queue", "O(1)"), A("queue-peek", "Queue Peek", "queue", "O(1)"),
-            A("queue", "Queue (command sequence)", "queue", "O(1)"),
-            A("tree-basics", "Tree Basics", "tree", "O(n)"), A("tree-dfs", "Tree DFS", "tree", "O(n)"), A("tree-bfs", "Tree BFS", "tree", "O(n)"),
-            A("bst-search", "BST Search", "tree", "O(n)"), A("bst-insert", "BST Insertion", "tree", "O(n)"), A("bst-delete", "BST Deletion", "tree", "O(n)"),
-            A("graph-basics", "Graph Basics", "graph", "O(V + E)"), A("bfs", "BFS", "graph", "O(V + E)"),
-            A("dfs", "DFS", "graph", "O(V + E)"), A("dijkstra", "Dijkstra", "graph", "O(V²)") });
-        private static SandboxAlgorithm A(string id, string name, string group, string complexity, string inputKey = null) =>
-            new SandboxAlgorithm(id, name, group, complexity, inputKey);
+            A("queue", "Queue (command sequence)", "queue", "O(n)", "queue-commands"),
+            A("tree-dfs", "Tree DFS", "tree", "O(n)", comparison: "tree-traversal"),
+            A("tree-bfs", "Tree BFS", "tree", "O(n)", comparison: "tree-traversal"),
+            A("bst-search", "BST Search", "tree", "O(n)", "bst-target"),
+            A("bst-insert", "BST Insertion", "tree", "O(n)", "bst-insert"),
+            A("bst-delete", "BST Deletion", "tree", "O(n)", "bst-target"),
+            A("bfs", "BFS", "graph", "O(V + E)", comparison: "graph-traversal"),
+            A("dfs", "DFS", "graph", "O(V + E)", comparison: "graph-traversal"),
+            A("dijkstra", "Dijkstra", "graph", "O(V²)", "graph-path") });
+        private static SandboxAlgorithm A(string id, string name, string group, string complexity, string inputKey = null, string comparison = null) =>
+            new SandboxAlgorithm(id, name, group, complexity, inputKey, comparison);
         public static SandboxAlgorithm Info(string id) => Algorithms.FirstOrDefault(a => a.Id == id) ?? throw new ArgumentException("Thuật toán không hợp lệ.");
-        public static Dictionary<string, string> DefaultInputs() => new Dictionary<string, string> {
-            ["array"] = "8, 3, 6, 2, 5", ["matrix"] = "8, 3, 6; 2, 5, 9", ["matrix-grid"] = "..#.; .#..; ....; ....",
-            ["linked"] = "8, 3, 6; target=3; value=5; index=1",
-            ["stack"] = "10, 20, 30, 40, 50", ["queue"] = "10, 20, 30, 40, 50",
-            ["tree"] = "40, 20, 60, 10, 30, 50, 70; target=20; value=25",
-            ["graph"] = "A-B:4, A-C:2, B-D:3, B-E:1, C-E:5, C-F:4, D-E:2, E-G:5, F-G:1; start=A; end=G" };
-        public static string Help(string group)
+        public static bool CanCompare(SandboxAlgorithm a, SandboxAlgorithm b) =>
+            a != null && b != null && a.Id != b.Id && a.ComparisonGroup != null && a.ComparisonGroup == b.ComparisonGroup;
+
+        public static Dictionary<string, SandboxInput> DefaultInputs()
         {
-            switch (group) {
-                case "array": return "2–8 số nguyên từ -99 đến 99, cách nhau bằng dấu phẩy. Search tìm giá trị cuối đầu vào; Binary Search xếp tăng trước khi tìm.";
-                case "matrix": return "Tối đa 4 hàng và 4 cột. Các hàng phải cùng số cột. Nhập số nguyên từ -99 đến 99, ngăn hàng bằng dấu chấm phẩy hoặc xuống dòng.";
-                case "matrix-grid": return "Tối đa 4 hàng và 4 cột. Dùng . cho ô đi được và # cho ô chắn. Ngăn hàng bằng dấu chấm phẩy hoặc xuống dòng. Góc đầu và góc cuối phải đi được.";
-                case "linked": return "1–8 số; target=số tìm/xóa; value=số chèn; index=vị trí chèn từ 0. Chèn cần tối đa 7 nút.";
-                case "stack": return "Nhập 1–8 số. Chọn Stack (command sequence) để nhập PUSH số, POP, PEEK (tối đa 16 lệnh).";
-                case "queue": return "Nhập 1–8 số. Chọn Queue (command sequence) để nhập ENQUEUE số, DEQUEUE, FRONT (tối đa 16 lệnh).";
-                case "tree": return "1–8 số khác nhau; target=số tìm/xóa; value=số thêm. Cây thường theo tầng; BST theo thứ tự chèn.";
-                default: return "A-B:4 vô hướng hoặc A>B:4 có hướng; nodes=A,B,C; start=A; end=C. 2–8 đỉnh, ≤16 cạnh, trọng số 0–99.";
-            }
+            const string linked = "8, 3, 6", collection = "10, 20, 30, 40, 50", tree = "40, 20, 60, 10, 30, 50, 70";
+            const string graph = "A-B:4, A-C:2, B-D:3, B-E:1, C-E:5, C-F:4, D-E:2, E-G:5, F-G:1";
+            return new Dictionary<string, SandboxInput> {
+                ["array"] = new SandboxInput("8, 3, 6, 2, 5"),
+                ["array-search"] = new SandboxInput("2, 3, 5, 6, 8", new Dictionary<string, string> { ["target"] = "5" }),
+                ["matrix"] = new SandboxInput("8, 3, 6; 2, 5, 9"),
+                ["matrix-grid"] = new SandboxInput("..#.; .#..; ....; ...."),
+                ["linked"] = new SandboxInput(linked),
+                ["linked-target"] = new SandboxInput(linked, new Dictionary<string, string> { ["target"] = "3" }),
+                ["linked-insert"] = new SandboxInput(linked, new Dictionary<string, string> { ["value"] = "5", ["index"] = "1" }),
+                ["stack"] = new SandboxInput(collection),
+                ["queue"] = new SandboxInput(collection),
+                ["stack-commands"] = new SandboxInput("PUSH 10, PUSH 20, PUSH 30, PUSH 40, PUSH 50, POP, POP, POP, POP, POP"),
+                ["queue-commands"] = new SandboxInput("ENQUEUE 10, ENQUEUE 20, ENQUEUE 30, ENQUEUE 40, ENQUEUE 50, DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE"),
+                ["tree"] = new SandboxInput(tree),
+                ["bst-target"] = new SandboxInput(tree, new Dictionary<string, string> { ["target"] = "20" }),
+                ["bst-insert"] = new SandboxInput(tree, new Dictionary<string, string> { ["value"] = "25" }),
+                ["graph"] = new SandboxInput(graph, new Dictionary<string, string> { ["start"] = "A" }),
+                ["graph-path"] = new SandboxInput(graph, new Dictionary<string, string> { ["start"] = "A", ["end"] = "G" })
+            };
         }
         public static string Question(string id)
         {
@@ -103,13 +132,15 @@ namespace AlgoVenture.Core
                     MatrixAlgorithm.BreadthFirst or MatrixAlgorithm.DepthFirst => "Ghi thứ tự duyệt từ A đến đích hoặc hết ô chờ. Xét ô kề theo thứ tự trên, phải, dưới, trái.",
                     _ => "Dự đoán dãy giá trị theo thứ tự duyệt của thuật toán."
                 };
-            if (group == "array") return id == "linear" || id == "binary" ? "Dự đoán chỉ số tìm thấy (từ 0). Binary Search dùng mảng đã xếp tăng." : "Dự đoán mảng đầu ra sau khi sắp xếp tăng dần.";
+            if (group == "array") return id == "linear" || id == "binary"
+                ? "Dự đoán chỉ số đầu tiên tìm thấy (từ 0); không thấy nhập -1."
+                : "Dự đoán mảng đầu ra sau khi sắp xếp tăng dần.";
             if (group == "stack" || group == "queue") return id switch {
                 "stack-push" => "Dự đoán dãy thẻ từ đáy lên đỉnh Stack sau khi thêm hết.",
                 "queue-enqueue" => "Dự đoán dãy thẻ từ Front đến Rear sau khi thêm hết.",
                 "stack-peek" => "Dự đoán giá trị ở đỉnh Stack.",
                 "queue-peek" => "Dự đoán giá trị ở Front của Queue.",
-                _ => "Dự đoán các giá trị được lấy ra thành công theo thứ tự. Nếu khay rỗng, nhập rỗng."
+                _ => "Dự đoán các giá trị được lấy ra thành công theo thứ tự. Nếu không lấy được giá trị nào, nhập rỗng."
             };
             switch (id) {
                 case "linked-search": return "Dự đoán chỉ số đầu tiên tìm thấy (từ 0); không thấy nhập -1.";
@@ -117,21 +148,29 @@ namespace AlgoVenture.Core
                 case "tree-dfs": return "Dự đoán kết quả preorder: gốc, trái, phải.";
                 case "tree-bfs": return "Dự đoán kết quả duyệt từng tầng, từ trái sang phải.";
                 case "dijkstra": return "Dự đoán độ dài đường ngắn nhất đến đích; không đến được nhập ∞.";
-                case "graph-basics": return "Dự đoán các đỉnh kề đi ra từ đỉnh bắt đầu, theo thứ tự chữ cái.";
                 case "bfs": case "dfs": return "Dự đoán thứ tự thăm các đỉnh, xét đỉnh kề theo chữ cái.";
-                default: return group == "tree" ? "Dự đoán inorder (trái, gốc, phải) của cây sau thao tác." : "Dự đoán dãy giá trị từ HEAD đến NULL sau thao tác; rỗng thì nhập rỗng.";
+                default: return group == "tree" ? "Dự đoán inorder (trái, gốc, phải) của cây sau thao tác. Nếu cây rỗng, nhập rỗng."
+                    : "Dự đoán dãy giá trị từ HEAD đến NULL sau thao tác. Nếu danh sách rỗng, nhập rỗng.";
             }
         }
         public static bool Grade(string answer, IReadOnlyList<string> expected)
         {
             if (string.IsNullOrWhiteSpace(answer)) return false;
-            var tokens = Regex.Split(answer.Trim().ToUpperInvariant(), @"[\s,;→>]+").Where(s => s.Length > 0).ToArray();
+            string normalized = answer.Trim();
+            if (expected.Count == 1 && expected[0] == "rỗng")
+                return normalized.Equals("rỗng", StringComparison.OrdinalIgnoreCase) ||
+                    normalized.Equals("empty", StringComparison.OrdinalIgnoreCase) || normalized == "[]";
+            if (expected.Count == 1 && expected[0] == "∞")
+                return normalized == "∞" || normalized.Equals("infinity", StringComparison.OrdinalIgnoreCase);
+            var tokens = Regex.Split(normalized.Trim('[', ']').Replace('−', '-').ToUpperInvariant(),
+                @"(?:->|[\s,;→>])+").Where(s => s.Length > 0).ToArray();
             return tokens.Length == expected.Count && tokens.Select((t, i) => int.TryParse(expected[i], out int n)
                 ? int.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int v) && n == v
                 : t == expected[i].ToUpperInvariant()).All(b => b);
         }
         public static int[] ParseNumbers(string text, int minimum = 1)
         {
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Hãy nhập dữ liệu đầu vào.");
             if (!Regex.IsMatch(text.Trim(), @"^-?\d+(?:(?:\s*,\s*|\s+)-?\d+)*$")) throw new ArgumentException("Nhập các số nguyên, cách nhau bằng dấu phẩy hoặc khoảng trắng.");
             var result = Regex.Split(text.Trim(), @"[\s,]+").Select(Integer).ToArray();
             if (result.Length < minimum || result.Length > 8) throw new ArgumentException($"Dùng từ {minimum} đến 8 phần tử.");
@@ -143,7 +182,7 @@ namespace AlgoVenture.Core
                 throw new ArgumentException("Mỗi số phải là số nguyên từ -99 đến 99.");
             return n;
         }
-        private static (string Data, Dictionary<string, string> Options) Parts(string text, params string[] allowed)
+        private static SandboxInput ParseInput(string text, params string[] allowed)
         {
             var parts = text.Split(';'); var options = new Dictionary<string, string>();
             foreach (var field in parts.Skip(1)) {
@@ -152,24 +191,65 @@ namespace AlgoVenture.Core
                     throw new ArgumentException("Tham số hợp lệ: " + string.Join(", ", allowed) + "; mỗi tham số một lần.");
                 options.Add(match.Groups[1].Value, match.Groups[2].Value.Trim());
             }
-            return (parts[0].Trim(), options);
+            return new SandboxInput(parts[0].Trim(), options);
         }
-        private static int Option(Dictionary<string, string> options, string key, int fallback) => options.TryGetValue(key, out var s) ? Integer(s) : fallback;
+        private static int Option(IReadOnlyDictionary<string, string> options, string key, int fallback) => options.TryGetValue(key, out var s) ? Integer(s) : fallback;
         public static IReadOnlyList<SandboxFrame> Create(string id, string text)
         {
             if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Hãy nhập dữ liệu đầu vào.");
             var info = Info(id);
-            bool matrix = MatrixExercise.TryGetAlgorithm(id, out var algorithm);
+            var input = info.InputKey == "array-search" ? ParseInput(text, "target") : info.Group switch {
+                "linked" => ParseInput(text, "target", "value", "index"),
+                "tree" => ParseInput(text, "target", "value"),
+                "graph" => ParseInput(text, "nodes", "start", "end"),
+                _ => new SandboxInput(text)
+            };
+            return Create(info, input);
+        }
+
+        public static IReadOnlyList<SandboxFrame> Create(string id, SandboxInput input) => Create(Info(id), input);
+
+        public static (IReadOnlyList<SandboxFrame> Left, IReadOnlyList<SandboxFrame> Right) CreateComparison(string leftId, string rightId, SandboxInput input)
+        {
+            var left = Info(leftId);
+            var right = Info(rightId);
+            if (!CanCompare(left, right)) throw new ArgumentException("Hãy chọn hai thuật toán khác nhau giải cùng bài toán.");
+            if (left.InputKey == "array-search" && !IsAscending(ParseNumbers(input.Data, 2)))
+                throw new ArgumentException("Hãy nhập mảng đã sắp xếp tăng dần để so sánh tìm kiếm.");
+            return (Create(left, input), Create(right, input));
+        }
+
+        private static bool IsAscending(int[] values)
+        {
+            for (int i = 1; i < values.Length; i++)
+                if (values[i - 1] > values[i]) return false;
+            return true;
+        }
+
+        private static IReadOnlyList<SandboxFrame> Create(SandboxAlgorithm info, SandboxInput input)
+        {
+            if (info.Group != "graph" && string.IsNullOrWhiteSpace(input.Data)) throw new ArgumentException("Hãy nhập dữ liệu đầu vào.");
+            bool matrix = MatrixExercise.TryGetAlgorithm(info.Id, out var algorithm);
             var trace = new Trace(matrix ? "matrix" : info.Group);
             switch (trace.Kind) {
-                case "array": SortTrace(id, ParseNumbers(text, 2), trace); break;
-                case "matrix": MatrixTrace(algorithm, text, trace); break;
-                case "linked": LinkedTrace(id, text, trace); break;
-                case "stack": case "queue": CollectionTrace(id, text, trace); break;
-                case "tree": TreeTrace(id, text, trace); break;
-                case "graph": GraphTrace(id, text, trace); break;
+                case "array":
+                    var values = ParseNumbers(input.Data, 2);
+                    if (info.InputKey == "array-search")
+                    {
+                        if (!input.Options.TryGetValue("target", out var target) || string.IsNullOrWhiteSpace(target))
+                            throw new ArgumentException("Hãy nhập giá trị cần tìm.");
+                        SearchTrace(info.Id, values, Integer(target), trace);
+                    }
+                    else SortTrace(info.Id, values, trace);
+                    break;
+                case "matrix": MatrixTrace(algorithm, input.Data, trace); break;
+                case "linked": LinkedTrace(info.Id, input, trace); break;
+                case "stack": case "queue": CollectionTrace(info.Id, input.Data, trace); break;
+                case "tree": TreeTrace(info.Id, input, trace); break;
+                case "graph": GraphTrace(info.Id, input, trace); break;
             }
-            trace.Finish(); return trace.Frames.AsReadOnly();
+            trace.Finish(info.InputKey == "array-search" ? trace.Frames[^1].Title : "Hoàn tất");
+            return trace.Frames.AsReadOnly();
         }
         private sealed class Trace
         {
@@ -188,10 +268,10 @@ namespace AlgoVenture.Core
                     Edges = edges ?? Array.Empty<SandboxEdge>(), Comparisons = Comparisons, Operations = Operations,
                     DataAccesses = Accesses, PeakAuxiliarySlots = Peak });
             }
-            internal void Finish() {
+            internal void Finish(string title) {
                 if (Output.Length == 0) Output = new[] { "rỗng" };
                 var last = Frames[Frames.Count - 1];
-                Add("Hoàn tất", last.Values, last.Ids, nodes: last.Nodes.Select(n => n.Copy()).ToArray(), edges: last.Edges);
+                Add(title, last.Values, last.Ids, nodes: last.Nodes.Select(n => n.Copy()).ToArray(), edges: last.Edges);
                 var final = Frames[Frames.Count - 1]; final.Done = true; final.Output = (string[])Output.Clone();
                 final.Matrix = last.Matrix;
                 final.Capacity = last.Capacity;

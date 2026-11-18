@@ -305,7 +305,7 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.Play(AudioCue.UiClose);
                 if (_sandbox) Destroy(_sandbox.gameObject);
                 _sandbox = null;
-            });
+            }, settingsButton ? settingsButton.image?.sprite : null);
             journeyLayout.stage.gameObject.SetActive(false);
             _sandbox.Show();
         }

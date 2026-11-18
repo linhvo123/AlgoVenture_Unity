@@ -277,8 +277,7 @@ namespace AlgoVenture.Features.Learning
                         Box(RectOf(_play), 76, shortDemo ? 0 : 6, 448, controlHeight + 4);
                         Box(RectOf(_next), 540, shortDemo ? 0 : 8, 60, controlHeight);
                         Box(_demoPosition.rectTransform, 0, progressTop, 58, 26);
-                        Box(_track.rectTransform, 66, progressTop + 9, 466, 12);
-                        Box(RectOf(_speed), 546, progressTop - 4, 54, shortDemo ? 30 : 48);
+                        LayoutDemoSpeed(_track, _speed, 600, 66, progressTop - 4, shortDemo ? 30 : 48);
                     }
                     CopyRect(RectOf(_play), RectOf(_challenge));
                     if (mobile) bottom = -_demoControls.anchoredPosition.y - 8;
@@ -482,8 +481,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_next), controls - 52, 20, 52, 52);
             Label(_play).fontSize = 18;
             Box(_demoPosition.rectTransform, 0, 94, 50, 30);
-            Box(_track.rectTransform, 52, 103, controls - 106, 12);
-            Box(RectOf(_speed), controls - 44, 86, 44, 46);
+            LayoutDemoSpeed(_track, _speed, controls, 52, 86, 46);
         }
 
         private void LayoutCompactPortraitFooter(float width, float height)
@@ -495,8 +493,7 @@ namespace AlgoVenture.Features.Learning
             Box(RectOf(_next), controls - 52, 8, 52, 52);
             Label(_play).fontSize = 18;
             Box(_demoPosition.rectTransform, 0, 82, 50, 30);
-            Box(_track.rectTransform, 54, 92, controls - 112, 12);
-            Box(RectOf(_speed), controls - 50, 76, 50, 48);
+            LayoutDemoSpeed(_track, _speed, controls, 54, 76, 48);
         }
 
         private void SizeNumber(TextMeshProUGUI label)
