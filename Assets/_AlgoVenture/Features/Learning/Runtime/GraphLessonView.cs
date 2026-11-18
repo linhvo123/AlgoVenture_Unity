@@ -85,12 +85,18 @@ namespace AlgoVenture.Features.Learning
             }
             _clock.gameObject.SetActive(!demo);
             _footer.gameObject.SetActive(demo);
+            _notice.enableAutoSizing = demo;
             if (demo)
             {
                 header = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 float captionWidth = Mathf.Min(900, _width - 28);
                 Box(_notice.rectTransform, (_width - captionWidth) / 2, header + 5, captionWidth, shortScreen ? 40 : narrow ? 62 : 56);
                 _notice.fontSize = narrow || shortScreen ? 14 : 18;
+                if (_notice.enableAutoSizing)
+                {
+                    _notice.fontSizeMin = 12;
+                    _notice.fontSizeMax = _notice.fontSize;
+                }
                 if (touch) _ui.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
                 else _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
                 if (!touch && ((_lesson.IsTraversal && ShortLandscape) || (_lesson.IsDijkstra && _height <= 410 && _width >= 440)))
