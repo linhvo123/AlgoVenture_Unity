@@ -18,10 +18,11 @@ namespace AlgoVenture.Core
         public string RecommendationId { get; }
         public AssignmentPreview Preview { get; }
         public int? BubbleLevel { get; }
+        public bool AdaptiveBubbleWarmup { get; }
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
-            AssignmentPreview preview = null, int? bubbleLevel = null)
+            AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false)
         {
             LessonId = lessonId;
             Title = title;
@@ -32,6 +33,7 @@ namespace AlgoVenture.Core
             RecommendationId = recommendationId;
             Preview = preview;
             BubbleLevel = bubbleLevel;
+            AdaptiveBubbleWarmup = adaptiveBubbleWarmup;
         }
     }
 
@@ -70,6 +72,8 @@ namespace AlgoVenture.Core
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
         public Func<ProgressService, string, LessonLaunch> FindNextCurriculumLesson { get; set; }
+        public Func<ProgressService, LessonLaunch> ResumeCurriculum { get; set; }
+        public Func<ProgressService, bool> IsCurriculumComplete { get; set; }
         public bool HasClassroomReturn => _classroomReturn.ClassroomId != null;
         public bool OpenLoginOnEntry { get; set; }
         public string LoginNotice { get; private set; }
@@ -97,6 +101,9 @@ namespace AlgoVenture.Core
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);
+
+        public void SelectAdaptiveBubbleWarmup(string title) =>
+            PendingLesson = new LessonLaunch("bubble", title, LearningMode.Challenge, adaptiveBubbleWarmup: true);
 
         public void SetClassroomReturn(string classroomId, string assignmentId) => _classroomReturn = (classroomId, assignmentId);
 

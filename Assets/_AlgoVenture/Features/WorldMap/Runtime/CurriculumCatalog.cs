@@ -39,6 +39,7 @@ namespace AlgoVenture.Features.WorldMap
             // Keep completed lessons available for replay on existing profiles.
             return progress.IsCompleted(lesson.id) || PlayableLessons
                 .TakeWhile(previous => previous.id != lesson.id)
+                .Where(previous => !CollectionMixedExercise.Supports(previous.id))
                 .All(previous => progress.IsCompleted(previous.id));
         }
 
@@ -48,6 +49,18 @@ namespace AlgoVenture.Features.WorldMap
             var lesson = PlayableLessons.SkipWhile(previous => previous.id != currentId).Skip(1).FirstOrDefault();
             if (lesson == null || !CanPlayLesson(progress, lesson)) return null;
             return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge);
+        }
+
+        public LessonLaunch Resume(ProgressService progress)
+        {
+            var lesson = PlayableLessons.FirstOrDefault(row => !progress.IsCompleted(row.id) && CanPlayLesson(progress, row));
+            return lesson == null ? null : new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge);
+        }
+
+        public bool IsComplete(ProgressService progress)
+        {
+            var published = PlayableLessons.Where(lesson => progress.LessonPublished(lesson.id)).ToArray();
+            return published.Length > 0 && published.All(lesson => progress.IsCompleted(lesson.id));
         }
     }
 }

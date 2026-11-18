@@ -70,7 +70,8 @@ namespace AlgoVenture.Tests
                     bool linked = id.StartsWith("linked-");
                     bool tree = TreeLessonRound.TryGetLesson(id, out _);
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
-                    if (!linked && !tree && !matrix) Invoke(lesson, "StartChallenge", 2);
+                    if (!linked && !tree && !matrix && !CollectionExercise.OperationFor(id).HasValue)
+                        Invoke(lesson, "StartChallenge", 2);
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
                     if (offlineInsertion)

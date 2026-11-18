@@ -7,11 +7,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
+using AlgoVenture.Features.WorldMap;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace AlgoVenture.Tests
@@ -36,7 +38,7 @@ namespace AlgoVenture.Tests
         };
 
         [UnityTest]
-        public IEnumerator AssignedCollectionUsesIssuedDifficultyEvenWithEasyLocalPreset()
+        public IEnumerator AssignedCollectionOperationUsesOnlyEasy()
         {
             _listener = new GameObject("Assigned telemetry audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(_listener);
@@ -51,7 +53,7 @@ namespace AlgoVenture.Tests
             yield return null;
             var log = account.Attempts.Values.Single().Log;
             Assert.That(log.ServerChallengeId, Is.EqualTo(account.Issued.ToString("D")));
-            Assert.That(log.Difficulty, Is.EqualTo("hard"));
+            Assert.That(log.Difficulty, Is.EqualTo("easy"));
             Assert.That(log.Source, Is.EqualTo("classroom"));
             Assert.That(log.AssignmentId, Is.EqualTo(assignment));
             yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
@@ -67,7 +69,7 @@ namespace AlgoVenture.Tests
             {
                 yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
                 var deck = new[] { -8, 12, 12 };
-                var account = new TestAccount { CollectionDeck = deck, CollectionDifficulty = "medium", CollectionTimeLimit = 45 };
+                var account = new TestAccount { CollectionDeck = deck, CollectionTimeLimit = 45 };
                 var lesson = CollectionExercise.LessonId(operation);
                 string assignment = Guid.NewGuid().ToString("D");
                 var progress = new ProgressService(new MemoryProgress());
@@ -79,9 +81,8 @@ namespace AlgoVenture.Tests
                 yield return null;
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == "CollectionLesson");
                 Assert.That(Field(controller, "_deck"), Is.EqualTo(deck));
-                Assert.That(Field(controller, "_level"), Is.EqualTo(1));
                 Assert.That(Field(controller, "_timeLimit"), Is.EqualTo(45));
-                Assert.That(account.Attempts.Values.Single().Log.Difficulty, Is.EqualTo("medium"));
+                Assert.That(account.Attempts.Values.Single().Log.Difficulty, Is.EqualTo("easy"));
 
                 Set(controller, "_focused", true);
                 Set(controller, "_elapsed", 45f);
@@ -89,10 +90,74 @@ namespace AlgoVenture.Tests
                 Assert.That(account.Attempts.Values.Single().Log.Events.Last().Kind, Is.EqualTo("timed_out"));
                 Assert.That(account.CompletedAssignment, Is.Null);
 
-                Call(controller, "StartChallenge", 1);
+                Call(controller, "StartChallenge");
                 var exercise = (CollectionExercise)Field(controller, "_state");
                 while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+                if (operation == CollectionOperation.Peek) Assert.That(exercise.CopyActions().Length, Is.EqualTo(1));
                 Assert.That(account.CompletedAssignment, Is.EqualTo(assignment));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CombinedCollectionLessonsAppearOnTheMapAndUnlockAfterTheirOperations()
+        {
+            const string map = "Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity";
+            yield return SceneManager.LoadSceneAsync(map, LoadSceneMode.Single);
+            var flow = Object.FindAnyObjectByType<WorldMapFlow>();
+            var progress = new ProgressService(new MemoryProgress());
+            flow.Initialize(new ApplicationServices(progress, new NoNavigation(), new TestAccount { IsSignedIn = false }, new SilentAudio()));
+            var catalog = (CurriculumCatalog)Field(flow, "catalog");
+            foreach (string id in new[] { "stack-mixed", "queue-mixed" })
+            {
+                var lessons = catalog.topics.SelectMany(topic => topic.lessons).ToArray();
+                var definition = lessons.Single(lesson => lesson.id == id);
+                var route = flow.GetComponentsInChildren<MapLessonView>(true).Single(lesson => lesson.lessonId == id);
+                Assert.That(catalog.CanPlayLesson(progress, definition), Is.False);
+                progress.ApplyServerCompletions(lessons.TakeWhile(lesson => lesson.id != id).Select(lesson => lesson.id));
+                Assert.That(catalog.CanPlayLesson(progress, definition), Is.True);
+                route.GetComponent<Button>().onClick.Invoke();
+                Assert.That(Field(flow, "_selectedLesson"), Is.EqualTo(id));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MixedCollectionsLogTheIssuedBoardWrongAnswerAndAllThreeOperations()
+        {
+            _listener = new GameObject("Collection telemetry audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (string lesson in new[] { "stack-mixed", "queue-mixed" })
+            {
+                foreach (string difficulty in new[] { "Easy", "Medium", "Hard" })
+                {
+                    yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                    var account = new TestAccount();
+                    var progress = new ProgressService(new MemoryProgress());
+                    progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = difficulty } });
+                    var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                    services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+                    var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                    entry.Initialize(services);
+                    yield return null;
+                    var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
+                        .Single(component => component.GetType().Name == "CollectionMixedLesson");
+                    Set(controller, "_focused", true);
+                    var board = (CollectionMixedExercise)Field(controller, "_board");
+                    Call(controller, "Act", board.Expected == board.Add ? board.Remove : board.Add);
+                    Assert.That(board.Steps, Is.Zero);
+                    while (!board.Finished)
+                    {
+                        int before = board.Steps;
+                        Call(controller, "Act", board.Expected);
+                        Assert.That(board.Steps, Is.EqualTo(before + 1));
+                    }
+                    var log = account.Attempts.Values.Single().Log;
+                    Assert.That(log.Difficulty, Is.EqualTo(difficulty.ToLowerInvariant()));
+                    Assert.That(log.ServerChallengeId, Is.EqualTo(account.Issued.ToString("D")));
+                    var decisions = log.Events.Where(item => item.Kind == "action").ToArray();
+                    Assert.That(decisions[0].ClientOutcome, Is.EqualTo("rejected"));
+                    Assert.That(decisions.Skip(1).Select(item => item.Action).Distinct().Count(), Is.EqualTo(3));
+                    Assert.That(log.Events.Last().Kind, Is.EqualTo("completed"));
+                }
             }
         }
 
@@ -137,7 +202,8 @@ namespace AlgoVenture.Tests
                     Assert.That(attempt.Log.InputSnapshot, Is.Not.Null, lesson);
                     Assert.That(attempt.Log.ServerChallengeId, Is.EqualTo(account.Issued.ToString("D")), lesson);
                     bool matrix = MatrixExercise.TryGetAlgorithm(lesson, out _);
-                    Assert.That(attempt.Log.Difficulty, Is.EqualTo(matrix || lesson.StartsWith("linked-") ? "easy" : "hard"), lesson);
+                    bool easy = matrix || lesson.StartsWith("linked-") || CollectionExercise.OperationFor(lesson).HasValue;
+                    Assert.That(attempt.Log.Difficulty, Is.EqualTo(easy ? "easy" : "hard"), lesson);
                     if (matrix) Assert.That(attempt.ClientAttemptId, Is.EqualTo(attempt.Log.ServerChallengeId), lesson);
                 }
                 previous = account;
@@ -203,17 +269,20 @@ namespace AlgoVenture.Tests
         private sealed class NoNavigation : ISceneNavigator { public bool IsLoading => false; public Task NavigateAsync(AppScene scene) => Task.CompletedTask; }
         private sealed class SilentAudio : IAudioService { public bool Enabled { get; set; } public float Volume { get; set; } public void PlayTap() { } public void Play(AudioCue cue) { } }
 
-        private sealed class TestAccount : IAccountGame
+        internal sealed class TestAccount : IAccountGame, IKnowledgeState
         {
             public Guid Issued { get; } = Guid.NewGuid();
-            public int[] CollectionDeck { get; set; } = new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
-            public string CollectionDifficulty { get; set; } = "hard";
+            public int[] CollectionDeck { get; set; } = new[] { 1, 2, 3, 4 };
             public int CollectionTimeLimit { get; set; } = 300;
             public string CompletedAssignment { get; private set; }
             public Dictionary<string, GameplayAttempt> Attempts { get; } = new();
             public BubbleAttempt Bubble { get; private set; }
-            public bool IsSignedIn => true;
-            public string AccountId => "synthetic-controller-test";
+            public bool IsSignedIn { get; set; } = true;
+            public string AccountId { get; set; } = "synthetic-controller-test";
+            public PracticeExercise[] PracticeExercises { get; set; } = Array.Empty<PracticeExercise>();
+            public Func<Guid, Task<PracticeRecommendation>> PracticeReply { get; set; }
+            public KnowledgeState Knowledge { get; set; }
+            public List<Guid> PracticeRequests { get; } = new();
             public bool CanJoinClassrooms => true;
             public bool LeaderboardEnabled => true;
             public GameSettings Settings { get; } = new();
@@ -232,7 +301,7 @@ namespace AlgoVenture.Tests
             public Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, string assignmentId, CancellationToken cancellation) => Task.FromResult(new SearchChallenge { ClientAttemptId = Issued.ToString(), Input = new[] { 1, 2, 3, 4, 5, 6, 7 }, Target = 6 });
             public Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId, CancellationToken cancellation) => Task.FromResult(new CollectionChallenge
             {
-                ClientAttemptId = Issued.ToString(), Input = CollectionDeck, Difficulty = CollectionDifficulty, TimeLimitSeconds = CollectionTimeLimit
+                ClientAttemptId = Issued.ToString(), Input = CollectionDeck, Difficulty = "easy", TimeLimitSeconds = CollectionTimeLimit
             });
             public Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) => Task.FromResult(new SortChallenge { ClientAttemptId = Issued.ToString(), Input = new[] { 4, 1, 3, 2, 5 }, Difficulty = "hard", TimeLimitSeconds = 300 });
             public Task<Guid> IssueLinkedRouteChallengeAsync(string lesson, int stage, string assignmentId, CancellationToken cancellation) => Task.FromResult(Issued);
@@ -268,7 +337,13 @@ namespace AlgoVenture.Tests
                     challenge.Input = search.Input;
                     challenge.Target = search.Target;
                 }
-                else if (lesson.StartsWith("stack-") || lesson.StartsWith("queue-"))
+                else if (CollectionMixedExercise.Supports(lesson))
+                {
+                    challenge.Input = Enumerable.Range(1, CollectionMixedExercise.InputSize(level)).ToArray();
+                    challenge.Difficulty = CollectionMixedExercise.Difficulty(level);
+                    challenge.TimeLimitSeconds = CollectionTimeLimit;
+                }
+                else if (CollectionExercise.OperationFor(lesson).HasValue)
                 {
                     var collection = await IssueCollectionChallengeAsync(default, assignmentId, cancellation);
                     challenge.Input = collection.Input;
@@ -316,8 +391,10 @@ namespace AlgoVenture.Tests
             public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) => throw new NotSupportedException();
             public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
-            public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => throw new NotSupportedException();
-            public Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => throw new NotSupportedException();
+            public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => Task.FromResult(PracticeExercises);
+            public Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble")
+            { PracticeRequests.Add(clientRequestId); return PracticeReply(clientRequestId); }
+            public Task<KnowledgeState> LoadKnowledgeStateAsync(CancellationToken cancellation, string lessonId = "bubble") => Task.FromResult(Knowledge);
         }
     }
 }

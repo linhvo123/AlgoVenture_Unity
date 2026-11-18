@@ -7,7 +7,7 @@ namespace AlgoVenture.Core
 {
     public interface IBubbleDifficultyChallenges
     {
-        Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation);
+        Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false);
     }
 
     [Serializable]
@@ -22,8 +22,9 @@ namespace AlgoVenture.Core
         public string kind;
         public string targetDifficulty;
         public string source;
+        public BubbleReplay replay;
 
-        public bool IsActionable => !string.IsNullOrEmpty(attemptId) && kind is "demo" or "play";
+        public bool IsActionable => !string.IsNullOrEmpty(attemptId) && (kind is "demo" or "play" || replay?.IsPlayable == true);
         public int TargetLevel => targetDifficulty == "hard" ? 2 : targetDifficulty == "medium" ? 1 : 0;
         public bool IsDemo => kind == "demo";
         public string PlayLabel => IsDemo && TargetLevel == 0 ? "Chơi lại mức Dễ" : $"Chơi mức {DifficultyName(targetDifficulty)}";
@@ -60,6 +61,28 @@ namespace AlgoVenture.Core
             targetDifficulty = DifficultyKey(won ? Math.Min(level + 1, 2) : Math.Max(level - 1, 0)),
             source = "rules"
         };
+    }
+
+    [Serializable]
+    public sealed class BubbleReplay
+    {
+        public string exerciseId, difficulty, recommendationId, modelVersion, modelArchitecture, policyVersion, predictionTarget;
+        public int version;
+        public int[] input;
+        public double predictedCorrectness;
+
+        public bool IsPlayable => !string.IsNullOrWhiteSpace(exerciseId) && version > 0 &&
+            difficulty is "easy" or "medium" or "hard" && input?.Length == (difficulty == "easy" ? 5 : difficulty == "medium" ? 7 : 8) &&
+            Guid.TryParse(recommendationId, out var id) && id != Guid.Empty &&
+            modelArchitecture == "simplekt" && policyVersion == AdaptivePractice.Policy &&
+            predictionTarget == AdaptivePractice.Target && AdaptivePractice.Probability(predictedCorrectness);
+
+        public LessonLaunch ToLaunch(string title) => new LessonLaunch("bubble", title, LearningMode.Challenge,
+            practiceExercise: new PracticeExercise
+            {
+                Id = exerciseId, Version = version, LessonId = "bubble", CandidateKind = "playable_exercise",
+                Difficulty = difficulty, Title = title, Input = (int[])input.Clone()
+            }, recommendationId: recommendationId);
     }
 
     public interface IAccountGame : IAuthenticationService
@@ -147,6 +170,30 @@ namespace AlgoVenture.Core
                 if (Array.IndexOf(levels, stage) == -1) return stage;
             return 1;
         }
+    }
+
+    public interface IChallengeFeedbackAccount
+    {
+        Task<ChallengeSetFeedback> LoadChallengeFeedbackAsync(string assignmentId, CancellationToken cancellation);
+        Task<BubbleReplay> RecommendChallengeReplayAsync(string assignmentId, CancellationToken cancellation);
+    }
+
+    public sealed class ChallengeSetFeedback
+    {
+        public int CompletedLessons { get; set; }
+        public int TotalLessons { get; set; }
+        public string[] CompletedLessonIds { get; set; }
+        public ChallengeLessonFeedback[] Lessons { get; set; }
+    }
+
+    public sealed class ChallengeLessonFeedback
+    {
+        public string LessonId { get; set; }
+        public string Difficulty { get; set; }
+        public int CorrectFirstResponses { get; set; }
+        public int IncorrectFirstResponses { get; set; }
+        public int TimedOutStages { get; set; }
+        public bool NeedsReview => IncorrectFirstResponses > 0 || TimedOutStages > 0;
     }
 
     public enum LeaderboardPeriod { Weekly, AllTime }
@@ -300,9 +347,15 @@ namespace AlgoVenture.Core
         public string ExerciseId { get; set; }
         public double? PredictedCorrectness { get; set; }
         public string ModelVersion { get; set; }
+        public string ModelArchitecture { get; set; }
+        public bool Experimental { get; set; }
+        public bool QualityValidated { get; set; }
+        public string DeploymentPurpose { get; set; }
         public string PolicyVersion { get; set; }
         public string ReasonCode { get; set; }
         public string PredictionTarget { get; set; }
+        public int? HistoryUsed { get; set; }
+        public int? HistorySkipped { get; set; }
     }
 
     public sealed class BubbleAttempt

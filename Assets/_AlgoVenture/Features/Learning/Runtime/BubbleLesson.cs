@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
 using TMPro;
@@ -65,14 +66,17 @@ namespace AlgoVenture.Features.Learning
         private float _rowPitch;
         private int _cursor, _speedIndex, _level, _clockSeconds;
         private int? _demoTargetLevel;
+        private BubbleReplay _demoReplay;
         private string _resultAttemptId;
         private BubbleNextAction _resultAdvice;
+        private Task _resultSync;
         private bool UsesNextActions => _assignmentId == null && _practice == null && _preview == null;
         private float _elapsed, _nextFrame, _indexRevealTime, _demoLiftTime, _flight, _wave;
         private ArrayTileLift _demoLift;
         private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hoveredTile = -1, _dropSlot = -1;
         private bool _demo, _demoWave, _playing, _motionPaused, _incorrect, _focused = true, _applicationPaused, _finished, _timedOut;
         private bool _waitingForChallenge, _requestingChallenge, _attemptPaused, _reportAccountWin;
+        private bool _adaptiveWarmup;
         private int _waveSound;
         private Sprite _foxHappy, _foxEncouraging;
 
@@ -93,6 +97,7 @@ namespace AlgoVenture.Features.Learning
             _preview = request.Preview?.Configuration(request.LessonId);
             _practice = request.PracticeExercise;
             _recommendationId = request.RecommendationId;
+            _adaptiveWarmup = request.AdaptiveBubbleWarmup;
             _foxHappy = foxHappy;
             _foxEncouraging = foxEncouraging;
             _host = (RectTransform)transform;
@@ -184,12 +189,13 @@ namespace AlgoVenture.Features.Learning
             _settings = _view.CreateSettings(_services, HideSettings);
 
             _result = new LessonResultView(_view, _foxHappy, _foxEncouraging,
-                () => StartChallenge(_level), () => StartChallenge(_level + 1), () => { Sound("tap"); back(); });
+                ReplayResult, () => StartChallenge(_level + 1), () => { Sound("tap"); back(); });
         }
 
-        private void StartDemo(int? level = null)
+        private void StartDemo(int? level = null, BubbleReplay replay = null)
         {
             _demoTargetLevel = level;
+            _demoReplay = replay;
             _demo = true;
             _sortOrder = SortDirection.Ascending;
             _frames = DemoComplexity.Append(BubbleSort.Demonstrate(DemoInput));
@@ -205,7 +211,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Restart()
         {
-            if (_demo) StartDemo(_demoTargetLevel);
+            if (_demo) StartDemo(_demoTargetLevel, _demoReplay);
             else StartChallenge(_level);
         }
 
@@ -238,7 +244,7 @@ namespace AlgoVenture.Features.Learning
                 try
                 {
                     challenge = difficultyChallenges != null
-                        ? await difficultyChallenges.IssueMapBubbleChallengeAsync(level, destroyCancellationToken)
+                        ? await difficultyChallenges.IssueMapBubbleChallengeAsync(level, destroyCancellationToken, _adaptiveWarmup)
                         : await account.IssueBubbleChallengeAsync(destroyCancellationToken, _assignmentId);
                 }
                 catch (OperationCanceledException)
@@ -329,9 +335,11 @@ namespace AlgoVenture.Features.Learning
             _demoWave = false;
             _finished = _timedOut = false;
             _result.Hide();
+            _result.SetRetryInteractable(true);
             _result.SetRecommendation(null);
             _resultAttemptId = null;
             _resultAdvice = null;
+            _resultSync = null;
             _settings.gameObject.SetActive(false);
             _hoveredTile = -1;
             CancelDrag();
@@ -633,7 +641,11 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (_cursor == LastDemoStep) { StartChallenge(_demoTargetLevel ?? _services.Progress.NextBubbleLevel); return; }
+            if (_cursor == LastDemoStep)
+            {
+                PlayReplay(_demoReplay, _demoTargetLevel ?? _services.Progress.NextBubbleLevel);
+                return;
+            }
             _playing = !_playing;
             _motionPaused = !_playing;
             Sound("tap");
@@ -882,7 +894,12 @@ namespace AlgoVenture.Features.Learning
             try
             {
                 _services.Account.Queue(attempt);
-                _ = _services.Account.SyncAsync();
+                var sync = _services.Account.SyncAsync();
+                if (UsesNextActions && kind is "completed" or "timed_out")
+                {
+                    _resultSync = sync;
+                    _ = RefreshReplayAfterSyncAsync(sync);
+                }
                 return true;
             }
             catch (Exception error)
@@ -984,20 +1001,62 @@ namespace AlgoVenture.Features.Learning
             _services.Progress.SetBubbleNextAction(_resultAdvice);
         }
 
+        private BubbleNextAction CurrentResultAction()
+        {
+            if (!UsesNextActions || _services.IsCurriculumComplete?.Invoke(_services.Progress) == true) return null;
+            var saved = _services.Progress.BubbleNextAction;
+            return _resultAttemptId != null && saved?.attemptId == _resultAttemptId ? saved : _resultAdvice;
+        }
+
+        private bool CanPlayReplay(BubbleReplay replay) =>
+            replay?.IsPlayable == true && _services.Account?.IsSignedIn == true &&
+            _services.Account.FeatureEnabled("practice") && _services.Account.FeatureEnabled("adaptive");
+
+        private void PlayReplay(BubbleReplay replay, int fallbackLevel)
+        {
+            if (CanPlayReplay(replay))
+            {
+                var launch = replay.ToLaunch(_title.text);
+                _services.SelectPracticeLesson(launch.PracticeExercise, launch.RecommendationId);
+                _practice = launch.PracticeExercise;
+                _recommendationId = launch.RecommendationId;
+            }
+            StartChallenge(fallbackLevel);
+        }
+
+        private void ReplayResult()
+        {
+            var advice = CurrentResultAction();
+            if (WaitingForReplay(advice)) return;
+            PlayReplay(advice?.replay, advice?.IsDemo == true ? advice.TargetLevel : _level);
+        }
+
+        private bool WaitingForReplay(BubbleNextAction advice) => advice == null && UsesNextActions &&
+            _resultSync is { IsCompleted: false } && _services.Account?.IsSignedIn == true &&
+            _services.Account.FeatureEnabled("practice") && _services.Account.FeatureEnabled("adaptive") &&
+            _services.IsCurriculumComplete?.Invoke(_services.Progress) != true;
+
+        private async Task RefreshReplayAfterSyncAsync(Task sync)
+        {
+            try { await sync; }
+            catch (Exception error) { Debug.LogWarning("Could not sync Bubble result (" + error.GetType().Name + ")."); }
+            if (this && ReferenceEquals(sync, _resultSync)) RenderRecommendation();
+        }
+
         private void RenderRecommendation()
         {
             if (!_result.IsOpen || !UsesNextActions) return;
-            var advice = _resultAdvice;
-            if (_resultAttemptId != null)
+            var advice = CurrentResultAction();
+            bool waiting = WaitingForReplay(advice);
+            _result.SetRetryInteractable(!waiting);
+            if (_services.IsCurriculumComplete?.Invoke(_services.Progress) == true)
             {
-                var saved = _services.Progress.BubbleNextAction;
-                if (saved?.attemptId == _resultAttemptId) advice = saved;
+                _result.SetRecommendation("Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả.");
+                return;
             }
             if (advice == null)
             {
-                if (_resultAttemptId != null)
-                    _result.SetRecommendation("Tiếp theo bạn nên làm gì?\n" +
-                        (_services.Account?.SyncStatus ?? "Đang đồng bộ kết quả để lấy gợi ý…"));
+                _result.SetRecommendation(waiting ? "Đang đồng bộ kết quả để chọn đề chơi lại…" : null);
                 return;
             }
             if (!advice.IsActionable)
@@ -1006,11 +1065,16 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int level = advice.TargetLevel;
-            Action play = () => StartChallenge(level);
-            string heading = advice.source == "ai" ? "Tiếp theo bạn nên làm gì? · AI thử nghiệm" : "Tiếp theo bạn nên làm gì?";
-            _result.SetRecommendation(heading + "\n" + advice.Advice,
-                advice.ActionLabel, advice.IsDemo ? () => StartDemo(level) : play,
-                advice.IsDemo ? advice.PlayLabel : null, advice.IsDemo ? play : null);
+            bool hasReplay = CanPlayReplay(advice.replay);
+            string message = hasReplay
+                ? $"Chơi lại với đề Bubble mức {BubbleNextAction.DifficultyName(advice.replay.difficulty)} do AI thử nghiệm chọn."
+                : advice.Advice;
+            if (advice.IsDemo)
+                _result.SetRecommendation(message, advice.ActionLabel, () => StartDemo(level, advice.replay));
+            else if (advice.kind == "play")
+                _result.SetRecommendation(message, advice.ActionLabel, () => StartChallenge(level));
+            else
+                _result.SetRecommendation(hasReplay ? message : null);
         }
 
         private void ShowSettings()

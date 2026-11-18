@@ -73,6 +73,7 @@ namespace AlgoVenture.Tests
             "linked-traversal" or "linked-search" => "LinkedTraversalLesson",
             "linked-insertion" or "linked-deletion" or "linked-reversal" => "LinkedInsertionLesson",
             "graph-basics" or "bfs" or "dfs" or "dijkstra" => "GraphLesson",
+            "stack-mixed" or "queue-mixed" => "CollectionMixedLesson",
             _ when id.StartsWith("matrix", StringComparison.Ordinal) => "MatrixLesson",
             _ when id.StartsWith("stack-", StringComparison.Ordinal) || id.StartsWith("queue-", StringComparison.Ordinal) => "CollectionLesson",
             _ => "TreeLesson"
@@ -127,6 +128,15 @@ namespace AlgoVenture.Tests
                     Set("_wave", Property("WaveDuration"));
                     Call("RenderDemo");
                     break;
+                case "CollectionMixedLesson":
+                    var board = (CollectionMixedExercise)Get("_board");
+                    Set("_focused", true);
+                    for (int step = 0; step < board.TotalSteps - 1; step++)
+                    {
+                        Call("Act", board.Expected);
+                        Assert.That(board.Steps, Is.EqualTo(step + 1));
+                    }
+                    return () => Call("Act", board.Expected);
                 case "TreeLesson":
                     int moves = Count("_demoSteps");
                     Call("RestoreDemo", moves);

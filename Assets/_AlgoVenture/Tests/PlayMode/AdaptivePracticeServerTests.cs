@@ -1,0 +1,345 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using AlgoVenture.Features.WorldMap;
+using AlgoVenture.Infrastructure.Authentication;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace AlgoVenture.Tests
+{
+    /// <summary>Opt-in end-to-end check. It may create learner fixtures only on the dedicated local test backend.</summary>
+    public sealed class AdaptivePracticeServerTests : IPrebuildSetup, IPostBuildCleanup
+    {
+        private const BindingFlags Fields = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+        private GameObject _canvas;
+        public void Setup() => new LinkedConstructionServerTests().Setup();
+        public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
+        [UnityTearDown] public IEnumerator TearDown() { if (_canvas) Object.Destroy(_canvas); yield return null; }
+
+        [UnityTest]
+        public IEnumerator MinigameHistoryFlowsThroughRealSimpleKtToPlayableRecommendationAndTelemetry()
+        {
+            if (Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != "http://127.0.0.1:18081")
+                Assert.Ignore("Set ALGOVENTURE_AI_TEST_BACKEND=http://127.0.0.1:18081 with an isolated database and real AI.");
+            // Keep the account outbox within the Windows path limit used by the Editor.
+            string directory = Path.Combine(Path.GetTempPath(), "av-ai-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var account = new GameAccountService("http://127.0.0.1:18081", directory);
+            var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, new Audio());
+            var login = SignIn(services, account);
+            yield return Until(() => login.IsCompleted, "test learner sign-in"); login.GetAwaiter().GetResult();
+            services.Progress.SetSoundEnabled(false);
+            CreateScreen(services);
+            yield return Until(() => Button("Request AI practice").interactable, "practice catalog and adaptive feature flag");
+            Button("Request AI practice").onClick.Invoke();
+            var coldPanel = _canvas.GetComponentsInChildren<MonoBehaviour>().Single(row => row.GetType().Name == "AdaptivePracticeScreen");
+            yield return Until(() => !Field<bool>(coldPanel, "_busy"), "cold-start recommendation");
+            Assert.That(Field<PracticeRecommendation>(coldPanel, "_recommendation")?.Status, Is.EqualTo("insufficient_history"),
+                Field<TMP_Text>(coldPanel, "_status").text);
+            Assert.That(Button("Play AI recommendation").gameObject.activeSelf, Is.False);
+            Button("Play Bubble minigame").onClick.Invoke();
+            yield return Until(() => services.PendingLesson != null, "minigame launch");
+            Assert.That(services.PendingLesson.PracticeExercise, Is.Null);
+
+            ReplaceCanvas();
+            var lesson = AllLessonsServerTests.Open(Child("Minigame"), "bubble", services, services.PendingLesson);
+            yield return Until(() => Field<BubbleSort>(lesson, "_model") != null && !Field<bool>(lesson, "_waitingForChallenge"), "issued minigame");
+            Set(lesson, "_focused", true); Set(lesson, "_applicationPaused", false);
+            var model = Field<BubbleSort>(lesson, "_model");
+            Call(lesson, "MoveAdjacent", model.Items[model.Pair].Id, 1);
+            var minigame = Field<BubbleAttempt>(lesson, "_attempt");
+            Assert.That(minigame.Log.SortOrder, Is.EqualTo(SortDirection.Ascending));
+            Assert.That(minigame.Log.Events.Any(row => row.Kind == "move"), Is.True);
+            Assert.That(minigame.Log.Activity, Is.Not.EqualTo("supplementary"));
+            Call(lesson, "EndPreviousChallenge", "leave");
+            var sync = account.SyncAsync(); yield return Until(() => sync.IsCompleted, "server grading"); sync.GetAwaiter().GetResult();
+            Assert.That(string.IsNullOrEmpty(account.SyncStatus), Is.True, account.SyncStatus);
+
+            ReplaceCanvas(); CreateScreen(services, createCanvas: false);
+            yield return Until(() => Button("Request AI practice").interactable, "recommendation catalog");
+            Button("Request AI practice").onClick.Invoke();
+            var panel = _canvas.GetComponentsInChildren<MonoBehaviour>().Single(row => row.GetType().Name == "AdaptivePracticeScreen");
+            yield return Until(() => !Field<bool>(panel, "_busy"), "simpleKT recommendation");
+            Assert.That(Button("Play AI recommendation").gameObject.activeSelf, Is.True, Field<TMP_Text>(panel, "_status").text);
+            var recommendation = Field<PracticeRecommendation>(panel, "_recommendation");
+            Assert.That(recommendation.ModelArchitecture, Is.EqualTo("simplekt"));
+            Assert.That(recommendation.PolicyVersion, Is.EqualTo(AdaptivePractice.Policy));
+            Assert.That(recommendation.PredictionTarget, Is.EqualTo(AdaptivePractice.Target));
+            Assert.That(recommendation.TestOnly, Is.False);
+            var knowledge = account.LoadKnowledgeStateAsync(CancellationToken.None);
+            yield return Until(() => knowledge.IsCompleted, "knowledge state");
+            var state = knowledge.GetAwaiter().GetResult();
+            Assert.That(state.ModelObservationCount, Is.GreaterThan(0));
+            Assert.That(state.HistoryScope, Is.EqualTo("minigame"));
+
+            Button("Play AI recommendation").onClick.Invoke();
+            yield return Until(() => services.PendingLesson?.RecommendationId == recommendation.Id, "selected exercise launch");
+            var launch = services.PendingLesson;
+            Assert.That(launch.PracticeExercise.Id, Is.EqualTo(recommendation.ExerciseId));
+            ReplaceCanvas();
+            var practice = AllLessonsServerTests.Open(Child("Recommended practice"), "bubble", services, launch);
+            yield return null;
+            Set(practice, "_focused", true); Set(practice, "_applicationPaused", false);
+            var practiceModel = Field<BubbleSort>(practice, "_model");
+            Assert.That(practiceModel.Items.Select(item => item.Value), Is.EqualTo(launch.PracticeExercise.Input));
+            var attempt = Field<BubbleAttempt>(practice, "_attempt");
+            Assert.That(attempt.Log.Activity, Is.EqualTo("supplementary"));
+            Assert.That(attempt.Log.ExerciseId, Is.EqualTo(recommendation.ExerciseId));
+            Assert.That(attempt.Log.RecommendationId, Is.EqualTo(recommendation.Id));
+            var canMove = practice.GetType().GetProperty("CanMove", Fields);
+            while (!practiceModel.Finished)
+            {
+                yield return Until(() => (bool)canMove.GetValue(practice), "next recommended practice move");
+                Call(practice, "MoveAdjacent", practiceModel.Items[practiceModel.Pair].Id, 1);
+            }
+            yield return Until(() => attempt.Log.Events.Any(row => row.Kind == "completed"), "practice completion");
+            sync = account.SyncAsync(); yield return Until(() => sync.IsCompleted, "practice telemetry acceptance"); sync.GetAwaiter().GetResult();
+            Assert.That(string.IsNullOrEmpty(account.SyncStatus), Is.True, account.SyncStatus);
+            var saved = account.LoadKnowledgeStateAsync(CancellationToken.None);
+            yield return Until(() => saved.IsCompleted, "saved practice readback");
+            var afterPractice = saved.GetAwaiter().GetResult();
+            int moves = attempt.Log.Events.Count(row => row.Kind == "move");
+            Assert.That(moves, Is.GreaterThan(0));
+            Assert.That(afterPractice.ObservationCount, Is.EqualTo(state.ObservationCount + moves));
+            Assert.That(afterPractice.ModelObservationCount, Is.EqualTo(state.ModelObservationCount));
+            File.WriteAllLines(Path.GetFullPath(".runtime/adaptive-unity/server-e2e.txt"), new[] {
+                "Passed: real Unity UI -> regular Bubble minigame -> Backend grading -> simpleKT TC70 -> recommended exercise -> Backend telemetry.",
+                "Cold start: insufficient_history; regular minigame launch has no practice exercise or recommendation ID.",
+                "Model: " + recommendation.ModelVersion + " (" + recommendation.ModelArchitecture + ")",
+                "Policy: " + recommendation.PolicyVersion + "; target: " + recommendation.PredictionTarget,
+                "Exercise: " + recommendation.ExerciseId + "; recommendation: " + recommendation.Id,
+                "Completed practice attempt: " + attempt.ClientAttemptId + "; minigame attempt: " + minigame.ClientAttemptId,
+                "First-response predicted correctness: " + recommendation.PredictedCorrectness,
+                "History scope: " + state.HistoryScope + "; model observation count: " + state.ModelObservationCount,
+                "Verified observations increased from " + state.ObservationCount + " to " + afterPractice.ObservationCount +
+                    " (" + moves + " moves); minigame model history remained unchanged."
+            });
+        }
+
+        [UnityTest]
+        public IEnumerator ResultReplayAndReloadedNotificationOpenTheSameSavedSimpleKtExercise()
+        {
+            if (Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != "http://127.0.0.1:18081")
+                Assert.Ignore("Requires the isolated Backend on 18081 and real AI.");
+            string directory = Path.Combine(Path.GetTempPath(), "av-ai-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var account = new GameAccountService("http://127.0.0.1:18081", directory);
+            var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, new Audio());
+            var login = SignIn(services, account);
+            yield return Until(() => login.IsCompleted, "test learner sign-in");
+            var session = login.GetAwaiter().GetResult();
+            services.SetSoundEnabled(false);
+            services.SelectAdaptiveBubbleWarmup("Bubble Sort");
+            ReplaceCanvas();
+            var lesson = AllLessonsServerTests.Open(Child("Bubble minigame"), "bubble", services, services.PendingLesson);
+            yield return Until(() => Field<BubbleAttempt>(lesson, "_attempt") != null, "issued Bubble minigame");
+            var minigame = Field<BubbleAttempt>(lesson, "_attempt");
+            yield return Solve(lesson, minigame);
+            var sync = account.SyncAsync();
+            yield return Until(() => sync.IsCompleted, "minigame upload and automatic next action");
+            sync.GetAwaiter().GetResult();
+            Assert.That(account.SyncStatus, Is.Null.Or.Empty);
+            var advice = services.Progress.BubbleNextAction;
+            Assert.That(advice?.attemptId, Is.EqualTo(minigame.ClientAttemptId));
+            Assert.That(advice.replay?.IsPlayable, Is.True);
+            var replay = advice.replay;
+            var result = Field<object>(lesson, "_result");
+            var retry = Field<Button>(result, "_retry");
+            yield return Until(() => retry.gameObject.activeInHierarchy, "Bubble result");
+            Assert.That(Field<TMP_Text>(result, "_nextActionMessage").text, Does.Contain("AI thử nghiệm"));
+            retry.onClick.Invoke();
+            var practice = Field<BubbleAttempt>(lesson, "_attempt");
+            Assert.That(services.PendingLesson.RecommendationId, Is.EqualTo(replay.recommendationId));
+            Assert.That(practice.Log.ExerciseId, Is.EqualTo(replay.exerciseId));
+            Assert.That(practice.Log.RecommendationId, Is.EqualTo(replay.recommendationId));
+            Assert.That(practice.Log.Input, Is.EqualTo(replay.input));
+            yield return Solve(lesson, practice);
+            sync = account.SyncAsync();
+            yield return Until(() => sync.IsCompleted, "recommended replay upload");
+            sync.GetAwaiter().GetResult();
+            Assert.That(account.SyncStatus, Is.Null.Or.Empty);
+            var knowledge = account.LoadKnowledgeStateAsync(CancellationToken.None);
+            yield return Until(() => knowledge.IsCompleted, "verified observation readback");
+            var state = knowledge.GetAwaiter().GetResult();
+            int minigameMoves = minigame.Log.Events.Count(row => row.Kind == "move");
+            int replayMoves = practice.Log.Events.Count(row => row.Kind == "move");
+            Assert.That(state.ObservationCount, Is.EqualTo(minigameMoves + replayMoves));
+            Assert.That(state.ModelObservationCount, Is.EqualTo(minigameMoves));
+
+            ReplaceCanvas();
+            var reloaded = new GameAccountService("http://127.0.0.1:18081", directory);
+            var fresh = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), reloaded, new Audio());
+            var reopen = fresh.SignInAsync(session, CancellationToken.None);
+            yield return Until(() => reopen.IsCompleted, "read saved next action from the server");
+            reopen.GetAwaiter().GetResult();
+            var savedAdvice = fresh.Progress.BubbleNextAction;
+            Assert.That(savedAdvice?.attemptId, Is.EqualTo(minigame.ClientAttemptId));
+            Assert.That(savedAdvice.replay.recommendationId, Is.EqualTo(replay.recommendationId));
+            Assert.That(savedAdvice.replay.input, Is.EqualTo(replay.input));
+
+            LessonLaunch selected = null;
+            var screen = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.NextActionsScreen", true);
+            var notifications = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
+                new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
+                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch), (Action)(() => { }) });
+            Call(notifications, "Show", null, savedAdvice, "Bubble Sort", false);
+            Button("Chơi lại").onClick.Invoke();
+            Assert.That(selected?.RecommendationId, Is.EqualTo(replay.recommendationId));
+            Assert.That(selected.PracticeExercise.Id, Is.EqualTo(replay.exerciseId));
+            Assert.That(selected.PracticeExercise.Input, Is.EqualTo(replay.input));
+            File.WriteAllLines(Path.GetFullPath(".runtime/adaptive-unity/result-replay-e2e.txt"), new[]
+            {
+                "Source minigame: " + minigame.ClientAttemptId,
+                "Recommendation: " + replay.recommendationId + "; exercise: " + replay.exerciseId,
+                "Model: " + replay.modelVersion + "; policy: " + replay.policyVersion + "; predicted first swap: " + replay.predictedCorrectness,
+                "Completed replay: " + practice.ClientAttemptId + "; verified moves: " + replayMoves,
+                "Reloaded the notification from the Backend and pressed its replay button. The recommendation ID, exercise ID and starting board matched the result button."
+            });
+        }
+
+        private IEnumerator Solve(MonoBehaviour lesson, BubbleAttempt attempt)
+        {
+            Set(lesson, "_focused", true); Set(lesson, "_applicationPaused", false);
+            var model = Field<BubbleSort>(lesson, "_model");
+            var canMove = lesson.GetType().GetProperty("CanMove", Fields);
+            while (!model.Finished)
+            {
+                yield return Until(() => (bool)canMove.GetValue(lesson), "next Bubble move");
+                Call(lesson, "MoveAdjacent", model.Items[model.Pair].Id, 1);
+            }
+            yield return Until(() => attempt.Log.Events.Any(row => row.Kind == "completed"), "Bubble completion");
+        }
+
+        [UnityTest]
+        public IEnumerator ChallengeFeedbackOpensDemoAndPersonalAiReplayAfterGrading()
+        {
+            string file = Environment.GetEnvironmentVariable("ALGOVENTURE_CHALLENGE_FEEDBACK_FIXTURE");
+            if (string.IsNullOrEmpty(file) ||
+                Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != "http://127.0.0.1:18081")
+                Assert.Ignore("Requires a disposable Challenge Set on the isolated Backend at 18081.");
+            var fixture = JsonUtility.FromJson<ChallengeFixture>(File.ReadAllText(file));
+            var account = new GameAccountService("http://127.0.0.1:18081",
+                Path.Combine(Path.GetTempPath(), "av-cf-" + Guid.NewGuid().ToString("N").Substring(0, 8)));
+            var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, new Audio());
+            var login = account.LoginAsync(fixture.email, fixture.password, CancellationToken.None);
+            yield return Until(() => login.IsCompleted, "fixture learner login");
+            var signIn = services.SignInAsync(login.GetAwaiter().GetResult(), CancellationToken.None);
+            yield return Until(() => signIn.IsCompleted, "fixture game state");
+            signIn.GetAwaiter().GetResult();
+            services.SetSoundEnabled(false);
+            services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge, fixture.assignmentId);
+            ReplaceCanvas();
+            var lesson = AllLessonsServerTests.Open(Child("Assigned Bubble"), "bubble", services, services.PendingLesson);
+            yield return Until(() => Field<BubbleAttempt>(lesson, "_attempt") != null, "issued assignment");
+            var assigned = Field<BubbleAttempt>(lesson, "_attempt");
+            Assert.That(assigned.Log.AssignmentId, Is.EqualTo(fixture.assignmentId));
+            Set(lesson, "_focused", true); Set(lesson, "_applicationPaused", false);
+            var model = Field<BubbleSort>(lesson, "_model");
+            Call(lesson, "MoveAdjacent", model.Items[2].Id, -1);
+            yield return Solve(lesson, assigned);
+
+            var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
+            catalog.topics = new[] { new TopicDefinition { lessons = new[] {
+                new LessonDefinition { id = "bubble", title = "Bubble Sort", hasPlayableContent = true }
+            } } };
+            ReplaceCanvas();
+            services.SetClassroomReturn(fixture.classroomId, fixture.assignmentId);
+            var type = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.ClassroomScreen", true);
+            var screen = (Component)type.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
+                new object[] { _canvas.transform, services, catalog, TMP_Settings.defaultFontAsset,
+                    TMP_Settings.defaultFontAsset, (Action)(() => { }) });
+            yield return Until(() => Field<BubbleReplay>(screen, "_challengeReplay")?.IsPlayable == true &&
+                !Field<bool>(screen, "_busy"), "returned Challenge Set feedback");
+            var feedback = Field<ChallengeSetFeedback>(screen, "_challengeFeedback");
+            Assert.That(feedback.CompletedLessons, Is.EqualTo(1));
+            Assert.That(feedback.Lessons.Single().IncorrectFirstResponses, Is.EqualTo(1));
+            Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text.Contains("Chúc mừng")), Is.True);
+            var replay = Field<BubbleReplay>(screen, "_challengeReplay");
+            Button("Review challenge demo").onClick.Invoke();
+            yield return Until(() => services.PendingLesson?.Mode == LearningMode.Demo && !Field<bool>(screen, "_busy"), "review demo");
+            Assert.That(services.PendingLesson.AssignmentId, Is.Null);
+            Button("Review challenge minigame").onClick.Invoke();
+            yield return Until(() => services.PendingLesson?.RecommendationId == replay.recommendationId, "personal AI replay");
+            var launch = services.PendingLesson;
+            Assert.That(launch.AssignmentId, Is.Null);
+            Assert.That(launch.PracticeExercise.Input, Is.EqualTo(replay.input));
+            ReplaceCanvas();
+            var practice = AllLessonsServerTests.Open(Child("Personal replay"), "bubble", services, launch);
+            var replayAttempt = Field<BubbleAttempt>(practice, "_attempt");
+            Assert.That(replayAttempt.Log.AssignmentId, Is.Null);
+            Assert.That(replayAttempt.Log.RecommendationId, Is.EqualTo(replay.recommendationId));
+            yield return Solve(practice, replayAttempt);
+            var sync = account.SyncAsync();
+            yield return Until(() => sync.IsCompleted, "saved personal replay");
+            sync.GetAwaiter().GetResult();
+            Assert.That(account.SyncStatus, Is.Null.Or.Empty);
+            File.WriteAllLines(Path.GetFullPath(".runtime/adaptive-unity/challenge-feedback-e2e.txt"), new[]
+            {
+                "Assignment: " + fixture.assignmentId + "; submitted attempt: " + assigned.ClientAttemptId,
+                "Challenge feedback: completed 1/1, one graded first-response error, congratulations shown.",
+                "Demo and personal minigame launched without assignment ID.",
+                "AI model: " + replay.modelVersion + "; policy: " + replay.policyVersion + "; exercise: " + replay.exerciseId,
+                "Recommendation: " + replay.recommendationId + "; replay attempt: " + replayAttempt.ClientAttemptId,
+                "Unity finished and synced the exact selected board."
+            });
+            Object.Destroy(catalog);
+        }
+
+        [Serializable]
+        private sealed class ChallengeFixture
+        {
+            public string email, password, classroomId, assignmentId;
+        }
+
+        private async Task<AuthSession> SignIn(ApplicationServices services, GameAccountService account)
+        {
+            string suffix = Guid.NewGuid().ToString("N"), email = suffix + "@example.test", password = "PracticeQA1!" + suffix;
+            await account.RegisterAsync("Practice integration fixture", email, password, CancellationToken.None);
+            var session = await account.LoginAsync(email, password, CancellationToken.None);
+            await services.SignInAsync(session, CancellationToken.None);
+            return session;
+        }
+        private void ReplaceCanvas()
+        {
+            if (_canvas) Object.DestroyImmediate(_canvas);
+            _canvas = new GameObject("Practice server test", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(AudioListener));
+            _canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        }
+        private GameObject Child(string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var rect = go.GetComponent<RectTransform>(); rect.SetParent(_canvas.transform, false);
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return go;
+        }
+        private void CreateScreen(ApplicationServices services, bool createCanvas = true)
+        {
+            if (createCanvas) ReplaceCanvas();
+            var type = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.AdaptivePracticeScreen", true);
+            Func<PracticeExercise, string, Task> open = (exercise, id) => { services.SelectPracticeLesson(exercise, id); return Task.CompletedTask; };
+            Func<Task> minigame = () => { services.SelectAdaptiveBubbleWarmup("Bubble Sort"); return Task.CompletedTask; };
+            type.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
+                new object[] { _canvas.transform, services, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset, (Action)(() => { }), open, minigame });
+        }
+        private Button Button(string name) => _canvas.GetComponentsInChildren<Button>(true).First(row => row.name == name);
+        private static T Field<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
+        private static void Set(object value, string name, object input) => value.GetType().GetField(name, Fields).SetValue(value, input);
+        private static void Call(object value, string name, params object[] args) => value.GetType().GetMethod(name, Fields).Invoke(value, args);
+        private static IEnumerator Until(Func<bool> ready, string action)
+        {
+            float until = Time.realtimeSinceStartup + 30;
+            while (!ready()) { Assert.That(Time.realtimeSinceStartup, Is.LessThan(until), "Timed out: " + action); yield return null; }
+        }
+        private sealed class Memory : IProgressStore { public ProgressSnapshot Load() => new(); public void Save(ProgressSnapshot snapshot) { } }
+        private sealed class Navigation : ISceneNavigator { public bool IsLoading => false; public Task NavigateAsync(AppScene scene) => Task.CompletedTask; }
+        private sealed class Audio : IAudioService { public bool Enabled { get; set; } public float Volume { get; set; } public void PlayTap() { } public void Play(AudioCue cue) { } }
+    }
+}

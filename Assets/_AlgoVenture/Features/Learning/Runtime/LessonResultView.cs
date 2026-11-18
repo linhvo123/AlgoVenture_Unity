@@ -221,6 +221,8 @@ namespace AlgoVenture.Features.Learning
             _overlay.gameObject.SetActive(false);
         }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
+        internal void SetNextLabel(string label) => Label(_next).text = label;
+        internal void SetRetryInteractable(bool enabled) => _retry.interactable = enabled;
 
         internal void SetRecommendation(string message, string primary = null, Action open = null,
             string secondary = null, Action alternate = null)

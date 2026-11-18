@@ -22,16 +22,16 @@ namespace AlgoVenture.Features.Learning
 
         private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _trayLabel, _callout;
         private readonly TextMeshProUGUI _steps, _complexity, _position;
-        private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _remove, _previous, _play, _next, _speed;
+        private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _previous, _play, _next, _speed;
+        private UnityEngine.UI.Button _remove;
         private readonly UnityEngine.UI.Image _rail, _tubeFill, _tubeLeft, _tubeRight, _tubeBase, _tubeLipLeft, _tubeLipRight;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
         private readonly UnityEngine.UI.Image _demoHand, _demoRipple;
-        private readonly UnityEngine.UI.Image[] _levelMarks = new UnityEngine.UI.Image[3];
+        private readonly UnityEngine.UI.Image[] _levelMarks = new UnityEngine.UI.Image[1];
         private readonly UnityEngine.UI.Image[] _tiles = new UnityEngine.UI.Image[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly TextMeshProUGUI _ghostNumber;
         private readonly Sprite _normal, _active, _correct, _retryTile;
-        private readonly Sprite _levelOn, _levelOff;
         private float _tile, _pitch, _trayPitch, _railX, _railY, _tubeX, _tubeY, _tubeBottom;
         private float _width, _height, _boardScale;
         private int _size;
@@ -65,12 +65,10 @@ namespace AlgoVenture.Features.Learning
             _notice = _ui.Text(stage, "Lesson instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 16);
-            _levelOn = _ui.Sprite("fill");
-            _levelOff = _ui.Sprite("level");
             for (int i = 0; i < _levelMarks.Length; i++)
             {
                 var mark = Rect(stage, $"Chặng {i + 1}").gameObject.AddComponent<UnityEngine.UI.Image>();
-                mark.sprite = _levelOff;
+                mark.sprite = _ui.Sprite("fill");
                 mark.raycastTarget = false;
                 _levelMarks[i] = mark;
             }
@@ -510,10 +508,11 @@ namespace AlgoVenture.Features.Learning
             _clock.color = seconds <= 30 ? TimeWarning : Ink;
         }
 
-        internal void RenderLevelMarks(int level)
+        internal void UseSingleAction()
         {
-            for (int i = 0; i < _levelMarks.Length; i++)
-                _levelMarks[i].sprite = i <= level ? _levelOn : _levelOff;
+            if (!_remove) return;
+            _remove.gameObject.SetActive(false);
+            _remove = null;
         }
 
         internal void ShowSettings(bool open)

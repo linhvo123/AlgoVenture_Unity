@@ -24,15 +24,9 @@ namespace AlgoVenture.Infrastructure.Authentication
                     assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target };
             }
-            if (lessonId is "stack-push" or "stack-pop" or "stack-peek" or "queue-enqueue" or "queue-dequeue" or "queue-peek")
+            if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
             {
-                var operation = lessonId switch
-                {
-                    "stack-push" => CollectionOperation.Push, "stack-pop" => CollectionOperation.Pop,
-                    "stack-peek" => CollectionOperation.Peek, "queue-enqueue" => CollectionOperation.Enqueue,
-                    "queue-dequeue" => CollectionOperation.Dequeue, _ => CollectionOperation.PeekFront
-                };
-                var issued = await IssueCollectionChallengeAsync(operation, assignmentId, cancellation);
+                var issued = await IssueCollectionChallengeAsync(lessonId, level, assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds };
             }
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))

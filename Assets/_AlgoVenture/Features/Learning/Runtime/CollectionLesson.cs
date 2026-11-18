@@ -29,7 +29,7 @@ namespace AlgoVenture.Features.Learning
         private int[] _deck;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
-        private int _level, _cursor, _speed, _clockSeconds, _waveSound, _timeLimit;
+        private int _cursor, _speed, _clockSeconds, _waveSound, _timeLimit;
         private float _elapsed, _motion, _demoDelay, _wave = -1;
         private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
         private bool _focused = true, _background;
@@ -42,7 +42,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, StartChallenge);
             _progress = services.Progress;
             _lesson = lesson;
             _assignmentId = assignmentId;
@@ -61,7 +61,7 @@ namespace AlgoVenture.Features.Learning
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _view = new CollectionLessonView((RectTransform)transform, services, lesson, heading, body, happy, encouraging,
                 Act, Step, TogglePlayback, CycleSpeed, back, Restart,
-                () => StartChallenge(_level + 1));
+                StartChallenge);
             _view.SetTitle(title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
 
@@ -72,12 +72,12 @@ namespace AlgoVenture.Features.Learning
                 _state = new CollectionExercise(lesson, _deck.Length);
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonStartingDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
+            else StartChallenge();
         }
 
         private void Restart()
         {
-            if (!_demo) { StartChallenge(_level); return; }
+            if (!_demo) { StartChallenge(); return; }
             _audio.Stop();
             _playing = _motionPaused = false;
             _cursor = 0;
@@ -86,35 +86,35 @@ namespace AlgoVenture.Features.Learning
             RenderDemo();
         }
 
-        private void StartChallenge(int level)
-            => LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), level, _assignmentId, level == 2 || _assignmentId != null,
-                challenge => BeginChallenge(level, challenge));
+        private void StartChallenge()
+            => LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), 0, _assignmentId, true,
+                BeginChallenge);
 
-        private void BeginChallenge(int level, LessonChallenge challenge)
+        private void BeginChallenge(LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
-            _level = _preview?.Level ?? (challenge?.Difficulty switch { "easy" => 0, "medium" => 1, "hard" => 2, _ => level });
             _timeLimit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
                 ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit));
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
-            _deck = _preview?.Input != null ? (int[])_preview.Input.Clone() : challenge?.Input ?? CreateDeck(4 + level * 2);
-            _telemetry.Begin(CollectionExercise.LessonId(_lesson), _level, 1,
-                _assignmentId, _attemptId, new { input = _deck }, serverIssued: challenge != null);
-            _state = new CollectionExercise(_lesson, _deck.Length);
+            _deck = _preview?.Input != null ? (int[])_preview.Input.Clone() : challenge?.Input ?? CreateDeck(4);
+            bool peekOnce = CollectionExercise.IsPeek(_lesson);
+            _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1,
+                _assignmentId, _attemptId, new { input = _deck, collectionRulesVersion = 1 }, serverIssued: challenge != null);
+            _state = new CollectionExercise(_lesson, _deck.Length, singleRead: peekOnce);
             _action = null;
             _elapsed = 0;
             _clockSeconds = -1;
             _wave = -1;
             _view.Sync("");
             _view.HideResult();
+            _view.UseSingleAction();
             Layout();
             RenderClock();
-            _view.RenderLevelMarks(_level);
             Notice();
         }
 
-        private static int[] CreateDeck(int count)
+        internal static int[] CreateDeck(int count)
         {
             var values = new int[19];
             for (int i = 0; i < values.Length; i++) values[i] = i + 1;
@@ -190,7 +190,7 @@ namespace AlgoVenture.Features.Learning
                     Sound(_finishClip);
                     if (_demo) RenderDemo();
                     else _view.ShowResult(_state, _elapsed, _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1,
-                        _assignmentId == null && _level < 2);
+                        false);
                 }
             }
             else if (_demo && _playing && (_demoDelay -= delta) <= 0)
@@ -207,7 +207,7 @@ namespace AlgoVenture.Features.Learning
         {
             _action = action;
             _wrong = CollectionExercise.IsRemoval(action) && _state.RejectsRemoval;
-            if (!_demo) _telemetry.Action(CollectionExercise.IsPeek(action) ? "peek" : action.ToString().ToLowerInvariant(), _state.CardIndex(action), null, !_wrong, new { repeatedRead = CollectionExercise.IsPeek(action) && _state.EndWasRead });
+            if (!_demo) _telemetry.Action(CollectionExercise.ActionName(action), _state.CardIndex(action), null, !_wrong);
             _motion = _demo ? -DemoApproachDuration / MotionDuration(action) : 0;
             RenderBoard();
             if (_demo) return;
@@ -260,13 +260,13 @@ namespace AlgoVenture.Features.Learning
             {
                 var account = _services.Account;
                 bool signedIn = account?.IsSignedIn == true;
-                if (signedIn && (_level == 2 || _assignmentId != null))
+                if (signedIn)
                 {
                     account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), _assignmentId, actions: _state.CopyActions());
                     _syncQueued = true;
                     RenderSync();
                 }
-                else _progress.CompleteCollectionLevel(_lesson, _level, !signedIn);
+                else if (_assignmentId == null) _progress.CompleteLesson(CollectionExercise.LessonId(_lesson), recordGuestPractice: true);
             }
             catch (Exception error)
             {
@@ -285,7 +285,7 @@ namespace AlgoVenture.Features.Learning
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ??
                 ((_assignmentId != null
-                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsCollectionLevelCompleted(_lesson, 2)) ? null : "Đang chờ đồng bộ."));
+                    ? _services.Account.IsAssignmentAttemptAccepted(_attemptId) : _progress.IsCompleted(CollectionExercise.LessonId(_lesson))) ? null : "Đang chờ đồng bộ."));
         }
 
         private void TogglePlayback()
@@ -294,7 +294,7 @@ namespace AlgoVenture.Features.Learning
             if (_state.Finished)
             {
                 if (_wave < WaveDuration) return;
-                if (AtComplexity) StartChallenge(_progress.NextCollectionLevel(_lesson));
+                if (AtComplexity) StartChallenge();
                 else BeginDemoStep(_state.TotalSteps + 1);
                 return;
             }
@@ -370,8 +370,8 @@ namespace AlgoVenture.Features.Learning
                 CollectionOperation.Pop => $"POP lần lượt {_state.Size} thẻ từ Top về khay.",
                 CollectionOperation.Enqueue => $"ENQUEUE lần lượt {_state.Size} thẻ vào Rear.",
                 CollectionOperation.Dequeue => $"DEQUEUE lần lượt {_state.Size} thẻ từ Front về khay.",
-                CollectionOperation.PeekFront => $"PEEK đủ {_state.Size} thẻ. Đọc Front trước khi DEQUEUE.",
-                _ => $"PEEK đủ {_state.Size} thẻ. Đọc Top trước khi POP."
+                CollectionOperation.PeekFront => "Dùng PEEK để đọc thẻ ở Front.",
+                _ => "Dùng PEEK để đọc thẻ ở Top."
             };
             _view.Notice(rule);
         }

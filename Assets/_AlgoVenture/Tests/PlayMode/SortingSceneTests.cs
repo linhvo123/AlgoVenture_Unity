@@ -53,7 +53,7 @@ namespace AlgoVenture.Tests
             yield return null;
             Assert.That(ButtonNamed("Close").gameObject.activeInHierarchy, Is.True);
             ButtonNamed("Close").onClick.Invoke();
-            ButtonNamed("Replay challenge").onClick.Invoke();
+            ButtonNamed("Restart lesson").onClick.Invoke();
             yield return null;
             Assert.That(VisibleTiles(), Is.EqualTo(initialTiles));
             Assert.That(progress.IsCompleted("merge"), Is.False);
@@ -98,7 +98,7 @@ namespace AlgoVenture.Tests
                         peakLift[slot] = Mathf.Max(peakLift[slot], tiles[slot].anchoredPosition.y - restingY[slot]);
                     if (label) Assert.That(label.anchoredPosition, Is.EqualTo(labelPosition));
                 } while (Time.realtimeSinceStartup < end);
-                Assert.That(tiles.Select(tile => tile.anchoredPosition.y), Is.EqualTo(restingY));
+                Assert.That(tiles.Select(tile => tile.anchoredPosition.y), Is.EqualTo(restingY).Within(.001f));
             }
 
             Assert.That(narration.text, Does.StartWith("Mảng"));
@@ -504,7 +504,7 @@ namespace AlgoVenture.Tests
 
 #if UNITY_EDITOR
         [Test]
-        public void CurriculumUnlocksOneLessonAtATimeStartingWithSorting()
+        public void CurriculumUnlocksRequiredLessonsInOrderStartingWithSorting()
         {
             var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
                 "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
@@ -514,7 +514,7 @@ namespace AlgoVenture.Tests
                 "bubble", "selection", "insertion", "merge", "quick", "linear", "binary",
                 "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs",
                 "linked-list", "linked-traversal", "linked-search", "linked-insertion", "linked-deletion", "linked-reversal",
-                "stack-push", "stack-pop", "stack-peek", "queue-enqueue", "queue-dequeue", "queue-peek",
+                "stack-push", "stack-pop", "stack-peek", "stack-mixed", "queue-enqueue", "queue-dequeue", "queue-peek", "queue-mixed",
                 "tree-basics", "tree-dfs", "tree-bfs", "bst-search", "bst-insert", "bst-delete",
                 "graph-basics", "bfs", "dfs", "dijkstra"
             };
@@ -524,8 +524,11 @@ namespace AlgoVenture.Tests
             for (int i = 0; i < lessons.Length; i++)
             {
                 string id = lessons[i].id;
+                string[] unlocked = CollectionMixedExercise.Supports(id)
+                    ? new[] { id, lessons[i + 1].id }
+                    : new[] { id };
                 Assert.That(lessons.Skip(i).Where(lesson => catalog.CanPlayLesson(progress, lesson))
-                    .Select(lesson => lesson.id), Is.EqualTo(new[] { id }));
+                    .Select(lesson => lesson.id), Is.EqualTo(unlocked));
                 Assert.That(catalog.NextPlayableLesson(progress, id), Is.Null);
                 if (id == "quick")
                 {

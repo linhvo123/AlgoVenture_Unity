@@ -16,7 +16,7 @@ using UnityEngine.Networking;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges
+    public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges, IChallengeFeedbackAccount
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
@@ -184,22 +184,25 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
             IssueBubbleChallenge(cancellation, assignmentId, null);
 
-        public Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation)
+        public Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false)
         {
             if (level is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return IssueBubbleChallenge(cancellation, null, level);
+            return IssueBubbleChallenge(cancellation, null, level, adaptiveWarmup);
         }
 
-        private async Task<BubbleChallenge> IssueBubbleChallenge(CancellationToken cancellation, string assignmentId, int? level)
+        private async Task<BubbleChallenge> IssueBubbleChallenge(CancellationToken cancellation, string assignmentId, int? level,
+            bool adaptiveWarmup = false)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = assignmentId == null ? "" : "?assignmentId=" + Uri.EscapeDataString(assignmentId);
             if (level.HasValue) query = "?difficulty=" + BubbleNextAction.DifficultyKey(level.Value);
+            if (adaptiveWarmup) query += "&adaptiveWarmup=true";
             var challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             int size = level == 0 ? 5 : level == 1 ? 7 : 8;
             if (challenge.SortOrder is not (null or "ascending" or "descending") ||
+                (adaptiveWarmup && challenge.SortOrder != SortDirection.Ascending) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Input == null || challenge.TimeLimitSeconds is < 10 or > 86400 || (assignmentId == null
                     ? challenge.Input.Length != size || challenge.Input.Distinct().Count() != size ||
@@ -296,23 +299,30 @@ namespace AlgoVenture.Infrastructure.Authentication
             return challenge;
         }
 
-        public async Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId,
+        public Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId,
+            CancellationToken cancellation) => IssueCollectionChallengeAsync(CollectionExercise.LessonId(operation), 0, assignmentId, cancellation);
+
+        private async Task<CollectionChallenge> IssueCollectionChallengeAsync(string lesson, int level, string assignmentId,
             CancellationToken cancellation)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
-            string query = "?lessonId=" + CollectionExercise.LessonId(operation);
+            bool mixed = CollectionMixedExercise.Supports(lesson);
+            string requested = CollectionMixedExercise.Difficulty(mixed ? level : 0);
+            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
-            bool assignedStack = !string.IsNullOrEmpty(assignmentId) && !CollectionExercise.IsQueue(operation);
-            bool validInput = assignedStack
-                ? challenge.Input.Length is >= 2 and <= 8 && challenge.Input.All(value => value is >= -99 and <= 99)
-                : challenge.Difficulty == "hard" && challenge.Input.Length == 8 &&
-                    challenge.Input.Distinct().Count() == 8 && challenge.Input.All(value => value is >= 1 and <= 19);
+            bool assigned = !string.IsNullOrEmpty(assignmentId);
+            int issuedLevel = challenge.Difficulty == "hard" ? 2 : challenge.Difficulty == "medium" ? 1 : 0;
+            bool validInput = mixed
+                ? (assigned || issuedLevel >= level) && CollectionMixedExercise.ValidInput(challenge.Input, issuedLevel)
+                : challenge.Difficulty == "easy" && (assigned && lesson.StartsWith("stack-", StringComparison.Ordinal)
+                    ? challenge.Input.Length is >= 2 and <= 8 && challenge.Input.All(value => value is >= -99 and <= 99)
+                    : CollectionMixedExercise.ValidInput(challenge.Input, 0));
             if (!validInput)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
             return challenge;
@@ -701,6 +711,14 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
             SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
 
+        public Task<ChallengeSetFeedback> LoadChallengeFeedbackAsync(string assignmentId, CancellationToken cancellation) =>
+            SendClassroomAsync<ChallengeSetFeedback>(ClassroomSession(), "GET",
+                "/assignments/" + Uri.EscapeDataString(assignmentId) + "/challenge-feedback", null, cancellation);
+
+        public Task<BubbleReplay> RecommendChallengeReplayAsync(string assignmentId, CancellationToken cancellation) =>
+            SendClassroomAsync<BubbleReplay>(ClassroomSession(), "POST",
+                "/assignments/" + Uri.EscapeDataString(assignmentId) + "/challenge-feedback/bubble-replay", null, cancellation);
+
         public async Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation)
         {
             var results = await SendClassroomAsync<ClassroomQuizResult[]>(ClassroomSession(), "GET",
@@ -821,19 +839,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                     if (attempt.Log.AssignmentId != null) _acceptedAssignmentAttempts.Add(attemptId);
                     RememberResult(attemptId, "bubble", state);
                 }
-            }
-            if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
-            {
-                // Old outbox entries can still upload to an older backend.
-                await _stateGate.WaitAsync();
-                try
-                {
-                    if (!ReferenceEquals(_session, session)) return;
-                    var next = await SendAsync<BubbleNextAction>("POST", "/me/bubble-next-actions/" + bubbleId, session);
-                    if (ReferenceEquals(_session, session)) _progress.SetBubbleNextAction(next);
-                }
-                catch (GameServiceException error) when (error.StatusCode == 404) { }
-                finally { _stateGate.Release(); }
             }
             if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
             {

@@ -22,6 +22,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private ApplicationServices _services;
         private ClassroomView _view;
+        private CurriculumCatalog _catalog;
         private Action _close;
         private Dictionary<string, LessonDefinition> _lessons;
         private Screen _screen;
@@ -29,6 +30,8 @@ namespace AlgoVenture.Features.WorldMap
         private LearnerClassroom _classroom;
         private ClassroomAssignment[] _assignments;
         private ClassroomAssignment _assignment;
+        private ChallengeSetFeedback _challengeFeedback;
+        private BubbleReplay _challengeReplay;
         private ClassroomQuizResult[] _history;
         private ClassroomQuizAttempt _attempt;
         private ClassroomQuizResult _submitted;
@@ -52,6 +55,7 @@ namespace AlgoVenture.Features.WorldMap
             Fill(host.rectTransform);
             var screen = host.gameObject.AddComponent<ClassroomScreen>();
             screen._services = services;
+            screen._catalog = catalog;
             if (services.Account is IInstructorPreview { CanPreviewAssignments: true } preview)
                 screen._previewApi = preview;
             screen._lessons = catalog.topics.SelectMany(topic => topic.lessons)
@@ -85,7 +89,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             _inviteField = null;
             _view.Begin(Back, _busy,
-                (_screen is Screen.Classes or Screen.Classroom || (_screen == Screen.Quiz && !IsPreview)) ? Refresh : null);
+                (_screen is Screen.Classes or Screen.Classroom || ((_screen is Screen.Quiz or Screen.Challenge) && !IsPreview)) ? Refresh : null);
             if (IsPreview) _view.Notice(Content, "Xem thử bài giao · Không lưu kết quả", false);
             switch (_screen)
             {
@@ -260,13 +264,14 @@ namespace AlgoVenture.Features.WorldMap
         private void DrawChallenge()
         {
             DrawAssignmentIntro(ClassroomSymbol.Layers, "Bộ thử thách", _assignment);
+            if (!IsPreview) DrawChallengeFeedback();
             var ids = LessonIds(_assignment);
             if (ids.Length == 0)
                 _view.State(Content, ClassroomSymbol.Layers, "Bộ thử thách chưa có màn chơi", null);
             foreach (var id in ids)
             {
                 _lessons.TryGetValue(id, out var lesson);
-                bool completed = Completed(_assignment, id);
+                bool completed = _challengeFeedback?.CompletedLessonIds?.Contains(id) ?? Completed(_assignment, id);
                 bool canPlay = lesson != null && !ReadOnly(_assignment);
                 var copy = _view.Record(Content, "Assigned lesson", completed ? ClassroomSymbol.Check :
                     canPlay ? ClassroomSymbol.Play : ClassroomSymbol.Lock, completed ? Leaf : Tint,
@@ -284,10 +289,50 @@ namespace AlgoVenture.Features.WorldMap
             }
         }
 
+        private void DrawChallengeFeedback()
+        {
+            var feedback = _challengeFeedback;
+            if (feedback == null) return;
+            if (feedback.TotalLessons > 0 && feedback.CompletedLessons == feedback.TotalLessons)
+                _view.IconText(Content, "Chúc mừng! Bạn đã hoàn thành bộ thử thách.", ClassroomSymbol.Trophy, Forest, 22);
+
+            foreach (var row in feedback.Lessons ?? Array.Empty<ChallengeLessonFeedback>())
+            {
+                if (!row.NeedsReview || !_lessons.TryGetValue(row.LessonId, out var lesson)) continue;
+                string title = _services.Progress.LessonName(lesson.id, lesson.title);
+                var panel = _view.Panel(Content, "Challenge feedback");
+                _view.Label(panel, title, 23, true, Dark, localize: false);
+                if (row.Difficulty is "easy" or "medium" or "hard")
+                    _view.Label(panel, $"Độ khó được giao: {BubbleNextAction.DifficultyName(row.Difficulty)}", 18, false, Muted);
+                if (row.IncorrectFirstResponses > 0)
+                {
+                    _view.Label(panel, $"Sai ở {row.IncorrectFirstResponses} thao tác đầu tiên.", 19, false, Dark);
+                    _view.Label(panel, lesson.id == "bubble" ? "Ôn cách chọn cặp cần đổi chỗ." : "Xem demo để ôn lại thứ tự thao tác.",
+                        19, false, Muted);
+                }
+                else if (row.CorrectFirstResponses > 0)
+                    _view.Label(panel, "Các thao tác đã ghi nhận đều đúng. Luyện thêm để cải thiện tốc độ.", 19, false, Dark);
+                else
+                    _view.Label(panel, "Lượt chơi hết giờ. Bạn có thể xem demo rồi thử lại.", 19, false, Dark);
+                var replay = lesson.id == "bubble" ? _challengeReplay : null;
+                if (replay?.IsPlayable == true)
+                    _view.Label(panel, $"AI thử nghiệm đã chọn đề Bubble mức {BubbleNextAction.DifficultyName(replay.difficulty)}.",
+                        18, false, Purple);
+                if (!_services.Progress.LessonPublished(lesson.id)) continue;
+                var actions = ActionRail(panel);
+                ActionButton(actions, "Review challenge demo", "Xem demo", ClassroomSymbol.Play,
+                    () => _ = OpenChallengeReviewAsync(lesson, LearningMode.Demo), Paper);
+                if (_catalog.CanPlayLesson(_services.Progress, lesson))
+                    ActionButton(actions, "Review challenge minigame", "Luyện lại", ClassroomSymbol.Play,
+                        () => _ = OpenChallengeReviewAsync(lesson, LearningMode.Challenge, replay), Sunshine);
+            }
+        }
+
         private void DrawChallengeProgress(Transform parent, ClassroomAssignment assignment)
         {
             var ids = LessonIds(assignment);
-            int complete = ids.Count(id => Completed(assignment, id));
+            int complete = _screen == Screen.Challenge && _challengeFeedback != null
+                ? _challengeFeedback.CompletedLessons : ids.Count(id => Completed(assignment, id));
             bool all = ids.Length > 0 && complete == ids.Length;
             if (IsArchived(assignment) || IsOverdue(assignment))
                 _view.IconText(parent, IsArchived(assignment) ? "Đã lưu trữ" : "Đã quá hạn", ClassroomSymbol.Lock, Muted, 18);
@@ -481,6 +526,8 @@ namespace AlgoVenture.Features.WorldMap
             _screen = Screen.Classes;
             await RunAsync("Đang tải lớp học…", async () =>
             {
+                if (!IsPreview && resume.AssignmentId != null) await Account.SyncAsync();
+                if (!this) return;
                 var classes = await FetchClassesAsync();
                 if (!this) return;
                 _classes = classes;
@@ -536,7 +583,11 @@ namespace AlgoVenture.Features.WorldMap
             if (resumeAssignment != null)
             {
                 _assignment = _assignments.FirstOrDefault(item => item.Id == resumeAssignment && item.Kind == "challenge");
-                if (_assignment != null) Switch(Screen.Challenge, keepNotice: true);
+                if (_assignment != null)
+                {
+                    Switch(Screen.Challenge, keepNotice: true);
+                    if (!IsPreview) await ReadChallengeFeedbackAsync();
+                }
             }
         }
 
@@ -574,9 +625,57 @@ namespace AlgoVenture.Features.WorldMap
             if (_busy) return;
             _assignment = item;
             _history = null;
+            _challengeFeedback = null;
+            _challengeReplay = null;
             Switch(item.Kind == "quiz" ? Screen.Quiz : Screen.Challenge);
             if (item.Kind == "quiz" && !IsPreview) _ = LoadHistoryAsync();
+            if (item.Kind == "challenge" && !IsPreview) _ = RefreshChallengeFeedbackAsync();
         }
+
+        private Task RefreshChallengeFeedbackAsync() => RunAsync("Đang tải phản hồi…", async () =>
+        {
+            await Account.SyncAsync();
+            if (this) await ReadChallengeFeedbackAsync();
+        });
+
+        private async Task ReadChallengeFeedbackAsync()
+        {
+            if (Account is not IChallengeFeedbackAccount feedbackAccount) return;
+            string assignmentId = _assignment.Id;
+            _challengeReplay = null;
+            try { _challengeFeedback = await feedbackAccount.LoadChallengeFeedbackAsync(assignmentId, destroyCancellationToken); }
+            catch (GameServiceException error) when (error.StatusCode == 404) { _challengeFeedback = null; }
+            if (!this || _challengeFeedback?.Lessons?.Any(row => row.LessonId == "bubble" && row.IncorrectFirstResponses > 0) != true ||
+                !Account.FeatureEnabled("practice") || !Account.FeatureEnabled("adaptive")) return;
+            try
+            {
+                var replay = await feedbackAccount.RecommendChallengeReplayAsync(assignmentId, destroyCancellationToken);
+                if (this && replay?.IsPlayable == true) _challengeReplay = replay;
+            }
+            catch (GameServiceException error) when (error.StatusCode != 401 && !GameServiceException.IsAccountLock(error.Code))
+            { /* Graded feedback and the normal minigame are still available. */ }
+        }
+
+        private Task OpenChallengeReviewAsync(LessonDefinition lesson, LearningMode mode, BubbleReplay replay = null) =>
+            RunAsync("Đang mở bài ôn…", async () =>
+            {
+                var progress = _services.Progress;
+                if (Account.Settings.Maintenance) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+                await Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
+                if (!this || _services.Navigation.IsLoading || !ReferenceEquals(progress, _services.Progress)) return;
+                if (!progress.LessonPublished(lesson.id) || (mode == LearningMode.Challenge && !_catalog.CanPlayLesson(progress, lesson)))
+                    throw new GameServiceException("Bài ôn hiện chưa được mở.");
+                string title = progress.LessonName(lesson.id, lesson.title);
+                if (replay?.IsPlayable == true && Account.FeatureEnabled("practice") && Account.FeatureEnabled("adaptive"))
+                {
+                    var launch = replay.ToLaunch(title);
+                    _services.SelectPracticeLesson(launch.PracticeExercise, launch.RecommendationId);
+                }
+                else _services.SelectLesson(lesson.id, title, mode);
+                _services.SetClassroomReturn(_classroom.Id, _assignment.Id);
+                try { await _services.Navigation.NavigateAsync(AppScene.Learning); }
+                catch { _services.TakeClassroomReturn(); throw; }
+            });
 
         private Task LoadHistoryAsync() => RunAsync("Đang tải kết quả…", async () =>
         {
@@ -668,6 +767,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 case Screen.Classes: _ = LoadClassesAsync(); break;
                 case Screen.Classroom: _ = RefreshClassroomAsync(); break;
+                case Screen.Challenge when !IsPreview: _ = RefreshChallengeFeedbackAsync(); break;
                 case Screen.Quiz when !IsPreview: _ = LoadHistoryAsync(); break;
             }
         }
