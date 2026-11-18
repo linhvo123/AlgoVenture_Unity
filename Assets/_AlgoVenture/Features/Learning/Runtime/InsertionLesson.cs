@@ -72,6 +72,14 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(services.Progress.LessonStartingDifficulty("insertion", _progress.NextInsertionLevel));
         }
 
+        private void Restart()
+        {
+            if (!_demo) { StartChallenge(_level); return; }
+            _playing = _pauseMotion = false;
+            _audio.Stop();
+            ShowFrame(0, false);
+        }
+
         private void StartChallenge(int level) =>
             _challenge.Start(this, _account, "insertion", level, RandomInput, BeginChallenge);
 

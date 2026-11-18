@@ -60,7 +60,7 @@ namespace AlgoVenture.Features.Learning
             _waveClip = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _view = new CollectionLessonView((RectTransform)transform, services, lesson, heading, body, happy, encouraging,
-                Act, Step, TogglePlayback, CycleSpeed, back, () => StartChallenge(_level),
+                Act, Step, TogglePlayback, CycleSpeed, back, Restart,
                 () => StartChallenge(_level + 1));
             _view.SetTitle(title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
@@ -73,6 +73,17 @@ namespace AlgoVenture.Features.Learning
                 Layout();
             }
             else StartChallenge(services.Progress.LessonStartingDifficulty(CollectionExercise.LessonId(lesson), _progress.NextCollectionLevel(lesson)));
+        }
+
+        private void Restart()
+        {
+            if (!_demo) { StartChallenge(_level); return; }
+            _audio.Stop();
+            _playing = _motionPaused = false;
+            _cursor = 0;
+            RestoreDemo(0);
+            RenderBoard();
+            RenderDemo();
         }
 
         private void StartChallenge(int level)

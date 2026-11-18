@@ -414,7 +414,10 @@ namespace AlgoVenture.Features.Learning
 
         internal void Restart()
         {
-            if (!Paused && !_demo) StartChallenge(_level);
+            if (Paused) return;
+            if (!_demo) { StartChallenge(_level); return; }
+            _playing = _motionPaused = false;
+            ShowFrame(0);
         }
 
         internal void Advance()

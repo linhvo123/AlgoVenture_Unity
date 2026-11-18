@@ -19,6 +19,7 @@ namespace AlgoVenture.Features.WorldMap
         private static readonly Color32 JointFill = new Color32(255,218,64,255);
         private float _visibleFrom;
         private float _visibleTo = 1f;
+        internal bool SmoothMobileEdges { get; set; }
 
         internal void SetVisibleRange(float from, float to)
         {
@@ -44,18 +45,30 @@ namespace AlgoVenture.Features.WorldMap
             return (low + high) * .5f;
         }
 
-        // These paths are procedural, so add the soft pixel edge present in the SVG exports.
-        private float Feather => .5f / Mathf.Max(.01f, (canvas ? canvas.scaleFactor : 1f) * Mathf.Abs(transform.lossyScale.x));
+        private float EdgeFeather()
+        {
+            if (!SmoothMobileEdges || !canvas)
+                return .5f / Mathf.Max(.01f, (canvas ? canvas.scaleFactor : 1f) * Mathf.Abs(transform.lossyScale.x));
+
+            // Measure the final projection, including the scaled map stage.
+            Canvas root = canvas.rootCanvas;
+            Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+            Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, transform.position);
+            Vector2 right = RectTransformUtility.WorldToScreenPoint(camera, transform.TransformPoint(Vector3.right));
+            return .5f / Mathf.Max(.01f, Vector2.Distance(origin, right));
+        }
+
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
             if (_visibleTo <= _visibleFrom) return;
-            Stroke(mesh, outlineWidth, Outline);
-            Stroke(mesh, outlineWidth * .5f, drawJoint ? ForkCore : Core);
+            float feather = EdgeFeather();
+            Stroke(mesh, outlineWidth, Outline, feather);
+            Stroke(mesh, outlineWidth * .5f, drawJoint ? ForkCore : Core, feather);
             if (drawJoint)
             {
-                Disk(mesh, Convert(joint), 5, Outline);
-                Disk(mesh, Convert(joint), 3, JointFill);
+                Disk(mesh, Convert(joint), 5, Outline, feather);
+                Disk(mesh, Convert(joint), 3, JointFill, feather);
             }
         }
         private Vector2 Convert(Vector2 p)
@@ -71,11 +84,11 @@ namespace AlgoVenture.Features.WorldMap
 
         private Vector2 At(float t) => Convert(PointAt(t));
 
-        private void Stroke(VertexHelper mesh,float width,Color32 tint)
+        private void Stroke(VertexHelper mesh,float width,Color32 tint,float feather)
         {
             int steps = Mathf.CeilToInt(48 * (_visibleTo - _visibleFrom));
             float radius = width * .5f;
-            float feather = Feather;
+            float inner = SmoothMobileEdges ? Mathf.Max(0, radius - feather) : radius;
             Color32 clear = tint;
             clear.a = 0;
             int firstVertex = mesh.currentVertCount;
@@ -87,8 +100,8 @@ namespace AlgoVenture.Features.WorldMap
                 Vector2 tangent = next - previous;
                 Vector2 normal = new Vector2(-tangent.y, tangent.x).normalized;
                 mesh.AddVert(current - normal * (radius + feather), clear, Vector2.zero);
-                mesh.AddVert(current - normal * radius, tint, Vector2.zero);
-                mesh.AddVert(current + normal * radius, tint, Vector2.zero);
+                mesh.AddVert(current - normal * inner, tint, Vector2.zero);
+                mesh.AddVert(current + normal * inner, tint, Vector2.zero);
                 mesh.AddVert(current + normal * (radius + feather), clear, Vector2.zero);
                 if (i > 0)
                 {
@@ -99,13 +112,13 @@ namespace AlgoVenture.Features.WorldMap
                 previous = current;
                 current = next;
             }
-            Disk(mesh, At(_visibleFrom), radius, tint);
-            Disk(mesh, current, radius, tint);
+            Disk(mesh, At(_visibleFrom), radius, tint, feather);
+            Disk(mesh, current, radius, tint, feather);
         }
-        private void Disk(VertexHelper mesh, Vector2 center, float radius, Color32 tint)
+        private void Disk(VertexHelper mesh, Vector2 center, float radius, Color32 tint, float feather)
         {
             const int steps = 32;
-            float feather = Feather;
+            float innerRadius = SmoothMobileEdges ? Mathf.Max(0, radius - feather) : radius;
             Color32 clear = tint;
             clear.a = 0;
             int centerIndex = mesh.currentVertCount;
@@ -114,7 +127,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 float angle = i * Mathf.PI * 2 / steps;
                 var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                mesh.AddVert(center + direction * radius, tint, Vector2.zero);
+                mesh.AddVert(center + direction * innerRadius, tint, Vector2.zero);
                 mesh.AddVert(center + direction * (radius + feather), clear, Vector2.zero);
                 if (i == 0) continue;
                 int inner = centerIndex + 1 + (i - 1) * 2;

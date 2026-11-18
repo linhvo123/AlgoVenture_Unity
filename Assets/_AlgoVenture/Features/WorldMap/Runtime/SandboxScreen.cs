@@ -105,12 +105,12 @@ namespace AlgoVenture.Features.WorldMap
         private static TMP_Text Label(Button button) => button.GetComponentInChildren<TMP_Text>(true);
         private Image Art(Transform parent, string name, string asset)
         {
-            var image = Rect(parent, name).gameObject.AddComponent<Image>(); image.sprite = Resources.Load<Sprite>("Bubble/icon-" + asset);
+            var image = MobileUiImage.Add(Rect(parent, name).gameObject); image.sprite = Resources.Load<Sprite>("Bubble/icon-" + asset);
             image.preserveAspect = true; image.raycastTarget = false; return image;
         }
         private Button Button(Transform parent, string name, string label, Action action, bool primary = true)
         {
-            var image = Rect(parent, name).gameObject.AddComponent<Image>();
+            var image = MobileUiImage.Add(Rect(parent, name).gameObject);
             image.sprite = Resources.Load<Sprite>(primary ? "Bubble/button" : "Sandbox/button-secondary"); image.type = Image.Type.Sliced;
             var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
             var text = Text(button.transform, _heading, label, 17); Fill(text.rectTransform, 5);
@@ -247,18 +247,18 @@ namespace AlgoVenture.Features.WorldMap
             _stage.localScale = Vector3.one * scale;
 
             float w = _stage.rect.width, h = _stage.rect.height;
-            const float margin = 8, gap = 8;
-            float titleX = margin + 2 * (TouchTarget + gap);
-            float settingsX = w - margin - TouchTarget;
-            Box((RectTransform)_back.transform, margin, margin, TouchTarget, TouchTarget);
-            Box((RectTransform)_gameSettingsButton.transform, margin + TouchTarget + gap, margin, TouchTarget, TouchTarget);
-            Box(_title.rectTransform, titleX, margin, settingsX - gap - titleX, TouchTarget);
+            const float margin = 8, gap = 8, headerButton = 56;
+            float titleX = margin + 2 * (headerButton + gap);
+            float settingsX = w - margin - headerButton;
+            Box((RectTransform)_back.transform, margin, margin, headerButton, headerButton);
+            Box((RectTransform)_gameSettingsButton.transform, margin + headerButton + gap, margin, headerButton, headerButton);
+            Box(_title.rectTransform, titleX, margin, settingsX - gap - titleX, headerButton);
             _title.fontSizeMax = 25;
-            Box((RectTransform)_settings.transform, settingsX, margin, TouchTarget, TouchTarget);
-            Box(_settingsIcon.rectTransform, 13, 13, 22, 22);
+            Box((RectTransform)_settings.transform, settingsX, margin, headerButton, headerButton);
+            Box(_settingsIcon.rectTransform, 17, 17, 22, 22);
             Label(_settings).gameObject.SetActive(false);
 
-            const float boardTop = margin + TouchTarget + gap;
+            const float boardTop = margin + headerButton + gap;
             float fw = Mathf.Min(w - 2 * margin, 760);
             bool inline = fw >= 460 && h < 480;
             float footerHeight = inline ? TouchTarget : 2 * TouchTarget + gap;

@@ -75,6 +75,14 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(services.Progress.LessonStartingDifficulty("selection", _progress.NextSelectionLevel));
         }
 
+        private void Restart()
+        {
+            if (!_demo) { StartChallenge(_level); return; }
+            _playing = _motionPaused = false;
+            _audio.Stop();
+            ShowFrame(0, animate: false);
+        }
+
         private void StartChallenge(int level)
         {
             if (!_demo && _model?.Finished == true && !_finished) Win();

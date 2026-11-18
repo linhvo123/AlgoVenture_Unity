@@ -35,9 +35,9 @@ namespace AlgoVenture.Features.Learning
             _input = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", lesson.IsBasics ? "Graph Basics" : lesson.IsDijkstra ? "Dijkstra" :
                 lesson.DepthFirst ? "DFS" : "BFS", 30, true);
-            _back = _ui.Action(stage, "Back to map", null, "icon-back", back);
-            _gear = _ui.Action(stage, "Settings", null, "icon-settings", () => Settings(true));
-            _restart = _ui.Action(stage, "Restart level", null, "icon-replay", _lesson.Restart);
+            _back = _ui.HeaderButton("Back to map", "icon-back", back);
+            _gear = _ui.HeaderButton("Settings", "icon-settings", () => Settings(true));
+            _restart = _ui.HeaderButton("Restart level", "icon-replay", _lesson.Restart);
             _notice = _ui.Text(stage, "Graph instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 15);
@@ -87,7 +87,7 @@ namespace AlgoVenture.Features.Learning
             _footer.gameObject.SetActive(demo);
             if (demo)
             {
-                header = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear, touchControls: true);
+                header = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 float captionWidth = Mathf.Min(900, _width - 28);
                 Box(_notice.rectTransform, (_width - captionWidth) / 2, header + 5, captionWidth, shortScreen ? 40 : narrow ? 62 : 56);
                 _notice.fontSize = narrow || shortScreen ? 14 : 18;

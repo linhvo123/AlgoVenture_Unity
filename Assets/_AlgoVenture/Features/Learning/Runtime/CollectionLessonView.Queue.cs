@@ -58,6 +58,11 @@ namespace AlgoVenture.Features.Learning
             float actionY = touch && lowDemo ? boardTop : _railY + actionOffset;
             LayoutActions(actionX, actionY, Mathf.Min(260 * _boardScale, _width - 32),
                 Mathf.Min(460 * _boardScale, _width - (demo ? 56 : 32)), actionHeight, narrow || shortScreen);
+            if (touch && lowDemo)
+            {
+                Box(RectOf(_mainAction), _width - 128, boardTop, 120, 48);
+                if (_remove) Box(RectOf(_remove), _width - 128, boardTop + 56, 120, 48);
+            }
 
             _top.fontSize = _bottom.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
             _top.alignment = _bottom.alignment = TextAlignmentOptions.Center;

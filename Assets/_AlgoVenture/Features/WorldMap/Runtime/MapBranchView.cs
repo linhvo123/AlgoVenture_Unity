@@ -29,6 +29,7 @@ namespace AlgoVenture.Features.WorldMap
         [NonSerialized] private float[] _forkStarts;
         [NonSerialized] private Vector2[] _lessonPositions;
         [NonSerialized] private bool _portrait;
+        [NonSerialized] private float _portraitRevealCenter = .5f;
 
         internal float PortraitRowHeight(float mapWidth)
         {
@@ -46,15 +47,19 @@ namespace AlgoVenture.Features.WorldMap
         private static float PortraitLabelWidth(float mapWidth) =>
             (mapWidth - MapJourneyLayout.PortraitTopicWidth) / 2 - PortraitTopicClearance - MapMargin;
 
-        public void Layout(bool portrait,float width,float row,float sideEntryOffset=0,Vector2? landscapeEntry=null)
+        public void Layout(bool portrait,float width,float row,float sideEntryOffset=0,Vector2? landscapeEntry=null,
+            bool mobile = false)
         {
             const float diamondWidth = DiamondSpriteWidth * MapLessonView.DiamondBaseScale;
             const float referenceRow = 49;
             const float firstLessonY = 19;
             const float forkOffset = 13;
             int count=lessons.Length;float height=count*row,referenceHeight=count*referenceRow;
+            bool directMobile = mobile && count == 1;
+            bool curvedMobile = mobile && !directMobile;
             bool curvedSideEntry = sideBranch && landscapeEntry.HasValue && count > 1;
             _portrait = portrait;
+            _portraitRevealCenter = .5f;
             bool animate = Application.IsPlaying(gameObject);
             if (animate)
             {
@@ -67,11 +72,31 @@ namespace AlgoVenture.Features.WorldMap
                 }
             }
             // Leave space for the gold connector beside each diamond on narrow screens.
-            float mobileSpineX = upper ? 120f : 80f;
+            float portraitLabelSpineX = upper ? 120f : 80f;
+            float mobileSpineX = portraitLabelSpineX;
+            float mobileJunctionY = referenceHeight / 2;
+            float portraitTopicEdge = upper ? 200 + 8 / width * 200 : -8 / width * 200;
+            if (curvedMobile && !sideBranch)
+            {
+                // Move the spine toward the topic to expose more of the curve beside the diamond.
+                mobileSpineX += upper ? 18 : -18;
+                mobileJunctionY += upper ? -9 : 9;
+            }
             Box(title,landscapeEntry.HasValue?42:0,-30,width,24);
+            trunk.enabled = !directMobile;
             Box(trunk.rectTransform,0,0,width,height);
             trunk.referenceSize=new Vector2(200,referenceHeight);
-            if(portrait)
+            if (curvedMobile)
+            {
+                float firstJointY = MobileJointY(firstLessonY, mobileJunctionY);
+                float lastJointY = MobileJointY(firstLessonY + referenceRow * (count - 1), mobileJunctionY);
+                trunk.start = new Vector2(mobileSpineX, Mathf.Min(firstJointY, mobileJunctionY));
+                trunk.end = new Vector2(mobileSpineX, Mathf.Max(lastJointY, mobileJunctionY));
+                trunk.control1 = Vector2.Lerp(trunk.start, trunk.end, 1f / 3f);
+                trunk.control2 = Vector2.Lerp(trunk.start, trunk.end, 2f / 3f);
+                _portraitRevealCenter = trunk.ParameterAtY(mobileJunctionY);
+            }
+            else if(portrait)
             {
                 // The stem has a horizontal entry from the topic, then the vertical lesson spine.
                 // Render the entry on a separate curve so it shares the exact same junction.
@@ -93,12 +118,13 @@ namespace AlgoVenture.Features.WorldMap
                     trunk.control2 = Vector2.Lerp(trunk.start, trunk.end, 2f / 3f);
                 }
             }
+            trunk.SmoothMobileEdges = mobile;
             trunk.raycastTarget=false;trunk.SetVerticesDirty();
             Transform entry=transform.Find("MobileEntry");
             _entryRoute = null;
             if(entry)
             {
-                bool hasEntry = portrait || landscapeEntry.HasValue;
+                bool hasEntry = !directMobile && (portrait || landscapeEntry.HasValue);
                 entry.gameObject.SetActive(hasEntry);
                 if(hasEntry)
                 {
@@ -119,16 +145,22 @@ namespace AlgoVenture.Features.WorldMap
                     }
                     else
                     {
-                        float edge=upper?200+8/width*200:-8/width*200;
+                        float edge=portraitTopicEdge;
                         float entryY = sideBranch ? sideEntryOffset * 49 / row : referenceHeight / 2;
                         route.start=new Vector2(edge,entryY);route.control1=new Vector2(upper?150:50,entryY);
-                        route.control2=route.end=new Vector2(mobileSpineX,referenceHeight/2);
+                        route.control2=route.end=new Vector2(mobileSpineX,mobileJunctionY);
                         if (sideBranch)
                         {
                             // Keep this entry in the clear lane beside Sort's labels.
                             route.control1=route.control2=new Vector2(edge,referenceHeight/2);
                         }
+                        else if (curvedMobile)
+                        {
+                            route.control1 = new Vector2(Mathf.Lerp(edge, mobileSpineX, .6f), entryY);
+                            route.control2 = new Vector2(mobileSpineX, (entryY + mobileJunctionY) / 2);
+                        }
                     }
+                    route.SmoothMobileEdges = mobile;
                     route.SetVerticesDirty();
                 }
             }
@@ -155,7 +187,21 @@ namespace AlgoVenture.Features.WorldMap
                     ? referenceHeight - referenceRow * (i + 1) + firstLessonY
                     : referenceRow * i + firstLessonY;
                 var fork=lessons[i].fork;Box(fork.rectTransform,0,0,width,height);fork.referenceSize=trunk.referenceSize;
-                if(portrait)
+                if (directMobile)
+                {
+                    float entryY = sideBranch ? sideEntryOffset * referenceRow / row : y;
+                    fork.start = fork.control1 = new Vector2(portraitTopicEdge, entryY);
+                    fork.end = fork.control2 = new Vector2(x, y);
+                }
+                else if (curvedMobile)
+                {
+                    float jointY = MobileJointY(y, mobileJunctionY);
+                    fork.start = new Vector2(mobileSpineX, jointY);
+                    fork.control1 = new Vector2(mobileSpineX, Mathf.Lerp(jointY, y, .65f));
+                    fork.control2 = new Vector2(Mathf.Lerp(mobileSpineX, x, .55f), y);
+                    fork.end = new Vector2(x, y);
+                }
+                else if(portrait)
                 {
                     fork.start=new Vector2(mobileSpineX,y);fork.control1=new Vector2(mobileSpineX+(upper?-12:12),y);
                     fork.control2=new Vector2(x+(upper?12:-12),y);fork.end=new Vector2(x,y);
@@ -172,12 +218,13 @@ namespace AlgoVenture.Features.WorldMap
                     fork.start=new Vector2(100,from);fork.control1=new Vector2(100,y);
                     fork.control2=new Vector2(x,from);fork.end=new Vector2(x,y);
                 }
-                fork.drawJoint=true;fork.joint=fork.start;fork.raycastTarget=false;fork.SetVerticesDirty();
+                fork.SmoothMobileEdges = mobile;
+                fork.drawJoint=!directMobile;fork.joint=fork.start;fork.raycastTarget=false;fork.SetVerticesDirty();
                 var lesson = lessons[i];
                 lesson.label.fontSize = portrait ? PortraitLabelFontSize : 15;
                 Vector2 labelSize = portrait ? lesson.MeasureLabel(labelMax - labelMin) : lesson.MeasureLabel();
                 float leafX = x / 200 * width;
-                float stemX = fork.start.x / 200 * width;
+                float stemX = (portrait ? portraitLabelSpineX : fork.start.x) / 200 * width;
                 // The next right-hand diamond is close below the first Matrix diamond.
                 float labelLeft = firstSideLesson ? diamondWidth / 2 + 7 :
                     LabelOffset(leafX, stemX, labelSize.x, branchLeft, labelMin, labelMax) - labelSize.x / 2;
@@ -195,8 +242,9 @@ namespace AlgoVenture.Features.WorldMap
                     _lessonFades[i] = GetFadeGroup(lessonRect);
                     _lessonPositions[i] = lessonRect.anchoredPosition;
                     float reach = trunk.ParameterAtY(fork.start.y);
-                    _forkStarts[i] = portrait
-                        ? Mathf.Lerp(EntryEnd, TrunkEnd, 2 * Mathf.Abs(reach - .5f))
+                    _forkStarts[i] = directMobile ? 0f : portrait
+                        ? Mathf.Lerp(EntryEnd, TrunkEnd, Mathf.InverseLerp(_portraitRevealCenter,
+                            reach < _portraitRevealCenter ? 0f : 1f, reach))
                         : _entryRoute ? Mathf.Lerp(EntryEnd,TrunkEnd,reach) : TrunkEnd * reach;
                 }
                 var diamond = lesson.diamond.rectTransform;
@@ -221,8 +269,9 @@ namespace AlgoVenture.Features.WorldMap
             float stem = Phase(progress, _entryRoute ? EntryEnd : 0f, TrunkEnd);
             if (_portrait)
             {
-                // On mobile, the entry connects the topic to the middle of the spine.
-                trunk.SetVisibleRange(.5f - stem * .5f, .5f + stem * .5f);
+                // Reveal the two halves outward from the entry junction.
+                trunk.SetVisibleRange(Mathf.Lerp(_portraitRevealCenter, 0f, stem),
+                    Mathf.Lerp(_portraitRevealCenter, 1f, stem));
             }
             else
             {
@@ -258,6 +307,9 @@ namespace AlgoVenture.Features.WorldMap
 
         private static float Phase(float progress, float start, float end) =>
             Mathf.InverseLerp(start, end, progress);
+
+        private static float MobileJointY(float lessonY, float junctionY) =>
+            lessonY + Mathf.Clamp((junctionY - lessonY) * .65f, -11f, 11f);
 
         private static float LabelOffset(float leafX, float stemX, float labelWidth, float branchLeft, float labelMin, float labelMax)
         {

@@ -90,6 +90,12 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
+        private void Restart()
+        {
+            if (_demo) StartDemo();
+            else StartChallenge(_level);
+        }
+
         private void StartChallenge(int level)
             => LessonChallengeLoader.Run(this, _account, Linear ? "linear" : "binary", level, _assignmentId,
                 level == 2 || _assignmentId != null,

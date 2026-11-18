@@ -120,9 +120,9 @@ namespace AlgoVenture.Features.Learning
             _title = Text(stage, "Tiêu đề", TitleFor(_lessonId), 28, true);
             _title.fontStyle = FontStyles.Bold;
             _title.characterSpacing = -7;
-            _back = _ui.Action(stage, "Quay lại", null, "icon-back", back);
-            _replay = _ui.Action(stage, "Chơi lại chặng", null, "icon-replay", () => Begin(Stage, _demo));
-            _gear = _ui.Action(stage, "Cài đặt", null, "icon-settings", () => Settings(true));
+            _back = _ui.HeaderButton("Quay lại", "icon-back", back);
+            _replay = _ui.HeaderButton("Chơi lại chặng", "icon-replay", () => Begin(Stage, _demo));
+            _gear = _ui.HeaderButton("Cài đặt", "icon-settings", () => Settings(true));
             _clock = Text(stage, "Đồng hồ", "", 15);
             _caption = Text(stage, "Hướng dẫn", "", 19);
             _caption.fontWeight = FontWeight.SemiBold;
@@ -260,15 +260,7 @@ namespace AlgoVenture.Features.Learning
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
-            float margin = _portrait ? 12 : 24, button = _portrait ? 44 : 50, gap = _portrait ? 8 : 12;
-            Box(RectOf(_back), margin, 12, button, button);
-            Box(RectOf(_gear), _width - margin - button, 12, button, button);
-            Box(RectOf(_replay), _width - margin - button * 2 - gap, 12, button, button);
-            foreach (var header in new[] { _back, _gear, _replay })
-                Center((RectTransform)header.transform.Find("Icon"), 0, 2, _portrait ? 24 : 27, _portrait ? 24 : 27);
-            float left = margin + button + gap;
-            _title.fontSize = _portrait ? 17.5f : 28;
-            Box(_title.rectTransform, left, 11, _width - 2 * left - button - gap, button + 2);
+            if (!touch || _demo) _ui.LayoutLessonHeader(_title, _back, _replay, _gear);
             float levelTop = _portrait ? 73 : 81;
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             Box(_clock.rectTransform, 0, levelTop + 14, _width, 28);
@@ -279,22 +271,12 @@ namespace AlgoVenture.Features.Learning
                 _caption.fontSizeMin = _portrait ? 10.5f : 13;
                 _caption.fontSizeMax = _caption.fontSize;
             }
-            float captionTop = _demo ? (_portrait ? 66 : 76) : IsReversal && _portrait ? _height - 35 : levelTop + 36;
+            float captionTop = _demo ? (_portrait ? 66 : 76) : levelTop + 36;
             Box(_caption.rectTransform, 12, captionTop,
                 _width - 24, _demo ? (_portrait ? 65 : 56) : _portrait ? 32 : 42);
             if (touch)
             {
-                if (_demo) _ui.LayoutWebDemoHeader(_title, _back, _replay, _gear, touchControls: true);
-                else if (!IsDeletion && !(IsReversal && _portrait))
-                    _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
-                else
-                {
-                    var captionPosition = _caption.rectTransform.anchoredPosition;
-                    var captionSize = _caption.rectTransform.sizeDelta;
-                    _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
-                    _caption.rectTransform.anchoredPosition = captionPosition;
-                    _caption.rectTransform.sizeDelta = captionSize;
-                }
+                if (!_demo) _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
                 if (_demo) _ui.LayoutTouchDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
             }
             else LayoutFooter();
@@ -331,7 +313,6 @@ namespace AlgoVenture.Features.Learning
         {
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
-            _replay.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
             for (int i = 0; i < _levels.Length; i++)
             {

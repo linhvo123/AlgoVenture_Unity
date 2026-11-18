@@ -202,6 +202,8 @@ namespace AlgoVenture.Features.Learning
             _boardWidth = _portrait ? 480 : count * 300 + 390;
             _boardHeight = _portrait ? 190 + (count * 300 + 180) * .56f : 500;
             float top = _demo ? (_portrait ? 132 : 124) : (_portrait ? 128 : 163);
+            if (!_demo)
+                top = Mathf.Max(top, -_caption.rectTransform.anchoredPosition.y + _caption.rectTransform.rect.height + 6);
             float bottom = _height - (_demo ? (_portrait ? 162 : 168) : _portrait ? 28 : 50);
             float limit = _portrait ? .94f : _height * (_height <= 600 ? .36f : .47f) / _boardHeight;
             _boardScale = Mathf.Min(limit, Mathf.Min((_width - 24) / _boardWidth, (bottom - top) / _boardHeight));

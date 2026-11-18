@@ -398,7 +398,7 @@ namespace AlgoVenture.Editor
                 Object.DestroyImmediate(readable);
                 Vector4 b=sprite.border;
                 b=new Vector4(Mathf.Max(0,b.x-left),Mathf.Max(0,b.y-bottom),Mathf.Max(0,b.z-(width-right-1)),Mathf.Max(0,b.w-(height-top-1)));
-                prepared=UnityEngine.Sprite.Create(sprite.texture,new Rect(left,bottom,right-left+1,top-bottom+1),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect,b);
+                prepared=UnityEngine.Sprite.Create(sprite.texture,new Rect(left,bottom,right-left+1,top-bottom+1),new Vector2(.5f,.5f),sprite.pixelsPerUnit,0,SpriteMeshType.FullRect,b);
                 prepared.name=name;
                 AssetDatabase.CreateAsset(prepared,path);
                 return prepared;

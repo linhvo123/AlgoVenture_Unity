@@ -38,13 +38,13 @@ namespace AlgoVenture.Features.Learning
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _title = _view.Text(stage, "Title", "Selection Sort", 32, true);
             _title.color = Color.black;
-            _back = _view.Action(stage, "Back to map", null, "icon-back", () =>
+            _back = _view.HeaderButton("Back to map", "icon-back", () =>
             {
                 if (!_demo && _model.Finished && !_finished) Win();
                 back();
             });
-            _restart = _view.Action(stage, "Replay challenge", null, "icon-replay", () => StartChallenge(_level));
-            _gear = _view.Action(stage, "Settings", null, "icon-settings", ShowSettings);
+            _restart = _view.HeaderButton("Restart lesson", "icon-replay", Restart);
+            _gear = _view.HeaderButton("Settings", "icon-settings", ShowSettings);
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
@@ -160,31 +160,24 @@ namespace AlgoVenture.Features.Learning
             _height = _lastSize.y / scale;
             Center(_view.Stage, 0, 0, _width, _height);
             _view.Stage.localScale = Vector3.one * scale;
-            float button = portrait ? 43 : _height < 620 ? 44 : 50;
             float margin = portrait ? 12 : 28;
-            float top = portrait ? 11 : _height < 620 ? 6 : 16;
-            Box(RectOf(_back), margin, top, button, button);
-            Box(RectOf(_gear), _width - margin - button, top, button, button);
-            Box(RectOf(_restart), _width - margin - button * 2 - 10, top, button, button);
-            _restart.gameObject.SetActive(!_demo);
-            _title.fontSize = portrait ? (_demo ? 23 : 18) : _height < 620 ? 23 : 32;
-            Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button);
+            float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
             _narration.fontSize = NarrationSize(portrait, _height);
-            Box(_narration.rectTransform, margin, top + button + (portrait ? 24 : 21), _width - 2 * margin, 48);
+            Box(_narration.rectTransform, margin, header + (portrait ? 24 : 21), _width - 2 * margin, 48);
             _narration.gameObject.SetActive(_demo);
             _clock.gameObject.SetActive(!_demo);
             _clock.fontSize = portrait ? 13 : 16;
-            Box(_clock.rectTransform, 0, top + button + 32, _width, 30);
+            Box(_clock.rectTransform, 0, header + 32, _width, 30);
             _instruction.gameObject.SetActive(!_demo);
             _instruction.fontSize = InstructionSize(portrait);
-            Box(_instruction.rectTransform, margin, top + button + 62, _width - 2 * margin, 24);
+            Box(_instruction.rectTransform, margin, header + 62, _width - 2 * margin, 24);
             _clockSeconds = -1;
             RenderClock();
             for (int i = 0; i < _levelMarks.Length; i++)
-                Box(_levelMarks[i].rectTransform, _width / 2 - 74 + i * 52, top + button + 16, 44, 12);
+                Box(_levelMarks[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
             RenderLevelMarks();
 
-            LayoutBoard(portrait, top + button);
+            LayoutBoard(portrait, header);
             ShowSlotLabels(false);
             _footer.gameObject.SetActive(_demo);
             if (_demo) _view.LayoutDemoFooter(_footer, portrait, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
@@ -216,16 +209,13 @@ namespace AlgoVenture.Features.Learning
             float boardBottom = _height - 12;
             if (_demo)
             {
-                const float edge = 8, touch = 56;
-                Box(RectOf(_back), edge, edge, touch, touch);
-                Box(RectOf(_gear), _width - edge - touch, edge, touch, touch);
-                _restart.gameObject.SetActive(false);
-                _title.fontSize = 23;
-                Box(_title.rectTransform, 72, edge, _width - 144, touch);
+                const float edge = 8;
+                _view.LayoutLessonHeader(_title, _back, _restart, _gear);
                 _narration.fontSize = 16;
                 Box(_narration.rectTransform, edge, 68, _width - 2 * edge, 40);
                 boardTop = _touchShortDemo ? 162 : 240;
-                if (_touchShortDemo) LayoutTouchDemoFooter();
+                if (_touchShortDemo)
+                    _view.LayoutTouchDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
                 else _view.LayoutDemoFooter(_footer, _width < 480, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
                 boardBottom = -_footer.anchoredPosition.y - (_touchShortDemo ? (_height < 340 ? 5 : 34) : 78);
             }
@@ -254,21 +244,6 @@ namespace AlgoVenture.Features.Learning
             _flightStageHeight = 2 * Mathf.Min(middle, _height - middle);
             ShowSlotLabels(wrapped);
             ClearDrag();
-        }
-
-        private void LayoutTouchDemoFooter()
-        {
-            float width = Mathf.Min(_width - 16, 640);
-            Box(_footer, (_width - width) / 2, _height - 79, width, 71);
-            LayoutDemoSummary(_steps, _complexity, width, true, 17);
-            Box(RectOf(_previous), 0, 21, 48, 48);
-            Box(RectOf(_play), 56, 21, 114, 48);
-            Label(_play).fontSize = 16;
-            Box(RectOf(_next), 178, 21, 48, 48);
-            Box(_position.rectTransform, 234, 21, 56, 48);
-            Box(_track.rectTransform, 294, 39, width - 354, 12);
-            Box(RectOf(_speed), width - 48, 21, 48, 48);
-            Label(_speed).fontSize = 16;
         }
 
         private Vector2 SlotPosition(int slot) =>

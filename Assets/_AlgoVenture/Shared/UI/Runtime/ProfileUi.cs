@@ -33,17 +33,21 @@ namespace AlgoVenture.UI
 
         public static Image Surface(Transform parent, string name, Color color, bool circle = false, float radius = 14)
         {
-            var image = Rect(parent, name).gameObject.AddComponent<Image>();
+            var image = MobileUiImage.Add(Rect(parent, name).gameObject);
             image.sprite = circle ? Circle() : Rounded();
             image.type = circle ? Image.Type.Simple : Image.Type.Sliced;
             if (!circle) SetRadius(image, radius);
             image.color = color;
             image.raycastTarget = false;
+            if (image is MobileUiImage mobile) mobile.Surface(circle, radius);
             return image;
         }
 
-        public static void SetRadius(Image image, float radius) =>
+        public static void SetRadius(Image image, float radius)
+        {
             image.pixelsPerUnitMultiplier = SourceRadius / radius;
+            if (image is MobileUiImage mobile) mobile.Radius(radius);
+        }
 
         public static Image Outline(Transform parent, string name, Color fill, Color border, float inset,
             float radius = 14, bool circle = false, float highlight = 0)

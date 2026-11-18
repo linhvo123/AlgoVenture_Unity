@@ -219,7 +219,7 @@ namespace AlgoVenture.Features.WorldMap
                         }
                         arrayEntry = new Vector2(exitX - x, exitY - y);
                     }
-                    group.Layout(portrait,portrait?130:215,row,topicY+36-y,arrayEntry);
+                    group.Layout(portrait,portrait?130:215,row,topicY+36-y,arrayEntry,mobile: portrait && _mobileHeader > 0);
                 }
                 var label=topics[i].Find("Label").GetComponent<TMPro.TMP_Text>();
                 label.enableAutoSizing=true;

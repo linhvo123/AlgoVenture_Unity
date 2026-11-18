@@ -10,18 +10,18 @@ Sprite:
   m_Name: Map_Topic_Plate_Normal
   m_Rect:
     serializedVersion: 2
-    x: 32
-    y: 33
-    width: 320
-    height: 143
+    x: 96
+    y: 99
+    width: 960
+    height: 429
   m_Offset: {x: 0, y: 0}
   m_Border: {x: 0, y: 0, z: 0, w: 0}
-  m_PixelsToUnits: 100
+  m_PixelsToUnits: 300
   m_Pivot: {x: 0.5, y: 0.5}
   m_Extrude: 0
   m_PackingTag: 
   m_RenderDataKey:
-    00000000000000000000000000000000: 0
+    23e0b4d063a74a74c869a53ceae97204: 21300000
   m_AtlasTags: []
   m_SpriteAtlas: {fileID: 0}
   m_RD:
@@ -111,14 +111,14 @@ Sprite:
       fullWeights: []
     textureRect:
       serializedVersion: 2
-      x: 32
-      y: 33
-      width: 320
-      height: 143
+      x: 96
+      y: 99
+      width: 960
+      height: 429
     textureRectOffset: {x: 0, y: 0}
     atlasRectOffset: {x: -1, y: -1}
     settingsRaw: 3072
-    uvTransform: {x: 100, y: 192, z: 100, w: 104.5}
+    uvTransform: {x: 300, y: 576, z: 300, w: 313.5}
     downscaleMultiplier: 1
   m_AtlasRD:
     serializedVersion: 4
@@ -207,14 +207,14 @@ Sprite:
       fullWeights: []
     textureRect:
       serializedVersion: 2
-      x: 32
-      y: 33
-      width: 320
-      height: 143
+      x: 96
+      y: 99
+      width: 960
+      height: 429
     textureRectOffset: {x: 0, y: 0}
     atlasRectOffset: {x: -1, y: -1}
     settingsRaw: 3072
-    uvTransform: {x: 100, y: 192, z: 100, w: 104.5}
+    uvTransform: {x: 300, y: 576, z: 300, w: 313.5}
     downscaleMultiplier: 1
   m_PhysicsShape: []
   m_Bones: []

@@ -22,6 +22,10 @@ Sprite xuất từ CSS có thể có padding trong suốt để giữ bóng/focu
 
 Không chạy menu **Reapply prepared sprite settings** sau khi chủ động tùy chỉnh importer mà muốn giữ các thay đổi đó: menu này đặt lại preset của bộ nguồn. Setup **Create missing starter assets** giữ nguyên prefab/config đã có; thay đổi theme không tự ghi lại prefab đã tạo, hãy sửa prefab hoặc tạo tool áp theme có phạm vi rõ ràng.
 
+Trên mobile, Learning Map dùng `map-settings-gear-mobile.png` (96×96), xuất ở 4× từ `01_Map/07_Settings/SVG/Map_Icon_Settings_Gear.svg` trong bộ asset nguồn. Giữ đường dẫn và thiết lập import của sprite trong manifest WorldMap khi xuất lại. Đường nối của Map tính độ mềm mép theo pixel hiển thị. Hộp Cài đặt mobile dùng 9-slice trên sprite panel 2× để góc và bóng giữ cùng kích thước khi xoay màn hình.
+
+Icon nav mobile dùng nét mesh liên tục, đầu nét tròn và số đoạn đường cong theo kích thước pixel. `MobileUiMesh` đo phép chiếu cuối cùng để giữ mép chuyển alpha ở cùng độ rộng pixel khi đổi DPI hoặc xoay màn hình. `MobileUiImage` vẽ trực tiếp các surface của `ProfileUi`, nền nút và icon Back/Reload/Settings/Previous/Next/Play/Pause dùng chung trên mobile; vẫn giữ `Image`, tint, raycast và sprite trạng thái. Sprite ngoài nhóm này dùng cách vẽ `Image` sẵn có. PC luôn dùng renderer và asset cũ; không chỉnh importer của asset dùng chung để sửa riêng mobile. Kiểm tra ảnh chụp ở độ phân giải thiết bị trước khi đánh giá ảnh Simulator đang Fit to Screen.
+
 ## Font
 
 Shared/Fonts/Source giữ Nunito TTF và Shared/Fonts/TMP giữ hai TMP Font Asset Body/Heading. Font được warm từ nội dung UI tiếng Việt rồi dùng Dynamic để nạp thêm glyph khi cần. TextMeshPro Essential Resources nằm ở thư mục tiêu chuẩn `Assets/TextMesh Pro`; đây là dependency, không phải nơi đặt UI riêng của game. Giấy phép ở `Documentation/Licenses`.

@@ -321,7 +321,12 @@ namespace AlgoVenture.Features.WorldMap
 
             float density = _lastDpi > 0 ? _lastDpi / 160f : 1;
             float width = Mathf.Min((max.x - min.x) / density - 16, 560);
-            float height = Mathf.Min((max.y - min.y) / density - 18, 820);
+            const float bodyTop = 68, journeyTop = 153, journeyHeight = 250, collectionGap = 10;
+            float collectionTop = journeyTop + journeyHeight + collectionGap;
+            float collectionHeight = _badgeDetailCard.gameObject.activeSelf ? 188 : 136;
+            float contentHeight = _collection.gameObject.activeSelf ? collectionTop + collectionHeight : journeyTop + journeyHeight;
+            float bottomInset = string.IsNullOrEmpty(_notice.text) ? 12 : 46;
+            float height = Mathf.Min((max.y - min.y) / density - 18, bodyTop + contentHeight + bottomInset);
             var shadow = (RectTransform)_window.parent;
             shadow.anchorMin = shadow.anchorMax = shadow.pivot = Vector2.one / 2;
             shadow.sizeDelta = new Vector2(width, height);
@@ -329,33 +334,30 @@ namespace AlgoVenture.Features.WorldMap
             shadow.anchoredPosition = center - _host.rect.center;
             shadow.localScale = Vector3.one * (density / Mathf.Abs(_host.lossyScale.x));
 
-            const float inset = 8, top = 10, hit = 50, accountWidth = 154;
+            const float inset = 8, top = 10, hit = 50, gap = 6;
             float inner = width - 2 * inset;
-            bool wideHeader = width >= 456;
-            float accountX = width - inset - accountWidth;
+            float accountWidth = Mathf.Clamp(inner * .33f, 92, 154);
+            float settingsX = width - inset - hit;
+            float accountX = settingsX - gap - accountWidth;
             Box((RectTransform)_back.transform, inset, top, hit, hit);
-            Box((RectTransform)_settings.transform, wideHeader ? inset + hit + 6 : width - inset - hit, top, hit, hit);
-            float titleX = wideHeader ? inset + 2 * (hit + 6) : inset + hit + 6;
-            float titleEnd = wideHeader ? accountX - 5 : width - titleX;
-            Box(_title.rectTransform, titleX, top, titleEnd - titleX, hit);
-            _title.fontSize = wideHeader ? 17 : 19;
-            Box((RectTransform)_account.transform, accountX, wideHeader ? top : top + hit + 6, accountWidth, hit);
+            Box((RectTransform)_settings.transform, settingsX, top, hit, hit);
+            float titleX = inset + hit + gap;
+            Box(_title.rectTransform, titleX, top, Mathf.Max(0, accountX - gap - titleX), hit);
+            _title.fontSize = 17;
+            Box((RectTransform)_account.transform, accountX, top, accountWidth, hit);
             _account.GetComponentInChildren<TMP_Text>().fontSize = 14;
 
-            float bodyTop = wideHeader ? 68 : 124;
-            bool hasNotice = !string.IsNullOrEmpty(_notice.text);
-            float bodyHeight = Mathf.Max(24, height - bodyTop - (hasNotice ? 46 : 12));
+            float bodyHeight = Mathf.Max(24, height - bodyTop - bottomInset);
             Box(_viewport, inset, bodyTop, inner, bodyHeight);
             Box(_notice.rectTransform, inset, height - 44, inner, 36);
             _notice.fontSize = 13;
 
-            const float contentHeight = 666;
             float scrollPosition = _scroll.verticalNormalizedPosition;
             Box(_content, 0, 0, inner, contentHeight);
             _scroll.vertical = bodyHeight < contentHeight;
             LayoutIdentity(true, inner);
-            Box(_journey, 0, 185, inner, 250);
-            Box(_collection, 0, 446, inner, 220);
+            Box(_journey, 0, journeyTop, inner, journeyHeight);
+            Box(_collection, 0, collectionTop, inner, collectionHeight);
             LayoutProgress(true, inner);
             LayoutBadges(true, inner);
             if (!float.IsNaN(scrollPosition)) _scroll.verticalNormalizedPosition = Mathf.Clamp01(scrollPosition);
@@ -365,19 +367,21 @@ namespace AlgoVenture.Features.WorldMap
         private void LayoutIdentity(bool compact, float inner)
         {
             float width = compact ? inner : 280;
-            Box(_identity, 0, 0, width, compact ? 171 : 474);
-            Box(_avatarFrame, compact ? 12 : 45, compact ? 29 : 86, compact ? 104 : 190, compact ? 104 : 190);
+            Box(_identity, 0, 0, width, _mobileProfile ? 143 : compact ? 171 : 474);
+            float avatarSize = _mobileProfile ? 96 : compact ? 104 : 190;
+            Box(_avatarFrame, compact ? 12 : 45, _mobileProfile ? 17 : compact ? 29 : 86, avatarSize, avatarSize);
             float photoSize = _mobileProfile ? 48 : 42;
-            Box((RectTransform)_photo.transform, compact ? 78 : 193, compact ? 103 : 229, photoSize, photoSize);
+            Box((RectTransform)_photo.transform, _mobileProfile ? 69 : compact ? 78 : 193,
+                _mobileProfile ? 83 : compact ? 103 : 229, photoSize, photoSize);
             float x = compact ? 127 : 16;
             float available = width - x - 12;
             _name.fontSizeMax = compact ? 22 : 30;
             LayoutName();
-            float metricY = compact ? 66 : 366;
+            float metricY = _mobileProfile ? 52 : compact ? 66 : 366;
             Box(_medalCount.rectTransform, x, metricY, available / 2, 54);
             Box(_topicCount.rectTransform, x + available / 2, metricY, available / 2, 54);
             _medalCount.fontSize = _topicCount.fontSize = compact ? 10 : 12;
-            Box(_streak.rectTransform, x, compact ? 126 : 427, available, 30);
+            Box(_streak.rectTransform, x, _mobileProfile ? 105 : compact ? 126 : 427, available, 30);
             _streak.fontSize = compact ? 12 : 15;
         }
 
@@ -391,7 +395,7 @@ namespace AlgoVenture.Features.WorldMap
             if (width <= editSize + gap) return;
             float nameWidth = Mathf.Min(width - editSize - gap, _name.GetPreferredValues(_name.text).x + 6);
             float left = x + (width - nameWidth - editSize - gap) / 2;
-            float top = compact ? 13 : 304;
+            float top = _mobileProfile ? 3 : compact ? 13 : 304;
             Box(_name.rectTransform, left, top, nameWidth, 54);
             Box((RectTransform)_edit.transform, left + nameWidth + gap, top + (54 - editSize) / 2, editSize, editSize);
         }
@@ -487,8 +491,11 @@ namespace AlgoVenture.Features.WorldMap
             _next.GetComponentInChildren<TMP_Text>().text = topicComplete ? "Chơi lại" : finished > 0 ? "Chơi tiếp" : "Bắt đầu";
             _next.transform.Find("Fill").GetComponent<Image>().color = _nextLesson == null ? Lilac : Gold;
 
-            _collection.gameObject.SetActive(_services.Account?.FeatureEnabled("badges") != false);
-            _medalCount.gameObject.SetActive(_services.Account?.FeatureEnabled("badges") != false);
+            bool showBadges = _services.Account?.FeatureEnabled("badges") != false;
+            bool relayout = _collection.gameObject.activeSelf != showBadges ||
+                _badgeDetailCard.gameObject.activeSelf != (_selectedBadge >= 0);
+            _collection.gameObject.SetActive(showBadges);
+            _medalCount.gameObject.SetActive(showBadges);
             bool[] earned = { finished > 0, conquered > 0, profile.HasThreeDayStreak(), total > 0 && finished == total };
             _medalCount.text = $"<size=210%>{earned.Count(value => value)}</size>\nHuy chương đã nhận";
             _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
@@ -505,6 +512,7 @@ namespace AlgoVenture.Features.WorldMap
             _badgeDetailCard.gameObject.SetActive(_selectedBadge >= 0);
             if (_selectedBadge >= 0)
                 _badgeDetail.text = $"{BadgeDescriptions[_selectedBadge]}  <b>{(earned[_selectedBadge] ? "Đã nhận" : "Chưa mở khóa")}</b>";
+            if (relayout && _mobileProfile && isActiveAndEnabled) Layout();
             RefreshControls();
         }
 

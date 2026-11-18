@@ -22,7 +22,7 @@ namespace AlgoVenture.Features.Learning
 
         private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _trayLabel, _callout;
         private readonly TextMeshProUGUI _steps, _complexity, _position;
-        private readonly UnityEngine.UI.Button _back, _gear, _mainAction, _remove, _previous, _play, _next, _speed;
+        private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _remove, _previous, _play, _next, _speed;
         private readonly UnityEngine.UI.Image _rail, _tubeFill, _tubeLeft, _tubeRight, _tubeBase, _tubeLipLeft, _tubeLipRight;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
         private readonly UnityEngine.UI.Image _demoHand, _demoRipple;
@@ -59,8 +59,9 @@ namespace AlgoVenture.Features.Learning
             string name = OperationName(lesson);
             _title = _ui.Text(stage, "Lesson title", topic + " · " + name, 28, true);
             _title.textWrappingMode = TextWrappingModes.NoWrap;
-            _back = _ui.Action(stage, "Back to map", null, "icon-back", back);
-            _gear = _ui.Action(stage, "Settings", null, "icon-settings", () => ShowSettings(true));
+            _back = _ui.HeaderButton("Back to map", "icon-back", back);
+            _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
+            _restart = _ui.HeaderButton("Restart round", "icon-replay", retry);
             _notice = _ui.Text(stage, "Lesson instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 16);
@@ -191,26 +192,9 @@ namespace AlgoVenture.Features.Learning
             float boardBottom = _height - 22;
             if (demo)
             {
-                float margin = (_width - Mathf.Min(_width, 1440)) / 2 + (narrow ? 12 : 28);
-                float buttonWidth = compactHeader ? 44 : 50;
-                float buttonHeight = compactHeader ? 46 : 50;
-                float headerY = shortScreen ? 6 : narrow ? 11 : 16;
-                Box(RectOf(_back), margin, headerY, buttonWidth, buttonHeight);
-                Box(RectOf(_gear), _width - margin - buttonWidth, headerY, buttonWidth, buttonHeight);
-                float titleInset = margin + buttonWidth + 6;
-                float titleWidth = _width - 2 * titleInset;
-                _title.fontSize = compactHeader ? 23 : 32;
-                _title.fontSize *= Mathf.Min(1, titleWidth / Mathf.Max(1, _title.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(_title.text)).x));
-                Box(_title.rectTransform, titleInset, headerY, titleWidth, buttonHeight);
-                if (touch)
-                {
-                    headerY = 8;
-                    buttonHeight = 56;
-                    _ui.LayoutWebDemoHeader(_title, _back, null, _gear, touchControls: true);
-                }
+                float noticeY = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 _notice.fontSize = compact ? 14 : 16;
                 float noticeWidth = Mathf.Min(_width - 24, 680);
-                float noticeY = headerY + buttonHeight;
                 float noticeHeight = _width <= 440 ? 58 : 44;
                 Box(_notice.rectTransform, (_width - noticeWidth) / 2, noticeY, noticeWidth, noticeHeight);
                 boardTop = noticeY + noticeHeight + 2;
@@ -224,7 +208,7 @@ namespace AlgoVenture.Features.Learning
             else
             {
                 HideDemoHand();
-                boardTop = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, null, _gear,
+                boardTop = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
                     _levelMarks, _clock, _notice, touchControls: true).InstructionBottom + 2;
                 if (touch) boardBottom -= 48;
             }
@@ -319,15 +303,31 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutActions(float center, float y, float singleWidth, float pairWidth, float height, bool compact)
         {
+            bool mobileDemo = UnityEngine.Device.Application.isMobilePlatform && _footer.gameObject.activeSelf;
+            if (mobileDemo) height = Mathf.Max(48, height);
             float gap = 12 * _boardScale;
             float availableWidth = 2 * (Mathf.Min(center, _width - center) - 8);
             float totalWidth = Mathf.Min(_remove ? pairWidth : singleWidth, availableWidth);
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
             Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
             Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * _boardScale;
+            if (mobileDemo)
+            {
+                Label(_mainAction).enableAutoSizing = true;
+                Label(_mainAction).fontSizeMin = 12;
+                Label(_mainAction).fontSizeMax = 17;
+                Label(_mainAction).textWrappingMode = TextWrappingModes.NoWrap;
+            }
             if (!_remove) return;
             Box(RectOf(_remove), center + gap / 2, y, width, height);
             Label(_remove).fontSize = Label(_mainAction).fontSize;
+            if (mobileDemo)
+            {
+                Label(_remove).enableAutoSizing = true;
+                Label(_remove).fontSizeMin = 12;
+                Label(_remove).fontSizeMax = 17;
+                Label(_remove).textWrappingMode = TextWrappingModes.NoWrap;
+            }
         }
 
         internal void RenderBoard(CollectionExercise state, int[] deck, bool enabled, CollectionOperation? action)
@@ -446,6 +446,9 @@ namespace AlgoVenture.Features.Learning
         {
             Vector2 target = ActionPoint(action);
             float room = -_footer.anchoredPosition.y - target.y - 3;
+            if (_queue && _remove && _height < 450 && UnityEngine.Device.Application.isMobilePlatform &&
+                ActionControl(action) != _remove)
+                room = Mathf.Min(room, -RectOf(_remove).anchoredPosition.y - target.y - 3);
             float height = Mathf.Min(_width <= 650 || _height <= 500 ? 52 : 65, room / .93f);
             var restOffset = new Vector2(18, Mathf.Clamp(room - height * .93f, 0, 22));
             Vector2 tip = tapTime < 0

@@ -27,6 +27,8 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_Text _notificationBadgeText, _bottomNoticeText;
         private Rect _bottomArea;
         private float _bottomScale, _bottomReservedPixels, _bottomNoticeUntil;
+        private float _bottomHostScale;
+        private Rect _bottomHostRect;
         private int _shownNotificationCount = -1;
 
         private MapTab SelectedTab => _nextActions ? MapTab.Notifications : _sandbox ? MapTab.Sandbox :
@@ -63,10 +65,10 @@ namespace AlgoVenture.Features.WorldMap
                 var selected = Outline(hit.transform, "Selected tab", Gold, Ink, 2, radius: 13, highlight: 2);
                 Depth(selected, new Color32(76, 46, 110, 255), 3);
                 var icon = ClassroomGlyph.Add(hit.transform, symbols[i], Gold);
-                var label = Text(hit.transform, HeadingFont, titles[i], 12);
+                var label = Text(hit.transform, HeadingFont, titles[i], 14);
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 9;
-                label.fontSizeMax = 12;
+                label.fontSizeMax = 14;
                 label.textWrappingMode = TextWrappingModes.NoWrap;
                 var lockIcon = ClassroomGlyph.Add(hit.transform, ClassroomSymbol.Lock, Lilac);
                 _bottomTabs[i] = new BottomTab
@@ -108,10 +110,15 @@ namespace AlgoVenture.Features.WorldMap
 
             var area = new Rect(min, max - min);
             float scale = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
-            if (_bottomArea != area || _bottomScale != scale)
+            // CanvasScaler can settle a frame after the device/safe area changes.
+            // The same screen bounds can then have different local coordinates.
+            float hostScale = Mathf.Abs(host.lossyScale.x);
+            if (_bottomArea != area || _bottomScale != scale || _bottomHostScale != hostScale || _bottomHostRect != host.rect)
             {
                 _bottomArea = area;
                 _bottomScale = scale;
+                _bottomHostScale = hostScale;
+                _bottomHostRect = host.rect;
                 LayoutBottomNavigation(host, hostMin, hostMax, area, scale);
             }
             bool visible = !_sandbox && (journeyLayout.stage.gameObject.activeSelf || SelectedTab != MapTab.Map) &&
@@ -167,7 +174,7 @@ namespace AlgoVenture.Features.WorldMap
                 MapBranchView.Box(tab.Selected.rectTransform, 2, 0, column - 4, height + rise - 2);
                 float icon = landscape ? 23 : 27;
                 MapBranchView.Box(tab.Icon, (column - icon) / 2, landscape ? 10 : 13, icon, icon);
-                MapBranchView.Box(tab.Label.rectTransform, 2, height - 17, column - 4, 18);
+                MapBranchView.Box(tab.Label.rectTransform, 2, height - 18, column - 4, 20);
                 MapBranchView.Box(tab.Lock, column - 16, 11, 12, 12);
             }
             MapBranchView.Box(_notificationBadge.rectTransform, column / 2 + 9, 5, 17, 17);

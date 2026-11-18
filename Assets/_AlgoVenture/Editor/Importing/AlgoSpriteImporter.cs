@@ -19,6 +19,7 @@ namespace AlgoVenture.Editor
         public string assetPath;
         public float[] borderPixels;
         public float exportScale;
+        public float pixelsPerUnit;
         public string imageType;
     }
 
@@ -52,7 +53,7 @@ namespace AlgoVenture.Editor
             var importer = (TextureImporter)assetImporter;
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
-            importer.spritePixelsPerUnit = 100;
+            importer.spritePixelsPerUnit = record.pixelsPerUnit > 0 ? record.pixelsPerUnit : 100;
             importer.mipmapEnabled = false;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;

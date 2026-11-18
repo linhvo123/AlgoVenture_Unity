@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AlgoVenture.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,6 +17,7 @@ namespace AlgoVenture.Features.Learning
         };
 
         private readonly List<(Vector2[] Points, bool Highlight, bool Arrow)> _paths = new();
+        private readonly List<Vector2> _strokePoints = new();
         internal Color32 StrokeColor = IdleCable;
         internal Color32 HighlightColor = new Color32(79, 206, 147, 255);
         internal float CableScale = 1;
@@ -55,16 +57,29 @@ namespace AlgoVenture.Features.Learning
         {
             mesh.Clear();
             Vector2 origin = new Vector2(rectTransform.rect.xMin, rectTransform.rect.yMax);
+            float feather = UnityEngine.Device.Application.isMobilePlatform ? .65f * MobileUiMesh.PixelSize(rectTransform, canvas) : 0;
             foreach (var path in _paths)
             {
                 var points = path.Points;
                 var ink = path.Highlight ? HighlightColor : StrokeColor;
                 if (CableStyle)
                 {
-                    DrawCable(mesh, origin, points, ink, path.Arrow, CableScale);
+                    DrawCable(mesh, origin, points, ink, path.Arrow, CableScale, feather);
                     continue;
                 }
                 const float halfWidth = 1.25f;
+                if (feather > 0)
+                {
+                    _strokePoints.Clear();
+                    foreach (Vector2 point in points)
+                    {
+                        Vector2 next = origin + new Vector2(point.x, -point.y);
+                        if (_strokePoints.Count == 0 || (next - _strokePoints[^1]).sqrMagnitude >= .04f)
+                            _strokePoints.Add(next);
+                    }
+                    MobileUiMesh.Stroke(mesh, _strokePoints, 2 * halfWidth, ink, feather);
+                    continue;
+                }
                 for (int i = 1; i < points.Length; i++)
                 {
                     Vector2 start = origin + new Vector2(points[i - 1].x, -points[i - 1].y);
@@ -84,7 +99,8 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private static void DrawCable(VertexHelper mesh, Vector2 origin, Vector2[] points, Color32 fill, bool arrow, float scale)
+        private static void DrawCable(VertexHelper mesh, Vector2 origin, Vector2[] points, Color32 fill, bool arrow, float scale,
+            float pixelFeather)
         {
             float shaftHalf = 6 * scale;
             var path = new List<(Vector2 Point, float Half)>(points.Length + CableHead.Length);
@@ -135,7 +151,7 @@ namespace AlgoVenture.Features.Learning
             var border = new Color32(54, 34, 82, 255);
             Color32 light = Color32.Lerp(fill, new Color32(255, 244, 255, 255), .43f);
             Color32 shade = Color32.Lerp(fill, border, .23f);
-            float feather = 1.35f * scale;
+            float feather = pixelFeather > 0 ? pixelFeather : 1.35f * scale;
             AddRibbon(mesh, path, 0, feather, new Vector2(0, -2.8f * scale), shadow, shadow);
             AddRibbon(mesh, path, 0, feather, Vector2.zero, border, border);
             AddRibbon(mesh, path, 2.15f * scale, feather, Vector2.zero, shade, light);

@@ -86,6 +86,14 @@ namespace AlgoVenture.Features.Learning
             return values;
         }
 
+        private void Restart()
+        {
+            if (!_demo) { StartChallenge(_level); return; }
+            _playing = _pauseMotion = false;
+            _audio.Stop();
+            ShowFrame(0);
+        }
+
         private void StartChallenge(int level) =>
             _challenge.Start(this, _account, "merge", level, RandomInput, BeginChallenge);
 

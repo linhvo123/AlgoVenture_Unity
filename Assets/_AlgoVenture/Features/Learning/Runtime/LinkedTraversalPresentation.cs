@@ -61,9 +61,9 @@ namespace AlgoVenture.Features.Learning
             _title = Text(stage, "Tiêu đề", TitleFor(_lessonId), 28, true);
             _title.fontStyle = FontStyles.Bold;
             _title.characterSpacing = -7;
-            _back = _ui.Action(stage, "Quay lại", null, "icon-back", back);
-            _replay = _ui.Action(stage, "Chơi lại chặng", null, "icon-replay", Replay);
-            _gear = _ui.Action(stage, "Cài đặt", null, "icon-settings", () => Settings(true));
+            _back = _ui.HeaderButton("Quay lại", "icon-back", back);
+            _replay = _ui.HeaderButton("Chơi lại chặng", "icon-replay", Replay);
+            _gear = _ui.HeaderButton("Cài đặt", "icon-settings", () => Settings(true));
             _levelOn = Resources.Load<Sprite>("Search/level-on");
             _levelOff = Resources.Load<Sprite>("Search/level-off");
             for (int i = 0; i < _levels.Length; i++) _levels[i] = ImageAt(stage, $"Chặng {i + 1}", _levelOff);
@@ -178,19 +178,7 @@ namespace AlgoVenture.Features.Learning
             _ui.Stage.localScale = Vector3.one * scale;
 
             float margin = _portrait ? 12 : 24;
-            float top = 12;
-            float iconSize = _portrait ? 44 : 50;
-            float gap = _portrait ? 8 : 12;
-            Box(RectOf(_back), margin, top, iconSize, iconSize);
-            Box(RectOf(_gear), _width - margin - iconSize, top, iconSize, iconSize);
-            Box(RectOf(_replay), _width - margin - iconSize * 2 - gap, top, iconSize, iconSize);
-            float glyphSize = _portrait ? 24 : 27;
-            Center((RectTransform)_back.transform.Find("Icon"), 0, 2, glyphSize, glyphSize);
-            Center((RectTransform)_gear.transform.Find("Icon"), 0, 2, glyphSize, glyphSize);
-            Center((RectTransform)_replay.transform.Find("Icon"), 0, 2, glyphSize, glyphSize);
-            float titleLeft = margin + iconSize + gap;
-            _title.fontSize = _portrait ? 17.5f : 28;
-            Box(_title.rectTransform, titleLeft, top - 1, _width - titleLeft * 2 - iconSize - gap, iconSize + 2);
+            if (!touch || _demo) _ui.LayoutLessonHeader(_title, _back, _replay, _gear);
             float levelTop = _portrait ? 73 : 81;
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             _clock.fontSize = _portrait ? 13 : 15;
@@ -205,7 +193,6 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_demo)
                 {
-                    _ui.LayoutWebDemoHeader(_title, _back, _replay, _gear, touchControls: true);
                     _ui.LayoutTouchDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
                 }
                 else touchHeader = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
@@ -256,7 +243,6 @@ namespace AlgoVenture.Features.Learning
         {
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
-            _replay.gameObject.SetActive(!_demo);
             _caption.color = Ink;
             _caption.text = _demo ? Frame.Note : IsSearch
                 ? "Duyệt từ HEAD rồi nhấn lại nút chứa số đã ghi nhớ."

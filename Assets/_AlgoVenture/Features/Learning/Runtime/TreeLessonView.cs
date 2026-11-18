@@ -112,9 +112,9 @@ namespace AlgoVenture.Features.Learning
             var stage = _ui.Stage;
             _stageInput = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", "", 32, true);
-            _back = _ui.Action(stage, "Back to map", null, "icon-back", back);
-            _gear = _ui.Action(stage, "Settings", null, "icon-settings", () => Settings(true));
-            _restart = _ui.Action(stage, "Restart round", null, "icon-replay", _lesson.Restart);
+            _back = _ui.HeaderButton("Back to map", "icon-back", back);
+            _gear = _ui.HeaderButton("Settings", "icon-settings", () => Settings(true));
+            _restart = _ui.HeaderButton("Restart round", "icon-replay", _lesson.Restart);
             _notice = _ui.Text(stage, "Tree instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 15);
@@ -230,7 +230,7 @@ namespace AlgoVenture.Features.Learning
 
             if (demo)
             {
-                _headerBottom = _ui.LayoutWebDemoHeader(_title, _back, _restart, _gear, touchControls: true);
+                _headerBottom = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 float captionWidth = Mathf.Min(_width - 26, 1020);
                 float captionY = _headerBottom + 4;
                 float captionHeight = _shortScreen ? 32 : 46;
@@ -352,18 +352,20 @@ namespace AlgoVenture.Features.Learning
                 round.Pending.Select(slot => round.Nodes[slot]), _railY - _railStep, traversal);
             DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output, _railY, traversal);
             DrawTeachingGuide(round);
-            if (_insertDock != null) _insertDock.gameObject.SetActive(InsertionDemo && round.Supply.Count > 0);
+            bool mobileInsertion = InsertionDemo && UnityEngine.Device.Application.isMobilePlatform;
+            if (_insertDock != null) _insertDock.gameObject.SetActive(InsertionDemo && round.Supply.Count > 0 && !mobileInsertion);
             if (InsertionDemo)
             {
                 float size = Mathf.Min(_nodeSize * .9f, SideInsertionSupply ? _insertDockBounds.height - 38 : 46);
                 Vector2 point = _insertDockBounds.center;
-                point += SideInsertionSupply ? new Vector2(0, 12) : new Vector2(36, 0);
+                if (!mobileInsertion) point += SideInsertionSupply ? new Vector2(0, 12) : new Vector2(36, 0);
                 supply = (round.Supply.Count > 0, false, 1, size, size, 0, point.x, point.y, _boardBottom);
             }
             DrawSupply(round, selectedItem, interactive, _lesson.IsBasics && removable, supply);
             _tray.gameObject.SetActive(showBin);
             _tray.interactable = interactive && removable;
             _tray.image.color = deletion && removable ? new Color32(255, 247, 205, 255) : Color.white;
+            if (_demo && UnityEngine.Device.Application.isMobilePlatform) bin = Mathf.Max(bin, 48);
             At(RectOf(_tray), binPoint, bin, bin);
         }
 

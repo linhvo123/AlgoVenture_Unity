@@ -38,9 +38,9 @@ namespace AlgoVenture.Features.Learning
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _title = _view.Text(stage, "Title", "Insertion Sort", 32, true);
             _title.color = Color.black;
-            _back = _view.Action(stage, "Back to map", null, "icon-back", back);
-            _restart = _view.Action(stage, "Replay challenge", null, "icon-replay", () => StartChallenge(_level));
-            _gear = _view.Action(stage, "Settings", null, "icon-settings", ShowSettings);
+            _back = _view.HeaderButton("Back to map", "icon-back", back);
+            _restart = _view.HeaderButton("Restart lesson", "icon-replay", Restart);
+            _gear = _view.HeaderButton("Settings", "icon-settings", ShowSettings);
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
@@ -158,15 +158,8 @@ namespace AlgoVenture.Features.Learning
             _height = _lastSize.y / scale;
             Center(_view.Stage, 0, 0, _width, _height);
             _view.Stage.localScale = Vector3.one * scale;
-            float button = compact ? 43 : _height < 620 ? 44 : 50;
             float margin = compact ? 12 : 28;
-            float top = compact ? 11 : _height < 620 ? 6 : 16;
-            float header = top + button;
-            Box(RectOf(_back), margin, top, button, button);
-            Box(RectOf(_gear), _width - margin - button, top, button, button);
-            Box(RectOf(_restart), _width - margin - button * 2 - 10, top, button, button);
-            _title.fontSize = compact ? (_demo ? 23 : 18) : _height < 620 ? 23 : 32;
-            Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button);
+            float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
             _narration.fontSize = NarrationSize(compact, _height);
             Box(_narration.rectTransform, margin, header + 18, _width - 2 * margin, 48);
             _clock.fontSize = compact ? 13 : 16;
@@ -176,13 +169,14 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + 52 * i, header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
-            _restart.gameObject.SetActive(!_demo);
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
             RenderLevels();
             _lastSecond = -1;
             RenderClock();
+            if (_demo)
+                _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
 
             float gap = compact ? 6 : 18;
             _tile = Mathf.Min(_demo ? 156 : 142, (_width - 2 * margin - (_state.Items.Count - 1) * gap) / _state.Items.Count);
@@ -193,6 +187,7 @@ namespace AlgoVenture.Features.Learning
             float boardHeight = _row + _tileHeight;
             float ceiling = header + (_demo ? 75 : 108);
             float floor = _height - (_demo ? DemoFooterInset + 15 : 110);
+            if (_demo && DeviceApplication.isMobilePlatform) floor = Mathf.Min(floor, -_footer.anchoredPosition.y - 12);
             float boardScale = Mathf.Min(1, (floor - ceiling) / boardHeight);
             float boardTop = ceiling + (floor - ceiling - boardHeight * boardScale) / 2;
             Box(_board, (_width - _boardWidth * boardScale) / 2, boardTop, _boardWidth, boardHeight);
@@ -201,7 +196,6 @@ namespace AlgoVenture.Features.Learning
             ClearDrag();
             if (_demo)
             {
-                _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
                 RenderGuide();
                 RenderDemoControls();
             }

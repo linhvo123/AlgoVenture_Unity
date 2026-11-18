@@ -67,7 +67,7 @@ namespace AlgoVenture.Features.Learning
             if (!plaque) image.color = Color.clear;
             var target = new Target { Concept = concept, Index = index, Button = button };
             target.Label = plaque ? Label(button) : null;
-            if (concept is LinkedConcept.Head or LinkedConcept.Tail or LinkedConcept.Null)
+            if (concept is LinkedConcept.Node or LinkedConcept.Head or LinkedConcept.Tail or LinkedConcept.Null)
             {
                 target.Label.textWrappingMode = TextWrappingModes.NoWrap;
                 target.Label.enableAutoSizing = true;
@@ -89,9 +89,9 @@ namespace AlgoVenture.Features.Learning
             _tag = SpriteFor("concept-tag");
             _levelOn = Resources.Load<Sprite>("Search/level-on");
             _levelOff = Resources.Load<Sprite>("Search/level-off");
-            _back = _ui.Action(stage, "Về bản đồ", null, "icon-back", back);
-            _replay = _ui.Action(stage, "Chơi lại", null, "icon-replay", () => Begin(_round.Stage, _demo));
-            _gear = _ui.Action(stage, "Cài đặt", null, "icon-settings", () => Settings(true));
+            _back = _ui.HeaderButton("Về bản đồ", "icon-back", back);
+            _replay = _ui.HeaderButton("Chơi lại", "icon-replay", () => Begin(_round.Stage, _demo));
+            _gear = _ui.HeaderButton("Cài đặt", "icon-settings", () => Settings(true));
             _title = _ui.Text(stage, "Title", "Linked List Construction", 32, true);
             _clock = _ui.Text(stage, "Thời gian còn lại", "", 16);
             _caption = _ui.Text(stage, "Hướng dẫn", "", 19);
@@ -175,14 +175,7 @@ namespace AlgoVenture.Features.Learning
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
-            float margin = _portrait ? 12 : 28;
-            float top = _portrait ? 11 : 16;
-            float button = _portrait ? 43 : 50;
-            Box(RectOf(_back), margin, top, button, button);
-            Box(RectOf(_gear), _width - margin - button, top, button, button);
-            Box(RectOf(_replay), _width - margin - button * 2 - 7, top, button, button);
-            _title.fontSize = _portrait ? 16 : 32;
-            Box(_title.rectTransform, _portrait ? 61 : 130, top, _portrait ? 220 : _width - 260, button);
+            if (!touch || _demo) _ui.LayoutLessonHeader(_title, _back, _replay, _gear);
             float levelTop = _portrait ? 73 : 87;
             for (int i = 0; i < 3; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             Box(_clock.rectTransform, 0, levelTop + 13, _width, 27);
@@ -197,7 +190,6 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_demo)
                 {
-                    _ui.LayoutWebDemoHeader(_title, _back, _replay, _gear, touchControls: true);
                     _ui.LayoutTouchDemoFooter(_footer, null, null, _position, _track, _prev, _play, _next, _speedButton);
                 }
                 else

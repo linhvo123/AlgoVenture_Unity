@@ -73,9 +73,9 @@ namespace AlgoVenture.Features.Learning
             _levelOn = ArtSprite("level-on");
             _levelOff = ArtSprite("level-off");
             _title = Text(stage, "Title", title, 32, true);
-            _mapBack = _view.Action(stage, "Về bản đồ", null, "icon-back", _back);
-            _gear = _view.Action(stage, "Cài đặt", null, "icon-settings", ToggleSettings);
-            _restart = _view.Action(stage, "Chơi lại", null, "icon-replay", () => StartChallenge(_level));
+            _mapBack = _view.HeaderButton("Về bản đồ", "icon-back", _back);
+            _gear = _view.HeaderButton("Cài đặt", "icon-settings", ToggleSettings);
+            _restart = _view.HeaderButton("Chơi lại", "icon-replay", Restart);
             _clock = Text(stage, "Thời gian còn lại");
             _objective = Text(stage, "Mục tiêu", "Hai vị trí giữa: chọn trái hoặc phải.");
             _narration = Text(stage, "Lời dẫn", size: 20);
@@ -186,22 +186,18 @@ namespace AlgoVenture.Features.Learning
             Center(_view.Stage, 0, 0, _width, _height);
             _view.Stage.localScale = Vector3.one * scale;
 
-            float top = _compact ? 11 : 16;
             float margin = _compact ? 12 : 28;
-            float size = _compact ? 44 : 50;
-            Box(RectOf(_mapBack), margin, top, size, size);
-            Box(RectOf(_gear), _width - margin - size, top, size, size);
-            Box(RectOf(_restart), _width - margin - size * 2 - 10, top, size, size);
-            _title.fontSize = _compact ? (_demo ? 23 : 16) : 32;
-            float titleInset = _compact && !_demo ? 56 : 72;
-            Box(_title.rectTransform, titleInset, top, _width - titleInset * 2, size);
-            if (_compact && !_demo) _title.rectTransform.anchoredPosition -= new Vector2(25, 0);
+            float header = _view.LayoutLessonHeader(_title, _mapBack, _restart, _gear);
             float levelsTop = _compact ? 73 : 87;
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelsTop, 44, 12);
             Box(_clock.rectTransform, 0, levelsTop + 14, _width, 28);
             Box(_objective.rectTransform, 12, levelsTop + 42, _width - 24, 23);
             Box(_narration.rectTransform, margin, _compact ? 89 : 87, _width - 2 * margin, _compact ? 55 : 66);
             _narration.fontSize = _compact ? 15 : 20;
+            if (_demo && UnityEngine.Device.Application.isMobilePlatform)
+            {
+                Box(_narration.rectTransform, margin, header + 4, _width - 2 * margin, _compact ? 55 : 66);
+            }
             LayoutCards();
             LayoutFooter();
             _result.Layout();
@@ -250,6 +246,12 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutFooter()
         {
+            if (_demo && UnityEngine.Device.Application.isMobilePlatform)
+            {
+                _view.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track,
+                    _previous, _play, _next, _speedButton);
+                return;
+            }
             float width = Mathf.Min(500, _width - 32);
             float top = _height - (_compact ? 131 : 138);
             Box(_footer, (_width - width) / 2, top, width, 130);
@@ -266,7 +268,6 @@ namespace AlgoVenture.Features.Learning
 
         private void Render()
         {
-            _restart.gameObject.SetActive(!_demo);
             _restart.interactable = (!_round.Finished || _resultShown);
             _clock.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);

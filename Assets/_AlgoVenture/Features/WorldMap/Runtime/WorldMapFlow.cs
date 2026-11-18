@@ -57,7 +57,8 @@ namespace AlgoVenture.Features.WorldMap
         private Rect _mobileMapArea;
         private Vector2 _mobileMapParentSize;
         private float _mobileMapScale;
-        private RectTransform _mapSettingsGear;
+        private Image _mapSettingsGear;
+        private Sprite _desktopSettingsGearSprite;
         private Vector2 _desktopSettingsGearPosition;
         private int _notificationCount;
 
@@ -78,8 +79,12 @@ namespace AlgoVenture.Features.WorldMap
             if (lessonPopup) { lessonPopup.Requested += StartLesson; lessonPopup.Hide(); }
             if (settingsButton)
             {
-                _mapSettingsGear = settingsButton.transform.Find("Gear") as RectTransform;
-                if (_mapSettingsGear) _desktopSettingsGearPosition = _mapSettingsGear.anchoredPosition;
+                _mapSettingsGear = settingsButton.transform.Find("Gear")?.GetComponent<Image>();
+                if (_mapSettingsGear)
+                {
+                    _desktopSettingsGearSprite = _mapSettingsGear.sprite;
+                    _desktopSettingsGearPosition = _mapSettingsGear.rectTransform.anchoredPosition;
+                }
                 _mapSettings = GameSettingsDialog.Create((RectTransform)transform, _services, HeadingFont, profile.font);
                 settingsButton.onClick.AddListener(() => { if (lessonPopup) lessonPopup.Hide(); _mapSettings.Show(); });
             }
@@ -192,7 +197,11 @@ namespace AlgoVenture.Features.WorldMap
                 if (_mobileMap)
                 {
                     _mobileMap = false;
-                    if (_mapSettingsGear) _mapSettingsGear.anchoredPosition = _desktopSettingsGearPosition;
+                    if (_mapSettingsGear)
+                    {
+                        _mapSettingsGear.sprite = _desktopSettingsGearSprite;
+                        _mapSettingsGear.rectTransform.anchoredPosition = _desktopSettingsGearPosition;
+                    }
                     journeyLayout.SetMobileHeader(0);
                     _sandboxStage.enabled = true;
                     RefreshHeaderActionVisibility();
@@ -216,6 +225,11 @@ namespace AlgoVenture.Features.WorldMap
             if (_mobileMap && area == _mobileMapArea && parent.rect.size == _mobileMapParentSize &&
                 pixelsPerUnit == _mobileMapScale) return;
 
+            if (!_mobileMap && _mapSettingsGear)
+            {
+                var mobileGear = Resources.Load<Sprite>("map-settings-gear-mobile");
+                if (mobileGear) _mapSettingsGear.sprite = mobileGear;
+            }
             _mobileMap = true;
             _mobileMapArea = area;
             _mobileMapParentSize = parent.rect.size;
@@ -243,8 +257,9 @@ namespace AlgoVenture.Features.WorldMap
             MapBranchView.Box((RectTransform)settingsButton.transform, headerWidth - margin - touch, margin, touch, touch);
             if (_mapSettingsGear)
             {
-                Vector2 inset = (Vector2.one * touch - _mapSettingsGear.rect.size) / 2;
-                _mapSettingsGear.anchoredPosition = new Vector2(inset.x, -inset.y);
+                RectTransform gear = _mapSettingsGear.rectTransform;
+                Vector2 inset = (Vector2.one * touch - gear.rect.size) / 2;
+                gear.anchoredPosition = new Vector2(inset.x, -inset.y);
             }
             float titleX = margin + touch + gap;
             MapBranchView.Box((RectTransform)header.Find("Title"), titleX, margin, titleRight - titleX, touch);

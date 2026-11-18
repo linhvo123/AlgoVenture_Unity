@@ -49,9 +49,9 @@ namespace AlgoVenture.Features.Learning
             var stage = _view.Stage;
             _title = _view.Text(stage, "Title", "Merge Sort", 32, true);
             _title.color = Color.black;
-            _back = _view.Action(stage, "Back to map", null, "icon-back", back);
-            _restart = _view.Action(stage, "Replay challenge", null, "icon-replay", () => StartChallenge(_level));
-            _gear = _view.Action(stage, "Settings", null, "icon-settings", ShowSettings);
+            _back = _view.HeaderButton("Back to map", "icon-back", back);
+            _restart = _view.HeaderButton("Restart lesson", "icon-replay", Restart);
+            _gear = _view.HeaderButton("Settings", "icon-settings", ShowSettings);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", "", 16);
             _narration = _view.Text(stage, "Narration", "", 21);
@@ -199,15 +199,8 @@ namespace AlgoVenture.Features.Learning
             _height = _lastSize.y / scale;
             Center(_view.Stage, 0, 0, _width, _height);
             _view.Stage.localScale = Vector3.one * scale;
-            float button = _compact ? 43 : _height < 620 ? 44 : 50;
             float margin = _compact ? 12 : 28;
-            float top = _compact ? 11 : _height < 620 ? 6 : 16;
-            float header = top + button;
-            Box(RectOf(_back), margin, top, button, button);
-            Box(RectOf(_gear), _width - margin - button, top, button, button);
-            Box(RectOf(_restart), _width - margin - button * 2 - 10, top, button, button);
-            _title.fontSize = _compact ? (_demo ? 23 : 18) : _height < 620 ? 23 : 32;
-            Box(_title.rectTransform, margin + button * 2, top, _width - 2 * (margin + button * 2), button);
+            float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
             _narration.fontSize = NarrationSize(_compact, _height);
             Box(_narration.rectTransform, margin, header + 17, _width - 2 * margin, 48);
             _clock.fontSize = _compact ? 13 : 16;
@@ -218,19 +211,23 @@ namespace AlgoVenture.Features.Learning
                 Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
             _footer.gameObject.SetActive(_demo);
-            _restart.gameObject.SetActive(!_demo);
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
             _challengeLayer.gameObject.SetActive(!_demo);
             _boardTop = header + (_demo ? 78 : 111);
             _boardBottom = _height - (_demo ? DemoFooterInset + 15 : 58);
+            if (_demo)
+            {
+                _view.LayoutDemoFooter(_footer, _compact, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                    _boardBottom = Mathf.Min(_boardBottom, -_footer.anchoredPosition.y - 12);
+            }
             RenderLevels();
             _clockSeconds = -1;
             RenderClock();
             ClearDrag();
             CommitPendingSplit();
             _rebuildAfterLanding = false;
-            if (_demo) _view.LayoutDemoFooter(_footer, _compact, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
             RebuildBoard(false);
             _result.Layout();
         }

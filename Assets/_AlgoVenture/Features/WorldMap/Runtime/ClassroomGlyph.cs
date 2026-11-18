@@ -30,11 +30,18 @@ namespace AlgoVenture.Features.WorldMap
             var rect = GetPixelAdjustedRect();
             float unit = Mathf.Min(rect.width, rect.height) / 24f;
             if (unit <= 0) return;
+            bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+            float feather = mobile ? .65f * AlgoVenture.UI.MobileUiMesh.PixelSize(rectTransform, canvas) : 0;
             Vector2 Point(float x, float y) => rect.center + new Vector2(x - 12, 12 - y) * unit;
 
             void Line(float x1, float y1, float x2, float y2)
             {
                 Vector2 start = Point(x1, y1), end = Point(x2, y2);
+                if (mobile)
+                {
+                    AlgoVenture.UI.MobileUiMesh.Stroke(mesh, new[] { start, end }, 1.86f * unit, color, feather);
+                    return;
+                }
                 Vector2 delta = (end - start).normalized * (.93f * unit);
                 var side = new Vector2(-delta.y, delta.x);
                 start -= delta * .35f;
@@ -50,11 +57,34 @@ namespace AlgoVenture.Features.WorldMap
 
             void Path(params float[] xy)
             {
+                if (mobile)
+                {
+                    bool closed = xy[0] == xy[xy.Length - 2] && xy[1] == xy[xy.Length - 1];
+                    var points = new Vector2[xy.Length / 2 - (closed ? 1 : 0)];
+                    for (int i = 0; i < points.Length; i++) points[i] = Point(xy[2 * i], xy[2 * i + 1]);
+                    AlgoVenture.UI.MobileUiMesh.Stroke(mesh, points, 1.86f * unit, color, feather, closed);
+                    return;
+                }
                 for (int i = 2; i < xy.Length; i += 2) Line(xy[i - 2], xy[i - 1], xy[i], xy[i + 1]);
             }
 
             void Arc(float x, float y, float radius, float from = 0, float to = 360)
             {
+                if (mobile)
+                {
+                    float pixels = radius * unit / (feather / .65f);
+                    float step = 2 * Mathf.Acos(Mathf.Clamp(1 - .2f / Mathf.Max(1, pixels), -1, 1)) * Mathf.Rad2Deg;
+                    int count = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(to - from) / Mathf.Max(3, step)), 4, 128);
+                    bool closed = Mathf.Abs(to - from) >= 359.9f;
+                    var points = new Vector2[count + (closed ? 0 : 1)];
+                    for (int i = 0; i < points.Length; i++)
+                    {
+                        float angle = Mathf.Lerp(from, to, i / (float)count) * Mathf.Deg2Rad;
+                        points[i] = Point(x + Mathf.Cos(angle) * radius, y + Mathf.Sin(angle) * radius);
+                    }
+                    AlgoVenture.UI.MobileUiMesh.Stroke(mesh, points, 1.86f * unit, color, feather, closed);
+                    return;
+                }
                 int segments = Mathf.CeilToInt((to - from) / 30);
                 for (int i = 0; i < segments; i++)
                 {

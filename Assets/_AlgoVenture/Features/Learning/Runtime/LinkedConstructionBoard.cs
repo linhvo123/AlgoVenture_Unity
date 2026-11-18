@@ -28,7 +28,8 @@ namespace AlgoVenture.Features.Learning
             bool touch = UnityEngine.Device.Application.isMobilePlatform;
             if (touch && _demo) bottom = -_footer.anchoredPosition.y - 6;
             float room = Mathf.Max(130, bottom - top);
-            float gap = _portrait ? 22 : _width >= 1150 ? 48 : 26;
+            float gap = _portrait ? (!_demo && _round.Explore ? 30 : 22) : _width >= 1150 ? 48 : 26;
+            float nullRoom = _round.Explore ? 66 : 55;
             float scatterScale = Mathf.Min(1, room / (_portrait ? 485 : 384));
             float scatterTop = top + (_portrait ? Mathf.Max(26, (room - 440 * scatterScale) / 2 + 14) : 0);
             Vector2 scatterOrigin = new Vector2(_portrait ? ((touch ? _width : 390) - 390 * scatterScale) / 2 : _width / 2 - 285 * scatterScale,
@@ -36,7 +37,7 @@ namespace AlgoVenture.Features.Learning
             if (scattered)
                 _nodeWidth = (_portrait ? 60 : 102) * scatterScale;
             else if (_portrait)
-                _nodeWidth = Mathf.Clamp((room - (count - 1) * gap - 48) / (count * 1.1667f), 38, _round.Explore ? 74 : 62);
+                _nodeWidth = Mathf.Clamp((room - (count - 1) * gap - nullRoom) / (count * 1.1667f), 38, _round.Explore ? 74 : 62);
             else
                 _nodeWidth = Mathf.Min(183, (_width - 182 - (count + 1) * gap) / count);
             _nodeHeight = _nodeWidth * (_portrait ? 112f / 96 : 112f / 184);
@@ -49,7 +50,7 @@ namespace AlgoVenture.Features.Learning
                     node.Position = scatterOrigin + (_portrait ? PortraitScatter[i] : DesktopScatter[i]) * scatterScale;
                 else if (_portrait)
                 {
-                    float total = count * _nodeHeight + (count - 1) * gap + 49;
+                    float total = count * _nodeHeight + (count - 1) * gap + nullRoom;
                     node.Position = new Vector2((_width - _nodeWidth) / 2 + 9, top + Mathf.Max(0, (room - total) / 2) + i * (_nodeHeight + gap));
                 }
                 else
@@ -73,8 +74,11 @@ namespace AlgoVenture.Features.Learning
                 node.Data.Label.text = _round.Values[i].ToString();
                 node.Data.Label.fontSize = Mathf.Clamp(_nodeWidth * (_portrait ? .39f : .27f), 16, 45);
                 node.Whole.Button.gameObject.SetActive(!_demo && _round.Explore);
-                Box(RectOf(node.Whole.Button), 3, _portrait ? -22 : -30, _portrait ? 40 : 55, _portrait ? 21 : 28);
-                node.Whole.Label.fontSize = _portrait ? 12 : 15;
+                if (_portrait)
+                    Box(RectOf(node.Whole.Button), _nodeWidth + 12, (split - 32) / 2, 64, 32);
+                else
+                    Box(RectOf(node.Whole.Button), 3, -30, 55, 28);
+                node.Whole.Label.fontSizeMax = _portrait ? 14 : 15;
             }
 
             var first = _nodes[0].Position;

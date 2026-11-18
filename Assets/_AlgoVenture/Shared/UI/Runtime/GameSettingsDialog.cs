@@ -14,10 +14,13 @@ namespace AlgoVenture.UI
     public sealed class GameSettingsDialog : MonoBehaviour
     {
         private const float PanelInset = 12;
+        private static Sprite _mobilePlate;
         private ApplicationServices _services;
         private Canvas _rootCanvas;
         private RectTransform _panelBounds;
         private ReferenceStage _panelStage;
+        private Image _plate;
+        private Sprite _desktopPlate;
         private TMP_Text _title, _quitTitle, _quitMessage;
         private Button _closeButton, _soundButton, _confirmQuitButton;
         private SettingsVolumeSlider _volume;
@@ -69,9 +72,9 @@ namespace AlgoVenture.UI
             stage.sizeDelta = _panelStage.landscapeSize;
             var panel = Rect(stage, "SettingsContent");
             Fill(panel);
-            var plate = panel.gameObject.AddComponent<Image>();
-            plate.sprite = Resources.Load<Sprite>("Settings/Map_Settings_Panel");
-            plate.raycastTarget = false;
+            _plate = panel.gameObject.AddComponent<Image>();
+            _desktopPlate = Resources.Load<Sprite>("Settings/Map_Settings_Panel");
+            _plate.raycastTarget = false;
 
             _title = Text(panel, heading, "Settings", 26);
             _closeButton = IconButton(panel, "Close", Pale, "Settings/Map_Icon_Settings_Close", 22, close);
@@ -160,6 +163,9 @@ namespace AlgoVenture.UI
 
         private void LayoutDesktop()
         {
+            _plate.sprite = _desktopPlate;
+            _plate.type = Image.Type.Simple;
+            _plate.pixelsPerUnitMultiplier = 1;
             _title.fontSize = 26;
             Box(_title.rectTransform, 80, 25, 360, 44);
             Box((RectTransform)_closeButton.transform, 448, 25, 42, 42);
@@ -200,11 +206,13 @@ namespace AlgoVenture.UI
             float availableHeight = bounds.height / density - 16;
             bool landscape = availableWidth >= 444 && bounds.width > bounds.height;
             float width = Mathf.Clamp(availableWidth, 280, landscape ? 540 : 420);
-            float height = landscape ? (_quitButton ? 220 : 166) : (_quitButton ? 304 : 246);
+            // Keep the last button clear of the panel's fixed-depth 9-slice shadow.
+            float height = landscape ? (_quitButton ? 226 : 166) : (_quitButton ? 310 : 246);
             float fit = Mathf.Min(1, availableWidth / width, availableHeight / height);
             Center(stage, width, height);
             stage.anchoredPosition = center - _panelBounds.rect.center;
             stage.localScale = Vector3.one * (scale * Mathf.Max(.01f, fit));
+            ApplyMobilePlate();
 
             const float inset = 16, hit = 50, gap = 12;
             _title.fontSize = 24;
@@ -222,6 +230,21 @@ namespace AlgoVenture.UI
                 LayoutQuitConfirmation(Mathf.Min(width - 12, 424), true);
             }
             return true;
+        }
+
+        private void ApplyMobilePlate()
+        {
+            if (!_desktopPlate) return;
+            if (!_mobilePlate)
+            {
+                // The source artwork is 2x. Include the whole corner and its lower shadow in the slices.
+                _mobilePlate = Sprite.Create(_desktopPlate.texture, _desktopPlate.rect, Vector2.one / 2,
+                    _desktopPlate.pixelsPerUnit, 0, SpriteMeshType.FullRect, new Vector4(56, 72, 56, 56));
+                _mobilePlate.name = "Settings panel (mobile)";
+            }
+            _plate.sprite = _mobilePlate;
+            _plate.type = Image.Type.Sliced;
+            _plate.pixelsPerUnitMultiplier = 2;
         }
 
         private void LayoutQuitConfirmation(float width, bool mobile)
@@ -299,7 +322,7 @@ namespace AlgoVenture.UI
         private static Button IconButton(Transform parent, string name, Color fill, string iconPath, float size, Action click)
         {
             var button = Action(parent, name, fill, click);
-            var image = Rect(button.transform, "Icon").gameObject.AddComponent<Image>();
+            var image = MobileUiImage.Add(Rect(button.transform, "Icon").gameObject);
             image.sprite = Resources.Load<Sprite>(iconPath);
             image.preserveAspect = true;
             image.raycastTarget = false;

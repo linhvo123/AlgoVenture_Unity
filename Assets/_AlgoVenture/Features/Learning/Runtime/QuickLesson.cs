@@ -72,6 +72,14 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(services.Progress.LessonStartingDifficulty("quick", _services.Progress.NextQuickLevel));
         }
 
+        private void Restart()
+        {
+            if (!_demo) { StartChallenge(_level); return; }
+            _playing = _demoMotionPaused = false;
+            _audio.Stop();
+            ShowFrame(0);
+        }
+
         private void StartChallenge(int level) =>
             _challenge.Start(this, _services.Account, "quick", level, RandomInput, BeginChallenge);
 

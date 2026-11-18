@@ -40,6 +40,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<char, Vector2> _points = new();
         private readonly List<TextMeshProUGUI> _waiting = new(), _output = new();
         private readonly List<Rect> _labelObstacles = new();
+        private readonly Dictionary<string, (Vector2 From, Vector2 Control, Vector2 To)> _mobileEdgePaths = new();
         private (Vector2 Start, Vector2 Bend, Vector2 End) _costFlight;
         private float _graphHeight, _diameter, _railTop, _railStep, _railLeft, _pendingLeft, _cell, _pendingCell, _graphScale, _curveY;
         private bool _demoBoard, _inlineTraversalMemory;
@@ -133,7 +134,9 @@ namespace AlgoVenture.Features.Learning
                 float boardWidth = _lesson.IsDijkstra ? 800 : _lesson.IsTraversal && shortScreen ? 480 : 920;
                 float widthLimit = Mathf.Min(_width - 32, boardWidth);
                 float ratio = _lesson.IsDijkstra ? 1.3f : 1.5f;
-                _graphHeight = Mathf.Min((availableBottom - availableTop) - rails, widthLimit / ratio);
+                float heightLimit = _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform
+                    ? (shortScreen ? 210 : 360) : widthLimit / ratio;
+                _graphHeight = Mathf.Min((availableBottom - availableTop) - rails, heightLimit);
                 _graphHeight = Mathf.Max(65, _graphHeight);
                 top = availableTop + Mathf.Max(0, (availableBottom - availableTop - _graphHeight - rails) / 2);
                 _railTop = top + _graphHeight + firstRail;
@@ -182,6 +185,11 @@ namespace AlgoVenture.Features.Learning
         private void PlaceVertices(GraphBoard board)
         {
             _points.Clear();
+            if (_demoBoard && _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform)
+            {
+                PlaceMobileBasicsDemoVertices(board);
+                return;
+            }
             if (!_lesson.IsDijkstra)
             {
                 bool traversalDemo = _demoBoard && _lesson.IsTraversal;
@@ -219,7 +227,42 @@ namespace AlgoVenture.Features.Learning
             _diameter = (_demoBoard ? 72 : 55) * _graphScale;
             var viewportCenter = new Vector2(_width / 2, _graphHeight / 2);
             foreach (var vertex in board.Vertices) _points[vertex.Id] = viewportCenter + (_points[vertex.Id] - center) * _graphScale;
+            if (UnityEngine.Device.Application.isMobilePlatform)
+            {
+                float span = _points.Values.Max(point => point.x) - _points.Values.Min(point => point.x);
+                float nodeMargin = DefaultNodeDiameter(_width <= 650, _height <= 500) + 12;
+                float available = Mathf.Min(_width - nodeMargin, _graphHeight * 2.4f, 900);
+                float stretch = Mathf.Max(1, available / Mathf.Max(1, span));
+                foreach (var vertex in board.Vertices)
+                {
+                    Vector2 point = _points[vertex.Id];
+                    point.x = viewportCenter.x + (point.x - viewportCenter.x) * stretch;
+                    _points[vertex.Id] = point;
+                }
+            }
             _curveY = viewportCenter.y + (curve - center.y) * _graphScale;
+        }
+
+        private void PlaceMobileBasicsDemoVertices(GraphBoard board)
+        {
+            const float padding = 6, gap = 12;
+            var columns = board.Vertices.Select(vertex => vertex.X).Distinct().OrderBy(x => x).ToArray();
+            _diameter = Mathf.Min(DefaultNodeDiameter(_width <= 650, _height <= 500),
+                Mathf.Min((_width - 2 * padding - gap * (columns.Length - 1)) / columns.Length,
+                    (_graphHeight - 2 * padding - gap) / 2));
+            float minY = board.Vertices.Min(vertex => vertex.Y), maxY = board.Vertices.Max(vertex => vertex.Y);
+            float pitch = Mathf.Min((_width - _diameter - 2 * padding) / (columns.Length - 1), 180);
+            float scaleY = (_graphHeight - _diameter - 2 * padding) / (maxY - minY);
+            _graphScale = Mathf.Min(pitch / 100, scaleY);
+            var origin = new Vector2(_width / 2, _graphHeight / 2);
+            foreach (var vertex in board.Vertices)
+                _points[vertex.Id] = origin + new Vector2(
+                    (Array.IndexOf(columns, vertex.X) - (columns.Length - 1) / 2f) * pitch,
+                    (vertex.Y - (minY + maxY) / 2) * scaleY);
+            // Leave the cost badge on the short D–E edge when the vertices grow.
+            if (_points.TryGetValue('D', out var from) && _points.TryGetValue('E', out var to))
+                _points['D'] = new Vector2(Mathf.Min(from.x, to.x - _diameter - 44), from.y);
+            _curveY = padding - 10 * _graphScale;
         }
 
         private void EnlargeMobileVertices()
@@ -244,6 +287,16 @@ namespace AlgoVenture.Features.Learning
             PlaceVertices(frame.Board);
             if (UnityEngine.Device.Application.isMobilePlatform)
                 EnlargeMobileVertices();
+            _mobileEdgePaths.Clear();
+            if (UnityEngine.Device.Application.isMobilePlatform)
+                foreach (var edge in frame.Board.Edges)
+                {
+                    Vector2 from = _points[edge.From], to = _points[edge.To];
+                    Vector2 control = Control(edge.Id, from, to);
+                    from += Vector2.ClampMagnitude((control - from) * .98f, EdgeTrim);
+                    to += Vector2.ClampMagnitude((control - to) * .98f, EdgeTrim);
+                    _mobileEdgePaths.Add(edge.Id, (from, control, to));
+                }
             _labelObstacles.Clear();
             foreach (var point in _points.Values)
                 _labelObstacles.Add(AtBounds(point, Vector2.one * (_diameter + 9)));
@@ -251,7 +304,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (frame.Distance != null)
                     foreach (var vertex in frame.Distance.Keys)
-                        _labelObstacles.Add(AtBounds(DistancePoint(_points[vertex]), CostSize * _graphScale));
+                        _labelObstacles.Add(AtBounds(DistancePoint(_points[vertex]), DistanceSize));
                 if (_points.TryGetValue('G', out var goal))
                     _labelObstacles.Add(AtBounds(FlagPoint(goal), new Vector2(20, 24) * _graphScale));
             }
@@ -274,7 +327,9 @@ namespace AlgoVenture.Features.Learning
                     (frame.From != '\0' && frame.To != '\0' && edge.Other(frame.From) == frame.To);
                 bool complete = _lesson.IsBasics && !frame.Wave &&
                     frame.Visited.Contains(edge.From) && frame.Visited.Contains(edge.To);
-                link.Art.Draw(from, to, Control(edge.Id, from, to), EdgeTrim,
+                Vector2 controlPoint = _mobileEdgePaths.TryGetValue(edge.Id, out var route)
+                    ? route.Control : Control(edge.Id, from, to);
+                link.Art.Draw(from, to, controlPoint, EdgeTrim,
                     path && !frame.Wave || complete ? Mint : focus ? new Color32(255, 248, 230, 255) :
                     frame.Path.Length > 0 && !path ? Muted : new Color32(112, 98, 159, 255),
                     (path || focus ? 2.9f : _lesson.IsDijkstra ? 2 : 2.5f) * _graphScale, frame.Board.Style == GraphStyle.Directed);
@@ -284,11 +339,13 @@ namespace AlgoVenture.Features.Learning
                     link.WeightBadge.Paint(complete ? new Color32(189, 244, 213, 255) : _lesson.IsDijkstra
                         ? new Color32(217, 204, 255, 255) : new Color32(240, 235, 255, 255),
                         new Color32(108, 91, 160, 255), false);
-                    Vector2 size = new Vector2(22, 22) * _graphScale;
+                    bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+                    Vector2 size = Vector2.one * (mobile ? Mathf.Max(24, 22 * _graphScale) : 22 * _graphScale);
                     Vector2 weight = PlaceWeight(link.Art, edge.Id, from, to, size);
                     _labelObstacles.Add(AtBounds(weight, size));
                     link.Weight.text = edge.Weight.ToString();
-                    link.Weight.fontSize = Mathf.Max(9, (_lesson.IsDijkstra ? 13 : 15) * _graphScale);
+                    link.Weight.fontSize = Mathf.Max(mobile ? 12 : 9, (_lesson.IsDijkstra ? 13 : 15) * _graphScale);
+                    link.Weight.textWrappingMode = mobile ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
                     At((RectTransform)link.Weight.transform.parent, weight, size.x, size.y);
                 }
             }
@@ -320,14 +377,16 @@ namespace AlgoVenture.Features.Learning
                 if (distance)
                 {
                     control.Distance.text = frame.Distance[id].ToString();
-                    control.Distance.fontSize = Mathf.Max(10, 16 * _graphScale);
+                    bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+                    control.Distance.fontSize = Mathf.Max(mobile ? 12 : 10, 16 * _graphScale);
+                    control.Distance.textWrappingMode = mobile ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
                     bool settled = frame.Path.Length == 0 ? frame.Visited.Contains(id) : frame.Path.Contains(id);
                     var (background, border) = id == frame.Rejected
                         ? (new Color32(255, 173, 184, 255), new Color32(155, 55, 86, 255))
                         : settled ? (new Color32(129, 233, 180, 255), new Color32(42, 127, 89, 255))
                         : (new Color32(255, 233, 147, 255), new Color32(134, 98, 38, 255));
                     control.Cost.Paint(background, highlight ? new Color32(255, 241, 175, 255) : border, highlight);
-                    At(control.Cost.rectTransform, DistancePoint(Vector2.one * (_diameter / 2)), CostSize.x * _graphScale, CostSize.y * _graphScale);
+                    At(control.Cost.rectTransform, DistancePoint(Vector2.one * (_diameter / 2)), DistanceSize.x, DistanceSize.y);
                 }
             }
 
@@ -419,9 +478,56 @@ namespace AlgoVenture.Features.Learning
         private Vector2 Control(string id, Vector2 from, Vector2 to)
         {
             var center = (from + to) / 2;
+            if (UnityEngine.Device.Application.isMobilePlatform)
+                return MobileEdgeControl(id, from, to);
             if (id == "AG" || !_lesson.IsDijkstra && id == "AE")
                 return new Vector2(_width / 2, _curveY);
             return center;
+        }
+
+        private Vector2 MobileEdgeControl(string id, Vector2 from, Vector2 to)
+        {
+            Vector2 center = (from + to) / 2;
+            float required = _diameter / 2 + 6 * _graphScale;
+            float bestClearance = EdgeClearance(id, from, center, to);
+            if (bestClearance >= required) return center;
+
+            Vector2 direction = (to - from).normalized;
+            Vector2 normal = new(-direction.y, direction.x);
+            Vector2 best = center;
+            // Take the smallest bend that clears the other vertices and stays inside the board.
+            for (int step = 1; step <= 10; step++)
+            {
+                float offset = step * _diameter * .5f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector2 candidate = center + normal * (offset * side);
+                    float clearance = EdgeClearance(id, from, candidate, to);
+                    if (clearance >= required) return candidate;
+                    if (clearance <= bestClearance) continue;
+                    bestClearance = clearance;
+                    best = candidate;
+                }
+            }
+            return best;
+        }
+
+        private float EdgeClearance(string id, Vector2 from, Vector2 control, Vector2 to)
+        {
+            float clearance = float.PositiveInfinity;
+            from += Vector2.ClampMagnitude((control - from) * .98f, EdgeTrim);
+            to += Vector2.ClampMagnitude((control - to) * .98f, EdgeTrim);
+            for (int sample = 0; sample <= 32; sample++)
+            {
+                Vector2 point = CurvePoint(from, control, to, sample / 32f);
+                // Penalize routes leaving the visible board using the same clearance threshold.
+                float border = Mathf.Min(point.x, _width - point.x, point.y, _graphHeight - point.y);
+                clearance = Mathf.Min(clearance, border + _diameter / 2);
+                foreach (var vertex in _points)
+                    if (vertex.Key != id[0] && vertex.Key != id[1])
+                        clearance = Mathf.Min(clearance, Vector2.Distance(point, vertex.Value));
+            }
+            return clearance;
         }
 
         private float EdgeTrim => _lesson.IsDijkstra ? _diameter * .46f : _diameter * .5f + 4 * _graphScale;
@@ -444,20 +550,39 @@ namespace AlgoVenture.Features.Learning
 
         private Vector2 PlaceWeight(GraphLinkGraphic link, string id, Vector2 from, Vector2 to, Vector2 size)
         {
-            Vector2 preferred = WeightPoint(id, from, to);
-            if (HasLabelSpace(preferred, size, 2)) return preferred;
             Vector2 along = (to - from).normalized, across = new(-along.y, along.x);
+            Vector2 preferred = UnityEngine.Device.Application.isMobilePlatform
+                ? link.PointAt(.5f)
+                : WeightPoint(id, from, to);
+            if (HasWeightSpace(preferred, size, id)) return preferred;
             foreach (float position in new[] { .5f, .42f, .58f, .34f, .66f })
             foreach (float offset in new[] { 0f, 12f, -12f, 22f, -22f })
             {
                 Vector2 candidate = link.PointAt(position) + across * (offset * _graphScale);
-                if (HasLabelSpace(candidate, size, 2)) return candidate;
+                if (HasWeightSpace(candidate, size, id)) return candidate;
             }
             return NearestLabelPoint(preferred, size, 2, 8);
         }
 
+        private bool HasWeightSpace(Vector2 point, Vector2 size, string edgeId)
+        {
+            if (!HasLabelSpace(point, size, 2)) return false;
+            Rect bounds = AtBounds(point, size + Vector2.one * 4);
+            foreach (var edge in _mobileEdgePaths)
+            {
+                if (edge.Key == edgeId) continue;
+                for (int sample = 0; sample <= 32; sample++)
+                    if (bounds.Contains(CurvePoint(edge.Value.From, edge.Value.Control, edge.Value.To, sample / 32f)))
+                        return false;
+            }
+            return true;
+        }
+
         private Vector2 DistancePoint(Vector2 vertex) => vertex +
             new Vector2(0, Mathf.Max(43 * _graphScale, _diameter / 2 + 11 * _graphScale + 7));
+
+        private Vector2 DistanceSize => UnityEngine.Device.Application.isMobilePlatform
+            ? Vector2.Max(CostSize * _graphScale, new Vector2(32, 22)) : CostSize * _graphScale;
 
         private Vector2 FlagPoint(Vector2 vertex) => vertex +
             new Vector2(28 * _graphScale, -Mathf.Max(37 * _graphScale, _diameter / 2 + 12 * _graphScale + 7));
@@ -645,7 +770,7 @@ namespace AlgoVenture.Features.Learning
             control.Distance.text = change.Candidate.ToString();
             control.Distance.fontSize = Mathf.Max(10, 16 * _graphScale);
             control.Cost.Paint(new Color32(255, 233, 147, 255), new Color32(134, 98, 38, 255), false);
-            At(control.Cost.rectTransform, DistancePoint(Vector2.one * (_diameter / 2)), CostSize.x * _graphScale, CostSize.y * _graphScale);
+            At(control.Cost.rectTransform, DistancePoint(Vector2.one * (_diameter / 2)), DistanceSize.x, DistanceSize.y);
         }
 
         private const float MemoryFlight = .60f, MemoryStagger = .12f, EnqueueAfterVisit = .42f;
