@@ -16,6 +16,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed class BubbleLesson : MonoBehaviour
     {
+        private string _sortOrder = SortDirection.Ascending;
         private int _configuredTimeLimit = 300;
         private float _timeLimit = 300;
         private string _assignmentId;
@@ -44,6 +45,7 @@ namespace AlgoVenture.Features.Learning
         private Image _focusCorners, _dropOutline;
         private BubbleSort _model;
         private BubbleAttempt _attempt;
+        private Guid _officialResultAttempt;
         private IReadOnlyList<BubbleStep> _frames;
         private IReadOnlyList<BubbleItem> _items;
         private Vector2 _lastSize;
@@ -173,6 +175,7 @@ namespace AlgoVenture.Features.Learning
         {
             _demoTargetLevel = level;
             _demo = true;
+            _sortOrder = SortDirection.Ascending;
             _frames = BubbleSort.Demonstrate(DemoInput);
             _cursor = 0;
             _playing = false;
@@ -251,7 +254,10 @@ namespace AlgoVenture.Features.Learning
             if (_loadingScreen) _loadingScreen.Hide();
             if (_practice != null) _level = _practice.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
             int[] input = _preview?.Input != null ? (int[])_preview.Input.Clone() : _practice?.Input ?? challenge?.Input ?? CreateInput(level);
-            _model = BubbleSort.Challenge(input);
+            _sortOrder = _practice != null ? SortDirection.Ascending
+                : challenge != null ? challenge.SortOrder ?? SortDirection.Ascending
+                : SortDirection.Resolve(_preview?.SortOrder ?? _services.Progress.LessonSortOrder("bubble"), UnityEngine.Random.Range(0, 2) == 0);
+            _model = BubbleSort.Challenge(input, _sortOrder);
             _items = _model.Items;
             if (UsesNextActions)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
@@ -262,6 +268,7 @@ namespace AlgoVenture.Features.Learning
                 _attempt.ServerIssuedDifficulty = difficultyChallenges != null && challenge != null;
                 _attempt.OwnerUserId = _services.Account.AccountId;
                 _attempt.Log.TimeLimitSeconds = (int)_timeLimit;
+                _attempt.Log.SortOrder = _sortOrder;
                 if (_assignmentId != null)
                 {
                     _attempt.Log.AssignmentId = _assignmentId;
@@ -384,8 +391,7 @@ namespace AlgoVenture.Features.Learning
             if (_demo) _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
             int count = _items.Count;
             bool wrapped = _touchChallenge && (count == 8 || count * 56 + 16 > _width);
-            if (_wrappedBoard != wrapped)
-                _instruction.text = wrapped ? WrappedArrayInstruction : ChallengeInstruction;
+            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _sortOrder, wrapped);
             _wrappedBoard = wrapped;
             int columns = _wrappedBoard ? 4 : count;
             float gap;
@@ -752,6 +758,7 @@ namespace AlgoVenture.Features.Learning
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
             bool serverWin = (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true) && _attempt != null;
             CaptureResultAction(completed: true);
+            _officialResultAttempt = serverWin && Guid.TryParse(_attempt?.ClientAttemptId, out var resultId) ? resultId : Guid.Empty;
             bool queued = EndAttempt("completed");
             if (_practice != null)
             {
@@ -778,6 +785,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderAccountResult()
         {
             RenderRecommendation();
+            _result.RefreshOfficialResult();
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
             bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(_level)
@@ -893,6 +901,7 @@ namespace AlgoVenture.Features.Learning
                 ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
                 ("Cặp đã so sánh", _model.Comparisons.ToString()),
                 ("Lượt so sánh", _model.PassesCompared.ToString()));
+            if (!_timedOut) _result.WatchOfficialResult(_services.Account, _officialResultAttempt);
             RenderRecommendation();
         }
 

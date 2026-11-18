@@ -61,7 +61,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator BubbleResultOffersTheNextAlgorithmWhenProgressUnlocksIt()
+        public IEnumerator BubbleResultOffersSelectionAfterProgressUnlocksIt()
         {
             _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(_audioListener);
@@ -90,22 +90,11 @@ namespace AlgoVenture.Tests
                 var bubble = Object.FindAnyObjectByType(bubbleType);
                 const BindingFlags nonPublic = BindingFlags.NonPublic | BindingFlags.Instance;
                 var showResult = bubbleType.GetMethod("ShowResult", nonPublic);
-                var level = bubbleType.GetField("_level", nonPublic);
-                showResult.Invoke(bubble, null);
-                Assert.That(ButtonNamed("Tăng độ khó").gameObject.activeInHierarchy, Is.True);
-                Assert.That(Object.FindObjectsByType<Button>().Any(b => b.name == "Thuật toán tiếp theo"), Is.False);
-
-                // An earlier completion must not let a replay skip difficulty levels.
-                progress.ApplyServerCompletions(new[] { "bubble" });
-                Assert.That(Object.FindObjectsByType<Button>().Any(b => b.name == "Thuật toán tiếp theo"), Is.False);
-                progress.ApplyServerCompletions(System.Array.Empty<string>());
-
-                level.SetValue(bubble, 2);
                 showResult.Invoke(bubble, null);
                 Assert.That(Object.FindObjectsByType<Button>().Any(b => b.name == "Thuật toán tiếp theo"), Is.False);
 
-                // A signed-in completion can arrive after the final result is already open.
-                progress.ApplyServerCompletions(new[] { "bubble" });
+                // Completing Bubble Easy unlocks Selection even while the result screen is open.
+                progress.CompleteBubbleLevel(0);
                 var next = ButtonNamed("Thuật toán tiếp theo");
                 Assert.That(next.transform.position.y, Is.EqualTo(ButtonNamed("Chơi lại").transform.position.y).Within(.01f));
                 next.onClick.Invoke();

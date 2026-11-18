@@ -58,6 +58,7 @@ namespace AlgoVenture.Features.Learning
             Build(services, happy, encouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
@@ -99,13 +100,13 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
-            _telemetry.Begin("merge", level, 1, _challenge.AssignmentId, attempt, new { input },
+            _telemetry.Begin("merge", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
             _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
             _level = level;
             _attempt = attempt;
-            _model = new MergeSort(input);
+            _model = new MergeSort(input, _challenge.SortOrder);
             _elapsed = _errorTime = 0;
             _motion = _wave = -1;
             _pendingSplit = -1;

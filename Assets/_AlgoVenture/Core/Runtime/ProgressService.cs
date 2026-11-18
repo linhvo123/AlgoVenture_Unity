@@ -232,6 +232,8 @@ namespace AlgoVenture.Core
         public int LessonTimeLimit(string id, int fallback) =>
             _lessonRules?.GetValueOrDefault(id)?.TimeLimit is int limit && limit is >= 10 and <= 86400 ? limit : fallback;
 
+        public string LessonSortOrder(string id) => _lessonRules?.GetValueOrDefault(id)?.SortOrder ?? "random";
+
         public bool LessonHintsAllowed(string id) => _lessonRules?.GetValueOrDefault(id)?.HintsAllowed ?? true;
 
         public int[] LessonStarThresholds(string id) =>

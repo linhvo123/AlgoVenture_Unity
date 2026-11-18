@@ -14,6 +14,11 @@ namespace AlgoVenture.Features.Learning
         private GameplayAttemptRecorder _recorder;
         private float _started, _nextFlush;
         private bool _background, _unfocused;
+        private Guid _issuedAttempt, _completedAttempt;
+        private Action _refreshResult;
+
+        internal IAccountGame Account => _account;
+        internal Guid CompletedAttempt => _completedAttempt;
 
         internal static GameplayTelemetry Attach(GameObject owner, IAccountGame account, Func<bool> paused, Action restart)
         {
@@ -24,9 +29,13 @@ namespace AlgoVenture.Features.Learning
             return telemetry;
         }
 
-        internal Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input, bool demo = false, bool serverIssued = false, bool shareChallengeId = false)
+        internal Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input, bool demo = false, bool serverIssued = false)
         {
             End("abandoned", "restart");
+            WatchResult(null);
+            _completedAttempt = Guid.Empty;
+            bool canonical = serverIssued && challenge != _issuedAttempt;
+            _issuedAttempt = serverIssued ? challenge : Guid.Empty;
             _recorder = null;
             LimitReached = false;
             if (demo || _account?.IsSignedIn != true || challenge == Guid.Empty) return challenge;
@@ -34,7 +43,7 @@ namespace AlgoVenture.Features.Learning
             Try(() => _recorder = new GameplayAttemptRecorder(_account.AccountId, lesson, difficulty, stage,
                 assignment, serverIssued ? challenge : (Guid?)null, input, _account.QueueGameplayAttempt,
                 () => Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - _started) * 1000)), persistImmediately: false,
-                attemptId: shareChallengeId ? challenge : (Guid?)null));
+                attemptId: canonical ? challenge : (Guid?)null));
             Try(() => _recorder?.Flush());
             return _recorder == null ? challenge : Guid.Parse(_recorder.Attempt.ClientAttemptId);
         }
@@ -51,6 +60,7 @@ namespace AlgoVenture.Features.Learning
         {
             bool active = _recorder != null && !_recorder.Ended;
             Try(() => _recorder?.End(kind, reason));
+            if (active && kind == "completed" && _issuedAttempt != Guid.Empty) _completedAttempt = _issuedAttempt;
             if (active && _account?.IsSignedIn == true) _ = _account.SyncAsync();
         }
         private void Update()
@@ -61,6 +71,7 @@ namespace AlgoVenture.Features.Learning
             _nextFlush = Time.realtimeSinceStartup + 2;
             CheckLimit();
             Try(() => _recorder?.Flush());
+            if (_issuedAttempt != Guid.Empty && _recorder?.Ended == false) _ = _account.SyncAsync();
         }
         private void CheckLimit()
         {
@@ -82,7 +93,19 @@ namespace AlgoVenture.Features.Learning
         private void OnApplicationFocus(bool focus) { _unfocused = !focus; Update(); }
         private void OnApplicationPause(bool pause) { _background = pause; Update(); }
         private void OnApplicationQuit() => End("abandoned", "application_quit");
-        private void OnDestroy() => End("abandoned", "leave");
+        internal void WatchResult(Action refresh)
+        {
+            if (_account == null) return;
+            if (_refreshResult != null) _account.SyncChanged -= _refreshResult;
+            _refreshResult = refresh;
+            if (refresh != null) _account.SyncChanged += refresh;
+        }
+
+        private void OnDestroy()
+        {
+            WatchResult(null);
+            End("abandoned", "leave");
+        }
         private static void Try(Action write)
         {
             try { write(); }

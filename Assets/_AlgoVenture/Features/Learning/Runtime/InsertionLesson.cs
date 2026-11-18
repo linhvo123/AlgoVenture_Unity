@@ -56,6 +56,7 @@ namespace AlgoVenture.Features.Learning
             Build(services, foxHappy, foxEncouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
@@ -85,7 +86,7 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
-            _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input },
+            _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
@@ -94,7 +95,7 @@ namespace AlgoVenture.Features.Learning
             _elapsed = _errorTime = _mistakes = 0;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
-            _state = new InsertionSort(input);
+            _state = new InsertionSort(input, _challenge.SortOrder);
             ClearDrag();
             Array.Clear(_green, 0, _green.Length);
             _result.Sync = "";

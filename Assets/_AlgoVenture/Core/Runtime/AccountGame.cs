@@ -153,6 +153,7 @@ namespace AlgoVenture.Core
 
     public sealed class LessonChallenge
     {
+        public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
         public int Target { get; set; }
@@ -191,6 +192,7 @@ namespace AlgoVenture.Core
 
     public sealed class SearchLessonRule
     {
+        public string SortOrder { get; set; }
         public string Id { get; set; }
         public bool Published { get; set; }
         public string Name { get; set; }
@@ -217,6 +219,7 @@ namespace AlgoVenture.Core
 
     public sealed class BubbleChallenge
     {
+        public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
         public string Difficulty { get; set; }
@@ -253,6 +256,7 @@ namespace AlgoVenture.Core
 
     public sealed class SortChallenge
     {
+        public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
         public string Difficulty { get; set; }
@@ -357,6 +361,7 @@ namespace AlgoVenture.Core
 
     public sealed class BubbleAttemptLog
     {
+        public string SortOrder { get; set; }
         public int SchemaVersion { get; set; } = 1;
         public string EngineVersion { get; set; } = "bubble-v1";
         public string LessonId { get; set; } = "bubble";

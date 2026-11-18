@@ -60,6 +60,7 @@ namespace AlgoVenture.Features.Learning
             Build(foxHappy, foxEncouraging, back);
             _title.text = request.Title;
             _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
             _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevelMarks;
@@ -93,7 +94,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_challenge.AssignmentId == null && _challenge.Preview == null)
                 _progress.MarkSelectionStarted();
-            _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input },
+            _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
             _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = false;
@@ -103,7 +104,7 @@ namespace AlgoVenture.Features.Learning
             _mistakes = 0;
             _movingA = -1;
             _wave = -1;
-            _model = new SelectionSort(input);
+            _model = new SelectionSort(input, _challenge.SortOrder);
             _items = _model.Items;
             _landed = _model.Finished ? _model.SettledCount : 0;
             _selected = _wrong = _hover = -1;

@@ -7,6 +7,7 @@ using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.Entry
 {
@@ -32,6 +33,10 @@ namespace AlgoVenture.Features.Entry
         private bool _checkingGoogle;
         private TMP_Text _loginButtonText;
         private string _loginLabel, _playLabel;
+        private RectTransform _settingsButton;
+        private GameObject _logoutConfirmation;
+        private Button _cancelLogout, _confirmLogout;
+        private TMP_Text _logoutMessage;
 
         public void Initialize(ApplicationServices services)
         {
@@ -81,7 +86,8 @@ namespace AlgoVenture.Features.Entry
                 }
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
-            settings.AddCornerButton((RectTransform)transform);
+            BuildHomeSettings(settings);
+            BuildLogoutConfirmation(heading ? heading.font : guestMessage.font, guestMessage.font);
             RefreshAccountActions();
             if (services.Account != null) services.Account.SyncChanged += RefreshAccountActions;
             services.LoginRequested += ShowRequestedLogin;
@@ -104,19 +110,6 @@ namespace AlgoVenture.Features.Entry
             if (_services?.Account != null) _services.Account.SyncChanged -= RefreshAccountActions;
             if (login) { login.Submitted -= SubmitLogin; login.BackRequested -= BackFromLogin; login.SwitchRequested -= ShowRegister; }
             if (register) { register.Submitted -= SubmitRegister; register.BackRequested -= ShowHome; register.SwitchRequested -= ShowLogin; }
-        }
-
-        private void OnGUI()
-        {
-            if (_services == null || !GameLanguage.BilingualEnabled) return;
-            var style = new GUIStyle(GUI.skin.button);
-            style.fontStyle = FontStyle.Bold;
-            var before = GUI.backgroundColor;
-            GUI.backgroundColor = GameLanguage.IsEnglish ? before : Color.yellow;
-            if (GUI.Button(new Rect(Screen.width - 112, 16, 44, 32), "VN", style)) GameLanguage.Select(false);
-            GUI.backgroundColor = GameLanguage.IsEnglish ? Color.yellow : before;
-            if (GUI.Button(new Rect(Screen.width - 62, 16, 44, 32), "EN", style)) GameLanguage.Select(true);
-            GUI.backgroundColor = before;
         }
 
         private void ShowHome() => Show("home");
@@ -165,6 +158,7 @@ namespace AlgoVenture.Features.Entry
             bool signedIn = _services.Account?.IsSignedIn == true;
             if (_loginButtonText) _loginButtonText.text = signedIn ? "Đăng xuất" : _loginLabel;
             registerButton.gameObject.SetActive(!signedIn);
+            LayoutHomeSettings(signedIn);
             var label = play.GetComponentInChildren<TMP_Text>();
             if (label)
             {
@@ -173,22 +167,138 @@ namespace AlgoVenture.Features.Entry
             }
         }
 
-        private async void LoginOrLogout()
+        private void BuildHomeSettings(GameSettingsDialog settings)
+        {
+            var button = Instantiate(loginButton, loginButton.transform.parent);
+            button.name = "Settings";
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(settings.Show);
+            _settingsButton = (RectTransform)button.transform;
+
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            label.text = "Cài đặt";
+            LocalizedText.Bind(label);
+
+            var icon = _settingsButton.Find("Icon").GetComponent<Image>();
+            icon.sprite = Resources.Load<Sprite>("Leaderboard/settings");
+            icon.color = label.color;
+        }
+
+        private void LayoutHomeSettings(bool signedIn)
+        {
+            const float rowGap = 12;
+            var slot = (RectTransform)(signedIn ? registerButton : loginButton).transform;
+            _settingsButton.sizeDelta = slot.sizeDelta;
+            if (signedIn)
+            {
+                _settingsButton.anchorMin = slot.anchorMin;
+                _settingsButton.anchorMax = slot.anchorMax;
+                _settingsButton.pivot = slot.pivot;
+                _settingsButton.anchoredPosition = slot.anchoredPosition;
+                return;
+            }
+
+            float halfSpan = (slot.anchorMax.x - slot.anchorMin.x) * .5f;
+            _settingsButton.anchorMin = new Vector2(.5f - halfSpan, slot.anchorMin.y);
+            _settingsButton.anchorMax = new Vector2(.5f + halfSpan, slot.anchorMax.y);
+            _settingsButton.pivot = new Vector2(.5f, slot.pivot.y);
+            _settingsButton.anchoredPosition = new Vector2(0, slot.anchoredPosition.y - slot.sizeDelta.y - rowGap);
+        }
+
+        private void BuildLogoutConfirmation(TMP_FontAsset heading, TMP_FontAsset body)
+        {
+            var overlay = Rect(transform, "Logout confirmation");
+            Fill(overlay);
+            overlay.gameObject.SetActive(false);
+            _logoutConfirmation = overlay.gameObject;
+            overlay.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 180);
+            var bounds = Rect(overlay, "Card bounds");
+            Fill(bounds, 12);
+            var frame = Outline(bounds, "Logout card", Lilac, Ink, 3, radius: 20, highlight: 3);
+            Depth(frame, Ink, 5);
+            var panel = frame.rectTransform;
+            var stage = panel.gameObject.AddComponent<ReferenceStage>();
+            stage.landscapeSize = stage.portraitSize = new Vector2(416, 192);
+            stage.maximumScale = 1.2f;
+            var title = Text(panel, heading, "Đăng xuất?", 25);
+            _logoutMessage = Text(panel, body, "", 17);
+            _logoutMessage.textWrappingMode = TextWrappingModes.Normal;
+            _cancelLogout = ProfileUi.Action(panel, "Cancel logout", Pale, () => CloseLogoutConfirmation(restoreFocus: true));
+            _confirmLogout = ProfileUi.Action(panel, "Confirm logout", new Color32(194, 49, 72, 255), ConfirmLogout);
+            Fill(Text(_cancelLogout.transform, heading, "Hủy", 15).rectTransform, 4);
+            var confirmLabel = Text(_confirmLogout.transform, heading, "Đăng xuất", 15);
+            confirmLabel.color = Color.white;
+            Fill(confirmLabel.rectTransform, 4);
+            _cancelLogout.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = _confirmLogout };
+            _confirmLogout.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = _cancelLogout };
+            stage.placements = new[] {
+                Place(title.rectTransform, 24, 17, 368, 40),
+                Place(_logoutMessage.rectTransform, 24, 62, 368, 52),
+                Place((RectTransform)_cancelLogout.transform, 24, 125, 178, 43),
+                Place((RectTransform)_confirmLogout.transform, 214, 125, 178, 43)
+            };
+
+            static ReferenceStage.Placement Place(RectTransform target, float x, float y, float width, float height)
+            {
+                var rect = new UnityEngine.Rect(x, y, width, height);
+                return new ReferenceStage.Placement { target = target, landscape = rect, portrait = rect };
+            }
+        }
+
+        private void LoginOrLogout()
         {
             if (_busy) return;
             if (_services.Account?.IsSignedIn != true) { ShowLogin(); return; }
+            _services.Audio.Play(AudioCue.UiOpen);
+            _logoutMessage.text = "Bạn có chắc muốn đăng xuất không?";
+            _logoutConfirmation.transform.SetAsLastSibling();
+            _logoutConfirmation.SetActive(true);
+            _cancelLogout.Select();
+        }
+
+        private void CloseLogoutConfirmation(bool restoreFocus)
+        {
+            if (!_logoutConfirmation || !_logoutConfirmation.activeSelf) return;
+            _logoutConfirmation.SetActive(false);
+            if (restoreFocus)
+            {
+                _services.Audio.Play(AudioCue.UiClose);
+                loginButton.Select();
+            }
+        }
+
+        private async void ConfirmLogout()
+        {
+            if (_busy || !_logoutConfirmation.activeSelf) return;
             _services.Audio.PlayTap();
             _busy = true;
-            try { await _services.SignOutAsync(); }
+            _cancelLogout.interactable = _confirmLogout.interactable = false;
+            try
+            {
+                await _services.SignOutAsync();
+                if (this) CloseLogoutConfirmation(restoreFocus: true);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                if (this && _services.Account?.IsSignedIn != true) CloseLogoutConfirmation(restoreFocus: true);
+                else if (this) _logoutMessage.text = "Chưa đăng xuất được. Hãy thử lại.";
+            }
             finally
             {
-                if (this) { RefreshAccountActions(); _busy = false; }
+                if (this)
+                {
+                    _cancelLogout.interactable = _confirmLogout.interactable = true;
+                    RefreshAccountActions();
+                    _busy = false;
+                }
             }
         }
 
         private void Show(string id)
         {
             if (_busy || _services == null) return;
+            CloseLogoutConfirmation(restoreFocus: false);
             _services.Audio.PlayTap();
             login.ClearSecrets(); register.ClearSecrets();
             guestMessage.text = "";

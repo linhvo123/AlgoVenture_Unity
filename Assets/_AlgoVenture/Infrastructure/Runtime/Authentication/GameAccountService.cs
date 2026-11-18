@@ -130,11 +130,15 @@ namespace AlgoVenture.Infrastructure.Authentication
             string directory = Path.Combine(_saveRoot, "accounts", server, userId);
             var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json")));
             ApplyState(progress, state);
+            var recent = await LoadRecentResultAsync(session, directory, cancellation);
             cancellation.ThrowIfCancellationRequested();
             _directory = directory;
             _progress = progress;
             _session = session;
             _acceptedAssignmentAttempts.Clear();
+            ResetResults(state.Achievements);
+            if (recent != null && Guid.TryParse(recent.ClientAttemptId, out var resultId))
+                _attemptResults[resultId] = RecentResult = recent;
             _refreshRequested = false;
             _reauthenticate = false;
             SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
@@ -164,6 +168,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var session = _session;
             _session = null;
+            ResetResults();
             _acceptedAssignmentAttempts.Clear();
             _reauthenticate = false;
             _directory = null;
@@ -194,7 +199,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             var challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             int size = level == 0 ? 5 : level == 1 ? 7 : 8;
-            if (!Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
+            if (challenge.SortOrder is not (null or "ascending" or "descending") ||
+                !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Input == null || challenge.TimeLimitSeconds is < 10 or > 86400 || (assignmentId == null
                     ? challenge.Input.Length != size || challenge.Input.Distinct().Count() != size ||
                         (level.HasValue && challenge.Difficulty != BubbleNextAction.DifficultyKey(level.Value)) ||
@@ -322,7 +328,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
+                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                challenge.SortOrder is not (null or "ascending" or "descending"))
                 throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
             return challenge;
         }
@@ -458,6 +465,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             WritePending(attemptId.ToString() + ".completion.pending.json", new LessonCompletion
             {
                 ClientAttemptId = attemptId.ToString(),
+                OwnerUserId = AccountId,
                 LessonId = lessonId,
                 Stage = stage,
                 AssignmentId = assignmentId,
@@ -542,6 +550,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                         }
                     }
                     string uploadedSnapshot = null;
+                    _uploadingAttempt = PendingAttemptId(file);
+                    SyncChanged?.Invoke();
                     try
                     {
                         uploadedSnapshot = File.ReadAllText(file);
@@ -560,6 +570,19 @@ namespace AlgoVenture.Infrastructure.Authentication
                     {
                         Reject(file);
                         rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
+                    }
+                    catch (Exception) when (ReferenceEquals(_session, session))
+                    {
+                        _retryAttempt = _uploadingAttempt;
+                        throw;
+                    }
+                    finally
+                    {
+                        if (ReferenceEquals(_session, session))
+                        {
+                            _uploadingAttempt = Guid.Empty;
+                            SyncChanged?.Invoke();
+                        }
                     }
                 }
                 if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
@@ -761,11 +784,18 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var completion = JsonConvert.DeserializeObject<LessonCompletion>(payload, Json);
                 if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
-                    id == Guid.Empty || string.IsNullOrWhiteSpace(completion.LessonId) || !ValidCompletionStage(completion.LessonId, completion.Stage))
+                    id == Guid.Empty || (completion.OwnerUserId != null && completion.OwnerUserId != session.UserId) ||
+                    string.IsNullOrWhiteSpace(completion.LessonId) || !ValidCompletionStage(completion.LessonId, completion.Stage))
                     throw new JsonSerializationException("Missing completion data.");
-                await UpdateStateAsync(session, "POST", "/me/completions", completion);
-                if (ReferenceEquals(_session, session) && completion.AssignmentId != null)
-                    _acceptedAssignmentAttempts.Add(id);
+                var state = await UpdateStateAsync(session, "POST", "/me/completions", new
+                {
+                    completion.ClientAttemptId, completion.LessonId, completion.Stage, completion.AssignmentId, completion.Actions
+                });
+                if (ReferenceEquals(_session, session))
+                {
+                    if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
+                    RememberResult(id, completion.LessonId, state);
+                }
                 return;
             }
 
@@ -784,10 +814,26 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (minigame && outcome == "completed" &&
                 (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null || attempt.ServerIssuedDifficulty))
             {
-                await UpdateStateAsync(session, "POST", "/me/completions",
+                var state = await UpdateStateAsync(session, "POST", "/me/completions",
                     new LessonCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1, AssignmentId = attempt.Log.AssignmentId });
-                if (ReferenceEquals(_session, session) && attempt.Log.AssignmentId != null)
-                    _acceptedAssignmentAttempts.Add(attemptId);
+                if (ReferenceEquals(_session, session))
+                {
+                    if (attempt.Log.AssignmentId != null) _acceptedAssignmentAttempts.Add(attemptId);
+                    RememberResult(attemptId, "bubble", state);
+                }
+            }
+            if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
+            {
+                // Old outbox entries can still upload to an older backend.
+                await _stateGate.WaitAsync();
+                try
+                {
+                    if (!ReferenceEquals(_session, session)) return;
+                    var next = await SendAsync<BubbleNextAction>("POST", "/me/bubble-next-actions/" + bubbleId, session);
+                    if (ReferenceEquals(_session, session)) _progress.SetBubbleNextAction(next);
+                }
+                catch (GameServiceException error) when (error.StatusCode == 404) { }
+                finally { _stateGate.Release(); }
             }
             if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
             {
@@ -860,7 +906,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             progress.ApplyLessonRules(state.LessonRules);
         }
 
-        private async Task UpdateStateAsync(AuthSession session, string method, string path, object body = null,
+        private async Task<GameState> UpdateStateAsync(AuthSession session, string method, string path, object body = null,
             CancellationToken cancellation = default)
         {
             // Apply profile edits and progress responses in request order.
@@ -872,7 +918,12 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 ApplyState(_progress, state);
                 if (state.LeaderboardEnabled.HasValue) SetLeaderboardEnabled(state.LeaderboardEnabled.Value);
+                bool awardsChanged = state.Achievements != null &&
+                    !Achievements.Select(item => item.Id).SequenceEqual(state.Achievements.Select(item => item.Id));
+                if (state.Achievements != null) Achievements = state.Achievements;
                 SetProfile(state.Profile);
+                if (awardsChanged) SyncChanged?.Invoke();
+                return state;
             }
             finally { _stateGate.Release(); }
         }
@@ -971,6 +1022,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             public BubbleNextAction BubbleNextAction { get; set; }
             public bool SelectionStarted { get; set; }
             public SearchLessonRule[] LessonRules { get; set; }
+            public OfficialAttemptScore AttemptScore { get; set; }
+            public EarnedAchievement[] Achievements { get; set; }
+            public EarnedAchievement[] NewAchievements { get; set; }
             public ProfileResponse Profile { get; set; }
         }
         private sealed class PracticeExercisesResponse
@@ -989,6 +1043,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private sealed class IssuedLinkedRoute { public string ClientAttemptId { get; set; } }
         private sealed class LessonCompletion
         {
+            public string OwnerUserId { get; set; }
             public string ClientAttemptId { get; set; }
             public string LessonId { get; set; }
             public int Stage { get; set; }

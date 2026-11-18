@@ -50,6 +50,7 @@ namespace AlgoVenture.Core
 
     public sealed class MergeSort
     {
+        public string Order { get; }
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         private readonly List<MergeGroup> _groups = new();
@@ -71,10 +72,11 @@ namespace AlgoVenture.Core
             _ => 0
         };
 
-        public MergeSort(IReadOnlyList<int> values)
+        public MergeSort(IReadOnlyList<int> values, string order = SortDirection.Ascending)
         {
             if (values == null || values.Count < 2 || values.Count > 10)
                 throw new ArgumentException("Cần từ 2 đến 10 số nguyên.", nameof(values));
+            Order = order;
             var items = values.Select((value, id) => new BubbleItem(id, value)).ToArray();
             Input = Array.AsReadOnly(items);
             Build(0, items.Length, null, items);
@@ -115,11 +117,11 @@ namespace AlgoVenture.Core
         public bool Ready(MergeGroup group) => Phase == MergePhase.Merge && !group.Leaf && group.Depth == Depth &&
             group.Left.Output.Count == group.Left.Count && group.Right.Output.Count == group.Right.Count;
 
-        public BubbleItem? Expected(MergeGroup group) => Ready(group) ? Smaller(Head(group.Left), Head(group.Right)) : null;
+        public BubbleItem? Expected(MergeGroup group) => Ready(group) ? Smaller(Head(group.Left), Head(group.Right), Order) : null;
 
         private static BubbleItem? Head(MergeGroup group) => group.Taken < group.Output.Count ? group.Output[group.Taken] : null;
-        private static BubbleItem? Smaller(BubbleItem? left, BubbleItem? right) =>
-            !right.HasValue || (left.HasValue && left.Value.Value <= right.Value.Value) ? left : right;
+        private static BubbleItem? Smaller(BubbleItem? left, BubbleItem? right, string order = SortDirection.Ascending) =>
+            !right.HasValue || (left.HasValue && SortDirection.Compare(left.Value.Value, right.Value.Value, order) <= 0) ? left : right;
 
         public MergeMove Place(int id, int groupId, int slot)
         {

@@ -39,6 +39,7 @@ namespace AlgoVenture.Core
     {
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
+        public string Order { get; }
         private readonly BubbleItem[] _items;
         public IReadOnlyList<BubbleItem> Items { get; }
         public int SettledCount { get; private set; }
@@ -46,12 +47,13 @@ namespace AlgoVenture.Core
         public int Swaps { get; private set; }
         public bool Finished => SettledCount == _items.Length;
 
-        public SelectionSort(IReadOnlyList<int> input) : this(input, true) { }
+        public SelectionSort(IReadOnlyList<int> input, string order = SortDirection.Ascending) : this(input, true, order) { }
 
-        private SelectionSort(IReadOnlyList<int> input, bool skipSortedPrefix)
+        private SelectionSort(IReadOnlyList<int> input, bool skipSortedPrefix, string order = SortDirection.Ascending)
         {
             if (input == null || input.Count < 2 || input.Count > 8)
                 throw new ArgumentException("Cần từ 2 đến 8 số nguyên.", nameof(input));
+            Order = order;
             _items = new BubbleItem[input.Count];
             for (int i = 0; i < input.Count; i++) _items[i] = new BubbleItem(i, input[i]);
             Items = Array.AsReadOnly(_items);
@@ -67,7 +69,7 @@ namespace AlgoVenture.Core
                 return SelectionPlacement.Ignored;
             if (from < SettledCount) return SelectionPlacement.FixedSource;
             for (int i = SettledCount; i < _items.Length; i++)
-                if (_items[i].Value < _items[from].Value) return SelectionPlacement.WrongMinimum;
+                if (SortDirection.Compare(_items[i].Value, _items[from].Value, Order) < 0) return SelectionPlacement.WrongMinimum;
             if (target < SettledCount) return SelectionPlacement.FixedTarget;
             if (target != SettledCount) return SelectionPlacement.WrongTarget;
             _trace.Add("select", id);
@@ -88,11 +90,11 @@ namespace AlgoVenture.Core
         {
             // A position needs work if a smaller value still appears to its right.
             int first = _items.Length;
-            int minimum = int.MaxValue;
+            int best = _items[_items.Length - 1].Value;
             for (int i = _items.Length - 1; i >= from; i--)
             {
-                if (_items[i].Value > minimum) first = i;
-                minimum = Math.Min(minimum, _items[i].Value);
+                if (SortDirection.Compare(_items[i].Value, best, Order) > 0) first = i;
+                if (SortDirection.Compare(_items[i].Value, best, Order) < 0) best = _items[i].Value;
             }
             SettledCount = first;
         }

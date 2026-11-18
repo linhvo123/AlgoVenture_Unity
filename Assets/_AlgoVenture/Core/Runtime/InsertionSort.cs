@@ -31,6 +31,7 @@ namespace AlgoVenture.Core
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         public const int Temp = -1;
         public const int Outside = -2;
+        public string Order { get; }
         private readonly BubbleItem?[] _items;
         private readonly int[] _finalIds;
         private readonly Stack<(InsertionSort State, int Id, int Origin)> _undo = new();
@@ -43,27 +44,29 @@ namespace AlgoVenture.Core
         public int Shifts { get; private set; }
         public int Insertions { get; private set; }
         public bool Finished => Cursor == _items.Length;
-        public bool NeedsShift => Key.HasValue && Hole > 0 && _items[Hole - 1].Value.Value > Key.Value.Value;
+        public bool NeedsShift => Key.HasValue && Hole > 0 && SortDirection.Compare(_items[Hole - 1].Value.Value, Key.Value.Value, Order) > 0;
         public BubbleItem NextItem => Key.HasValue
             ? NeedsShift ? _items[Hole - 1].Value : Key.Value
             : _items[Cursor].Value;
         public int NextTarget => Key.HasValue ? Hole : Temp;
 
-        public InsertionSort(IReadOnlyList<int> input) : this(input, true) { }
+        public InsertionSort(IReadOnlyList<int> input, string order = SortDirection.Ascending) : this(input, true, order) { }
 
-        private InsertionSort(IReadOnlyList<int> input, bool practice)
+        private InsertionSort(IReadOnlyList<int> input, bool practice, string order = SortDirection.Ascending)
         {
             if (input == null || input.Count < 2 || input.Count > 8)
                 throw new ArgumentException("Cần từ 2 đến 8 số nguyên.", nameof(input));
+            Order = order;
             _items = new BubbleItem?[input.Count];
             for (int i = 0; i < input.Count; i++) _items[i] = new BubbleItem(i, input[i]);
-            _finalIds = Enumerable.Range(0, input.Count).OrderBy(i => input[i]).ToArray();
+            _finalIds = Enumerable.Range(0, input.Count).OrderBy(i => SortDirection.IsDescending(Order) ? -input[i] : input[i]).ToArray();
             Items = Array.AsReadOnly(_items);
             if (practice) SkipOrdered();
         }
 
         private InsertionSort(InsertionSort source)
         {
+            Order = source.Order;
             _items = (BubbleItem?[])source._items.Clone();
             _finalIds = source._finalIds;
             Items = Array.AsReadOnly(_items);
@@ -129,7 +132,7 @@ namespace AlgoVenture.Core
 
         private void SkipOrdered()
         {
-            while (!Finished && _items[Cursor - 1].Value.Value <= _items[Cursor].Value.Value) Cursor++;
+            while (!Finished && SortDirection.Compare(_items[Cursor - 1].Value.Value, _items[Cursor].Value.Value, Order) <= 0) Cursor++;
             Hole = Cursor;
         }
 
