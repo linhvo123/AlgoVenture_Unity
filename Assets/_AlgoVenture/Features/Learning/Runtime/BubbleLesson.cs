@@ -24,6 +24,16 @@ namespace AlgoVenture.Features.Learning
         private PracticeExercise _practice;
         private string _recommendationId;
         private const float FlightDuration = .58f;
+        private const float ArrayIntroductionDuration = 3.8f;
+        private const float IndexRevealDuration = .28f;
+        private const float IndexRevealDelay = .12f;
+        private const float IndexLiftDelay = .1f;
+        private static readonly string[] ArrayIntroduction =
+        {
+            "Mảng là một dãy các ô. Trong mảng này, mỗi ô chứa một số.",
+            "Vị trí của mỗi ô gọi là chỉ số (index). Ô đầu tiên có chỉ số 0 và chứa số 8.",
+            "Chỉ số tăng dần từ trái sang phải: 0, 1, 2, 3, 4. Ô có chỉ số 1 chứa số 3."
+        };
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private readonly Dictionary<string, AudioClip> _sounds = new Dictionary<string, AudioClip>();
@@ -58,7 +68,8 @@ namespace AlgoVenture.Features.Learning
         private string _resultAttemptId;
         private BubbleNextAction _resultAdvice;
         private bool UsesNextActions => _assignmentId == null && _practice == null && _preview == null;
-        private float _elapsed, _nextFrame, _flight, _wave;
+        private float _elapsed, _nextFrame, _indexRevealTime, _demoLiftTime, _flight, _wave;
+        private ArrayTileLift _demoLift;
         private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hoveredTile = -1, _dropSlot = -1;
         private bool _demo, _demoWave, _playing, _motionPaused, _incorrect, _focused = true, _applicationPaused, _finished, _timedOut;
         private bool _waitingForChallenge, _requestingChallenge, _attemptPaused, _reportAccountWin;
@@ -68,6 +79,11 @@ namespace AlgoVenture.Features.Learning
         internal bool CanMove => !_demo && !_waitingForChallenge && !_finished && !Paused && _movingA < 0 && !_model.Finished;
         private bool Paused => !_focused || _applicationPaused || _settings.gameObject.activeSelf;
         private int ElapsedMs => Mathf.Min((int)(_timeLimit * 1000) - 1, (int)(_elapsed * 1000));
+        private bool InArrayIntroduction => _cursor < ArrayIntroduction.Length;
+        private int LastDemoStep => ArrayIntroduction.Length + _frames.Count - 1;
+        private BubbleStep DemoFrame => _frames[Mathf.Max(0, _cursor - ArrayIntroduction.Length)];
+        private int VisibleDemoIndices => _cursor == 1 ? 1 : _cursor == 2 ? _items.Count : 0;
+        private float IndexRevealEnd => IndexRevealDuration + Mathf.Max(0, VisibleDemoIndices - 2) * IndexRevealDelay;
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
@@ -176,11 +192,13 @@ namespace AlgoVenture.Features.Learning
             _demoTargetLevel = level;
             _demo = true;
             _sortOrder = SortDirection.Ascending;
-            _frames = BubbleSort.Demonstrate(DemoInput);
+            _frames = DemoComplexity.Append(BubbleSort.Demonstrate(DemoInput));
             _cursor = 0;
             _playing = false;
             _motionPaused = false;
-            _items = _frames[0].Items;
+            _items = DemoFrame.Items;
+            BeginDemoMotion(DemoFrame);
+            _nextFrame = ArrayIntroductionDuration;
             ResetPresentation();
             RenderDemo();
         }
@@ -331,9 +349,11 @@ namespace AlgoVenture.Features.Learning
             float delta = Time.unscaledDeltaTime;
             if (_demo)
             {
-                if (_playing && _cursor < _frames.Count - 1)
+                float demoDelta = delta * Speeds[_speedIndex];
+                if (!_motionPaused) UpdateDemoMotion(demoDelta);
+                if (_playing && _cursor < LastDemoStep)
                 {
-                    _nextFrame -= delta * Speeds[_speedIndex];
+                    _nextFrame -= demoDelta;
                     if (_nextFrame <= 0) ShowFrame(_cursor + 1, true);
                 }
             }
@@ -444,19 +464,65 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutSlotLabels()
         {
+            int demoIndices = _demo ? VisibleDemoIndices : 0;
             for (int i = 0; i < _slotLabels.Length; i++)
             {
-                if (_touchChallenge && i < _items.Count && !_slotLabels[i])
+                bool visible = _touchChallenge ? i < _items.Count : i < demoIndices;
+                if (visible && !_slotLabels[i])
                     _slotLabels[i] = _view.Text(_board, "Index " + i, i.ToString(), 13, true);
-                if (!_slotLabels[i]) continue;
-                bool visible = _touchChallenge && i < _items.Count;
-                _slotLabels[i].gameObject.SetActive(visible);
+                var label = _slotLabels[i];
+                if (!label) continue;
+                label.gameObject.SetActive(visible);
                 if (!visible) continue;
                 Vector2 slot = SlotPosition(i);
-                Box(_slotLabels[i].rectTransform, slot.x, -slot.y - 19, _tile, 18);
+                if (_touchChallenge)
+                {
+                    label.fontSize = 13;
+                    label.alpha = 1;
+                    Box(label.rectTransform, slot.x, -slot.y - 19, _tile, 18);
+                    continue;
+                }
+                float delay = Mathf.Max(0, i - 1) * IndexRevealDelay;
+                float reveal = _cursor == 2 && i == 0 ? 1 : Mathf.Clamp01((_indexRevealTime - delay) / IndexRevealDuration);
+                label.alpha = Mathf.SmoothStep(0, 1, reveal);
+                label.fontSize = Mathf.Clamp(_tile * .28f, 14, 24);
+                Box(label.rectTransform, slot.x, -slot.y + _tile * 104 / 96 + 4, _tile, 28);
             }
         }
 
+        private void BeginDemoMotion(BubbleStep frame)
+        {
+            _indexRevealTime = _demoLiftTime = 0;
+            _demoLift = _cursor switch
+            {
+                0 => new ArrayTileLift(0, _items.Count, stagger: .05f),
+                1 => new ArrayTileLift(0, 1, IndexRevealEnd + IndexLiftDelay),
+                2 => new ArrayTileLift(1, 1, IndexRevealEnd + IndexLiftDelay),
+                _ when frame.Kind == BubbleStepKind.Compare && _movingA < 0 => new ArrayTileLift(frame.Pair, 2),
+                _ => default
+            };
+        }
+
+        private void UpdateDemoMotion(float delta)
+        {
+            if (VisibleDemoIndices > 0 && _indexRevealTime < IndexRevealEnd)
+            {
+                _indexRevealTime += delta;
+                LayoutSlotLabels();
+            }
+            if (_demoLiftTime >= _demoLift.Duration || _tile <= 0) return;
+            _demoLiftTime = Mathf.Min(_demoLiftTime + delta, _demoLift.Duration);
+            int end = _demoLift.FirstSlot + _demoLift.SlotCount;
+            for (int slot = _demoLift.FirstSlot; slot < end; slot++)
+                PlaceRestingTile(_tiles[_items[slot].Id], slot);
+        }
+
+        private void PlaceRestingTile(Image tile, int slot)
+        {
+            Vector2 position = SlotPosition(slot);
+            float lift = _demo ? _demoLift.Offset(slot, _demoLiftTime, _tile * 104 / 96) : 0;
+            PlaceTile(tile, position.x, position.y + lift);
+        }
 
         private void RenderTiles()
         {
@@ -469,8 +535,9 @@ namespace AlgoVenture.Features.Learning
             }
             RenderTileHighlights();
             if (_items.Count == 0) return;
-            int settled = _demo ? _frames[_cursor].SettledFrom : _model.SettledFrom;
-            int pair = _demo ? _frames[_cursor].Pair : -1;
+            var frame = _demo ? DemoFrame : null;
+            int settled = _demo ? frame.SettledFrom : _model.SettledFrom;
+            int pair = _demo ? frame.Pair : -1;
             for (int slot = 0; slot < _items.Count; slot++)
             {
                 BubbleItem item = _items[slot];
@@ -485,8 +552,7 @@ namespace AlgoVenture.Features.Learning
                 number.text = item.Value.ToString();
                 number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);
                 number.rectTransform.offsetMin = new Vector2(0, _tile * .08f);
-                Vector2 position = SlotPosition(slot);
-                PlaceTile(tile, position.x, position.y);
+                PlaceRestingTile(tile, slot);
             }
             if (_movingA >= 0) AnimateFlight(_flight);
         }
@@ -516,17 +582,18 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemo()
         {
-            var frame = _frames[_cursor];
-            _narration.text = Narration(frame);
+            var frame = DemoFrame;
+            _narration.text = _cursor == LastDemoStep ? DemoComplexity.Text("bubble") :
+                InArrayIntroduction ? ArrayIntroduction[_cursor] : Narration(frame);
             _stats.text = "Tổng số bước: <b>" + (frame.Comparisons + frame.Swaps) + "</b> bước";
-            _steps.text = (_cursor + 1) + " / " + _frames.Count;
-            RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));
+            _steps.text = (_cursor + 1) + " / " + (LastDemoStep + 1);
+            RenderDemoProgress(_track, _fill, _cursor / (float)LastDemoStep);
             _previous.interactable = _cursor > 0;
-            Label(_play).text = frame.Kind == BubbleStepKind.Finished ? "Thử ngay" :
+            Label(_play).text = _cursor == LastDemoStep ? "Thử ngay" :
                 _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
             CenterButtonContent(_play, _playIcon, 23);
-            _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(frame.Kind == BubbleStepKind.Finished ? "icon-replay" : "icon-next");
+            _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(_cursor == LastDemoStep ? "icon-replay" : "icon-next");
             _guide.gameObject.SetActive(frame.Pair >= 0);
             if (frame.Pair < 0) return;
             bool swap = frame.Kind != BubbleStepKind.Compare && frame.Left > frame.Right;
@@ -554,7 +621,7 @@ namespace AlgoVenture.Features.Learning
                 case BubbleStepKind.Introduction: return "Xếp dãy tăng dần từ trái sang phải. Đổi chỗ hai thẻ kề nhau nếu số bên trái lớn hơn.";
                 case BubbleStepKind.Compare: return $"So sánh {frame.Left} với {frame.Right}. Số nhỏ hơn phải đứng bên trái.";
                 case BubbleStepKind.Explain:
-                    if (frame.Left > frame.Right) return "Số lớn đứng trước. Đổi chỗ hai số nhé!";
+                    if (frame.Left > frame.Right) return $"Vì {frame.Left} lớn hơn {frame.Right}, ta đổi chỗ để {frame.Right} đứng bên trái.";
                     return frame.Left == frame.Right ? "Hai số bằng nhau. Giữ nguyên vị trí nhé." : "Cặp này đúng thứ tự rồi. Giữ nguyên nhé.";
                 case BubbleStepKind.Swap: return $"{frame.Right} đứng trước {frame.Left}. Cặp này đã đúng thứ tự.";
                 case BubbleStepKind.Keep: return "Cặp này đã đúng thứ tự. Giữ nguyên hai thẻ.";
@@ -566,39 +633,42 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (_cursor == _frames.Count - 1) { StartChallenge(_demoTargetLevel ?? _services.Progress.NextBubbleLevel); return; }
+            if (_cursor == LastDemoStep) { StartChallenge(_demoTargetLevel ?? _services.Progress.NextBubbleLevel); return; }
             _playing = !_playing;
             _motionPaused = !_playing;
-            if (_playing && _cursor == 0) ShowFrame(1, true);
-            else { Sound("tap"); RenderDemo(); }
+            Sound("tap");
+            RenderDemo();
         }
 
         private void Step(int delta)
         {
             _playing = false;
             _motionPaused = false;
-            int next = _cursor == _frames.Count - 1 && delta > 0 ? 0 : Mathf.Clamp(_cursor + delta, 0, _frames.Count - 1);
+            int next = _cursor == LastDemoStep && delta > 0 ? 0 : Mathf.Clamp(_cursor + delta, 0, LastDemoStep);
             ShowFrame(next, next != 0);
         }
 
         private void ShowFrame(int index, bool animate)
         {
-            var previous = _frames[_cursor];
+            var previous = DemoFrame;
             _cursor = index;
-            var frame = _frames[index];
+            var frame = DemoFrame;
             _items = frame.Items;
             _movingA = _movingB = -1;
             int swapPair = frame.Kind == BubbleStepKind.Swap ? frame.Pair : previous.Kind == BubbleStepKind.Swap ? previous.Pair : -1;
             if (animate && swapPair >= 0 && previous.Items[swapPair].Id != frame.Items[swapPair].Id)
                 StartFlight(previous.Items[swapPair].Id, previous.Items[swapPair + 1].Id, swapPair, swapPair + 1, false);
-            _nextFrame = frame.Kind == BubbleStepKind.Compare ? 1.1f : frame.Kind == BubbleStepKind.Explain ? 1.2f : 1.3f;
-            _demoWave = frame.Kind == BubbleStepKind.Finished;
+            BeginDemoMotion(frame);
+            _nextFrame = InArrayIntroduction ? ArrayIntroductionDuration :
+                frame.Kind == BubbleStepKind.Compare ? 1.1f : frame.Kind == BubbleStepKind.Explain ? 1.2f : 1.3f;
+            _demoWave = _cursor == LastDemoStep;
             if (_demoWave)
             {
                 _playing = false;
                 ResetWave();
             }
             RenderTiles();
+            LayoutSlotLabels();
             RenderDemo();
             if (!_demoWave)
                 Sound(frame.Kind == BubbleStepKind.Introduction ? "tap" : frame.Kind == BubbleStepKind.Swap ? "bubble-swap" :

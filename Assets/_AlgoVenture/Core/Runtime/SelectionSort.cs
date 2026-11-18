@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AlgoVenture.Core
 {
     public enum SelectionPlacement { Ignored, FixedSource, WrongMinimum, FixedTarget, WrongTarget, Correct }
-    public enum SelectionStepKind { Introduction, Scan, Choose, Place, Finished }
+    public enum SelectionStepKind { Introduction, Scan, Choose, Place, Finished, RoundStart }
 
     public sealed class SelectionStep
     {
@@ -13,6 +13,9 @@ namespace AlgoVenture.Core
         public int SettledCount { get; }
         public int Left { get; }
         public int Right { get; }
+        public int ScanSlot => Kind == SelectionStepKind.Scan ? Right : -1;
+        public int MinimumBefore { get; }
+        public int MinimumAfter { get; }
         public int Comparisons { get; }
         public int Swaps { get; }
         public string Narration { get; }
@@ -20,13 +23,15 @@ namespace AlgoVenture.Core
         public float Seconds { get; }
 
         internal SelectionStep(SelectionStepKind kind, BubbleItem[] items, int settled, int left, int right,
-            int comparisons, int swaps, string narration, string cue, float seconds)
+            int minimumBefore, int minimumAfter, int comparisons, int swaps, string narration, string cue, float seconds)
         {
             Kind = kind;
             Items = Array.AsReadOnly((BubbleItem[])items.Clone());
             SettledCount = settled;
             Left = left;
             Right = right;
+            MinimumBefore = minimumBefore;
+            MinimumAfter = minimumAfter;
             Comparisons = comparisons;
             Swaps = swaps;
             Narration = narration;
@@ -104,38 +109,48 @@ namespace AlgoVenture.Core
             var sort = new SelectionSort(input, false);
             var frames = new List<SelectionStep>();
             int comparisons = 0;
-            void Add(SelectionStepKind kind, string narration, string cue, float seconds, int a = -1, int b = -1)
+            void Add(SelectionStepKind kind, string narration, string cue, float seconds, int a = -1, int b = -1,
+                int minimumBefore = -1, int minimumAfter = -1)
             {
                 frames.Add(new SelectionStep(kind, sort._items, sort.SettledCount, Math.Min(a, b), Math.Max(a, b),
-                    comparisons, sort.Swaps, narration, cue, seconds));
+                    minimumBefore, minimumAfter, comparisons, sort.Swaps, narration, cue, seconds));
             }
 
-            Add(SelectionStepKind.Introduction, "Xếp dãy tăng dần. Mỗi lượt, đưa số nhỏ nhất về đầu phần chưa xếp.", "scan", 1.1f);
+            Add(SelectionStepKind.Introduction, "Ta sẽ xếp các số từ bé đến lớn, từ trái sang phải.", "scan", 1.5f);
             for (int start = 0; start < input.Count - 1; start++)
             {
                 int minimum = start;
+                int first = sort._items[start].Value;
+                Add(SelectionStepKind.RoundStart, start == 0
+                    ? $"Bắt đầu ở ô đầu tiên. Tạm chọn {first} là số nhỏ nhất đã thấy, rồi xét từng ô bên phải."
+                    : $"Tạm chọn {first} ở đầu phần chưa xếp. Xét tiếp từng ô bên phải.",
+                    "tap", 1.75f, minimumBefore: start, minimumAfter: start);
                 for (int scan = start + 1; scan < input.Count; scan++)
                 {
                     int old = minimum;
-                    int comparison = sort._items[scan].Value.CompareTo(sort._items[old].Value);
+                    int value = sort._items[scan].Value;
+                    int best = sort._items[old].Value;
+                    int comparison = value.CompareTo(best);
                     if (comparison < 0) minimum = scan;
                     comparisons++;
-                    string narration = comparison < 0 ? "Tìm thấy số nhỏ hơn! Tạm giữ số này nhé."
-                        : comparison == 0 ? "Hai số bằng nhau. Giữ số đang chọn nhé."
-                        : "Số mới lớn hơn. Giữ số nhỏ nhất đã thấy.";
-                    Add(SelectionStepKind.Scan, narration, comparison < 0 ? "small" : "keep", 1.05f, old, scan);
+                    string narration = comparison < 0 ? $"Xét {value}. Vì {value} nhỏ hơn {best}, ta ghi nhớ {value}."
+                        : comparison == 0 ? $"Xét {value}. Hai số bằng nhau, nên giữ thẻ đang được đánh dấu."
+                        : $"Xét {value}. Vì {value} lớn hơn {best}, ta vẫn ghi nhớ {best}.";
+                    Add(SelectionStepKind.Scan, narration, "scan", 1.45f, old, scan, old, minimum);
                 }
 
-                if (minimum != start)
-                    Add(SelectionStepKind.Choose, "Đã xem hết các ô còn lại. Chốt số nhỏ nhất!",
-                        "pivot", .85f, start, minimum);
+                int chosen = sort._items[minimum].Value;
+                Add(SelectionStepKind.Choose, minimum == start
+                    ? $"{chosen} là số nhỏ nhất của lượt này và đã ở đúng ô. Chốt tại chỗ."
+                    : $"{chosen} là số nhỏ nhất của lượt này. Đổi chỗ {chosen} với {first} để đưa {chosen} về đầu phần chưa xếp.",
+                    "correct", 1.7f, start, minimum, minimum, minimum);
                 sort.Exchange(minimum, start);
                 bool done = start == input.Count - 2;
                 sort.SettledCount = done ? input.Count : start + 1;
                 Add(done ? SelectionStepKind.Finished : SelectionStepKind.Place,
-                    done ? "Dãy đã tăng dần. Mỗi lượt chốt một số nhỏ nhất ở đầu phần chưa xếp."
-                    : "Ô này đã đúng chỗ. Tìm số nhỏ nhất trong phần còn lại.",
-                    minimum == start ? "correct" : "bubble-swap", 1, start, minimum);
+                    done ? "Xong! Cả dãy đã được xếp từ bé đến lớn, từ trái sang phải."
+                    : $"Đã chốt {chosen} ở đầu phần chưa xếp. Sang lượt tiếp theo với các ô bên phải.",
+                    minimum == start ? "correct" : "bubble-swap", 1.4f, start, minimum);
             }
             return frames.AsReadOnly();
         }

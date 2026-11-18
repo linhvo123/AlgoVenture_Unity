@@ -44,7 +44,7 @@ namespace AlgoVenture.Features.Learning
         internal static MatrixDemoFrame[] Create(MatrixAlgorithm algorithm)
         {
             var round = new MatrixExercise(Seed, algorithm, demo: true);
-            return algorithm switch
+            var frames = algorithm switch
             {
                 MatrixAlgorithm.RowTraversal => RowTraversal(round),
                 MatrixAlgorithm.Transpose => Transpose(round),
@@ -52,6 +52,8 @@ namespace AlgoVenture.Features.Learning
                 MatrixAlgorithm.BreadthFirst => BreadthFirst(round),
                 _ => DepthFirst(round)
             };
+            return frames.Append(new MatrixDemoFrame(frames[^1].Actions, MatrixDemoFocus.None,
+                DemoComplexity.Text(round.Id))).ToArray();
         }
 
         private static MatrixDemoFrame[] RowTraversal(MatrixExercise round)

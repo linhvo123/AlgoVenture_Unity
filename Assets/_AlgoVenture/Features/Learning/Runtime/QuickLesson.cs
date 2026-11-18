@@ -29,7 +29,7 @@ namespace AlgoVenture.Features.Learning
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
         private bool CanMove => CanInteract && _motion <= 0;
-        private bool DemoDone => _demo && Frame.Kind == QuickDemoStep.Done;
+        private bool DemoDone => _demo && _cursor == _frames.Count - 1;
         private Phase _phase;
         private Guid _attempt;
         private bool _reportSync;
@@ -39,6 +39,8 @@ namespace AlgoVenture.Features.Learning
         private Rect _previewOriginHit;
         private Vector2 _grab;
         private float _elapsed, _frameTime, _phaseTime, _motion, _motionDuration, _errorTime;
+        private ArrayTileLift _demoLift;
+        private float _demoLiftTime;
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
@@ -66,8 +68,9 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-                _frames = QuickSort.Demonstrate(DemoInput);
+            _frames = DemoComplexity.Append(QuickSort.Demonstrate(DemoInput));
                 _model = Frame.Board;
+                BeginDemoLift();
                 Layout();
             }
             else StartChallenge(services.Progress.LessonStartingDifficulty("quick", _services.Progress.NextQuickLevel));
@@ -173,6 +176,11 @@ namespace AlgoVenture.Features.Learning
                     return;
                 }
             }
+            if (_demo && _demoLiftTime < _demoLift.Duration)
+            {
+                _demoLiftTime = Mathf.Min(_demoLiftTime + animationDelta, _demoLift.Duration);
+                RenderTiles();
+            }
             if (_errorTime > 0)
             {
                 _errorTime = Mathf.Max(0, _errorTime - delta);
@@ -231,7 +239,7 @@ namespace AlgoVenture.Features.Learning
             _cursor = Mathf.Clamp(index, 0, _frames.Count - 1);
             _model = Frame.Board;
             _phase = Phase.Playing;
-            _frameTime = Frame.Kind is QuickDemoStep.Compare or QuickDemoStep.Intro ? 1.6f : 1.25f;
+            BeginDemoLift();
             if (DemoDone) _playing = false;
             else if (_cursor > 0)
             {
@@ -241,6 +249,31 @@ namespace AlgoVenture.Features.Learning
             }
             PlanBoard(.50f);
             RenderDemoControls();
+        }
+
+        private void BeginDemoLift()
+        {
+            _demoLiftTime = 0;
+            _frameTime = Frame.Kind switch
+            {
+                QuickDemoStep.Intro => 2.5f,
+                QuickDemoStep.Compare => 1.6f,
+                _ => 1.25f
+            };
+            _demoLift = Frame.Kind switch
+            {
+                QuickDemoStep.Intro => new ArrayTileLift(0, _model.Items.Count, stagger: .05f),
+                QuickDemoStep.Pivot or QuickDemoStep.Compare => new ArrayTileLift(0, 1),
+                _ => default
+            };
+        }
+
+        private float DemoLiftOffset(int id)
+        {
+            if (!_demo || _motion > 0 || _demoLift.Duration == 0) return 0;
+            if (Frame.Kind == QuickDemoStep.Intro) return _demoLift.Offset(id, _demoLiftTime, _tileHeight);
+            bool focused = id == Frame.Focus || (Frame.Kind == QuickDemoStep.Compare && id == _model.Pivot);
+            return focused ? _demoLift.Offset(0, _demoLiftTime, _tileHeight) : 0;
         }
 
         private void Step(int change)
@@ -258,7 +291,6 @@ namespace AlgoVenture.Features.Learning
             }
             _playing = !_playing;
             _demoMotionPaused = !_playing;
-            if (_playing && _cursor == 0) ShowFrame(1);
             RenderDemoControls();
         }
 

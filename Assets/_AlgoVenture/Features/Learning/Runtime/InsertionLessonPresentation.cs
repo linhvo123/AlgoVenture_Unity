@@ -161,8 +161,9 @@ namespace AlgoVenture.Features.Learning
             _view.Stage.localScale = Vector3.one * scale;
             float margin = compact ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
+            float narrationHeight = compact ? 58 : 48;
             _narration.fontSize = NarrationSize(compact, _height);
-            Box(_narration.rectTransform, margin, header + 18, _width - 2 * margin, 48);
+            Box(_narration.rectTransform, margin, header + 18, _width - 2 * margin, narrationHeight);
             _clock.fontSize = compact ? 13 : 16;
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
             _instruction.fontSize = InstructionSize(compact);
@@ -186,7 +187,7 @@ namespace AlgoVenture.Features.Learning
             _row = _tileHeight + (compact ? 76 : 104);
             _boardWidth = _state.Items.Count * _pitch - gap;
             float boardHeight = _row + _tileHeight;
-            float ceiling = header + (_demo ? 75 : 108);
+            float ceiling = header + (_demo ? 18 + narrationHeight + (compact ? 24 : 9) : 108);
             float floor = _height - (_demo ? DemoFooterInset + 15 : 110);
             if (_demo && DeviceApplication.isMobilePlatform) floor = Mathf.Min(floor, -_footer.anchoredPosition.y - 12);
             float boardScale = Mathf.Min(1, (floor - ceiling) / boardHeight);
@@ -284,7 +285,6 @@ namespace AlgoVenture.Features.Learning
             bool showTemp = !_state.Finished && (!_demo || holding || Frame.Guide == InsertionGuide.Lift);
             _temp.gameObject.SetActive(showTemp && !holding);
             _tempText.gameObject.SetActive(showTemp);
-            _tempText.text = _demo ? "Số đang xét" : "Ô tạm";
             var tempPoint = TilePoint(InsertionSort.Temp);
             PositionTile(_temp.rectTransform, tempPoint);
             Box(_tempText.rectTransform, tempPoint.x - 22, tempPoint.y - 24, _tile + 44, 22);
@@ -323,7 +323,8 @@ namespace AlgoVenture.Features.Learning
                 _numbers[id].fontSize = Mathf.Clamp(_tile * .43f, 16, 64);
                 _numbers[id].rectTransform.offsetMin = new Vector2(0, _tile * .08f);
                 var point = TilePoint(position);
-                PositionTile(tile.rectTransform, _motion < 0 ? point : Vector2.Lerp(_origins[id], point, eased));
+                PositionTile(tile.rectTransform, _motion < 0 ? point - new Vector2(0, DemoLiftOffset(position))
+                    : Vector2.Lerp(_origins[id], point, eased));
                 if (_wave < 0) tile.rectTransform.localScale = Vector3.one;
                 if (_drag < 0 && CanMove && id == _hover && id != _wrong) focus = tile.transform;
             }
@@ -352,8 +353,9 @@ namespace AlgoVenture.Features.Learning
         private void RenderGuide()
         {
             var guide = Frame.Guide;
-            _guide.gameObject.SetActive(guide != InsertionGuide.None);
-            if (guide == InsertionGuide.None) return;
+            bool show = guide is InsertionGuide.Compare or InsertionGuide.Explain or InsertionGuide.Lift or InsertionGuide.Shift or InsertionGuide.Insert;
+            _guide.gameObject.SetActive(show);
+            if (!show) return;
             float X(int slot) => slot * _pitch + _tile / 2;
             bool held = _state.Key.HasValue;
             float keyX = X(_state.Cursor);
@@ -407,7 +409,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemoControls()
         {
-            _narration.text = Frame.Narration;
+            _narration.text = DemoDone ? DemoComplexity.Text("insertion") : Frame.Narration;
             _stats.text = DemoStepTotal(Frame.Operations);
             _position.text = $"{_cursor + 1} / {_frames.Count}";
             RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));

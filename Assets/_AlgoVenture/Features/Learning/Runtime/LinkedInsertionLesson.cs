@@ -49,10 +49,10 @@ namespace AlgoVenture.Features.Learning
             : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
         private bool Finished => IsReversal ? _reversal.Finished : _round.Finished;
         private bool Ready => _round != null || _reversal != null;
-        private int DemoCount => IsReversal ? _reversalFrames.Count : _frames.Count;
-        private bool DemoDone => _demo && _step == DemoCount - 1 && (!IsReversal || ReversalReleased);
+        private int DemoCount => (IsReversal ? _reversalFrames.Count : _frames.Count) + 1;
+        private bool DemoDone => _demo && _step == DemoCount - 1;
         private bool CanEdit => !_demo && !Paused && !_timedOut && !Finished && _rejectedEdit.Lost == null && _reversalRejected == null;
-        private LinkedInsertion.DemoFrame Frame => _frames[_step];
+        private LinkedInsertion.DemoFrame Frame => _frames[Mathf.Min(_step, _frames.Count - 1)];
         private LinkedInsertion Shown => _demo ? Frame.State : _round;
 
         internal static string TitleFor(string lessonId) => lessonId switch
@@ -138,12 +138,12 @@ namespace AlgoVenture.Features.Learning
                 if (_demoPaused) return;
                 float before = _frameTime;
                 _frameTime += dt * Speeds[_speed];
-                if (IsReversal && _step > 0 && before < ReversalRelease && ReversalReleased)
+                if (IsReversal && !DemoDone && _step > 0 && before < ReversalRelease && ReversalReleased)
                 {
                     Sound(_placeSound);
                     Render();
                 }
-                if (IsReversal && DemoDone)
+                if (IsReversal && _step == DemoCount - 2 && ReversalReleased)
                     AdvanceWave(_frameTime - ReversalRelease, _reversal.Values.Count);
                 if (_playing && _step < DemoCount - 1 && _frameTime >= (IsReversal ? 2.2f : Frame.Seconds)) Step(1, true);
                 RenderBoard(dt);
@@ -197,7 +197,8 @@ namespace AlgoVenture.Features.Learning
             _demoPaused = false;
             _frameTime = 0;
             if (IsReversal) _waveNote = 0;
-            Sound(!IsReversal && (Frame.Motion is LinkedInsertion.Gesture.DropLink or LinkedInsertion.Gesture.DropNode) ? _placeSound : _pickSound);
+            if (!DemoDone)
+                Sound(!IsReversal && (Frame.Motion is LinkedInsertion.Gesture.DropLink or LinkedInsertion.Gesture.DropNode) ? _placeSound : _pickSound);
             Render();
         }
 

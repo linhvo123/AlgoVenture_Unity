@@ -189,7 +189,7 @@ namespace AlgoVenture.Features.Learning
             for (int lane = 1; lane < LaneCount; lane++)
                 _laneOrigins[lane] = CurrentLaneBounds(lane);
             int total = _model.Items.Count;
-            bool centered = DemoDone || _phase is Phase.Centering or Phase.Wave or Phase.Result;
+            bool centered = (_demo && Frame.Kind == QuickDemoStep.Done) || _phase is Phase.Centering or Phase.Wave or Phase.Result;
             bool returning = _phase == Phase.Returning;
             bool showGroups = !centered;
             bool hasPivot = _model.Pivot >= 0;
@@ -374,7 +374,7 @@ namespace AlgoVenture.Features.Learning
                 if (wrong) point.x += Mathf.Sin(_errorTime * 80) * _errorTime * 15;
                 float wave = _phase == Phase.Wave
                     ? Mathf.Sin(Mathf.Clamp01((_phaseTime - IndexInOrder(id) * WaveStep) / WavePulse) * Mathf.PI) : 0;
-                point.y -= wave * (_portrait ? 7 : 14);
+                point.y -= wave * (_portrait ? 7 : 14) + DemoLiftOffset(id);
                 Box(tile.rectTransform, point.x, point.y, _tile, _tileHeight);
                 bool green = deferGreen ? _settled[id] : _model.IsFixed(id);
                 if (!deferGreen) _settled[id] = green;
@@ -479,7 +479,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemoControls()
         {
-            _narration.text = Frame.Text;
+            _narration.text = DemoDone ? DemoComplexity.Text("quick") : Frame.Text;
             _stats.text = $"Tổng số bước: <b>{Frame.Steps}</b> bước";
             _position.text = $"{_cursor + 1} / {_frames.Count}";
             Label(_speedButton).text = Speeds[_speed].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x";

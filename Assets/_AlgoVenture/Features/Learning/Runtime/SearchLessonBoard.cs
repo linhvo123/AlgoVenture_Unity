@@ -20,7 +20,7 @@ namespace AlgoVenture.Features.Learning
             bool revealAll = _demo
                 ? Frame.Step == SearchDemoStep.Sorted || (!Linear && won)
                 : Linear ? _round.Missed >= 0 && _outcome >= .65f : won;
-            int revealThrough = Linear && won && (_demo ? DemoDone : _outcome >= .5f) ? _round.Found : -1;
+            int revealThrough = Linear && won && (_demo ? _frame >= _frames.Count - 2 : _outcome >= .5f) ? _round.Found : -1;
             bool preview = _wrongBound.HasValue && _wrongCard >= 0;
             int low = preview && _wrongBound == SearchBound.Left ? _wrongCard : _round.Low;
             int high = preview && _wrongBound == SearchBound.Right ? _wrongCard : _round.High;

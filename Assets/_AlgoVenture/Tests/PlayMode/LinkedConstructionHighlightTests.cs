@@ -1,0 +1,149 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using AlgoVenture.Core;
+using AlgoVenture.Features.Learning;
+using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Scenes;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class LinkedConstructionHighlightTests : IPrebuildSetup, IPostBuildCleanup
+    {
+        private const string Scene = "Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity";
+
+        public void Setup() => new LinkedConstructionServerTests().Setup();
+        public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
+
+        [UnityTest]
+        public IEnumerator DataAndNextTintTheNodeArtworkUsingTheCurrentLayout()
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
+            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            services.SelectLesson("linked-list", "Linked List Construction", LearningMode.Challenge);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+
+            var lesson = Object.FindAnyObjectByType<LinkedConstructionLesson>();
+            var host = (RectTransform)lesson.transform;
+            host.anchorMin = host.anchorMax = new Vector2(.5f, .5f);
+            host.sizeDelta = new Vector2(1080, 720);
+            yield return null;
+
+            var buttons = lesson.GetComponentsInChildren<Button>();
+            var data = buttons.Single(button => button.name == "Data:1");
+            var next = buttons.Single(button => button.name == "Next:1");
+            var art = data.transform.parent.GetComponent<Image>();
+            var highlight = art.transform.Find("Node highlight").GetComponent<Image>();
+
+            data.onClick.Invoke();
+            CheckHighlight(data, art, highlight, Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Left);
+            next.onClick.Invoke();
+            CheckHighlight(next, art, highlight, Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Right);
+
+            host.sizeDelta = new Vector2(390, 780);
+            yield return null;
+            CheckHighlight(next, art, highlight, Image.FillMethod.Vertical, (int)Image.OriginVertical.Bottom);
+            data.onClick.Invoke();
+            CheckHighlight(data, art, highlight, Image.FillMethod.Vertical, (int)Image.OriginVertical.Top);
+
+            buttons.Single(button => button.name == "Data:0").onClick.Invoke();
+            Assert.That(highlight.enabled, Is.False);
+        }
+
+        private static void CheckHighlight(Button button, Image art, Image highlight, Image.FillMethod direction, int origin)
+        {
+            bool vertical = direction == Image.FillMethod.Vertical;
+            var hit = (RectTransform)button.transform;
+            float expectedFill = vertical ? hit.rect.height / art.rectTransform.rect.height : hit.rect.width / art.rectTransform.rect.width;
+            Assert.That(button.image.color.a, Is.Zero);
+            Assert.That(highlight.enabled, Is.True);
+            Assert.That(highlight.raycastTarget, Is.False);
+            Assert.That(highlight.sprite, Is.SameAs(art.sprite));
+            Assert.That(highlight.rectTransform.rect.size, Is.EqualTo(art.rectTransform.rect.size));
+            Assert.That(highlight.fillMethod, Is.EqualTo(direction));
+            Assert.That(highlight.fillOrigin, Is.EqualTo(origin));
+            Assert.That(highlight.fillAmount, Is.EqualTo(expectedFill).Within(.001f));
+            Shader palette = Resources.Load<Shader>("LinkedConstruction/CorrectHighlight");
+            Assert.That(palette, Is.Not.Null);
+            Assert.That(highlight.material.shader, Is.SameAs(palette));
+            Assert.That(highlight.color, Is.EqualTo(Color.white));
+        }
+
+        [Test]
+        public void CorrectPaletteRendersTheReferenceGreenAndPreservesInkAndTransparency()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                Assert.Ignore("Requires a graphics device for pixel readback.");
+            var palette = Resources.Load<Shader>("LinkedConstruction/CorrectHighlight");
+            Assert.That(palette, Is.Not.Null);
+            Assert.That(palette.isSupported, Is.True);
+            var material = new Material(palette);
+            var source = new Texture2D(3, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var output = new Texture2D(3, 1, TextureFormat.RGBA32, false);
+            var target = RenderTexture.GetTemporary(3, 1, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var previousTarget = RenderTexture.active;
+            bool previousSrgb = GL.sRGBWrite;
+            try
+            {
+                var ink = new Color32(32, 35, 38, 255);
+                source.SetPixels32(new[] { new Color32(255, 211, 55, 255), ink, new Color32(255, 211, 55, 0) });
+                source.Apply();
+                material.mainTexture = source;
+                RenderTexture.active = target;
+                GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
+                GL.Clear(false, true, Color.clear);
+                GL.PushMatrix();
+                GL.LoadOrtho();
+                material.SetPass(0);
+                GL.Begin(GL.QUADS);
+                GL.Color(Color.white);
+                GL.TexCoord2(0, 0); GL.Vertex3(0, 0, 0);
+                GL.TexCoord2(1, 0); GL.Vertex3(1, 0, 0);
+                GL.TexCoord2(1, 1); GL.Vertex3(1, 1, 0);
+                GL.TexCoord2(0, 1); GL.Vertex3(0, 1, 0);
+                GL.End();
+                GL.PopMatrix();
+                output.ReadPixels(new Rect(0, 0, 3, 1), 0, 0);
+                var pixels = output.GetPixels32();
+                Assert.That(pixels[0].r, Is.EqualTo(72).Within(1));
+                Assert.That(pixels[0].g, Is.EqualTo(199).Within(1));
+                Assert.That(pixels[0].b, Is.EqualTo(142).Within(1));
+                Assert.That(pixels[1], Is.EqualTo(ink));
+                Assert.That(pixels[2].a, Is.Zero);
+            }
+            finally
+            {
+                GL.sRGBWrite = previousSrgb;
+                RenderTexture.active = previousTarget;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(source);
+                Object.DestroyImmediate(output);
+                Object.DestroyImmediate(material);
+            }
+        }
+
+        private sealed class MemoryProgress : IProgressStore
+        {
+            public ProgressSnapshot Load() => new();
+            public void Save(ProgressSnapshot snapshot) { }
+        }
+
+        private sealed class SilentAudio : IAudioService
+        {
+            public bool Enabled { get; set; }
+            public float Volume { get; set; }
+            public void PlayTap() { }
+            public void Play(AudioCue cue) { }
+        }
+    }
+}

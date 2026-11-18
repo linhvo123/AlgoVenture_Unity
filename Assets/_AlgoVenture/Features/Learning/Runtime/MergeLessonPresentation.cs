@@ -235,7 +235,9 @@ namespace AlgoVenture.Features.Learning
         private void RebuildBoard(bool animate, int dragged = -1, Vector2 from = default)
         {
             _movingLayers = false;
-            for (int i = 0; i < MaxTiles; i++) _origins[i] = i == dragged ? from : Position(_tiles[i].rectTransform);
+            for (int i = 0; i < MaxTiles; i++)
+                _origins[i] = i == dragged ? from : Position(_tiles[i].rectTransform) + new Vector2(0, DemoLiftOffset(i));
+            if (_demo && animate) BeginDemoLift();
             var previous = (bool[])_shown.Clone();
             Array.Clear(_shown, 0, MaxTiles);
             Array.Clear(_accent, 0, MaxTiles);
@@ -532,7 +534,7 @@ namespace AlgoVenture.Features.Learning
                 _tileButtons[id].interactable = CanMove;
                 SetNumber(_numbers[id], _model.Input[id].Value);
                 var point = Vector2.LerpUnclamped(_origins[id], _positions[id], ease);
-                Box(tile.rectTransform, point.x, point.y, _tile, _tileHeight);
+                Box(tile.rectTransform, point.x, point.y - DemoLiftOffset(id), _tile, _tileHeight);
                 if (_wave < 0) tile.rectTransform.localScale = Vector3.one;
             }
             if (!_demo)
@@ -601,7 +603,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemoControls()
         {
-            _narration.text = Frame.Narration;
+            _narration.text = Done ? DemoComplexity.Text("merge") : Frame.Narration;
             _stats.text = $"Tổng số bước: <b>{Frame.Steps}</b> bước";
             _position.text = $"{_cursor + 1} / {_frames.Count}";
             RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));

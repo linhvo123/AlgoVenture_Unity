@@ -7,15 +7,18 @@ namespace AlgoVenture.Tests
     public sealed class InsertionSortTests
     {
         [Test]
-        public void DemoUsesTheWebSequenceAndEndsWithAStableSort()
+        public void DemoIntroducesTheOrderBeforeFollowingTheStableInsertionSequence()
         {
             var frames = InsertionSort.Demonstrate(new[] { 8, 3, 6, 2, 5 });
-            Assert.That(frames.Count, Is.EqualTo(50));
-            Assert.That(frames[1].Guide, Is.EqualTo(InsertionGuide.Compare));
-            Assert.That(frames[3].Guide, Is.EqualTo(InsertionGuide.Lift));
-            Assert.That(frames[5].Guide, Is.EqualTo(InsertionGuide.Shift));
-            Assert.That(frames[7].Guide, Is.EqualTo(InsertionGuide.Insert));
-            Assert.That(frames.Take(9).Select(frame => frame.Operations), Is.EqualTo(new[] { 0, 1, 1, 1, 2, 2, 3, 3, 4 }));
+            Assert.That(frames.Count, Is.EqualTo(51));
+            Assert.That(frames[0].Guide, Is.EqualTo(InsertionGuide.ArrayOverview));
+            Assert.That(frames[1].Guide, Is.EqualTo(InsertionGuide.SortedStart));
+            Assert.That(frames[2].Guide, Is.EqualTo(InsertionGuide.Compare));
+            Assert.That(frames[4].Guide, Is.EqualTo(InsertionGuide.Lift));
+            Assert.That(frames[6].Guide, Is.EqualTo(InsertionGuide.Shift));
+            Assert.That(frames[8].Guide, Is.EqualTo(InsertionGuide.Insert));
+            Assert.That(frames[9].Guide, Is.EqualTo(InsertionGuide.Inserted));
+            Assert.That(frames.Take(10).Select(frame => frame.Operations), Is.EqualTo(new[] { 0, 0, 1, 1, 1, 2, 2, 3, 3, 4 }));
             Assert.That(frames.Last().Operations, Is.EqualTo(24));
             Assert.That(frames[0].State.Items.Select(item => item.Value.Value), Is.EqualTo(new[] { 8, 3, 6, 2, 5 }));
             Assert.That(frames.Last().State.Items.Select(item => item.Value.Value), Is.EqualTo(new[] { 2, 3, 5, 6, 8 }));

@@ -43,9 +43,9 @@ namespace AlgoVenture.Features.Learning
         private Sprite _greenPulse, _redPulse;
         private float _reverseCompact;
 
-        private bool ReversalReleased => _step == 0 || _frameTime >= ReversalRelease;
-        private LinkedReversal.Frame ShownReversalFrame => _reversalFrames[ReversalReleased ? _step : _step - 1];
-        private Move? ReversalGesture => _demo && _step > 0 && _frameTime < 1.4f ? _reversalFrames[_step].Operation : null;
+        private bool ReversalReleased => _step == 0 || DemoDone || _frameTime >= ReversalRelease;
+        private LinkedReversal.Frame ShownReversalFrame => _reversalFrames[DemoDone ? _reversalFrames.Count - 1 : ReversalReleased ? _step : _step - 1];
+        private Move? ReversalGesture => _demo && !DemoDone && _step > 0 && _frameTime < 1.4f ? _reversalFrames[_step].Operation : null;
         private bool DemoHolding => _demo && _frameTime >= .28f && !ReversalReleased;
         private float ReversalGestureProgress => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.28f, ReversalRelease, _frameTime));
 
@@ -56,7 +56,7 @@ namespace AlgoVenture.Features.Learning
             _reversalRejected = null;
         }
 
-        private string ReversalDemoCaption() => DemoDone ? ShownReversalFrame.State.Instruction() : _reversalFrames[_step].Note;
+        private string ReversalDemoCaption() => _reversalFrames[_step].Note;
 
         private void BuildReversal()
         {

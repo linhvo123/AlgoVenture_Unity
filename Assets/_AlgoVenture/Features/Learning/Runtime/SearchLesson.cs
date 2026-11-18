@@ -79,7 +79,7 @@ namespace AlgoVenture.Features.Learning
         private void StartDemo()
         {
             _demo = true;
-            _frames ??= SearchDemoFrame.Create(_kind);
+            _frames ??= DemoComplexity.Append(SearchDemoFrame.Create(_kind));
             _frame = 0;
             _round = Frame.Round;
             _auto = _motionPaused = false;
@@ -353,7 +353,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (DemoDone) return;
             var next = _frames[_frame + 1];
-            if (next.Step is SearchDemoStep.Reveal or SearchDemoStep.Confirm or SearchDemoStep.Found or SearchDemoStep.Move)
+            if (_frame + 1 < _frames.Count - 1 &&
+                next.Step is SearchDemoStep.Reveal or SearchDemoStep.Confirm or SearchDemoStep.Found or SearchDemoStep.Move)
             {
                 _demoMotion = DemoContact;
                 RenderDemo();
@@ -367,7 +368,7 @@ namespace AlgoVenture.Features.Learning
             _frame++;
             _round = Frame.Round;
             _demoElapsed = _demoMotion = 0;
-            Play(Frame.Step == SearchDemoStep.Found ? _correct : Frame.Step == SearchDemoStep.Move ? _keep : _scan);
+            if (!DemoDone) Play(Frame.Step == SearchDemoStep.Found ? _correct : Frame.Step == SearchDemoStep.Move ? _keep : _scan);
             if (DemoDone) _auto = false;
             Render();
         }

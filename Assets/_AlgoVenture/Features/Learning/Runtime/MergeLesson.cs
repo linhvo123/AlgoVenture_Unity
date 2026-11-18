@@ -17,6 +17,7 @@ namespace AlgoVenture.Features.Learning
         private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .36f;
         private const float LayerPanTime = .3f;
+        private const float IntroTime = 2.5f;
         private static readonly int[] DemoInput = { 7, 4, 2, 1, 3, 6, 5 };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private readonly Dictionary<string, AudioClip> _sounds = new();
@@ -35,12 +36,15 @@ namespace AlgoVenture.Features.Learning
         private int _pendingSplit = -1;
         private (int Group, int Slot) _over = (-1, -1);
         private float _elapsed, _frameTime, _motion = -1, _wave = -1, _errorTime;
+        private readonly int[] _demoLiftSlots = new int[MaxTiles];
+        private ArrayTileLift _demoLift;
+        private float _demoLiftTime;
         private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
         private bool _rebuildAfterLanding, _movingLayers;
         private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_timedOut && !_model.Finished && !Paused && _motion < 0;
-        private bool Done => _demo ? Frame.Kind == MergeFrameKind.Done : _model.Finished;
+        private bool Done => _demo ? _cursor == _frames.Count - 1 : _model.Finished;
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
@@ -53,7 +57,7 @@ namespace AlgoVenture.Features.Learning
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
-            foreach (string cue in new[] { "tap", "scan", "retry", "correct", "ui-open", "ui-close", "finish" })
+            foreach (string cue in new[] { "tap", "scan", "bubble-swap", "retry", "correct", "ui-open", "ui-close", "finish" })
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, happy, encouraging, back);
             _title.text = request.Title;
@@ -68,7 +72,9 @@ namespace AlgoVenture.Features.Learning
             {
                 _demo = true;
                 _model = new MergeSort(DemoInput);
-                _frames = MergeSort.Demonstrate(DemoInput);
+            _frames = DemoComplexity.Append(MergeSort.Demonstrate(DemoInput));
+                _frameTime = IntroTime;
+                BeginDemoLift();
                 Layout();
             }
             else StartChallenge(services.Progress.LessonStartingDifficulty("merge", _progress.NextMergeLevel));
@@ -145,6 +151,11 @@ namespace AlgoVenture.Features.Learning
                 else RenderTiles();
             }
             else if (_wave >= 0) UpdateWave(delta);
+            else if (_demo && !_pauseMotion && _demoLiftTime < _demoLift.Duration)
+            {
+                _demoLiftTime = Mathf.Min(_demoLiftTime + delta * Speeds[_speed], _demoLift.Duration);
+                RenderTiles();
+            }
             if (_errorTime > 0 && (_errorTime -= delta) <= 0)
             {
                 _wrong = -1;
@@ -157,14 +168,36 @@ namespace AlgoVenture.Features.Learning
         private void ShowFrame(int index)
         {
             _cursor = Mathf.Clamp(index, 0, _frames.Count - 1);
-            _frameTime = 1.4f;
+            _frameTime = Frame.Kind == MergeFrameKind.Intro ? IntroTime : 1.4f;
             _wave = -1;
             _celebrated = false;
             if (Done) _playing = false;
             else if (_cursor > 0)
-                Sound(Frame.Kind is MergeFrameKind.Split or MergeFrameKind.Place ? "correct" : "scan");
+                Sound(Frame.Kind == MergeFrameKind.Place ? "bubble-swap" : "scan");
             RebuildBoard(true);
         }
+
+        private void BeginDemoLift()
+        {
+            Array.Fill(_demoLiftSlots, -1);
+            _demoLiftTime = 0;
+            IEnumerable<BubbleItem> items = Frame.Kind switch
+            {
+                MergeFrameKind.Intro => _model.Input,
+                MergeFrameKind.Split => Frame.Groups.Where(group => Frame.PreviousGroups.Contains(group.Parent))
+                    .SelectMany(group => group.Items),
+                MergeFrameKind.Compare => new[] { Frame.Left[Frame.LeftTaken], Frame.Right[Frame.RightTaken] },
+                MergeFrameKind.Direct => new[] { _model.Input[Frame.Chosen] },
+                _ => Array.Empty<BubbleItem>()
+            };
+            int count = 0;
+            foreach (var item in items) _demoLiftSlots[item.Id] = count++;
+            float stagger = Frame.Kind is MergeFrameKind.Intro or MergeFrameKind.Split ? .05f : 0;
+            _demoLift = new ArrayTileLift(0, count, stagger: stagger);
+        }
+
+        private float DemoLiftOffset(int id) =>
+            _demo && _motion < 0 ? _demoLift.Offset(_demoLiftSlots[id], _demoLiftTime, _tileHeight) : 0;
 
         private void Step(int delta)
         {
@@ -178,7 +211,6 @@ namespace AlgoVenture.Features.Learning
             if (Done) { StartChallenge(_progress.NextMergeLevel); return; }
             _playing = !_playing;
             _pauseMotion = !_playing;
-            if (_playing && _cursor == 0) ShowFrame(1);
             if (!_playing) _audio.Stop();
             RenderDemoControls();
         }

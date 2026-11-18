@@ -5,7 +5,7 @@ using System.Linq;
 namespace AlgoVenture.Core
 {
     public enum InsertionMoveResult { Ignored, Rejected, Applied, Undone }
-    public enum InsertionGuide { None, Compare, Explain, Lift, Shift, Insert }
+    public enum InsertionGuide { None, Compare, Explain, Lift, Shift, Insert, ArrayOverview, SortedStart, Inserted }
 
     public sealed class InsertionFrame
     {
@@ -159,12 +159,20 @@ namespace AlgoVenture.Core
             void Compare(BubbleItem left, BubbleItem key)
             {
                 comparisons++;
-                Add($"So sánh {left.Value} với {key.Value}.", InsertionGuide.Compare);
-                Add(left.Value > key.Value ? "Số bên trái lớn hơn. Dịch sang phải để nhường chỗ."
-                    : "Số bên trái nhỏ hơn hoặc bằng. Số cần chèn có thể đứng ngay sau nó.", InsertionGuide.Explain);
+                bool held = sort.Key.HasValue;
+                Add(held ? $"Xét {left.Value} ngay bên trái ô trống. So sánh với {key.Value}."
+                    : $"Xét số {key.Value}. So sánh với {left.Value} ngay bên trái.", InsertionGuide.Compare);
+                string reason = left.Value == key.Value ? "Hai số bằng nhau. Giữ số xuất hiện trước ở bên trái."
+                    : left.Value < key.Value ? (held ? $"Vì {left.Value} nhỏ hơn {key.Value}, ta dừng dịch ở đây."
+                        : $"Vì {left.Value} nhỏ hơn {key.Value}, {key.Value} có thể đứng ngay sau {left.Value}.")
+                    : held ? $"Vì {left.Value} lớn hơn {key.Value}, ta dịch {left.Value} sang phải."
+                        : $"Vì {key.Value} nhỏ hơn {left.Value}, nên {key.Value} phải đứng bên trái {left.Value}.";
+                Add(reason, InsertionGuide.Explain);
             }
 
-            Add("Coi số đầu là phần đã xếp. Chèn từng số tiếp theo để phần bên trái luôn tăng dần.");
+            Add("Ta sẽ xếp các số từ bé đến lớn, từ trái sang phải.", InsertionGuide.ArrayOverview);
+            Add($"Bắt đầu với số {sort._items[0].Value.Value} ở ô đầu tiên, rồi lần lượt chèn từng số bên phải vào đúng chỗ trong phần đã xếp.",
+                InsertionGuide.SortedStart);
             while (!sort.Finished)
             {
                 var key = sort._items[sort.Cursor].Value;
@@ -173,26 +181,28 @@ namespace AlgoVenture.Core
                 if (left.Value <= key.Value)
                 {
                     sort.Hole = ++sort.Cursor;
-                    Add($"{key.Value} đã đứng đúng chỗ ở cuối phần tăng dần. Xét số tiếp theo.");
+                    Add($"{key.Value} đã đứng đúng chỗ sau {left.Value}. Phần đã xếp dài thêm một ô.");
                     continue;
                 }
 
-                Add($"Đưa {key.Value} vào ô tạm để dành chỗ dịch số.", InsertionGuide.Lift);
+                Add($"Đưa {key.Value} vào ô tạm.", InsertionGuide.Lift);
                 sort.Advance();
-                Add($"Ô tạm giữ {key.Value} để các số lớn hơn có chỗ dịch sang phải.", moved: true);
+                Add($"Vị trí cũ của {key.Value} trở thành ô trống.", moved: true);
                 while (sort.NeedsShift)
                 {
-                    Add($"{sort.NextItem.Value} lớn hơn {key.Value}, nên sẽ đứng sau {key.Value}.", InsertionGuide.Shift);
+                    Add($"Dịch {sort.NextItem.Value} sang phải một ô, vào chỗ trống.", InsertionGuide.Shift);
                     sort.Advance();
-                    Add(sort.Hole == 0 ? "Đã đến đầu dãy. Chèn số đang giữ vào ô đầu tiên."
-                        : "Xét tiếp số bên trái ô trống để biết có cần dịch thêm không.", moved: true);
+                    Add(sort.Hole == 0 ? "Ô trống đã nằm ở đầu dãy."
+                        : "Ô trống lùi sang trái một vị trí. Xét tiếp số bên trái nó.", moved: true);
                     if (sort.Hole > 0) Compare(sort._items[sort.Hole - 1].Value, key);
                 }
-                Add($"Chèn {key.Value} vào ô trống.", InsertionGuide.Insert);
+                Add(sort.Hole == 0 ? $"Đặt {key.Value} vào ô trống đầu dãy."
+                    : $"Đặt {key.Value} vào ô trống, ngay sau {sort._items[sort.Hole - 1].Value.Value}.", InsertionGuide.Insert);
                 sort.Advance();
-                Add($"Phần bên trái vẫn tăng dần sau khi thêm {key.Value}.", moved: true);
+                Add($"Sau khi thêm {key.Value}, phần đã xếp dài thêm một ô và vẫn theo thứ tự từ bé đến lớn.",
+                    InsertionGuide.Inserted, moved: true);
             }
-            Add("Dãy đã tăng dần. Khi thử, chỉ dịch các số lớn hơn số cần chèn sang phải.");
+            Add("Xong! Cả dãy đã được xếp từ bé đến lớn, từ trái sang phải.");
             return frames.AsReadOnly();
         }
     }

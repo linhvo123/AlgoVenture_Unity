@@ -94,7 +94,11 @@ namespace AlgoVenture.Features.WorldMap
                 foreach (Button button in lessonButtons)
                 {
                     string id = button.name.Substring("Lesson_".Length);
-                    button.onClick.AddListener(() => ShowLesson(id));
+                    button.onClick.AddListener(() =>
+                    {
+                        _services.Audio.PlayTap();
+                        ShowLesson(id);
+                    });
                 }
             if (headerActions != null)
                 foreach (Button action in headerActions)
@@ -567,7 +571,6 @@ namespace AlgoVenture.Features.WorldMap
             var lesson = FindLesson(id);
             if (lesson == null) return;
             var state = DescribeLesson(lesson);
-            _services.Audio.Play(state.CanStart ? AudioCue.IslandSelect : AudioCue.Locked);
             _selectedLesson = id;
             Refresh();
             var anchor = Array.Find(lessonButtons, button => button.name == "Lesson_" + id);

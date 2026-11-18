@@ -297,7 +297,8 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemo()
         {
-            _narration.text = $"Số cần tìm: <b>{_round.Target}</b>\n{Frame.Narration}";
+            _narration.text = DemoDone ? DemoComplexity.Text(Linear ? "linear" : "binary") :
+                $"Số cần tìm: <b>{_round.Target}</b>\n{Frame.Narration}";
             _stats.text = $"Tổng số bước: <b>{Frame.Operations}</b> bước";
             _position.text = $"{_frame + 1} / {_frames.Count}";
             _previous.interactable = _frame > 0 || _demoMotion > 0;

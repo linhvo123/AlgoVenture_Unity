@@ -1,0 +1,156 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using AlgoVenture.Core;
+using AlgoVenture.Features.Learning;
+using AlgoVenture.Features.WorldMap;
+using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Scenes;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace AlgoVenture.Tests
+{
+    public sealed class DemoComplexitySceneTests : IPrebuildSetup, IPostBuildCleanup
+    {
+        private const string Scene = "Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity";
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        public void Setup() => new LinkedConstructionServerTests().Setup();
+        public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator EveryPlayableLessonHasADedicatedComplexityStepAtTheEnd()
+        {
+            var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
+                "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
+            var lessons = catalog.topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent);
+            foreach (var lesson in lessons)
+            {
+                var progress = new ProgressService(new MemoryProgress());
+                progress.SetSoundEnabled(false);
+                var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
+                var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+                services.SelectLesson(lesson.id, lesson.title, LearningMode.Demo);
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                Assert.That(entry, Is.Not.Null, lesson.id);
+                entry.Initialize(services);
+                yield return null;
+
+                var type = typeof(LearningSceneEntry).Assembly.GetType("AlgoVenture.Features.Learning." + LessonType(lesson.id), true);
+                var demo = Object.FindAnyObjectByType(type);
+                Assert.That(demo, Is.Not.Null, lesson.id);
+                Action next = SeekPenultimate(demo);
+                var captions = type.Assembly.GetType("AlgoVenture.Features.Learning.DemoComplexity", true);
+                string expected = (string)captions.GetMethod("Text", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { lesson.id });
+                Assert.That(expected, Does.Contain("O("), lesson.id);
+                bool ShowsSummary() => Object.FindObjectsByType<TextMeshProUGUI>().Any(label => label.text == expected);
+                Assert.That(ShowsSummary(), Is.False, lesson.id);
+                next();
+                Assert.That(ShowsSummary(), Is.True, lesson.id);
+            }
+        }
+#endif
+
+        private static string LessonType(string id) => id switch
+        {
+            "bubble" => "BubbleLesson",
+            "selection" => "SelectionLesson",
+            "insertion" => "InsertionLesson",
+            "merge" => "MergeLesson",
+            "quick" => "QuickLesson",
+            "linear" or "binary" => "SearchLesson",
+            "linked-list" => "LinkedConstructionLesson",
+            "linked-traversal" or "linked-search" => "LinkedTraversalLesson",
+            "linked-insertion" or "linked-deletion" or "linked-reversal" => "LinkedInsertionLesson",
+            "graph-basics" or "bfs" or "dfs" or "dijkstra" => "GraphLesson",
+            _ when id.StartsWith("matrix", StringComparison.Ordinal) => "MatrixLesson",
+            _ when id.StartsWith("stack-", StringComparison.Ordinal) || id.StartsWith("queue-", StringComparison.Ordinal) => "CollectionLesson",
+            _ => "TreeLesson"
+        };
+
+        private static Action SeekPenultimate(Object demo)
+        {
+            var type = demo.GetType();
+            object Get(string name) => type.GetField(name, Members).GetValue(demo);
+            int Count(string name) => ((ICollection)Get(name)).Count;
+            object Property(string name) => type.GetProperty(name, Members).GetValue(demo);
+            void Set(string name, object value) => type.GetField(name, Members).SetValue(demo, value);
+            void Call(string name, params object[] args) => type.GetMethod(name, Members).Invoke(demo, args);
+
+            switch (type.Name)
+            {
+                case "BubbleLesson":
+                    Call("ShowFrame", (int)Property("LastDemoStep") - 1, false);
+                    break;
+                case "SelectionLesson":
+                case "InsertionLesson":
+                    Call("ShowFrame", Count("_frames") - 2, false);
+                    break;
+                case "MergeLesson":
+                case "QuickLesson":
+                    Call("ShowFrame", Count("_frames") - 2);
+                    break;
+                case "SearchLesson":
+                    Set("_frame", Count("_frames") - 3);
+                    Call("AdvanceDemo");
+                    return () => Call("StepDemo", 1);
+                case "MatrixLesson":
+                    Call("SeekDemo", Count("_demoFrames") - 2);
+                    return () => Call("StepDemo", 1);
+                case "GraphLesson":
+                    Call("ShowFrame", Count("_demoFrames") - 2);
+                    break;
+                case "LinkedConstructionLesson":
+                    int frames = ((ICollection)type.GetField("DemoFrames", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).Count;
+                    Call("Step", frames - 2, false);
+                    return () => Call("Step", 1, false);
+                case "LinkedTraversalLesson":
+                    Call("Step", Count("_frames") - 2, false);
+                    return () => Call("Step", 1, false);
+                case "LinkedInsertionLesson":
+                    Call("Step", (int)Property("DemoCount") - 2, false);
+                    return () => Call("Step", 1, false);
+                case "CollectionLesson":
+                    int steps = ((CollectionExercise)Get("_state")).TotalSteps;
+                    Call("RestoreDemo", steps);
+                    Set("_cursor", steps);
+                    Set("_wave", Property("WaveDuration"));
+                    Call("RenderDemo");
+                    break;
+                case "TreeLesson":
+                    int moves = Count("_demoSteps");
+                    Call("RestoreDemo", moves);
+                    Set("_demoPosition", moves);
+                    Call("Render");
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(demo));
+            }
+            return () => Call("Step", 1);
+        }
+
+        private sealed class MemoryProgress : IProgressStore
+        {
+            public ProgressSnapshot Load() => new();
+            public void Save(ProgressSnapshot snapshot) { }
+        }
+
+        private sealed class SilentAudio : IAudioService
+        {
+            public bool Enabled { get; set; }
+            public float Volume { get; set; }
+            public void PlayTap() { }
+            public void Play(AudioCue cue) { }
+        }
+    }
+}

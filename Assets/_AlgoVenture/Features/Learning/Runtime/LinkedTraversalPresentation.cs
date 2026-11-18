@@ -243,7 +243,7 @@ namespace AlgoVenture.Features.Learning
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
             _caption.color = Ink;
-            _caption.text = _demo ? Frame.Note : IsSearch
+            _caption.text = _demo ? (DemoDone ? DemoComplexity.Text(_lessonId) : Frame.Note) : IsSearch
                 ? "Duyệt từ HEAD rồi nhấn lại nút chứa số đã ghi nhớ."
                 : "Duyệt từng nút từ HEAD đến hết danh sách.";
             _caption.gameObject.SetActive(_demo || !_timedOut);

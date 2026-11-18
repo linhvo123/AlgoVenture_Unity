@@ -13,6 +13,7 @@ namespace AlgoVenture.Features.Learning
     {
         private const float CompareBadgeGap = 94;
         private const float SwapGuideGap = 14;
+        private const float MinimumBadgeHeight = 24;
         private readonly Image[] _tiles = new Image[8], _outlines = new Image[8];
         private readonly Button[] _tileButtons = new Button[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
@@ -23,6 +24,7 @@ namespace AlgoVenture.Features.Learning
         private Button _back, _restart, _gear, _previous, _play, _next, _speed;
         private TextMeshProUGUI _title, _narration, _clock, _instruction, _steps, _complexity, _position, _relation, _ghostNumber;
         private Image _badge, _track, _fill, _playIcon, _ghost, _focusCorners;
+        private Image _minimumBadge, _minimumPointer;
         private SortGuideArrow _compare, _swapTop, _swapBottom;
         private Sprite _happy, _encouraging;
         private float _width, _height, _tile, _tileHeight, _pitch, _boardWidth, _flightStageHeight;
@@ -82,6 +84,14 @@ namespace AlgoVenture.Features.Learning
             _ghost.gameObject.SetActive(false);
             _focusCorners = FocusCorners(_board, Resources.Load<Sprite>("Selection/focus-corners"), 16);
             _focusCorners.gameObject.SetActive(false);
+            _minimumPointer = Rect(_board, "Minimum pointer").gameObject.AddComponent<Image>();
+            _minimumPointer.color = new Color32(54, 43, 103, 255);
+            _minimumPointer.raycastTarget = false;
+            _minimumBadge = _view.Art(_board, "Minimum badge", "badge", true);
+            var minimumLabel = _view.Text(_minimumBadge.transform, "Minimum label", "Nhỏ nhất đã thấy", 13, true);
+            Stretch(minimumLabel.rectTransform);
+            _minimumPointer.gameObject.SetActive(false);
+            _minimumBadge.gameObject.SetActive(false);
 
             BuildFooter();
             BuildSettings();
@@ -163,7 +173,7 @@ namespace AlgoVenture.Features.Learning
             float margin = portrait ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
             _narration.fontSize = NarrationSize(portrait, _height);
-            Box(_narration.rectTransform, margin, header + (portrait ? 24 : 21), _width - 2 * margin, 48);
+            Box(_narration.rectTransform, margin, header + (portrait ? 18 : 21), _width - 2 * margin, portrait ? 54 : 48);
             _narration.gameObject.SetActive(_demo);
             _clock.gameObject.SetActive(!_demo);
             _clock.fontSize = portrait ? 13 : 16;
@@ -212,12 +222,12 @@ namespace AlgoVenture.Features.Learning
                 const float edge = 8;
                 _view.LayoutLessonHeader(_title, _back, _restart, _gear);
                 _narration.fontSize = 16;
-                Box(_narration.rectTransform, edge, 68, _width - 2 * edge, 40);
+                Box(_narration.rectTransform, edge, 68, _width - 2 * edge, 54);
                 boardTop = _touchShortDemo ? 162 : 240;
                 if (_touchShortDemo)
                     _view.LayoutTouchDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
                 else _view.LayoutDemoFooter(_footer, _width < 480, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
-                boardBottom = -_footer.anchoredPosition.y - (_touchShortDemo ? (_height < 340 ? 5 : 34) : 78);
+                boardBottom = -_footer.anchoredPosition.y - (_touchShortDemo ? 34 : 78);
             }
             else
             {
@@ -294,6 +304,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderBoard()
         {
             if (_items == null || _tile <= 0) return;
+            int minimum = _demo && _movingA < 0 ? DemoMinimum : -1;
             Transform focusTile = _drag >= 0 ? _ghost.transform : null;
             for (int i = 0; i < _tiles.Length; i++)
             {
@@ -307,17 +318,18 @@ namespace AlgoVenture.Features.Learning
                 var tile = _tiles[item.Id];
                 var number = _numbers[item.Id];
                 bool moving = item.Id == _movingA || (_movingA >= 0 && item.Id == _movingB);
-                bool compared = _demo && (Frame.Kind == SelectionStepKind.Scan || Frame.Kind == SelectionStepKind.Choose) &&
-                    (slot == Frame.Left || slot == Frame.Right);
+                bool highlighted = _demo && (slot == minimum || slot == Frame.ScanSlot ||
+                    (Frame.Kind == SelectionStepKind.Choose && slot == Frame.SettledCount));
                 string sprite = _incorrect && moving ? "tile-retry" : slot < _landed && !moving ? "tile-correct"
-                    : compared ? "tile-active" : "tile";
+                    : highlighted ? "tile-active" : "tile";
                 tile.sprite = _view.Sprite(sprite);
                 tile.enabled = number.enabled = item.Id != _drag;
                 number.text = item.Value.ToString();
                 number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);
                 number.rectTransform.offsetMin = new Vector2(0, _tile * .08f);
                 Vector2 position = SlotPosition(slot);
-                PlaceTile(tile, position.x, position.y);
+                float lift = _demo && _movingA < 0 ? _demoLift.Offset(slot, _demoLiftTime, _tileHeight) : 0;
+                PlaceTile(tile, position.x, position.y - lift);
 
                 if (!_demo && _drag < 0 && !moving && slot >= _model.SettledCount &&
                     item.Id == _hover && item.Id != _wrong)
@@ -332,7 +344,23 @@ namespace AlgoVenture.Features.Learning
                 outline.rectTransform.offsetMax = Vector2.one * edge;
             }
             PlaceHighlight(_focusCorners, focusTile, Mathf.Min(8, (_pitch - _tile) * .4f));
+            RenderMinimum(minimum);
             RenderFlight();
+        }
+
+        private void RenderMinimum(int slot)
+        {
+            bool visible = slot >= 0;
+            _minimumBadge.gameObject.SetActive(visible);
+            _minimumPointer.gameObject.SetActive(visible);
+            if (!visible) return;
+            Vector2 position = SlotPosition(slot);
+            float center = position.x + _tile / 2;
+            float width = Mathf.Min(142, _boardWidth);
+            float top = position.y + _tileHeight;
+            Box(_minimumPointer.rectTransform, center - 1, top, 2, 6);
+            Box(_minimumBadge.rectTransform, Mathf.Clamp(center - width / 2, 0, _boardWidth - width), top + 6,
+                width, MinimumBadgeHeight);
         }
 
         private void PlaceTile(Image image, float x, float y, float scale = 1)
@@ -346,7 +374,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderDemo()
         {
             if (!_demo) return;
-            _narration.text = Frame.Narration;
+            _narration.text = DemoComplete ? DemoComplexity.Text("selection") : Frame.Narration;
             _steps.text = "Tổng số bước: <b>" + (Frame.Comparisons + Frame.Swaps) + "</b> bước";
             _position.text = (_cursor + 1) + " / " + _frames.Count;
             RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));
@@ -363,7 +391,8 @@ namespace AlgoVenture.Features.Learning
         private void RenderGuide()
         {
             bool swapped = _cursor > 0 && Frame.Swaps > _frames[_cursor - 1].Swaps;
-            bool swapping = Frame.Kind == SelectionStepKind.Choose || (swapped && (!DemoComplete || _movingA >= 0));
+            bool choosingSwap = Frame.Kind == SelectionStepKind.Choose && Frame.Left != Frame.Right;
+            bool swapping = choosingSwap || (swapped && (!DemoComplete || _movingA >= 0));
             _guide.gameObject.SetActive(swapping || Frame.Kind == SelectionStepKind.Scan);
             if (!_guide.gameObject.activeSelf) return;
             int left = Frame.Left;
@@ -371,7 +400,7 @@ namespace AlgoVenture.Features.Learning
             var operands = swapped ? _frames[_cursor - 1].Items : _items;
             int a = operands[left].Value;
             int b = operands[right].Value;
-            _relation.text = a + (a > b ? " > " : a < b ? " < " : " = ") + b;
+            _relation.text = a + (swapping ? " ↔ " : a > b ? " > " : a < b ? " < " : " = ") + b;
             float center = (left + right) * _pitch / 2 + _tile / 2;
             float width = (right - left) * _pitch + 16;
             float arc = SwapGuideHeight;
@@ -387,7 +416,7 @@ namespace AlgoVenture.Features.Learning
             Center(_swapBottom.rectTransform, center - _boardWidth / 2, -_tileHeight / 2 - arc / 2 - swapGap, width, arc);
             _compare.gameObject.SetActive(!swapping);
             _swapTop.gameObject.SetActive(swapping);
-            _swapBottom.gameObject.SetActive(swapping && (!_touchShortDemo || _height >= 340));
+            _swapBottom.gameObject.SetActive(swapping && !choosingSwap && (!_touchShortDemo || _height >= 340));
         }
 
         private float GuideBadgeHeight => _touchShortDemo ? 22 : _width <= 390 ? 34 : 46;

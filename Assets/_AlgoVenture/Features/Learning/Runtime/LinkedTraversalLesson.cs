@@ -83,7 +83,7 @@ namespace AlgoVenture.Features.Learning
             _audio.Stop();
             _demo = demo;
             _round = new LinkedTraversal(stage, IsSearch);
-            _frames = demo ? _round.Demo() : null;
+            _frames = demo ? DemoComplexity.Append(_round.Demo()) : null;
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
                 new { stage, values = _round.Values, target = IsSearch ? (int?)LinkedTraversal.SearchTarget : null },

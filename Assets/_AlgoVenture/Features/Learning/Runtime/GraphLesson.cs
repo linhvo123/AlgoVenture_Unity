@@ -78,7 +78,7 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-                _demoFrames = GraphDemo.Create(lesson);
+            _demoFrames = DemoComplexity.Append(GraphDemo.Create(lesson));
                 Layout();
             }
             else StartChallenge(LaunchLevel);
@@ -441,10 +441,11 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _cursor = index;
-            _demoElapsed = 0;
-            if (index == _demoFrames.Count - 1) _playing = false;
+            bool complexity = index == _demoFrames.Count - 1;
+            _demoElapsed = complexity ? _demoFrames[index].Seconds : 0;
+            if (complexity) _playing = false;
             Render();
-            if (index > 0)
+            if (index > 0 && !complexity)
                 Sound(_frame.Wave ? _finishClip : _frame.Beat == GraphBeat.Land ||
                     _frame.Waiting.Length > _demoFrames[index - 1].Waiting.Length ? _updateClip : _moveClip);
         }
@@ -500,7 +501,8 @@ namespace AlgoVenture.Features.Learning
         {
             _frame = _demo ? _demoFrames[_cursor] : ChallengeFrame();
             _view.Board(_frame, Interactive, !_demo && IsBasics);
-            _view.Notice(_frame.Narration);
+            _view.Notice(_demo && _cursor == _demoFrames.Count - 1
+                ? DemoComplexity.Text(GraphLessonData.LessonId(_lesson)) : _frame.Narration);
             _view.Wallet(!_demo && IsBasics ? _roads.Cost : 0, 0, !_demo && IsBasics);
             if (_demo)
             {

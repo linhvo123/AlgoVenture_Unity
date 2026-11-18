@@ -42,7 +42,7 @@ namespace AlgoVenture.Features.Learning
             (ConstructionDemoStep.PrepareInsert, "Chèn lại nút 3 giữa 8 và 6. Trước hết gán 3.next = 6 để giữ liên kết với phần sau."),
             (ConstructionDemoStep.Inserted, "Gán 8.next = 3 để nối lại nút 3. Khi đã biết nút đứng trước, cập nhật liên kết để chèn hoặc xóa tốn O(1)."),
             (ConstructionDemoStep.MemoryCost, "Mỗi nút cần thêm bộ nhớ cho next. Khi chèn nút mới, ta cấp phát thêm một nút và cập nhật liên kết."),
-            (ConstructionDemoStep.Summary, "Liên kết giúp chèn, xóa linh hoạt. Đổi lại, tìm vị trí tốn O(n) và mỗi nút cần bộ nhớ cho next.")
+            (ConstructionDemoStep.Summary, DemoComplexity.Text("linked-list"))
         };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
@@ -367,6 +367,7 @@ namespace AlgoVenture.Features.Learning
         private void OnDestroy()
         {
             CancelChallenge();
+            if (_correctHighlight) Destroy(_correctHighlight);
             if (_services == null) return;
             if (_account != null) _account.SyncChanged -= SyncResult;
             _services.Progress.Changed -= SyncResult;

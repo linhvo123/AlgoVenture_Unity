@@ -17,6 +17,7 @@ namespace AlgoVenture.Features.Learning
         private float TimeLimit => _challenge.TimeLimit;
         private const float FlightDuration = .55f;
         private const float WrongHighlightDuration = .55f;
+        private const float MinimumTransferTime = .43f;
         private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
@@ -36,11 +37,14 @@ namespace AlgoVenture.Features.Learning
         private int _movingA = -1, _movingB, _from, _to, _waveSound;
         private float _elapsed, _flight, _frameTime, _wave = -1;
         private float _wrongHighlightTime;
+        private ArrayTileLift _demoLift;
+        private float _demoLiftTime;
         private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync;
         private bool _focused = true, _background;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanAct => !_demo && !_finished && !Paused && _movingA < 0 && !_model.Finished;
-        private bool DemoComplete => Frame.Kind == SelectionStepKind.Finished;
+        private bool DemoComplete => _cursor == _frames.Count - 1;
+        private int DemoMinimum => _demoLiftTime < MinimumTransferTime ? Frame.MinimumBefore : Frame.MinimumAfter;
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
@@ -52,10 +56,9 @@ namespace AlgoVenture.Features.Learning
             _view = new BubbleLessonView((RectTransform)transform, heading, body, "Selection");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
-            foreach (string cue in new[] { "tap", "small", "pivot", "scan", "keep", "correct", "retry",
+            foreach (string cue in new[] { "tap", "scan", "correct", "retry",
                          "bubble-swap", "bubble-wave", "finish", "ui-open", "ui-close" })
-                _sounds.Add(cue, Resources.Load<AudioClip>("Selection/sfx-" + cue) ??
-                    Resources.Load<AudioClip>("Bubble/sfx-" + cue));
+                _sounds.Add(cue, Resources.Load<AudioClip>("Bubble/sfx-" + cue));
 
             Build(foxHappy, foxEncouraging, back);
             _title.text = request.Title;
@@ -69,7 +72,7 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-                _frames = SelectionSort.Demonstrate(DemoInput);
+            _frames = DemoComplexity.Append(SelectionSort.Demonstrate(DemoInput));
                 ShowFrame(0, animate: false);
                 Layout();
             }
@@ -152,7 +155,13 @@ namespace AlgoVenture.Features.Learning
             if (_demo)
             {
                 if (_motionPaused) return;
-                delta *= Speeds[_speedIndex] * .45f;
+                float demoDelta = delta * Speeds[_speedIndex];
+                if (_movingA < 0 && _demoLiftTime < _demoLift.Duration)
+                {
+                    _demoLiftTime = Mathf.Min(_demoLiftTime + demoDelta, _demoLift.Duration);
+                    RenderBoard();
+                }
+                delta = demoDelta * .45f;
                 if (_playing && (_frameTime -= delta) <= 0 && _movingA < 0)
                     ShowFrame(_cursor + 1, animate: true);
             }
@@ -180,6 +189,14 @@ namespace AlgoVenture.Features.Learning
             _movingA = -1;
             _wave = -1;
             _frameTime = Frame.Seconds;
+            _demoLiftTime = 0;
+            _demoLift = Frame.Kind switch
+            {
+                SelectionStepKind.Introduction => new ArrayTileLift(0, _items.Count, stagger: .05f),
+                SelectionStepKind.Scan => new ArrayTileLift(Frame.ScanSlot, 1),
+                SelectionStepKind.RoundStart or SelectionStepKind.Choose => new ArrayTileLift(Frame.MinimumBefore, 1),
+                _ => default
+            };
             if (animate && previous != null)
             {
                 for (int i = 0; i < _items.Count; i++)
@@ -202,7 +219,7 @@ namespace AlgoVenture.Features.Learning
             }
             RenderBoard();
             RenderDemo();
-            if (index > 0) Sound(Frame.Cue);
+            if (index > 0 && !DemoComplete) Sound(Frame.Cue);
         }
 
         private void Step(int direction)
@@ -217,12 +234,8 @@ namespace AlgoVenture.Features.Learning
             if (DemoComplete) { StartChallenge(0); return; }
             _playing = !_playing;
             _motionPaused = !_playing;
-            if (_playing && _cursor == 0) ShowFrame(1, animate: true);
-            else
-            {
-                if (_motionPaused) _audio.Stop();
-                RenderDemo();
-            }
+            if (_motionPaused) _audio.Stop();
+            RenderDemo();
         }
 
         private void Click(int id)

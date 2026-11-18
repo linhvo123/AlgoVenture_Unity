@@ -386,6 +386,11 @@ namespace AlgoVenture.Features.Learning
             if (!_demo || Paused) return;
             if (_state.Finished)
             {
+                if (!AtComplexity)
+                {
+                    StartDemoStep(_demoSteps.Count + 1);
+                    return;
+                }
                 _demo = false;
                 StartRound(0, resetClock: true);
                 return;
@@ -401,10 +406,10 @@ namespace AlgoVenture.Features.Learning
             if (!_demo || Paused) return;
             _audio.Stop();
             _autoplay = _motionPaused = false;
-            if (direction > 0 && _demoPosition < _demoSteps.Count)
-                StartDemoStep(_demoPosition + 1);
-            else if (direction > 0 && _demoAnimating)
+            if (direction > 0 && _demoAnimating && _demoPosition == _demoSteps.Count)
                 FinishDemoStep();
+            else if (direction > 0 && !AtComplexity)
+                StartDemoStep(_demoPosition + 1);
             else
             {
                 int target = direction > 0 ? 0 : Mathf.Max(0, _demoPosition - 1);
@@ -417,6 +422,13 @@ namespace AlgoVenture.Features.Learning
 
         private void StartDemoStep(int target)
         {
+            if (target > _demoSteps.Count)
+            {
+                _demoPosition = target;
+                _autoplay = false;
+                Render();
+                return;
+            }
             if (_demoAnimating) RestoreDemo(target - 1);
             _demoPosition = target;
             _demoAnimating = true;
@@ -440,7 +452,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_demoAnimating)
             {
-                if (_autoplay && !_state.Finished && (_demoWait -= delta) <= 0)
+                if (_autoplay && (_demoWait -= delta) <= 0)
                     StartDemoStep(_demoPosition + 1);
                 return;
             }
@@ -468,14 +480,13 @@ namespace AlgoVenture.Features.Learning
             }
             _demoAnimating = false;
             _transfer = null;
-            _demoWait = .42f;
-            if (_state.Finished) _autoplay = false;
+            _demoWait = _state.Finished ? 1.4f : .42f;
             Render();
         }
 
         private void RenderDemoCue()
         {
-            if (_demoPosition > 0)
+            if (_demoPosition > 0 && !AtComplexity)
                 _view.DemoCue(_state, _demoSteps[_demoPosition - 1], _demoTime, _demoAnimating, _transfer);
         }
 
@@ -488,6 +499,7 @@ namespace AlgoVenture.Features.Learning
 
         private string DemoNarration()
         {
+            if (AtComplexity) return DemoComplexity.Text(_id);
             if (_state.Finished)
             {
                 return _lesson switch
@@ -528,7 +540,7 @@ namespace AlgoVenture.Features.Learning
             bool removable = !_state.Finished && (_state.Expected.Kind == TreeMoveKind.Remove ||
                 (IsBasics && _state.Expected.Kind == TreeMoveKind.Place && _state.Nodes.Count > 0 && !_demo));
             int? selection = _selectedItem;
-            if (_demo && _demoPosition > 0 && _demoSteps[_demoPosition - 1] is { Cue: TreeDemoCue.Pick, To: < 0 } cue)
+            if (_demo && _demoPosition > 0 && !AtComplexity && _demoSteps[_demoPosition - 1] is { Cue: TreeDemoCue.Pick, To: < 0 } cue)
                 selection = cue.Move.Item;
             _view.Render(_state, selection, _selectedNode, CanInteract, removable);
             string prompt = Traversal || IsBasics ? _state.Instruction : _state.Objective;
@@ -541,12 +553,14 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
+        private bool AtComplexity => _demoPosition > _demoSteps.Count;
+
         private void RenderDemo()
         {
             string complexity = IsBasics ? "O(nh)" : Traversal ? "O(n)" : "O(h)";
             int completed = _demoAnimating ? _demoPosition - 1 : _demoPosition;
             int operations = _demoSteps.Take(completed).Sum(step => step.Operations);
-            _view.Demo(_demoPosition, _demoSteps.Count, operations, _autoplay, _state.Finished, SpeedNames[_speed], complexity);
+            _view.Demo(_demoPosition, _demoSteps.Count + 1, operations, _autoplay, AtComplexity, SpeedNames[_speed], complexity);
         }
 
         private void Clock()

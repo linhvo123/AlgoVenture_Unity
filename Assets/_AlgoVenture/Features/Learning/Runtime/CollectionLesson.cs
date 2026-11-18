@@ -238,7 +238,6 @@ namespace AlgoVenture.Features.Learning
             Sound(_wrong ? _errorClip : CollectionExercise.IsPeek(action) ? _peekClip : _moveClip);
             if (_state.Finished)
             {
-                _playing = false;
                 _wave = 0;
                 _waveSound = -1;
                 if (!_demo)
@@ -294,7 +293,9 @@ namespace AlgoVenture.Features.Learning
             if (!_demo || Paused) return;
             if (_state.Finished)
             {
-                if (_wave >= WaveDuration) StartChallenge(_progress.NextCollectionLevel(_lesson));
+                if (_wave < WaveDuration) return;
+                if (AtComplexity) StartChallenge(_progress.NextCollectionLevel(_lesson));
+                else BeginDemoStep(_state.TotalSteps + 1);
                 return;
             }
             _playing = !_playing;
@@ -309,12 +310,16 @@ namespace AlgoVenture.Features.Learning
             if (!_demo || Paused) return;
             _audio.Stop();
             _playing = _motionPaused = false;
-            if (direction > 0 && _cursor < _state.TotalSteps)
-                BeginDemoStep(_cursor + 1);
+            if (direction > 0 && !AtComplexity)
+            {
+                if (_cursor < _state.TotalSteps || _wave >= WaveDuration)
+                    BeginDemoStep(_cursor + 1);
+            }
             else
             {
                 _cursor = direction > 0 ? 0 : Mathf.Max(0, _cursor - 1);
                 RestoreDemo(_cursor);
+                if (_state.Finished) _wave = WaveDuration;
                 RenderBoard();
                 RenderDemo();
             }
@@ -322,6 +327,13 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginDemoStep(int target)
         {
+            if (target > _state.TotalSteps)
+            {
+                _cursor = target;
+                _playing = false;
+                RenderDemo();
+                return;
+            }
             RestoreDemo(target - 1);
             _cursor = target;
             BeginAction(_state.NextDemoOperation);
@@ -379,10 +391,12 @@ namespace AlgoVenture.Features.Learning
         private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && !_ended && !_action.HasValue,
             _wrong || _motion < 0 ? null : _action);
 
+        private bool AtComplexity => _cursor > _state.TotalSteps;
+
         private void RenderDemo()
         {
-            _view.Notice(DemoNarration());
-            _view.DemoControls(_cursor, _state.TotalSteps, _state.Steps, _playing, _state.Finished, _wave >= WaveDuration, SpeedLabels[_speed]);
+            _view.Notice(AtComplexity ? DemoComplexity.Text(CollectionExercise.LessonId(_lesson)) : DemoNarration());
+            _view.DemoControls(_cursor, _state.TotalSteps + 1, _state.Steps, _playing, AtComplexity, _wave >= WaveDuration, SpeedLabels[_speed]);
             RenderDemoHand();
         }
 

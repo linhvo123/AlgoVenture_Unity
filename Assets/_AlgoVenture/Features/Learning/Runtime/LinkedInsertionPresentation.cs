@@ -318,7 +318,8 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].gameObject.SetActive(!_demo);
                 _levels[i].sprite = i < Stage ? _levelOn : _levelOff;
             }
-            _caption.text = _demo ? (IsReversal ? ReversalDemoCaption() : Frame.Note) : ChallengeObjective();
+            _caption.text = _demo ? (DemoDone ? DemoComplexity.Text(_lessonId) : IsReversal ? ReversalDemoCaption() : Frame.Note)
+                : ChallengeObjective();
             _caption.color = Ink;
             _caption.gameObject.SetActive(_demo || !IsDeletion);
 

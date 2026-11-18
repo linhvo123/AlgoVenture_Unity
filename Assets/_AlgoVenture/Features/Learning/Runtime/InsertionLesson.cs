@@ -35,6 +35,8 @@ namespace AlgoVenture.Features.Learning
         private int _hover = -1, _drag = -1, _pointerId, _over = InsertionSort.Outside, _wrong = -1;
         private Vector2 _grab, _lastSize;
         private float _elapsed, _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
+        private ArrayTileLift _demoLift;
+        private float _demoLiftTime;
         private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
@@ -65,7 +67,7 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-                _frames = InsertionSort.Demonstrate(DemoInput);
+            _frames = DemoComplexity.Append(InsertionSort.Demonstrate(DemoInput));
                 _state = Frame.State;
                 Layout();
                 ShowFrame(0, false);
@@ -150,6 +152,11 @@ namespace AlgoVenture.Features.Learning
             }
             else if (_centerProgress >= 0 && !Centered) UpdateCenter(delta);
             else if (_wave >= 0) UpdateWave(delta);
+            else if (_demo && !_pauseMotion && _demoLiftTime < _demoLift.Duration)
+            {
+                _demoLiftTime = Mathf.Min(_demoLiftTime + delta * Speeds[_speed], _demoLift.Duration);
+                RenderBoard();
+            }
             if (!_demo && _errorTime > 0)
             {
                 _errorTime -= delta;
@@ -166,7 +173,16 @@ namespace AlgoVenture.Features.Learning
             CapturePositions();
             _cursor = Mathf.Clamp(index, 0, _frames.Count - 1);
             _state = Frame.State;
-            _untilNext = Frame.Moved ? .85f : 1.1f;
+            _untilNext = Frame.Guide is InsertionGuide.ArrayOverview or InsertionGuide.SortedStart ? 4f : Frame.Moved ? 1.8f : 2.1f;
+            _demoLiftTime = 0;
+            _demoLift = Frame.Guide switch
+            {
+                InsertionGuide.ArrayOverview => new ArrayTileLift(0, _state.Items.Count, stagger: .05f),
+                InsertionGuide.SortedStart => new ArrayTileLift(0, 1),
+                InsertionGuide.Compare => _state.Key.HasValue ? new ArrayTileLift(_state.Hole - 1, 1) : new ArrayTileLift(_state.Cursor - 1, 2),
+                InsertionGuide.Inserted => new ArrayTileLift(0, _state.Cursor),
+                _ => default
+            };
             _centerProgress = _wave = -1;
             if (DemoDone) _playing = false;
             if (animate && HasMovement()) _motion = 0;
@@ -189,7 +205,6 @@ namespace AlgoVenture.Features.Learning
             if (DemoDone) { StartChallenge(_progress.NextInsertionLevel); return; }
             _playing = !_playing;
             _pauseMotion = !_playing;
-            if (_playing && _cursor == 0) ShowFrame(1, true);
             if (!_playing) _audio.Stop();
             RenderDemoControls();
         }
@@ -199,8 +214,16 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _state.Items.Count; i++)
             {
                 var rect = i == _drag ? _ghost.rectTransform : _tiles[i].rectTransform;
-                _origins[i] = new Vector2(rect.anchoredPosition.x, -rect.anchoredPosition.y);
+                float lift = DemoLiftOffset(_state.Position(i));
+                _origins[i] = new Vector2(rect.anchoredPosition.x, -rect.anchoredPosition.y + lift);
             }
+        }
+
+        private float DemoLiftOffset(int position)
+        {
+            if (!_demo || _motion >= 0) return 0;
+            int slot = position == InsertionSort.Temp && Frame.Guide == InsertionGuide.Compare ? _state.Hole - 1 : position;
+            return _demoLift.Offset(slot, _demoLiftTime, _tileHeight);
         }
 
         private bool HasMovement()

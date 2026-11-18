@@ -21,7 +21,7 @@ namespace AlgoVenture.Features.Learning
 
         private sealed class Node
         {
-            public Image Art, Dot;
+            public Image Art, Highlight, Dot;
             public CanvasGroup Visibility;
             public Target Whole, Data, Next;
             public Vector2 Position;
@@ -34,6 +34,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _levels = new Image[3];
         private readonly Target[] _markers = new Target[3];
         private Sprite _pair, _verticalPair, _tag, _levelOn, _levelOff;
+        private Material _correctHighlight;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TMP_Text _title, _clock, _caption, _dragText, _floating;
         private TextMeshProUGUI _position;
@@ -86,6 +87,7 @@ namespace AlgoVenture.Features.Learning
             var stage = _ui.Stage;
             _pair = SpriteFor("pair");
             _verticalPair = SpriteFor("pair-vertical");
+            _correctHighlight = new Material(Resources.Load<Shader>("LinkedConstruction/CorrectHighlight"));
             _tag = SpriteFor("concept-tag");
             _levelOn = Resources.Load<Sprite>("Search/level-on");
             _levelOff = Resources.Load<Sprite>("Search/level-off");
@@ -100,12 +102,17 @@ namespace AlgoVenture.Features.Learning
             Stretch(_board);
             _wires = Rect(_board, "Mũi tên liên kết").gameObject.AddComponent<LinkedConstructionWire>();
             _wires.raycastTarget = false;
+            _wires.HighlightColor = LinkedConstructionWire.HeldCable;
             Stretch(_wires.rectTransform);
             for (int i = 0; i < _levels.Length; i++) _levels[i] = ImageFor(stage, "Chặng " + (i + 1), _levelOff);
             for (int i = 0; i < _nodes.Length; i++)
             {
                 var art = ImageFor(_board, "Nút " + (i + 1), _pair);
                 var node = new Node { Art = art, Visibility = art.gameObject.AddComponent<CanvasGroup>() };
+                node.Highlight = ImageFor(art.transform, "Node highlight", _pair);
+                node.Highlight.type = Image.Type.Filled;
+                Stretch(node.Highlight.rectTransform);
+                node.Highlight.enabled = false;
                 node.Data = AddTarget(art.transform, LinkedConcept.Data, i);
                 node.Data.Label = _ui.Text(node.Data.Button.transform, "Data value", "", 37, true);
                 Stretch(node.Data.Label.rectTransform);

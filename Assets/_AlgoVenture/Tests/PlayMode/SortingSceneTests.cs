@@ -8,6 +8,7 @@ using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Scenes;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -61,6 +62,174 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator BubbleDemoLiftsOnlyMentionedTilesAndKeepsIndicesInPlace()
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            services.SelectLesson("bubble", "Bubble Sort", LearningMode.Demo);
+            yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+
+            var narration = Object.FindObjectsByType<TextMeshProUGUI>().Single(label => label.name == "Narration");
+            var next = ButtonNamed("Next step");
+            var previous = ButtonNamed("Previous step");
+            var restart = ButtonNamed("Restart lesson");
+            var images = Object.FindObjectsByType<Image>();
+            var tiles = Enumerable.Range(0, 5)
+                .Select(slot => images.Single(image => image.name == "Bubble " + slot).rectTransform).ToArray();
+            string[] Indices() => Object.FindObjectsByType<TextMeshProUGUI>()
+                .Where(label => label.name.StartsWith("Index ")).Select(label => label.text).OrderBy(label => label).ToArray();
+
+            restart.onClick.Invoke();
+            var restingY = tiles.Select(tile => tile.anchoredPosition.y).ToArray();
+            var peakLift = new float[tiles.Length];
+            IEnumerator ObserveLift(float duration, RectTransform label = null)
+            {
+                var labelPosition = label ? label.anchoredPosition : Vector2.zero;
+                System.Array.Clear(peakLift, 0, peakLift.Length);
+                float end = Time.realtimeSinceStartup + duration;
+                do
+                {
+                    yield return null;
+                    for (int slot = 0; slot < tiles.Length; slot++)
+                        peakLift[slot] = Mathf.Max(peakLift[slot], tiles[slot].anchoredPosition.y - restingY[slot]);
+                    if (label) Assert.That(label.anchoredPosition, Is.EqualTo(labelPosition));
+                } while (Time.realtimeSinceStartup < end);
+                Assert.That(tiles.Select(tile => tile.anchoredPosition.y), Is.EqualTo(restingY));
+            }
+
+            Assert.That(narration.text, Does.StartWith("Mảng"));
+            Assert.That(Indices(), Is.Empty);
+            ButtonNamed("Play demo").onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Mảng"));
+            ButtonNamed("Play demo").onClick.Invoke();
+
+            restart.onClick.Invoke();
+            yield return ObserveLift(1.05f);
+            Assert.That(peakLift, Is.All.GreaterThan(1));
+
+            next.onClick.Invoke();
+            Assert.That(Indices(), Is.EqualTo(new[] { "0" }));
+            var indexZero = Object.FindObjectsByType<TextMeshProUGUI>().Single(label => label.name == "Index 0");
+            yield return ObserveLift(1.23f, indexZero.rectTransform);
+            Assert.That(peakLift[0], Is.GreaterThan(1));
+            Assert.That(peakLift.Skip(1), Is.All.Zero);
+
+            var speed = ButtonNamed("Demo speed");
+            speed.onClick.Invoke();
+            speed.onClick.Invoke();
+            next.onClick.Invoke();
+            Assert.That(Indices(), Is.EqualTo(new[] { "0", "1", "2", "3", "4" }));
+            var lastIndex = Object.FindObjectsByType<TextMeshProUGUI>().Single(label => label.name == "Index 4");
+            var indexOne = Object.FindObjectsByType<TextMeshProUGUI>().Single(label => label.name == "Index 1");
+            Assert.That(lastIndex.alpha, Is.Zero);
+            yield return ObserveLift(.85f, indexOne.rectTransform);
+            Assert.That(lastIndex.alpha, Is.EqualTo(1));
+            Assert.That(peakLift[1], Is.GreaterThan(1));
+            Assert.That(peakLift.Where((_, slot) => slot != 1), Is.All.Zero);
+
+            next.onClick.Invoke();
+            Assert.That(Indices(), Is.Empty);
+            previous.onClick.Invoke();
+            Assert.That(Indices(), Has.Length.EqualTo(5));
+            next.onClick.Invoke();
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("So sánh 8 với 3"));
+            yield return ObserveLift(.48f);
+            Assert.That(peakLift.Take(2), Is.All.GreaterThan(1));
+            Assert.That(peakLift.Skip(2), Is.All.Zero);
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.Contain("để 3 đứng bên trái"));
+            Assert.That(Indices(), Is.Empty);
+
+            restart.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Mảng"));
+            Assert.That(Indices(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator InsertionDemoShowsTheOrderThenLiftsItsFirstTileAndSortedPrefix()
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            services.SelectLesson("insertion", "Insertion Sort", LearningMode.Demo);
+            yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+
+            var narration = Object.FindObjectsByType<TextMeshProUGUI>().Single(label => label.name == "Narration");
+            var next = ButtonNamed("Next step");
+            var play = ButtonNamed("Play demo");
+            var restart = ButtonNamed("Restart lesson");
+            var tiles = Enumerable.Range(0, 5).Select(id => GameObject.Find("Insertion tile " + id).GetComponent<RectTransform>()).ToArray();
+            var peak = new float[tiles.Length];
+            bool AtSlot(RectTransform tile, Vector2 slot) => Vector2.Distance(tile.anchoredPosition, slot) < .02f;
+            IEnumerator WaitForPose(System.Func<bool> reached, string expected)
+            {
+                float end = Time.realtimeSinceStartup + 5;
+                while (!reached() && Time.realtimeSinceStartup < end) yield return null;
+                string positions = string.Join(", ", tiles.Select(tile => tile.anchoredPosition.ToString("F3")));
+                Assert.That(reached(), Is.True, $"Expected {expected}. Tile positions: {positions}. Narration: {narration.text}");
+            }
+            IEnumerator ObserveLift(float restY, params int[] movingIds)
+            {
+                System.Array.Clear(peak, 0, peak.Length);
+                bool Resting() => tiles.All(tile => Mathf.Abs(tile.anchoredPosition.y - restY) < .02f);
+                float end = Time.realtimeSinceStartup + 5;
+                while (Time.realtimeSinceStartup < end)
+                {
+                    yield return null;
+                    for (int id = 0; id < tiles.Length; id++)
+                        peak[id] = Mathf.Max(peak[id], tiles[id].anchoredPosition.y - restY);
+                    if (Resting() && movingIds.All(id => peak[id] > 1)) break;
+                }
+                Assert.That(Resting(), Is.True, "The lifted tiles did not return to the row.");
+                Assert.That(movingIds.Select(id => peak[id]), Is.All.GreaterThan(1));
+                Assert.That(peak.Where((_, id) => !movingIds.Contains(id)), Is.All.LessThan(.02f));
+            }
+
+            restart.onClick.Invoke();
+            var firstSlot = tiles[0].anchoredPosition;
+            var secondSlot = tiles[1].anchoredPosition;
+            Assert.That(narration.text, Is.EqualTo("Ta sẽ xếp các số từ bé đến lớn, từ trái sang phải."));
+            play.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Ta sẽ xếp"));
+            yield return ObserveLift(firstSlot.y, 0, 1, 2, 3, 4);
+
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Bắt đầu với số 8"));
+            ButtonNamed("Demo speed").onClick.Invoke();
+            ButtonNamed("Demo speed").onClick.Invoke();
+            yield return WaitForPose(() => tiles[0].anchoredPosition.y > firstSlot.y + 1, $"8 to lift from {firstSlot}");
+            Assert.That(tiles.Skip(1).Select(tile => tile.anchoredPosition.y), Is.All.EqualTo(firstSlot.y).Within(.02f));
+
+            // Stepping mid-lift resets the vertical offset before the next comparison.
+            next.onClick.Invoke();
+            Assert.That(AtSlot(tiles[0], firstSlot), Is.True);
+            Assert.That(narration.text, Does.StartWith("Xét số 3"));
+            yield return ObserveLift(firstSlot.y, 0, 1);
+
+            for (int step = 3; step <= 8; step++) next.onClick.Invoke();
+            Assert.That(narration.text, Is.EqualTo("Đặt 3 vào ô trống đầu dãy."));
+            var hole = GameObject.Find("Empty slot").GetComponent<RectTransform>();
+            yield return WaitForPose(() => AtSlot(tiles[0], secondSlot), $"8 to shift to {secondSlot}");
+            Assert.That(AtSlot(hole, firstSlot), Is.True);
+            Assert.That(tiles[1].anchoredPosition.y, Is.GreaterThan(firstSlot.y));
+
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Sau khi thêm 3"));
+            yield return WaitForPose(() => AtSlot(tiles[1], firstSlot), $"3 to be inserted at {firstSlot}");
+            yield return ObserveLift(firstSlot.y, 0, 1);
+            Assert.That(AtSlot(tiles[1], firstSlot), Is.True);
+            Assert.That(AtSlot(tiles[0], secondSlot), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator BubbleResultOffersSelectionAfterProgressUnlocksIt()
         {
             _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
@@ -105,6 +274,201 @@ namespace AlgoVenture.Tests
                 Assert.That(Object.FindAnyObjectByType(bubbleType), Is.Null);
             }
             finally { Object.Destroy(catalog); }
+        }
+
+        [UnityTest]
+        public IEnumerator SelectionDemoLiftsScannedTilesAndMovesTheMinimumOnlyWhenSmaller()
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            services.SelectLesson("selection", "Selection Sort", LearningMode.Demo);
+            yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+
+            var narration = Object.FindObjectsByType<TextMeshProUGUI>().Single(label => label.name == "Narration");
+            var next = ButtonNamed("Next step");
+            var play = ButtonNamed("Play demo");
+            var restart = ButtonNamed("Restart lesson");
+            var tiles = Enumerable.Range(0, 5).Select(id => GameObject.Find("Selection tile " + id).GetComponent<RectTransform>()).ToArray();
+            restart.onClick.Invoke();
+            var slots = tiles.Select(tile => tile.anchoredPosition).ToArray();
+            bool IsLifted(int id) => tiles[id].anchoredPosition.y - slots[id].y > 1;
+            IEnumerator WaitUntilPose(System.Func<bool> expected)
+            {
+                float end = Time.realtimeSinceStartup + 5;
+                while (!expected() && Time.realtimeSinceStartup < end) yield return null;
+                Assert.That(expected(), Is.True, narration.text);
+            }
+
+            Assert.That(narration.text, Is.EqualTo("Ta sẽ xếp các số từ bé đến lớn, từ trái sang phải."));
+            Assert.That(GameObject.Find("Minimum badge"), Is.Null);
+            play.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Ta sẽ xếp"));
+            var lifted = new bool[tiles.Length];
+            yield return WaitUntilPose(() =>
+            {
+                for (int id = 0; id < tiles.Length; id++) lifted[id] |= IsLifted(id);
+                return lifted.All(value => value);
+            });
+
+            next.onClick.Invoke();
+            var pointer = GameObject.Find("Minimum pointer").GetComponent<RectTransform>();
+            bool PointsTo(int slot) => pointer.gameObject.activeInHierarchy &&
+                Mathf.Abs(pointer.anchoredPosition.x + 1 - slots[slot].x - tiles[slot].rect.width / 2) < .02f;
+            Assert.That(narration.text, Does.Contain("Tạm chọn 8"));
+            Assert.That(PointsTo(0), Is.True);
+            yield return WaitUntilPose(() => IsLifted(0));
+            Assert.That(Enumerable.Range(1, 4).Any(IsLifted), Is.False);
+
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Xét 3"));
+            Assert.That(PointsTo(0), Is.True);
+            yield return WaitUntilPose(() => IsLifted(1));
+            Assert.That(IsLifted(0), Is.False);
+            yield return WaitUntilPose(() => PointsTo(1));
+
+            var speed = ButtonNamed("Demo speed");
+            speed.onClick.Invoke();
+            speed.onClick.Invoke();
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Xét 6"));
+            yield return WaitUntilPose(() => IsLifted(2));
+            yield return WaitUntilPose(() => !IsLifted(2));
+            Assert.That(PointsTo(1), Is.True);
+
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Xét 2"));
+            Assert.That(PointsTo(1), Is.True);
+            yield return WaitUntilPose(() => PointsTo(3));
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.StartWith("Xét 5"));
+            yield return WaitUntilPose(() => IsLifted(4));
+            yield return WaitUntilPose(() => !IsLifted(4));
+            Assert.That(PointsTo(3), Is.True);
+
+            next.onClick.Invoke();
+            Assert.That(narration.text, Does.Contain("Đổi chỗ 2 với 8"));
+            yield return WaitUntilPose(() => IsLifted(3));
+            Assert.That(PointsTo(3), Is.True);
+            next.onClick.Invoke();
+            Assert.That(pointer.gameObject.activeInHierarchy, Is.False);
+            yield return WaitUntilPose(() => Vector2.Distance(tiles[3].anchoredPosition, slots[0]) < .02f &&
+                Vector2.Distance(tiles[0].anchoredPosition, slots[3]) < .02f);
+            restart.onClick.Invoke();
+            Assert.That(pointer.gameObject.activeInHierarchy, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator MergeDemoLiftsSplitGroupsAndTheHeadsBeingCompared()
+        {
+            yield return OpenSortDemo("merge");
+            var next = ButtonNamed("Next step");
+            var tiles = DemoTiles("Merge tile ", 7);
+            ButtonNamed("Restart lesson").onClick.Invoke();
+            ButtonNamed("Play demo").onClick.Invoke();
+            yield return CheckLift("MergeLesson", tiles, Enumerable.Range(0, 7).ToArray());
+
+            next.onClick.Invoke();
+            yield return CheckLift("MergeLesson", tiles, Enumerable.Range(0, 7).ToArray());
+
+            var frames = MergeSort.Demonstrate(new[] { 7, 4, 2, 1, 3, 6, 5 });
+            var comparison = frames.First(frame => frame.Kind == MergeFrameKind.Compare);
+            for (int step = 1; frames[step] != comparison; step++) next.onClick.Invoke();
+            yield return CheckLift("MergeLesson", tiles, comparison.Left[comparison.LeftTaken].Id, comparison.Right[comparison.RightTaken].Id);
+
+            next.onClick.Invoke();
+            var chosen = frames.SkipWhile(frame => frame != comparison).Skip(1).First().Chosen;
+            yield return CheckLift("MergeLesson", tiles, chosen);
+        }
+
+        [UnityTest]
+        public IEnumerator QuickDemoLiftsThePivotThenThePairBeingCompared()
+        {
+            yield return OpenSortDemo("quick");
+            var next = ButtonNamed("Next or replay demo");
+            var tiles = DemoTiles("Number ", 5);
+            ButtonNamed("Restart lesson").onClick.Invoke();
+            ButtonNamed("Demo primary action").onClick.Invoke();
+            yield return CheckLift("QuickLesson", tiles, Enumerable.Range(0, 5).ToArray());
+
+            next.onClick.Invoke();
+            yield return CheckLift("QuickLesson", tiles, 2);
+
+            ButtonNamed("Playback speed").onClick.Invoke();
+            ButtonNamed("Playback speed").onClick.Invoke();
+            next.onClick.Invoke();
+            next.onClick.Invoke();
+            yield return CheckLift("QuickLesson", tiles, 0, 2);
+        }
+
+        [UnityTest]
+        public IEnumerator LessonDiamondsUseTheStandardButtonTap()
+        {
+            const string mapScene = "Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity";
+            var progress = new ProgressService(new MemoryProgress());
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.WorldMap] = mapScene });
+            var audio = new SilentAudio();
+            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), audio);
+            yield return SceneManager.LoadSceneAsync(mapScene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<WorldMapFlow>().Initialize(services);
+            yield return null;
+            var buttons = Object.FindObjectsByType<Button>(FindObjectsInactive.Include);
+
+            int taps = audio.TapCount, cues = audio.CueCount;
+            buttons.Single(button => button.name == "Lesson_bubble").onClick.Invoke();
+            Assert.That(audio.TapCount, Is.EqualTo(taps + 1));
+            Assert.That(audio.CueCount, Is.EqualTo(cues));
+            buttons.Single(button => button.name == "Lesson_selection").onClick.Invoke();
+            Assert.That(audio.TapCount, Is.EqualTo(taps + 2));
+            Assert.That(audio.CueCount, Is.EqualTo(cues));
+        }
+
+        private static IEnumerator OpenSortDemo(string lesson)
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            services.SelectLesson(lesson, lesson, LearningMode.Demo);
+            yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+        }
+
+        private static RectTransform[] DemoTiles(string prefix, int count)
+        {
+            var images = Object.FindObjectsByType<Image>(FindObjectsInactive.Include);
+            return Enumerable.Range(0, count).Select(id => images.Single(image => image.name == prefix + id).rectTransform).ToArray();
+        }
+
+        private static IEnumerator CheckLift(string lessonType, RectTransform[] tiles, params int[] expected)
+        {
+            var type = typeof(LearningSceneEntry).Assembly.GetType("AlgoVenture.Features.Learning." + lessonType, true);
+            var lesson = Object.FindAnyObjectByType(type);
+            var motion = type.GetField("_motion", BindingFlags.Instance | BindingFlags.NonPublic);
+            bool Moving()
+            {
+                float progress = (float)motion.GetValue(lesson);
+                return lessonType == "MergeLesson" ? progress >= 0 : progress > 0;
+            }
+            float end = Time.realtimeSinceStartup + 5;
+            while (Moving() && Time.realtimeSinceStartup < end) yield return null;
+            Assert.That(Moving(), Is.False);
+
+            var resting = tiles.Select(tile => tile.anchoredPosition.y).ToArray();
+            var peak = new float[tiles.Length];
+            end = Time.realtimeSinceStartup + 5;
+            do
+            {
+                yield return null;
+                for (int id = 0; id < tiles.Length; id++)
+                    peak[id] = Mathf.Max(peak[id], tiles[id].anchoredPosition.y - resting[id]);
+            } while (!expected.All(id => peak[id] > 1) && Time.realtimeSinceStartup < end);
+            Assert.That(expected.Select(id => peak[id]), Is.All.GreaterThan(1));
+            Assert.That(peak.Where((_, id) => !expected.Contains(id)), Is.All.LessThan(.02f));
         }
 
         [UnityTest]
@@ -194,8 +558,10 @@ namespace AlgoVenture.Tests
         {
             public bool Enabled { get; set; }
             public float Volume { get; set; }
-            public void PlayTap() { }
-            public void Play(AudioCue cue) { }
+            public int TapCount { get; private set; }
+            public int CueCount { get; private set; }
+            public void PlayTap() => TapCount++;
+            public void Play(AudioCue cue) => CueCount++;
         }
     }
 }

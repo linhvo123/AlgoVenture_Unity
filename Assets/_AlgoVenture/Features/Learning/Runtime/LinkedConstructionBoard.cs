@@ -1,12 +1,14 @@
 using System.Linq;
 using AlgoVenture.Core;
 using UnityEngine;
+using UnityEngine.UI;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedConstructionLesson
     {
+        private static readonly Color32 ErrorTint = new Color32(255, 144, 155, 255);
         private static readonly Vector2[] DesktopScatter =
         {
             new(103, 24), new(308, 0), new(459, 110),
@@ -41,6 +43,9 @@ namespace AlgoVenture.Features.Learning
             else
                 _nodeWidth = Mathf.Min(183, (_width - 182 - (count + 1) * gap) / count);
             _nodeHeight = _nodeWidth * (_portrait ? 112f / 96 : 112f / 184);
+            Target focus = _demo ? DemoTarget() : _highlight;
+            // Split both the hit area and the highlight at the gap in the sprite.
+            float dataFraction = _portrait ? .66f : .73f;
             for (int i = 0; i < _nodes.Length; i++)
             {
                 var node = _nodes[i];
@@ -63,9 +68,11 @@ namespace AlgoVenture.Features.Learning
                 node.Visibility.alpha = 1 - removed;
                 node.Position += (_portrait ? Vector2.left : Vector2.down) * (24 * removed);
                 node.Art.sprite = _portrait ? _verticalPair : _pair;
-                node.Art.color = _demo && DemoStep == ConstructionDemoStep.Node && i == 0 ? new Color32(173, 255, 175, 255) : Color.white;
+                bool wholeNode = _demo && DemoStep == ConstructionDemoStep.Node && i == 0;
+                node.Art.material = wholeNode ? _correctHighlight : null;
                 Box(node.Art.rectTransform, node.Position.x, node.Position.y, _nodeWidth, _nodeHeight);
-                float split = _portrait ? _nodeHeight * .64f : _nodeWidth * .72f;
+                RenderNodeHighlight(node, wholeNode ? null : focus, dataFraction);
+                float split = (_portrait ? _nodeHeight : _nodeWidth) * dataFraction;
                 Box(RectOf(node.Data.Button), 0, 0, _portrait ? _nodeWidth : split, _portrait ? split : _nodeHeight);
                 Box(RectOf(node.Next.Button), _portrait ? 0 : split, _portrait ? split : 0,
                     _portrait ? _nodeWidth : _nodeWidth - split, _portrait ? _nodeHeight - split : _nodeHeight);
@@ -100,7 +107,6 @@ namespace AlgoVenture.Features.Learning
                 : new Vector2((_nodeWidth - markerWidth) / 2, _nodeHeight + 12));
             Box(RectOf(_markers[1].Button), Mathf.Max(8, tail.x), tail.y, markerWidth, markerHeight);
             Box(RectOf(_markers[2].Button), _nullPosition.x, _nullPosition.y, nullWidth, nullHeight);
-            Target focus = _demo ? DemoTarget() : _highlight;
             foreach (var target in _targets)
             {
                 bool focused = target == focus;
@@ -108,10 +114,9 @@ namespace AlgoVenture.Features.Learning
                 target.Button.interactable = Interactive;
                 bool isPart = target.Concept is LinkedConcept.Data or LinkedConcept.Next;
                 bool unknown = !_round.Explore && target.Concept is LinkedConcept.Head or LinkedConcept.Tail;
-                image.color = isPart ? target == _wrong ? new Color32(239, 88, 117, 125) :
-                    focused ? new Color32(49, 223, 127, 90) : Color.clear :
-                    target == _wrong ? new Color32(246, 127, 149, 255) :
-                    focused ? new Color32(145, 255, 169, 255) : unknown ? Color.clear : Color.white;
+                image.material = !isPart && focused && target != _wrong ? _correctHighlight : null;
+                image.color = isPart ? Color.clear : target == _wrong ? ErrorTint :
+                    !focused && unknown ? Color.clear : Color.white;
                 if (target.Label && target.Concept is LinkedConcept.Head or LinkedConcept.Tail or LinkedConcept.Null)
                     target.Label.text = _round.Explore ? Names[(int)target.Concept] : "";
                 if (!target.Placeholder) continue;
@@ -163,6 +168,26 @@ namespace AlgoVenture.Features.Learning
             }
             else _floating.alpha = 1;
             DrawWires(scattered, focus);
+        }
+
+        private void RenderNodeHighlight(Node node, Target focus, float dataFraction)
+        {
+            bool error = _wrong == node.Data || _wrong == node.Next;
+            var target = error ? _wrong : focus;
+            var highlight = node.Highlight;
+            highlight.enabled = target == node.Data || target == node.Next;
+            if (!highlight.enabled) return;
+
+            // Fill the node artwork itself so transparent corners stay transparent.
+            bool data = target == node.Data;
+            highlight.sprite = node.Art.sprite;
+            highlight.material = error ? null : _correctHighlight;
+            highlight.color = error ? ErrorTint : Color.white;
+            highlight.fillMethod = _portrait ? Image.FillMethod.Vertical : Image.FillMethod.Horizontal;
+            highlight.fillOrigin = _portrait
+                ? (int)(data ? Image.OriginVertical.Top : Image.OriginVertical.Bottom)
+                : (int)(data ? Image.OriginHorizontal.Left : Image.OriginHorizontal.Right);
+            highlight.fillAmount = data ? dataFraction : 1 - dataFraction;
         }
 
         private Target DemoTarget() => DemoStep switch
