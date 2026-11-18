@@ -180,7 +180,13 @@ namespace AlgoVenture.Features.WorldMap
         }
         private void OnApplicationFocus(bool focus) { if (!focus) Pause(); }
         private void OnApplicationPause(bool paused) { if (paused) Pause(); }
-        private void Pause() { _playing = false; _elapsed = 0; if (_audio) _audio.Stop(); if (_play) UpdateControls(); }
+        private void Pause()
+        {
+            _playing = false;
+            _elapsed = 0;
+            if (_audio) _audio.Stop();
+            if (_play && _frames != null && (_mode != "compare" || _otherFrames != null)) UpdateControls();
+        }
         private void OnDisable() { Pause(); }
         internal void Close() { Pause(); gameObject.SetActive(false); _backAction(); }
         private void TogglePlayback()

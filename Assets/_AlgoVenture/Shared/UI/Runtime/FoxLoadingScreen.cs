@@ -14,7 +14,7 @@ namespace AlgoVenture.UI
         [SerializeField] private TMP_FontAsset heading;
         [SerializeField] private TMP_FontAsset body;
 
-        private readonly UnityEngine.UI.Image[] _roadMarks = new UnityEngine.UI.Image[6];
+        private UnityEngine.UI.Image[] _roadMarks = new UnityEngine.UI.Image[6];
         private RectTransform _content, _artwork, _progress, _errorPanel;
         private UnityEngine.UI.Image _fox, _shadow, _progressFill;
         private TextMeshProUGUI _message;
@@ -149,24 +149,26 @@ namespace AlgoVenture.UI
 
         private void Animate(float elapsed)
         {
-            if (runFrames.Length > 0)
+            if (_fox && runFrames.Length > 0)
             {
                 int frame = Mathf.FloorToInt(elapsed * FramesPerSecond) % runFrames.Length;
                 if (_fox.sprite != runFrames[frame]) _fox.sprite = runFrames[frame];
             }
 
-            for (int i = 0; i < _roadMarks.Length; i++)
+            int roadMarkCount = _roadMarks?.Length ?? 0;
+            for (int i = 0; i < roadMarkCount; i++)
             {
-                float phase = Mathf.Repeat(elapsed * .9f + (float)i / _roadMarks.Length, 1);
                 var marker = _roadMarks[i];
+                if (!marker) continue;
+                float phase = Mathf.Repeat(elapsed * .9f + (float)i / roadMarkCount, 1);
                 marker.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(138, -138, phase), -96);
                 var color = (Color)ProfileUi.Pale;
                 color.a = Mathf.SmoothStep(0, .9f, Mathf.Min(phase, 1 - phase) * 6);
                 marker.color = color;
             }
 
-            _shadow.rectTransform.localScale = new Vector3(1 + .07f * Mathf.Cos(elapsed * 6.5f * Mathf.PI * 2), 1, 1);
-            _progressFill.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-37, 37, Mathf.PingPong(elapsed * 1.65f, 1)), 0);
+            if (_shadow) _shadow.rectTransform.localScale = new Vector3(1 + .07f * Mathf.Cos(elapsed * 6.5f * Mathf.PI * 2), 1, 1);
+            if (_progressFill) _progressFill.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-37, 37, Mathf.PingPong(elapsed * 1.65f, 1)), 0);
         }
 
         private void OnRectTransformDimensionsChange() => FitContent();
