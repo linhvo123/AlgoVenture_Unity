@@ -10,7 +10,7 @@ namespace AlgoVenture.UI
     {
         private TMP_Text _label;
         private string _source, _translation;
-        private bool _english;
+        private bool _english, _literal;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register()
@@ -32,9 +32,10 @@ namespace AlgoVenture.UI
                 if (!inputText.Contains(label)) Bind(label);
         }
 
-        public static void Bind(TMP_Text label)
+        public static void Bind(TMP_Text label, bool literal = false)
         {
-            if (label && !label.TryGetComponent<LocalizedText>(out _)) label.gameObject.AddComponent<LocalizedText>();
+            if (label && !label.TryGetComponent<LocalizedText>(out _))
+                label.gameObject.AddComponent<LocalizedText>()._literal = literal;
         }
 
         private void OnEnable()
@@ -56,6 +57,7 @@ namespace AlgoVenture.UI
 
         public string PreprocessText(string text)
         {
+            if (_literal) return text;
             bool english = GameLanguage.IsEnglish;
             if (_source != text || _english != english)
             {

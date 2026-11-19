@@ -148,8 +148,9 @@ namespace AlgoVenture.Features.Entry
                 Show("register");
                 return;
             }
+            bool fromHome = router.CurrentId == "home";
             ShowLogin();
-            _verification.OpenRegistration();
+            _verification.OpenRegistration(fromHome ? ShowHome : null);
         }
 
         private void FinishVerification(string notice)

@@ -9,6 +9,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class CollectionLessonView
     {
         internal static readonly Color32 Ink = new Color32(34, 28, 54, 255);
+        internal static readonly Color32 OperationCalloutColor = new Color32(255, 226, 106, 255);
         private static readonly Color32 TimeWarning = new Color32(92, 18, 38, 255);
         private static readonly Color32 TubeFill = new Color32(218, 210, 255, 80);
         private readonly BubbleLessonView _ui;
@@ -65,7 +66,6 @@ namespace AlgoVenture.Features.Learning
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
             _restart = _ui.HeaderButton("Restart round", "icon-replay", retry);
             _notice = _ui.Text(stage, "Lesson instruction", "", 16);
-            _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 16);
             for (int i = 0; i < _levelMarks.Length; i++)
             {
@@ -97,14 +97,7 @@ namespace AlgoVenture.Features.Learning
             }
             _ghost = _ui.Art(stage, "Moving card", "tile");
             _ghostNumber = CardNumber(_ghost);
-            _callout = _ui.Text(stage, "Operation feedback", "", 24, true);
-            _callout.textWrappingMode = TextWrappingModes.NoWrap;
-            _callout.enableAutoSizing = true;
-            _callout.fontSizeMin = 13;
-            _callout.color = new Color32(255, 226, 106, 255);
-            _callout.outlineColor = new Color32(32, 35, 38, 255);
-            _callout.fontMaterial.EnableKeyword("OUTLINE_ON");
-            _callout.outlineWidth = .36f;
+            _callout = CreateOperationCallout(_ui);
 
             _demoRipple = Block(stage, "Vòng nhấn demo", Color.white);
             _demoRipple.sprite = Resources.Load<Sprite>("LinkedTraversal/tap-ring");
@@ -387,12 +380,27 @@ namespace AlgoVenture.Features.Learning
                 Ease(inside, target, (travel - .68f) / .32f);
         }
 
+        internal static TextMeshProUGUI CreateOperationCallout(BubbleLessonView ui)
+        {
+            var label = ui.Text(ui.Stage, "Operation feedback", "", 24, true);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 13;
+            label.color = OperationCalloutColor;
+            label.outlineColor = new Color32(32, 35, 38, 255);
+            label.fontMaterial.EnableKeyword("OUTLINE_ON");
+            label.outlineWidth = .36f;
+            return label;
+        }
+
+        internal static float OperationCalloutAlpha(float progress) =>
+            Mathf.Min(Mathf.InverseLerp(0, .16f, progress), 1 - Mathf.InverseLerp(.75f, 1, progress));
+
         private void ShowCallout(string text, float progress, float cardX)
         {
             _callout.gameObject.SetActive(true);
             _callout.text = text;
-            _callout.alpha = Mathf.Min(Mathf.InverseLerp(0, .16f, progress),
-                1 - Mathf.InverseLerp(.75f, 1, progress));
+            _callout.alpha = OperationCalloutAlpha(progress);
             if (_queue)
             {
                 _trayLabel.gameObject.SetActive(false);

@@ -24,8 +24,9 @@ namespace AlgoVenture.Features.Entry
         private IAccountVerification _api;
         private ApplicationServices _services;
         private Action<string> _close;
+        private Action _backToHome;
         private TMP_InputField _email, _otp, _name, _username, _password, _confirmation;
-        private TMP_Text _heading, _progress, _description, _notice, _submitText, _resendText;
+        private TMP_Text _heading, _progress, _description, _notice, _submitText, _resendText, _backText;
         private RectTransform _card, _loginPanel, _content, _noticeBox;
         private CanvasGroup _loginPanelVisibility;
         private Button _submit, _resend, _back;
@@ -53,11 +54,13 @@ namespace AlgoVenture.Features.Entry
             return view;
         }
 
-        internal void OpenRegistration() => Open(Step.RegistrationEmail, "");
+        internal void OpenRegistration(Action backToHome) => Open(Step.RegistrationEmail, "", backToHome);
         internal void OpenReset(string email) => Open(Step.ResetEmail, email);
 
-        private void Open(Step step, string email)
+        private void Open(Step step, string email, Action backToHome = null)
         {
+            _backToHome = backToHome;
+            _backText.text = backToHome != null ? "Về trang chủ" : "Về đăng nhập";
             _address = email ?? "";
             _email.text = _address;
             _name.text = step == Step.RegistrationEmail ? _services.GuestProgress.GuestName : "";
@@ -272,15 +275,17 @@ namespace AlgoVenture.Features.Entry
             }
         }
 
-        private void Close(string notice)
+        private void Close(string notice, Action cancelDestination = null)
         {
             ClearPasswords();
             _otp.text = "";
             _grant = null;
             _challenge = null;
+            _backToHome = null;
             EventSystem.current?.SetSelectedGameObject(null);
             gameObject.SetActive(false);
-            _close(notice);
+            if (cancelDestination != null) cancelDestination();
+            else _close(notice);
         }
 
         private void ClearPasswords()
@@ -341,9 +346,8 @@ namespace AlgoVenture.Features.Entry
             (_noticeBox, _notice) = AddNotice(_content, bodyFont);
 
             (_submit, _submitText) = AddAction(_content, headingFont, "Submit", Gold, 49, Submit);
-            var (back, backText) = AddAction(_content, headingFont, "Back", Pale, 39, () => Close(null), raised: false);
-            _back = back;
-            backText.text = "Về đăng nhập";
+            (_back, _backText) = AddAction(_content, headingFont, "Back", Pale, 39,
+                () => Close(null, _backToHome), raised: false);
         }
 
         internal static TMP_Text AddHeadingPlate(Transform parent, TMP_FontAsset font)

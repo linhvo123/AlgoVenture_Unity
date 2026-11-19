@@ -21,6 +21,84 @@ namespace AlgoVenture.Tests
 {
     public sealed class AccountVerificationTests
     {
+#if UNITY_EDITOR
+        [TestCase("login", "LoginPanel")]
+        [TestCase("register", "RegisterPanel")]
+        public void PortraitAuthFormsShowTheFullLogoAboveTheHeading(string screen, string panel)
+        {
+            const string path = "Assets/_AlgoVenture/Features/Entry/Prefabs/PF_EntryScreen.prefab";
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var viewport = new GameObject("Portrait viewport", typeof(RectTransform));
+            try
+            {
+                var viewportRect = (RectTransform)viewport.transform;
+                viewportRect.sizeDelta = new Vector2(390, 740);
+                var entry = UnityEngine.Object.Instantiate(prefab, viewportRect, false);
+                var form = entry.transform.Find($"Screen_{screen}/FormStage");
+                form.parent.gameObject.SetActive(true);
+                form.GetComponent<AlgoVenture.UI.ReferenceStage>().Refresh(force: true);
+
+                var logo = form.Find("PortraitBrandLogo").GetComponent<Image>();
+                var heading = (RectTransform)form.Find($"{panel}/HeadingPlate");
+                Assert.That(logo.gameObject.activeInHierarchy && logo.preserveAspect, Is.True);
+                Assert.That(logo.sprite, Is.SameAs(form.Find("BrandLogo").GetComponent<Image>().sprite));
+
+                var viewportCorners = new Vector3[4];
+                var logoCorners = new Vector3[4];
+                var headingCorners = new Vector3[4];
+                viewportRect.GetWorldCorners(viewportCorners);
+                logo.rectTransform.GetWorldCorners(logoCorners);
+                heading.GetWorldCorners(headingCorners);
+                Assert.That(logoCorners.Min(corner => corner.y), Is.GreaterThan(headingCorners.Max(corner => corner.y)));
+                Assert.That(logoCorners.Max(corner => corner.y), Is.LessThan(viewportCorners[1].y));
+                Assert.That(logoCorners.Min(corner => corner.x), Is.GreaterThan(viewportCorners[0].x));
+                Assert.That(logoCorners.Max(corner => corner.x), Is.LessThan(viewportCorners[2].x));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(viewport); }
+        }
+
+        [Test]
+        public void VerificationBackUsesTheRegistrationReturnActionAndResetsForPasswordRecovery()
+        {
+            var viewport = new GameObject("Entry viewport", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var viewportRect = (RectTransform)viewport.transform;
+                viewportRect.sizeDelta = new Vector2(390, 740);
+                var loginPanel = (RectTransform)Screen(viewportRect, "Sign in").transform;
+                var account = new GameAccountService(null, Path.GetTempPath());
+                var services = new ApplicationServices(new ProgressService(new MemoryProgress()),
+                    new GuestNavigation(), account, new GuestAudio());
+                string destination = null;
+                var type = typeof(EntryFlow).Assembly.GetType("AlgoVenture.Features.Entry.AccountVerificationView", true);
+                var verification = (MonoBehaviour)type.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { loginPanel, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
+                        services, account, (Action<string>)(_ => destination = "login") });
+                Action goHome = () => destination = "home";
+                Call(verification, "OpenRegistration", goHome);
+                AssertBack("Về trang chủ", "home");
+
+                Call(verification, "OpenRegistration", (Action)null);
+                AssertBack("Về đăng nhập", "login");
+
+                Call(verification, "OpenRegistration", goHome);
+                Call(verification, "OpenReset", "");
+                AssertBack("Về đăng nhập", "login");
+
+                void AssertBack(string label, string expectedDestination)
+                {
+                    destination = null;
+                    Assert.That(verification.gameObject.activeInHierarchy, Is.True);
+                    Assert.That(Field<TMP_Text>(verification, "_backText").text, Is.EqualTo(label));
+                    Field<Button>(verification, "_back").onClick.Invoke();
+                    Assert.That(destination, Is.EqualTo(expectedDestination));
+                    Assert.That(verification.gameObject.activeSelf, Is.False);
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(viewport); }
+        }
+#endif
+
         [Test]
         public void VerifiedRegistrationAndOtpRulesRemainCompatible()
         {
@@ -144,7 +222,7 @@ namespace AlgoVenture.Tests
                 var registration = registrationType.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
                     .Invoke(null, new object[] { loginPanel, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
                         services, account, (Action<string>)(message => notice = message) });
-                Call(registration, "OpenRegistration");
+                Call(registration, "OpenRegistration", (Action)null);
                 Field<TMP_InputField>(registration, "_email").text = newEmail;
                 Field<Button>(registration, "_submit").onClick.Invoke();
                 var readOtp = ReadOtpAsync(mailbox, newEmail, token);
@@ -278,6 +356,12 @@ namespace AlgoVenture.Tests
         private static T Field<T>(object owner, string name) => (T)owner.GetType().GetField(name, Members).GetValue(owner);
         private static void Call(object owner, string method, params object[] arguments) =>
             owner.GetType().GetMethod(method, Members).Invoke(owner, arguments);
+
+        private sealed class MemoryProgress : IProgressStore
+        {
+            public ProgressSnapshot Load() => new();
+            public void Save(ProgressSnapshot snapshot) { }
+        }
 
         private sealed class GuestNavigation : ISceneNavigator
         {

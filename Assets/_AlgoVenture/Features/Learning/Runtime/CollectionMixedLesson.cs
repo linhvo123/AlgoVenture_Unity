@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class CollectionMixedLesson : MonoBehaviour
     {
         private const float CardGap = 7, ButtonGap = 7, TrayChromeHeight = 40;
+        private const float CalloutDuration = .72f, CalloutHeadroom = 28;
         private readonly Image[] _levels = new Image[3];
         private readonly Button[] _actions = new Button[3];
         private readonly Image[] _cards = new Image[6];
@@ -26,14 +27,15 @@ namespace AlgoVenture.Features.Learning
         private Canvas _canvas;
         private CanvasGroup _controls;
         private Button _back, _restart, _gear;
-        private TextMeshProUGUI _title, _goal, _status, _supply, _feedback;
+        private TextMeshProUGUI _title, _goal, _status, _supply, _callout, _rejectionNumber;
         private Sprite _levelOn, _levelOff;
-        private Image _trayRail;
+        private Image _trayRail, _rejectionTile, _rejectedCard;
         private string _lesson, _assignment;
         private PreviewLessonConfiguration _preview;
         private Guid _attempt;
+        private CollectionOperation _calloutOperation;
         private Vector2 _lastSize, _trayCenter;
-        private float _elapsed, _scale, _trayTile;
+        private float _elapsed, _scale, _trayTile, _calloutElapsed;
         private int _level, _limit, _seconds, _minimum;
         private bool _queue, _demo, _ended, _won, _focused = true, _background;
         private bool IsMapChallenge => !_demo && _assignment == null && _preview == null;
@@ -59,7 +61,7 @@ namespace AlgoVenture.Features.Learning
             var stage = _ui.Stage;
             _controls = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", launch.Title, 26, true);
-            _goal = _ui.Text(stage, "Round goal", "", 16, true);
+            _goal = _ui.Text(stage, "Round goal", "", 16);
             _goal.enableAutoSizing = true;
             _goal.fontSizeMin = 13;
             _goal.fontSizeMax = 16;
@@ -70,7 +72,6 @@ namespace AlgoVenture.Features.Learning
             _status.textWrappingMode = TextWrappingModes.NoWrap;
             _supply = _ui.Text(stage, "Incoming cards", "", 15);
             _supply.fontWeight = FontWeight.SemiBold;
-            _feedback = _ui.Text(stage, "Operation feedback", "", 16, true);
             _back = _ui.HeaderButton("Back to map", "icon-back", back);
             _restart = _ui.HeaderButton("Restart round", "icon-replay", () => StartRound(_level));
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
@@ -82,7 +83,7 @@ namespace AlgoVenture.Features.Learning
             {
                 var operation = operations[i];
                 string label = Name(operation);
-                var button = _actions[i] = _ui.Action(stage, label, label, null, () => Act(operation));
+                var button = _actions[i] = _ui.Action(stage, label, label, null, () => Act(operation), literal: true);
                 var caption = Label(button);
                 caption.enableAutoSizing = true;
                 caption.fontSizeMin = 10;
@@ -98,6 +99,10 @@ namespace AlgoVenture.Features.Learning
                 _numbers[i] = _ui.Text(_cards[i].transform, "Value", "", 24, true);
                 Stretch(_numbers[i].rectTransform);
             }
+            _rejectionTile = _ui.Art(stage, "Rejected card", "tile-retry");
+            _rejectionNumber = _ui.Text(_rejectionTile.transform, "Value", "", 24, true);
+            Stretch(_rejectionNumber.rectTransform);
+            _callout = CollectionLessonView.CreateOperationCallout(_ui);
             _settings = _ui.CreateSettings(services, () => ShowSettings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => StartRound(_level), Next, back,
                 _demo ? "Tự mình thử" : "Tăng độ khó", fitContent: true);
@@ -120,6 +125,7 @@ namespace AlgoVenture.Features.Learning
 
         private void StartRound(int level)
         {
+            ClearFeedback();
             _telemetry.End("abandoned", "restart");
             LessonChallengeLoader.Run(this, _services.Account, _lesson, level, _assignment, !_demo,
                 challenge => Begin(level, challenge));
@@ -146,7 +152,6 @@ namespace AlgoVenture.Features.Learning
             _ended = _won = false;
             _result.Hide();
             _result.Sync = "";
-            _feedback.text = "";
             UpdateControls();
             Render();
             Layout();
@@ -155,18 +160,77 @@ namespace AlgoVenture.Features.Learning
         private void Act(CollectionOperation operation)
         {
             if (_board == null || _ended || Paused) return;
+            ClearFeedback();
             int index = _board.CardIndex(operation);
             bool accepted = _board.Apply(operation);
             if (!_demo) _telemetry.Action(CollectionExercise.ActionName(operation), index, null, accepted);
             _services.Audio.PlayTap();
-            _feedback.text = accepted
-                ? $"{Name(operation)}: {_board.Values[index]}"
-                : "Thao tác này chưa đúng. Hãy xem lại yêu cầu.";
-            if (accepted && _level == 2 && !CollectionExercise.IsPeek(operation))
-                _feedback.text = $"{Name(operation)} ✓";
             Render();
+            StartFeedback(operation, index, accepted);
             if (!_demo && LessonTiming.Expired(_elapsed, _limit, _board.Mistakes)) Finish(false);
             else if (_board.Finished) Finish(true);
+        }
+
+        private void StartFeedback(CollectionOperation operation, int index, bool accepted)
+        {
+            string call = CollectionExercise.ActionName(operation) + "()";
+            _callout.text = !accepted ? "Chưa đúng." : CollectionExercise.IsPeek(operation)
+                ? $"{call} → {_board.Values[index]}" : call;
+            _callout.color = accepted ? CollectionLessonView.OperationCalloutColor : new Color32(255, 156, 153, 255);
+            _calloutOperation = operation;
+            _calloutElapsed = 0;
+            if (!accepted)
+            {
+                bool fromTray = CollectionExercise.IsAddition(operation);
+                var card = fromTray ? _trayCards[0] : _cards[0];
+                if (card.gameObject.activeSelf)
+                {
+                    _rejectedCard = card;
+                    _rejectionNumber.text = (fromTray ? _trayNumbers[0] : _numbers[0]).text;
+                    card.gameObject.SetActive(false);
+                    _rejectionTile.gameObject.SetActive(true);
+                }
+            }
+            _callout.gameObject.SetActive(true);
+            LayoutFeedback(0);
+        }
+
+        private void ClearFeedback()
+        {
+            if (_rejectedCard) _rejectedCard.gameObject.SetActive(true);
+            _rejectedCard = null;
+            _rejectionTile.gameObject.SetActive(false);
+            _callout.gameObject.SetActive(false);
+        }
+
+        private void LayoutFeedback(float progress)
+        {
+            var tube = _queue ? _queueBounds : _stackBounds;
+            float x = tube.center.x;
+            float y = tube.y;
+            if (_queue)
+            {
+                x = _calloutOperation == _board.Add ? tube.xMax - _queueTile / 2 : tube.xMin + _queueTile / 2;
+                y -= QueueLabelHeight;
+            }
+            const float height = 30;
+            float stageWidth = _ui.Stage.rect.width;
+            float width = Mathf.Min(180, Mathf.Max(0, stageWidth - 16));
+            float left = Mathf.Clamp(x - width / 2, 8, Mathf.Max(8, stageWidth - width - 8));
+            Box(_callout.rectTransform, left, y - height / 2 - 24 * progress, width, height);
+            _callout.alpha = CollectionLessonView.OperationCalloutAlpha(progress);
+
+            if (!_rejectedCard) return;
+            var rect = _rejectedCard.rectTransform;
+            float size = rect.rect.width;
+            var origin = new Vector2(rect.anchoredPosition.x + size / 2, -rect.anchoredPosition.y + size / 2);
+            Vector2 turn = CollectionExercise.IsAddition(_calloutOperation)
+                ? _queue ? new Vector2(tube.xMax - size / 4, tube.center.y) : new Vector2(tube.center.x, tube.y + size / 4)
+                : origin - Vector2.up * Mathf.Min(20, size * .3f);
+            float travel = Mathf.SmoothStep(0, 1, Mathf.Min(progress / .45f, (1 - progress) / .55f));
+            Vector2 center = Vector2.Lerp(origin, turn, travel);
+            Box(_rejectionTile.rectTransform, center.x - size / 2, center.y - size / 2, size, size);
+            _rejectionNumber.fontSize = Mathf.Min(38, size * .5f);
         }
 
         private void Finish(bool won)
@@ -190,10 +254,15 @@ namespace AlgoVenture.Features.Learning
             }
             if (won) _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
             else _telemetry.End("timed_out", activeSeconds: _elapsed);
+            if (!_callout.gameObject.activeSelf) ShowResult();
+        }
+
+        private void ShowResult()
+        {
             int stars = LessonTiming.Stars(_elapsed, _limit, _board.Mistakes);
-            _result.Show(won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes), won ? stars : 0,
-                won && (_demo || CanAdvance), won ? $"{_board.Score} điểm" : null,
-                note: won && _demo ? DemoComplexity.Text(_lesson) : null,
+            _result.Show(_won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes), _won ? stars : 0,
+                _won && (_demo || CanAdvance), _won ? $"{_board.Score} điểm" : null,
+                note: _won && _demo ? DemoComplexity.Text(_lesson) : null,
                 statistics: new[] { ("Bước hợp lệ", _board.Steps.ToString()), ("Lần thử sai", _board.Mistakes.ToString()) });
             UpdateControls();
         }
@@ -207,11 +276,14 @@ namespace AlgoVenture.Features.Learning
                 0 => $"Bước {_board.Steps + 1}/3 · {Name(_board.Expected)}"
                     + (_board.Expected == _board.Add ? $" thẻ {_board.Values[_board.IncomingIndex]}."
                         : $" thẻ ở {peekEnd}."),
-                1 => $"Xuất thẻ {_board.Values[_queue ? 0 : 3]} trước, rồi nhận thẻ {_board.Values[4]}. "
-                    + $"Đọc bằng PEEK trước lần xuất kế tiếp. Kết thúc bằng cách nhận thẻ {_board.Values[5]}.",
-                _ => $"Dùng PEEK ở {peekEnd} mỗi lượt. Số chẵn: {Name(_board.Remove)} rồi {Name(_board.Add)}. "
-                    + $"Số lẻ: {Name(_board.Add)} rồi {Name(_board.Remove)}. "
-                    + $"Kết thúc mỗi lượt bằng một lần {Name(_board.Remove)} nữa."
+                1 when !_queue => $"POP thẻ {_board.Values[3]}, rồi PUSH thẻ {_board.Values[4]}. "
+                    + $"Bấm PEEK để xem thẻ trên đỉnh mà không lấy ra. Sau đó POP thẻ vừa xem và PUSH thẻ {_board.Values[5]}.",
+                1 => $"DEQUEUE thẻ {_board.Values[0]}, rồi ENQUEUE thẻ {_board.Values[4]}. "
+                    + $"Bấm PEEK để xem thẻ đầu hàng mà không lấy ra. Sau đó DEQUEUE thẻ vừa xem và ENQUEUE thẻ {_board.Values[5]}.",
+                2 when !_queue => "Lặp 3 vòng. Mỗi vòng, bấm PEEK để xem số trên đỉnh.\n"
+                    + "Nếu số vừa xem chẵn: POP → PUSH → POP. Nếu lẻ: PUSH → POP → POP.",
+                _ => "Lặp 3 vòng. Mỗi vòng, bấm PEEK để xem số ở đầu hàng.\n"
+                    + "Số chẵn: DEQUEUE → ENQUEUE → DEQUEUE. Số lẻ: ENQUEUE → DEQUEUE → DEQUEUE."
             };
             RenderTray();
             RenderStatus();
@@ -264,13 +336,14 @@ namespace AlgoVenture.Features.Learning
             float goalHeight = _level == 0 ? 32 : width < 560 ? 74 : 46;
             Box(_status.rectTransform, left, top, width, 24);
             Box(_goal.rectTransform, left, top + 24, width, goalHeight);
-            top += goalHeight + 34;
+            top += goalHeight + 34 + CalloutHeadroom;
 
             var area = new Rect(left, top, width, size.y - 16 - top);
             float buttonHeight = size.y < 450 ? 38 : 45;
             if (_queue) LayoutQueue(area, buttonHeight);
             else LayoutStack(area, buttonHeight);
             LayoutCards();
+            if (_callout.gameObject.activeSelf) LayoutFeedback(_calloutElapsed / CalloutDuration);
             _result.Layout();
         }
 
@@ -361,7 +434,18 @@ namespace AlgoVenture.Features.Learning
             if (_board == null) return;
             if (_lastSize != ((RectTransform)transform).rect.size || _scale != _canvas.scaleFactor) Layout();
             if (_settings.gameObject.activeSelf && Keyboard.current?.escapeKey.wasPressedThisFrame == true) ShowSettings(false);
-            if (_demo || _ended || Paused) return;
+            if (Paused) return;
+            if (_callout.gameObject.activeSelf)
+            {
+                _calloutElapsed += Time.unscaledDeltaTime;
+                if (_calloutElapsed < CalloutDuration) LayoutFeedback(_calloutElapsed / CalloutDuration);
+                else
+                {
+                    ClearFeedback();
+                    if (_ended) ShowResult();
+                }
+            }
+            if (_demo || _ended) return;
             _elapsed = Mathf.Min(_limit, _elapsed + Time.unscaledDeltaTime);
             int remaining = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _limit, _board.Mistakes));
             if (_seconds != remaining) { _seconds = remaining; RenderStatus(); }

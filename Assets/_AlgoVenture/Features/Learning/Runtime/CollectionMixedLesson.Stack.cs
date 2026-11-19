@@ -15,9 +15,9 @@ namespace AlgoVenture.Features.Learning
         private void BuildStack(Transform stage)
         {
             _stackTube = new CollectionLessonView.StackTube(stage);
-            _stackTop = _ui.Text(stage, "Top label", "Đỉnh", 14, true);
+            _stackTop = _ui.Text(stage, "Top label", "Top", 14, true);
             _stackTop.alignment = TextAlignmentOptions.MidlineLeft;
-            _stackBottom = _ui.Text(stage, "Bottom label", "Đáy", 14, true);
+            _stackBottom = _ui.Text(stage, "Bottom label", "Bottom", 14, true);
         }
 
         private void LayoutStack(Rect area, float buttonHeight)
@@ -43,14 +43,11 @@ namespace AlgoVenture.Features.Learning
             Box(_stackBottom.rectTransform, _stackBounds.center.x - 40, _stackBounds.yMax + 3, 80, 20);
 
             float actionsHeight = column ? _actions.Length * buttonHeight + (_actions.Length - 1) * ButtonGap : buttonHeight;
-            float feedbackHeight = compact ? 38 : 26;
             float tile = TrayTile(trayWidth, _stackTile);
-            float trayHeight = TrayChromeHeight + tile + feedbackHeight + (footer ? 0 : actionsHeight + 8);
+            float trayHeight = TrayChromeHeight + tile + (footer ? 0 : actionsHeight);
             float trayTop = area.y + Mathf.Max(0, (bottom - area.y - trayHeight) / 2);
             float actionTop = LayoutTray(area.x, trayTop, trayWidth, tile);
             LayoutActions(area.x, footer ? bottom + 10 : actionTop, footer ? area.width : trayWidth, buttonHeight, column);
-            Box(_feedback.rectTransform, area.x, actionTop + (footer ? 0 : actionsHeight + 6), trayWidth, feedbackHeight);
-            _feedback.fontSize = compact ? 13 : 16;
         }
 
         private void LayoutStackCards()

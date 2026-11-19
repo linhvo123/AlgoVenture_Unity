@@ -25,13 +25,12 @@ namespace AlgoVenture.Features.Learning
             bool compact = area.width < 560;
             bool shortScreen = area.height < 260;
             float sectionGap = shortScreen ? 9 : 22;
-            float feedbackHeight = shortScreen ? 22 : 30;
             float padding = compact ? 17 : 26;
             float tubePadding = shortScreen ? 16 : 24;
             _queueGap = compact ? 5 : 10;
             int capacity = _level + 4;
             float tileWidth = (area.width - 2 * padding - (capacity - 1) * _queueGap) / capacity;
-            float chrome = QueueLabelHeight + tubePadding + sectionGap + TrayChromeHeight + buttonHeight + 6 + feedbackHeight;
+            float chrome = QueueLabelHeight + tubePadding + sectionGap + TrayChromeHeight + buttonHeight;
             float tileHeight = (area.height - chrome) / 1.75f;
             _queueTile = Mathf.Max(8, Mathf.Min(78, tileWidth, tileHeight));
 
@@ -48,8 +47,6 @@ namespace AlgoVenture.Features.Learning
             float left = area.center.x - trayWidth / 2;
             float actionTop = LayoutTray(left, _queueBounds.yMax + sectionGap, trayWidth, trayTile);
             LayoutActions(left, actionTop, trayWidth, buttonHeight);
-            Box(_feedback.rectTransform, left, actionTop + buttonHeight + 6, trayWidth, feedbackHeight);
-            _feedback.fontSize = compact ? 13 : 16;
         }
 
         private void LayoutQueueCards()

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using AlgoVenture.Features.WorldMap;
+using AlgoVenture.UI;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using TMPro;
@@ -435,6 +436,21 @@ namespace AlgoVenture.Tests
                 var clock = (TMP_Text)Field(controller, "_status");
                 var result = Field(controller, "_result");
                 var timeScore = (TMP_Text)Field(result, "_timeScore");
+                var callout = (TMP_Text)Field(controller, "_callout");
+                var expectedLabels = lesson == "queue-mixed"
+                    ? new[] { "ENQUEUE", "DEQUEUE", "PEEK" }
+                    : new[] { "PUSH", "POP", "PEEK" };
+                bool english = GameLanguage.IsEnglish;
+                try
+                {
+                    GameLanguage.Select(false);
+                    Assert.That(actions.Select(action =>
+                    {
+                        var label = action.GetComponentInChildren<TMP_Text>();
+                        return label.textPreprocessor.PreprocessText(label.text);
+                    }), Is.EqualTo(expectedLabels));
+                }
+                finally { GameLanguage.Select(english); }
 
                 for (int level = 0; level < levels.Length; level++)
                 {
@@ -489,6 +505,18 @@ namespace AlgoVenture.Tests
                         Call(controller, "Act", board.Expected);
                         Assert.That(board.Steps, Is.EqualTo(before + 1));
                     }
+                    Assert.That(callout.gameObject.activeSelf, Is.True);
+                    var finalOperation = level == 1 ? board.Add : board.Remove;
+                    Assert.That(callout.text, Is.EqualTo(CollectionExercise.ActionName(finalOperation) + "()"));
+                    Assert.That(next.gameObject.activeInHierarchy, Is.False);
+                    float startY = callout.rectTransform.anchoredPosition.y;
+                    Set(controller, "_calloutElapsed", .3f);
+                    Call(controller, "Update");
+                    Assert.That(callout.rectTransform.anchoredPosition.y, Is.GreaterThan(startY));
+                    Assert.That(callout.alpha, Is.GreaterThan(0));
+                    Set(controller, "_calloutElapsed", .72f);
+                    Call(controller, "Update");
+                    Assert.That(callout.gameObject.activeSelf, Is.False);
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
                     Assert.That(((TMP_Text)Field(result, "_metric")).text, Does.StartWith("Điểm bài: "));
                     Set(controller, "_elapsed", 200f);
@@ -525,8 +553,30 @@ namespace AlgoVenture.Tests
                         .Single(component => component.GetType().Name == "CollectionMixedLesson");
                     Set(controller, "_focused", true);
                     var board = (CollectionMixedExercise)Field(controller, "_board");
-                    Call(controller, "Act", board.Expected == board.Add ? board.Remove : board.Add);
+                    bool rejectAdd = board.Expected != board.Add;
+                    var card = ((Image[])Field(controller, rejectAdd ? "_trayCards" : "_cards"))[0];
+                    var rejection = (Image)Field(controller, "_rejectionTile");
+                    var origin = BoundsOf(card.rectTransform).center;
+                    int incoming = board.IncomingIndex;
+                    Call(controller, "Act", rejectAdd ? board.Add : board.Remove);
                     Assert.That(board.Steps, Is.Zero);
+                    Assert.That(board.IncomingIndex, Is.EqualTo(incoming));
+                    Assert.That(card.gameObject.activeSelf, Is.False);
+                    Assert.That(rejection.gameObject.activeSelf, Is.True);
+                    Assert.That(rejection.sprite.name, Is.EqualTo("tile-retry"));
+                    Assert.That(Vector2.Distance(BoundsOf(rejection.rectTransform).center, origin), Is.LessThan(.01f));
+                    if (difficulty == "Hard")
+                        Assert.That(((TMP_Text)Field(controller, "_rejectionNumber")).text, Is.EqualTo("?"));
+                    Call(controller, "LayoutFeedback", .45f);
+                    float excursion = Vector2.Distance(BoundsOf(rejection.rectTransform).center, origin);
+                    Assert.That(excursion, Is.GreaterThan(1));
+                    Call(controller, "LayoutFeedback", .85f);
+                    Assert.That(Vector2.Distance(BoundsOf(rejection.rectTransform).center, origin), Is.LessThan(excursion));
+                    Set(controller, "_calloutElapsed", .72f);
+                    Call(controller, "Update");
+                    Assert.That(rejection.gameObject.activeSelf, Is.False);
+                    Assert.That(card.gameObject.activeSelf, Is.True);
+                    Assert.That(BoundsOf(card.rectTransform).center, Is.EqualTo(origin));
                     Set(controller, "_elapsed", 150f);
                     Call(controller, "Update");
                     while (!board.Finished)

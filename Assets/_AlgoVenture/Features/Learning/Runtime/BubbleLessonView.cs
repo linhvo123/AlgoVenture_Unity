@@ -397,7 +397,8 @@ namespace AlgoVenture.Features.Learning
             highlight.gameObject.SetActive(tile != null);
         }
 
-        internal TextMeshProUGUI Text(Transform parent, string name, string value, float size, bool heading = false)
+        internal TextMeshProUGUI Text(Transform parent, string name, string value, float size, bool heading = false,
+            bool literal = false)
         {
             var label = Rect(parent, name).gameObject.AddComponent<TextMeshProUGUI>();
             label.font = heading ? _heading : _body;
@@ -406,7 +407,7 @@ namespace AlgoVenture.Features.Learning
             label.alignment = TextAlignmentOptions.Center;
             label.raycastTarget = false;
             label.text = value;
-            AlgoVenture.UI.LocalizedText.Bind(label);
+            AlgoVenture.UI.LocalizedText.Bind(label, literal);
             return label;
         }
 
@@ -416,7 +417,7 @@ namespace AlgoVenture.Features.Learning
         internal Button HeaderButton(string name, string icon, Action action) =>
             LessonIconButton.Create(Stage, name, icon, action);
 
-        internal Button Action(Transform parent, string name, string label, string icon, Action action)
+        internal Button Action(Transform parent, string name, string label, string icon, Action action, bool literal = false)
         {
             var art = Art(parent, name, "button", true);
             art.raycastTarget = true;
@@ -430,7 +431,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (label != null)
             {
-                var text = Text(art.transform, "Label", label, 16, true);
+                var text = Text(art.transform, "Label", label, 16, true, literal);
                 Stretch(text.rectTransform);
                 text.rectTransform.offsetMin = new Vector2(5, 5);
                 text.rectTransform.offsetMax = new Vector2(-5, 0);

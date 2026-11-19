@@ -147,8 +147,10 @@ namespace AlgoVenture.Editor
             logo.transform.localEulerAngles = new Vector3(0, 0, 3);
             Transform character = Rect(stageRoot, "CharacterScene");
             Character(character, null, true);
-            Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", "Entry_Logo_Mobile_Form");
+            Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", guest ? "Entry_Logo_Mobile_Form" : "Entry_Logo_Desktop_Form");
             portraitLogo.transform.localEulerAngles = logo.transform.localEulerAngles;
+            portraitLogo.preserveAspect = !guest;
+            var portraitLogoBounds = guest ? new Rect(30, 63, 330, 41) : new Rect(51, 18, 288, 101);
             float height = register ? 575 : guest ? 430 : 367;
             var panelPlacement = Place(panel, new Rect(640, register ? 94 : guest ? 145 : 40, 450, height),
                 new Rect(20, register ? 150 : guest ? 190 : 136, 350, height));
@@ -156,7 +158,7 @@ namespace AlgoVenture.Editor
             panelPlacement.centerVertically = !register && !guest;
             stage.placements = new[] {
                 Place(logo.transform, new Rect(70,115,440,165), new Rect(), true),
-                Place(portraitLogo.transform, new Rect(), new Rect(30,63,330,41)),
+                Place(portraitLogo.transform, new Rect(), portraitLogoBounds),
                 Place(character, new Rect(77,320,416,312), new Rect(), true),
                 panelPlacement };
             Transform title = panel.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "Title");
