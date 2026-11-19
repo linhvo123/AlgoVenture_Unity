@@ -170,6 +170,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void Layout(Vector2 available, MatrixExercise round, bool demo)
         {
+            RestoreDemoLift();
             ClearTileTaps();
             MatrixPhase phase = round.Phase;
             if (available.x <= 0 || available.y <= 0) return;
@@ -444,6 +445,7 @@ namespace AlgoVenture.Features.Learning
         internal void Render(MatrixExercise round, bool demo, int selected, int wrong, int recent, int hover,
             int cursor, bool playing, string speed, int demoSteps, bool animating, int landingCell, MatrixDemoFrame frame)
         {
+            RestoreDemoLift();
             RestoreTileTapPoses();
             bool rowTraversal = round.Algorithm == MatrixAlgorithm.RowTraversal;
             bool showDiscovered = demo || round.Algorithm != MatrixAlgorithm.BreadthFirst;
@@ -487,7 +489,8 @@ namespace AlgoVenture.Features.Learning
             }
             _sourceTitle.gameObject.SetActive(demo && round.IsTranspose);
             _destinationTitle.gameObject.SetActive(demo && round.IsTranspose);
-            _transposeArrow.gameObject.SetActive(round.IsTranspose);
+            _transposeArrow.gameObject.SetActive(round.IsTranspose &&
+                !(demo && frame.Focus == MatrixDemoFocus.TransposeCell && round.IsCardPlaced(frame.Cell)));
             _sourceTitle.text = $"A<sub>{round.SourceRows}×{round.SourceColumns}</sub>";
             _destinationTitle.text = $"A<sup>T</sup><space=-0.35em><sub>{round.Rows}×{round.Columns}</sub>";
             for (int i = 0; i < _cells.Length; i++)
@@ -565,7 +568,7 @@ namespace AlgoVenture.Features.Learning
             _demoPosition.text = $"{cursor + 1} / {demoSteps + 1}";
             Label(_speed).text = speed;
             RenderDemoProgress(_track, _fill, cursor / (float)Mathf.Max(1, demoSteps));
-            _ui.WebDemoPlay(_play, playing ? "Dừng" : cursor == 0 ? "Bắt đầu" : "Chạy", playing, false);
+            _ui.WebDemoPlay(_play, playing ? "Tạm dừng" : cursor == 0 ? "Bắt đầu" : "Tiếp tục", playing, false);
             CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
         }
 
@@ -611,7 +614,7 @@ namespace AlgoVenture.Features.Learning
             if ((round.UsesBranchStack || demo && round.Algorithm == MatrixAlgorithm.DepthFirst) && !round.PhaseComplete)
                 order = round.CurrentDepthPath;
             int edge = 0;
-            for (int i = 0; i + 1 < order.Count; i++)
+            for (int i = 0; frame.Focus != MatrixDemoFocus.BreadthTrace && i + 1 < order.Count; i++)
             {
                 if (row && order[i] / round.Columns != order[i + 1] / round.Columns) continue;
                 DrawPathEdge(edge++, order[i], order[i + 1], green);

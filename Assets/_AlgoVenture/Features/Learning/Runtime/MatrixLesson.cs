@@ -22,7 +22,7 @@ namespace AlgoVenture.Features.Learning
         private Guid _attempt;
         private string _assignment, _lessonId;
         private Vector2 _size;
-        private float _canvasScale, _elapsed, _demoDelay, _feedbackTime;
+        private float _canvasScale, _elapsed, _demoDelay, _feedbackTime, _teachingTime;
         private int _selected = -1, _wrong = -1, _recent = -1, _hover = -1, _demoCursor;
         private int _dragPointer;
         private int _speed;
@@ -35,6 +35,7 @@ namespace AlgoVenture.Features.Learning
         private const float ReturnDelay = .36f;
         private const float ReturnDuration = .30f;
         private bool _demo, _playing, _demoSequence, _dragging, _focused = true, _background, _saved, _queued;
+        private bool _demoPaused;
         private float _flight = -1;
         private int _flyingCard = -1, _landingCell = -1;
         private bool _retryReturn;
@@ -54,7 +55,8 @@ namespace AlgoVenture.Features.Learning
         private bool WavePending => _round.PhaseComplete && _completionTime < WaveDuration;
         private bool DemoFinished => _demo && _demoCursor == _demoFrames.Length - 1 && !Animating && !_demoSequence &&
             !WavePending && _round.CompletedActions == DemoFrame.Actions;
-        private float ReadingTime => Mathf.Clamp(3.5f + DemoFrame.Caption.Length * .022f, 4.5f, 7f);
+        private float ReadingTime => Mathf.Clamp(1.6f + DemoFrame.Caption.Length * .018f,
+            DemoFrame.Teaching ? 3f : 1.8f, 4.5f);
 
         public void Open(ApplicationServices services, LessonLaunch launch, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
@@ -97,8 +99,8 @@ namespace AlgoVenture.Features.Learning
             _walkBefore = null;
             ResetWave();
             _demo = demo;
-            _playing = _demoSequence = _saved = _queued = false;
-            _elapsed = _demoDelay = _feedbackTime = 0;
+            _playing = _demoPaused = _demoSequence = _saved = _queued = false;
+            _elapsed = _demoDelay = _feedbackTime = _teachingTime = 0;
             _previousSteps = 0;
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lessonId, 300);
             _view.SetRemainingTime(_timeLimit);
@@ -108,6 +110,7 @@ namespace AlgoVenture.Features.Learning
             _attempt = _telemetry.Begin(_round.Id, 0, 1, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
                 _round.InputSnapshot(), demo, serverIssued: challenge != null);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm, round.Graph) : Array.Empty<MatrixDemoFrame>();
+            if (demo) _demoDelay = ReadingTime;
             _selected = _wrong = _recent = _hover = -1;
             _view.HideResult();
             _view.Sync("");
@@ -328,6 +331,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Tick(float delta)
         {
+            if (_demo && _demoPaused) return;
             if (!_demo && !_round.PhaseComplete && !_view.ResultOpen)
             {
                 _elapsed += delta;
@@ -374,7 +378,12 @@ namespace AlgoVenture.Features.Learning
                 UpdateCompletionWave(motionDelta);
                 return;
             }
-            if (_demo) TickDemo(motionDelta);
+            if (_demo)
+            {
+                _teachingTime += motionDelta;
+                _view.UpdateDemoLift(_round, DemoFrame, _teachingTime);
+                TickDemo(motionDelta);
+            }
         }
 
         private void Timeout()
@@ -432,9 +441,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_demo || Paused) return;
             if (DemoFinished) SeekDemo(0);
-            _playing = !_playing && !_demoSequence;
-            _demoSequence = _playing && _round.CompletedActions < DemoFrame.Actions;
-            _demoDelay = _demoSequence ? .25f : ReadingTime;
+            _demoPaused = _playing || (!_demoPaused && (_demoSequence || WavePending));
+            _playing = !_demoPaused;
             Render();
         }
 
@@ -453,13 +461,20 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             if (Animating || _demoSequence || WavePending) return;
+            _playing = _demoPaused = false;
+            BeginNextDemoFrame();
+        }
+
+        private void BeginNextDemoFrame()
+        {
             if (_round.CompletedActions == DemoFrame.Actions)
             {
                 if (_demoCursor == _demoFrames.Length - 1) return;
                 _demoCursor++;
             }
+            _teachingTime = 0;
             _demoSequence = _round.CompletedActions < DemoFrame.Actions;
-            _demoDelay = _demoSequence ? .25f : ReadingTime;
+            _demoDelay = _demoSequence ? (DemoFrame.Teaching ? .48f : .25f) : ReadingTime;
             Render();
         }
 
@@ -477,9 +492,10 @@ namespace AlgoVenture.Features.Learning
             if (_demoDelay > 0) return;
             if (!_demoSequence)
             {
-                StepDemo(1);
+                BeginNextDemoFrame();
                 return;
             }
+            _view.RestoreDemoLift();
             _demoDelay = .30f;
             if (_round.IsTranspose)
             {
@@ -496,12 +512,12 @@ namespace AlgoVenture.Features.Learning
             ClearFlight();
             _walkTime = _demoTapTime = -1;
             _walkBefore = null;
-            _feedbackTime = 0;
+            _feedbackTime = _teachingTime = 0;
             ResetWave();
             _round = new MatrixExercise(MatrixDemo.Seed, _algorithm, demo: true, demoGraph: _round.Graph);
             _recent = _wrong = _selected = -1;
             _demoCursor = cursor;
-            _demoSequence = false;
+            _playing = _demoPaused = _demoSequence = false;
             _demoDelay = ReadingTime;
             while (_round.CompletedActions < DemoFrame.Actions)
             {
@@ -606,7 +622,7 @@ namespace AlgoVenture.Features.Learning
             if (DemoFinished) _playing = false;
             int selected = _demo && _flyingCard >= 0 ? _flyingCard : _selected;
             _view.Render(_round, _demo, selected, _wrong, _recent, _dragging ? _hover : -1,
-                _demoCursor, _playing || _demoSequence, SpeedLabels[_speed], _demoFrames.Length - 1,
+                _demoCursor, !_demoPaused && (_playing || _demoSequence), SpeedLabels[_speed], _demoFrames.Length - 1,
                 Animating || _demoSequence || WavePending, _landingCell, _demo ? DemoFrame : default);
             if (_flyingCard >= 0) _view.HideCard(_flyingCard);
             else if (_dragging && _selected >= 0) _view.HideCard(_selected);
@@ -614,6 +630,7 @@ namespace AlgoVenture.Features.Learning
             _view.DemoTap(_demoTapTime >= 0 ? _demoTapCell : -1, _demoTapTime / DemoTapDuration);
             if (_completionTime >= 0) _view.Wave(_waveCells, _completionTime);
             _view.UpdateTileTaps(0);
+            if (_demo && !Animating && !WavePending) _view.UpdateDemoLift(_round, DemoFrame, _teachingTime);
         }
 
         private void Layout()
@@ -630,7 +647,13 @@ namespace AlgoVenture.Features.Learning
 
         private void OnApplicationFocus(bool focus) { _focused = focus; if (!focus) { CancelDrag(); if (_view != null) Render(); } }
         private void OnApplicationPause(bool pause) { _background = pause; if (pause) CancelDrag(); }
-        private void OnDisable() { CancelDrag(); _view?.ClearTileTaps(); if (_audio) _audio.Stop(); }
+        private void OnDisable()
+        {
+            CancelDrag();
+            _view?.RestoreDemoLift();
+            _view?.ClearTileTaps();
+            if (_audio) _audio.Stop();
+        }
         private void OnDestroy() { if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync; }
     }
 }

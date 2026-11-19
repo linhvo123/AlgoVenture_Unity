@@ -10,6 +10,41 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class MatrixLessonView
     {
         private const float Dim = .26f;
+        private RectTransform _liftedCell, _liftedRail;
+        private float _lift;
+
+        internal void RestoreDemoLift()
+        {
+            Vector2 offset = Vector2.up * _lift;
+            if (_liftedCell) _liftedCell.anchoredPosition -= offset;
+            if (_liftedRail) _liftedRail.anchoredPosition -= offset;
+            _liftedCell = _liftedRail = null;
+            _lift = 0;
+        }
+
+        internal void UpdateDemoLift(MatrixExercise round, MatrixDemoFrame frame, float elapsed)
+        {
+            RestoreDemoLift();
+            if (!frame.Teaching || frame.Cell < 0 || elapsed <= 0 || elapsed >= 1.05f) return;
+
+            int cell = frame.Cell;
+            var tile = _cells[cell];
+            if (round.IsTranspose) tile = round.IsCardPlaced(cell) ? _cells[round.CardCell(cell)] : _cards[cell];
+            _liftedCell = RectOf(tile);
+            if (round.IsWalk && _showFrontier)
+                for (int slot = 0; slot < round.Frontier.Count; slot++)
+                    if (round.Frontier[FrontierIndex(round.Algorithm == MatrixAlgorithm.BreadthFirst, round.Frontier.Count, slot)] == cell)
+                    {
+                        _liftedRail = RectOf(_frontier[slot]);
+                        break;
+                    }
+
+            float rise = Mathf.Sin(Mathf.PI * elapsed / 1.05f);
+            _lift = rise * rise * Mathf.Min(5, _cellSize * .07f);
+            Vector2 offset = Vector2.up * _lift;
+            _liftedCell.anchoredPosition += offset;
+            if (_liftedRail) _liftedRail.anchoredPosition += offset;
+        }
 
         private void RenderDemoFocus(MatrixExercise round, MatrixDemoFrame frame)
         {
@@ -20,7 +55,7 @@ namespace AlgoVenture.Features.Learning
                 case MatrixAlgorithm.RowTraversal: FocusRowLesson(round, frame); break;
                 case MatrixAlgorithm.Transpose: FocusTranspose(round, frame); break;
                 case MatrixAlgorithm.Spiral: FocusSpiral(round, frame); break;
-                default: FocusWalk(round, focus); break;
+                default: FocusWalk(round, frame); break;
             }
         }
 
@@ -93,8 +128,14 @@ namespace AlgoVenture.Features.Learning
             OutlineArea(_conceptFocus, _cells[first], _cells[last]);
         }
 
-        private void FocusWalk(MatrixExercise round, MatrixDemoFocus focus)
+        private void FocusWalk(MatrixExercise round, MatrixDemoFrame frame)
         {
+            var focus = frame.Focus;
+            if (focus is MatrixDemoFocus.WalkCell or MatrixDemoFocus.BreadthTrace)
+            {
+                OutlineArea(_conceptFocus, _cells[frame.Cell], _cells[frame.Cell]);
+                return;
+            }
             if (focus == MatrixDemoFocus.WalkStart)
             {
                 for (int cell = 0; cell < round.CellCount; cell++)
