@@ -340,7 +340,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 long eligible = AchievementCatalog.EligibleSandbox(run.Attempts.Length,
                     run.Attempts.Count(attempt => attempt.Submitted), run.Attempts.Count(attempt => attempt.Correct));
-                try { _services.Progress.RecordLocalAchievements(eligible, _services.Account?.Settings); }
+                try { _services.RecordLocalAchievements(eligible); }
                 catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
                 {
                     Debug.LogWarning("Could not save Sandbox achievements (" + error.GetType().Name + ").");

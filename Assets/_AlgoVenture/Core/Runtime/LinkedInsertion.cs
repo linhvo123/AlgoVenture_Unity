@@ -16,6 +16,7 @@ namespace AlgoVenture.Core
         private static readonly int[] Additions = { 2, 5, 9 };
         private readonly List<int> _slots;
         private readonly Dictionary<int, int?> _links;
+        private readonly int _initialCount;
 
         public int Stage { get; }
         public IReadOnlyList<int> Slots { get; }
@@ -28,7 +29,7 @@ namespace AlgoVenture.Core
         {
             get
             {
-                int expected = IsDeletion ? Original.Length - Stage : Original.Length + Stage;
+                int expected = IsDeletion ? _initialCount - Stage : _initialCount + Stage;
                 if (_slots.Count != expected || Head != _slots[0]) return false;
                 for (int i = 0; i < _slots.Count; i++)
                     if (_links[_slots[i]] != Successor(i)) return false;
@@ -36,14 +37,16 @@ namespace AlgoVenture.Core
             }
         }
 
-        public LinkedInsertion(int stage, bool deletion = false)
+        public LinkedInsertion(int stage, bool deletion = false, IReadOnlyList<int> input = null, IReadOnlyList<int> supply = null)
         {
             if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
             Stage = stage;
             IsDeletion = deletion;
-            Supply = deletion ? Array.Empty<int>() : Array.AsReadOnly(Additions[..stage]);
-            RemovalTargets = deletion ? Array.AsReadOnly(Original[..stage]) : Array.Empty<int>();
-            _slots = new List<int>(Original);
+            var startingValues = input ?? Original;
+            _initialCount = startingValues.Count;
+            Supply = deletion ? Array.Empty<int>() : Array.AsReadOnly(supply?.ToArray() ?? Additions[..stage]);
+            RemovalTargets = deletion ? Array.AsReadOnly(startingValues.Take(stage).ToArray()) : Array.Empty<int>();
+            _slots = new List<int>(startingValues);
             Slots = _slots.AsReadOnly();
             _links = new Dictionary<int, int?>();
             for (int i = 0; i < _slots.Count; i++) _links.Add(_slots[i], Successor(i));
@@ -55,6 +58,7 @@ namespace AlgoVenture.Core
             _trace.Restore(source._trace);
             Stage = source.Stage;
             IsDeletion = source.IsDeletion;
+            _initialCount = source._initialCount;
             Supply = source.Supply;
             RemovalTargets = source.RemovalTargets;
             _slots = new List<int>(source._slots);

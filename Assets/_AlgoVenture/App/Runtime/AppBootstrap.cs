@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Audio;
 using AlgoVenture.Infrastructure.Authentication;
@@ -16,10 +17,14 @@ namespace AlgoVenture.App
     {
         [SerializeField] private AppConfig config;
         [SerializeField] private UiAudioService audioService;
+        [SerializeField] private UiTheme achievementTheme;
         [SerializeField, HideInInspector] private string builtBackendUrl;
         private static AppBootstrap _current;
         private ApplicationServices _services;
         private FoxLoadingScreen _sceneTransition;
+        private AchievementCelebration _celebration;
+        private ProgressService _achievementOwner;
+        private readonly Queue<AchievementDefinition> _pendingAchievements = new();
         private string _failure;
         private float _nextAccountSync;
         private bool _refreshing;
@@ -65,6 +70,8 @@ namespace AlgoVenture.App
                 account.SessionInvalidated += SessionInvalidated;
                 var navigation = new SceneNavigator(scenes, ShowSceneTransition, HideSceneTransition);
                 _services = new ApplicationServices(progress, navigation, account, audioService);
+                _services.AchievementEarned += QueueAchievement;
+                account.AchievementEarned += QueueAchievement;
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 await _services.Navigation.NavigateAsync(AppScene.Entry);
             }
@@ -101,6 +108,7 @@ namespace AlgoVenture.App
             _previousTimeScale = Time.timeScale;
             Time.timeScale = 0;
             _services.AccessRevoked = true;
+            ClearAchievements();
             var scene = SceneManager.GetActiveScene();
             if (scene.path != config.entryScene)
                 foreach (var root in scene.GetRootGameObjects()) root.SetActive(false);
@@ -114,7 +122,46 @@ namespace AlgoVenture.App
                 if (Time.unscaledTime >= _returnToLoginAt) ReturnToLogin();
                 return;
             }
+            UpdateAchievementCelebration();
             if (Time.unscaledTime >= _nextAccountSync) RefreshAccess();
+        }
+
+        private void QueueAchievement(string id)
+        {
+            if (_services.AccessRevoked || !_services.Account.FeatureEnabled("badges")) return;
+            var achievement = AchievementCatalog.Definitions.FirstOrDefault(item => item.Id == id);
+            if (achievement == null) return;
+            if (!ReferenceEquals(_achievementOwner, _services.Progress)) ClearAchievements();
+            _achievementOwner = _services.Progress;
+            _pendingAchievements.Enqueue(achievement);
+        }
+
+        private void UpdateAchievementCelebration()
+        {
+            if (_achievementOwner == null) return;
+            if (!ReferenceEquals(_achievementOwner, _services.Progress) || !_services.Account.FeatureEnabled("badges"))
+            {
+                ClearAchievements();
+                return;
+            }
+            if (SceneManager.GetActiveScene().path == config.entryScene)
+            {
+                if (_celebration) _celebration.Hide();
+                return;
+            }
+            if (_celebration && _celebration.IsShowing) return;
+            if (!_pendingAchievements.TryDequeue(out var achievement)) return;
+
+            if (!_celebration) _celebration = AchievementCelebration.Create(transform, achievementTheme);
+            _celebration.Show(achievement);
+            _services.Audio.Play(AudioCue.Achievement);
+        }
+
+        private void ClearAchievements()
+        {
+            _pendingAchievements.Clear();
+            _achievementOwner = null;
+            if (_celebration) _celebration.Hide();
         }
 
         private async void ReturnToLogin()
@@ -187,7 +234,12 @@ namespace AlgoVenture.App
         {
             if (_current != this) return;
             SceneManager.sceneLoaded -= OnSceneLoaded;
-            if (_services?.Account != null) _services.Account.SessionInvalidated -= SessionInvalidated;
+            if (_services != null) _services.AchievementEarned -= QueueAchievement;
+            if (_services?.Account is GameAccountService account)
+            {
+                account.AchievementEarned -= QueueAchievement;
+                account.SessionInvalidated -= SessionInvalidated;
+            }
             if (_revocationOverlay != null) Time.timeScale = _previousTimeScale;
             _current = null;
         }

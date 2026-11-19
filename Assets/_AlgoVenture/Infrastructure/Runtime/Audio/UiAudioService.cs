@@ -16,6 +16,7 @@ namespace AlgoVenture.Infrastructure.Audio
         [SerializeField] private AudioClip uiOpen;
         [SerializeField] private AudioClip uiClose;
         [SerializeField] private AudioClip soundOn;
+        [SerializeField] private AudioClip achievement;
         [SerializeField, Range(0, 8)] private float effectsGain = 4f;
         private bool _enabled = true;
         private float _volume = DefaultVolume;
@@ -99,9 +100,10 @@ namespace AlgoVenture.Infrastructure.Audio
                 AudioCue.UiOpen => uiOpen,
                 AudioCue.UiClose => uiClose,
                 AudioCue.SoundOn => soundOn,
+                AudioCue.Achievement => achievement,
                 _ => tap
             };
-            if (_enabled && uiSource && clip) uiSource.PlayOneShot(clip, effectsGain);
+            if (_enabled && uiSource && clip) uiSource.PlayOneShot(clip, cue == AudioCue.Achievement ? 1f : effectsGain);
         }
     }
 }

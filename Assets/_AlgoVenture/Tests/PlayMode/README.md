@@ -1,6 +1,6 @@
 Smoke/integration test cho scene, input, pause/resume và gameplay thật.
 
-`AllLessonsServerTests` mở các lesson thật, lấy đề từ API, thực hiện thao tác qua model của game rồi gọi luồng lưu của lesson. Test đi qua 34 bài theo thứ tự tiên quyết, đủ ba chặng Linked List và ba vòng của mỗi bài cây, rồi tải lại tiến độ từ máy chủ. Có kiểm tra hoàn tác Insertion/Merge, đổi pivot Quick Sort, chơi lại vòng cây và ghi kết quả khi lượt trước còn đang đồng bộ.
+`AllLessonsServerTests` mở các bài thật, lấy đề từ API, thực hiện thao tác qua model của game rồi gọi luồng lưu của bài. Test đi qua 36 bài theo thứ tự tiên quyết, kiểm tra ba chặng Linked List, ba vòng của từng bài cây và cả ba độ khó Graph, rồi tải lại tiến độ từ máy chủ. Có kiểm tra hoàn tác Insertion/Merge, đổi pivot Quick Sort, chơi lại vòng cây và ghi kết quả khi lượt trước còn đang đồng bộ.
 
 Hai test server được đánh dấu `Explicit`. Trước khi chạy, cần backend cùng phiên bản tại `http://127.0.0.1:18081`, dùng database PostgreSQL tạm đã chạy migration. Không trỏ backend kiểm thử vào database người chơi. Test tạo tài khoản ngẫu nhiên và tự dọn thư mục lưu cục bộ; người chạy dừng backend và xóa database tạm sau khi kiểm tra. `LinkedConstructionServerTests` kiểm tra riêng thao tác nút và chuyển chặng Construction.
 

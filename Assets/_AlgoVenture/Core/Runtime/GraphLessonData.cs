@@ -7,6 +7,19 @@ namespace AlgoVenture.Core
     public enum GraphLessonKind { Basics, Bfs, Dfs, Dijkstra }
     public enum GraphStyle { Undirected, Directed, Weighted }
 
+    public sealed class IssuedGraphBoard
+    {
+        public IssuedGraphEdge[] Edges { get; set; }
+        public int Budget { get; set; }
+    }
+
+    public sealed class IssuedGraphEdge
+    {
+        public int From { get; set; }
+        public int To { get; set; }
+        public int Weight { get; set; }
+    }
+
     public readonly struct GraphVertex
     {
         public readonly char Id;
@@ -88,6 +101,16 @@ namespace AlgoVenture.Core
 
         internal static GraphBoard RoadBoard(int level, IReadOnlyList<GraphEdge> edges) =>
             new(level == 0 ? Basics : level == 1 ? RoadsMedium : Traversal, edges, GraphStyle.Weighted);
+
+        public static GraphBoard FromChallenge(GraphLessonKind lesson, int level, IssuedGraphBoard issued)
+        {
+            var edges = issued.Edges.Select(edge => new GraphEdge(
+                (char)('A' + edge.From), (char)('A' + edge.To), edge.Weight)).ToArray();
+            if (lesson == GraphLessonKind.Basics) return RoadBoard(level, edges);
+            bool weighted = lesson == GraphLessonKind.Dijkstra;
+            return Filter(weighted && level == 0 ? Shortest : Traversal, edges,
+                weighted ? GraphStyle.Weighted : GraphStyle.Undirected);
+        }
 
         public static GraphBoard Challenge(GraphLessonKind lesson, int level)
         {

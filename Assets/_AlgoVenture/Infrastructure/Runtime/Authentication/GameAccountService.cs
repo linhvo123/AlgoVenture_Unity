@@ -236,17 +236,26 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
             if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            bool search = lessonId == LinkedTraversal.SearchLessonId;
-            if (search) query += "&randomInput=true";
+            query += "&randomInput=true";
             var response = await SendAsync<LessonChallenge>("POST", "/me/linked-route-challenges" + query,
                 session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
+            if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
+                response.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Máy chủ trả về lượt danh sách liên kết không hợp lệ.");
-            // Earlier servers omit both fields and issue the same preset as the Unity demo.
-            if (search && (response.Input != null || response.Target != 0) &&
-                !LinkedTraversal.IsValidSearchInput(stage, response.Input, response.Target))
-                throw new GameServiceException("Máy chủ trả về đề tìm kiếm danh sách liên kết không hợp lệ.");
+            int required = lessonId switch
+            {
+                "linked-list" => stage + 3,
+                LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId => 4,
+                LinkedReversal.LessonId => stage + 2,
+                _ => stage + 4
+            };
+            var supply = response.Supply ?? Array.Empty<int>();
+            if (response.Input?.Length != required || supply.Length != (lessonId == LinkedInsertion.LessonId ? stage : 0) ||
+                response.Input.Concat(supply).Any(value => value is < 1 or > 99) ||
+                response.Input.Concat(supply).Distinct().Count() != required + supply.Length ||
+                (lessonId == LinkedTraversal.SearchLessonId && !response.Input.Contains(response.Target)))
+                throw new GameServiceException("Máy chủ trả về đề danh sách liên kết không hợp lệ.");
             return response;
         }
 
@@ -298,21 +307,31 @@ namespace AlgoVenture.Infrastructure.Authentication
             return response;
         }
 
-        public async Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, string assignmentId, CancellationToken cancellation)
+        public Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, string assignmentId, CancellationToken cancellation) =>
+            IssueSearchChallengeAsync(kind, 2, assignmentId, cancellation);
+
+        private async Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, int level, string assignmentId,
+            CancellationToken cancellation)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             bool linear = kind == SearchKind.Linear;
-            string query = "?lessonId=" + (linear ? "linear" : "binary");
-            if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            bool assigned = !string.IsNullOrEmpty(assignmentId);
+            int expectedLevel = assigned ? 2 : level;
+            string expected = BubbleNextAction.DifficultyKey(expectedLevel);
+            string query = "?lessonId=" + (linear ? "linear" : "binary") + "&difficulty=" + expected;
+            if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<SearchChallenge>("POST", "/me/search-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            int count = SearchRound.CardCount(kind, expectedLevel);
             if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Input == null || challenge.Input.Length != (linear ? 10 : 11) ||
+                (challenge.Difficulty ?? "hard") != expected || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                challenge.Input == null || challenge.Input.Length != count ||
                 challenge.Input.Any(value => value < 1 || value > 19) ||
                 challenge.Input.Count(value => value == challenge.Target) != 1 ||
                 (!linear && challenge.Input.Where((value, index) => index > 0 && value <= challenge.Input[index - 1]).Any()))
                 throw new GameServiceException("Đề tìm kiếm trả về không hợp lệ.");
+            challenge.Difficulty = expected;
             return challenge;
         }
 
@@ -345,17 +364,24 @@ namespace AlgoVenture.Infrastructure.Authentication
             return challenge;
         }
 
-        public async Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation)
+        public Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) =>
+            IssueSortChallengeAsync(lesson, 2, assignmentId, cancellation);
+
+        private async Task<SortChallenge> IssueSortChallengeAsync(string lesson, int level, string assignmentId,
+            CancellationToken cancellation)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson);
-            if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            bool assigned = !string.IsNullOrEmpty(assignmentId);
+            string requested = BubbleNextAction.DifficultyKey(level);
+            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
+            if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<SortChallenge>("POST", "/me/sort-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                (!assigned && challenge.Difficulty != requested) ||
                 challenge.SortOrder is not (null or "ascending" or "descending"))
                 throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
             return challenge;
@@ -384,13 +410,22 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity";
+            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<IssuedAttempt>("POST", "/me/tree-traversal-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<LessonChallenge>("POST", "/me/tree-traversal-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
+            if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
+                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
-            return new LessonChallenge { ClientAttemptId = challenge.ClientAttemptId, TimeLimitSeconds = challenge.TimeLimitSeconds };
+            for (int round = 0; round < challenge.Rounds.Length; round++)
+            {
+                int count = lesson == "tree-bfs" ? 3 + round * 2 : 7;
+                var nodes = challenge.Rounds[round]?.Nodes;
+                if (nodes?.Count != count || nodes.Keys.Any(slot => slot < 0 || slot >= count) ||
+                    nodes.Values.Any(value => value is < 1 or > 99) || nodes.Values.Distinct().Count() != count)
+                    throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
+            }
+            return challenge;
         }
 
         public async Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
@@ -400,13 +435,21 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
-            string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&level=" + level;
+            string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&randomInput=true&level=" + level;
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<IssuedAttempt>("POST", "/me/graph-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
+            var edges = challenge?.Graph?.Edges;
+            bool roads = lesson == GraphLessonKind.Basics;
+            int maxWeight = roads || lesson == GraphLessonKind.Dijkstra ? 99 : 1;
+            if (edges == null || edges.Length is < 1 or > 21 ||
+                !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
+                challenge.TimeLimitSeconds is < 10 or > 86400 || (roads ? challenge.Graph.Budget <= 0 : challenge.Graph.Budget != 0) ||
+                edges.Any(edge => edge == null || edge.From < 0 || edge.From >= edge.To || edge.To > 6 ||
+                    edge.Weight < 1 || edge.Weight > maxWeight) ||
+                edges.Select(edge => (edge.From, edge.To)).Distinct().Count() != edges.Length)
                 throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
-            return new LessonChallenge { ClientAttemptId = challenge.ClientAttemptId, TimeLimitSeconds = challenge.TimeLimitSeconds };
+            return challenge;
         }
 
         public Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation)
@@ -981,6 +1024,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                     !Achievements.Select(item => item.Id).SequenceEqual(awards.Select(item => item.Id));
                 if (awards != null) Achievements = awards;
                 SetProfile(state.Profile);
+                if (awards != null) AnnounceAchievements(awards);
+                else if (state.NewAchievements != null) AnnounceAchievements(AchievementCatalog.FromServer(state.NewAchievements));
                 if (awardsChanged) SyncChanged?.Invoke();
                 return state;
             }

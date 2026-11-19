@@ -86,7 +86,7 @@ namespace AlgoVenture.Features.Learning
 
         private void StartChallenge(int level)
             => LessonChallengeLoader.Run(this, _services.Account, GraphLessonData.LessonId(_lesson), level, _assignmentId,
-                level == 2 || _assignmentId != null, challenge => BeginChallenge(level, challenge));
+                true, challenge => BeginChallenge(level, challenge));
 
         private void BeginChallenge(int level, LessonChallenge challenge)
         {
@@ -104,10 +104,11 @@ namespace AlgoVenture.Features.Learning
             _seconds = -1;
             _mistakes = 0;
             _selected = _moving = '\0';
-            if (IsBasics) _roads = new GraphRoadMission(level);
+            var issued = challenge == null ? null : GraphLessonData.FromChallenge(_lesson, level, challenge.Graph);
+            if (IsBasics) _roads = issued == null ? new GraphRoadMission(level) : new GraphRoadMission(issued, challenge.Graph.Budget);
             else
             {
-                var board = GraphLessonData.Challenge(_lesson, level);
+                var board = issued ?? GraphLessonData.Challenge(_lesson, level);
                 if (IsDijkstra) _dijkstra = new DijkstraExercise(board);
                 else _traversal = new GraphTraversalExercise(board, DepthFirst);
             }
@@ -336,7 +337,7 @@ namespace AlgoVenture.Features.Learning
 
         private void StartWin()
         {
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, _level == 2 || _assignmentId != null);
             _won = true;
             Animate(Activity.Celebrate);
             Sound(_finishClip);

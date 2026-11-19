@@ -33,6 +33,9 @@ namespace AlgoVenture.Core
         public bool HasBoundaryMove => Middle >= 0 && !Finished;
         public string LessonId => Kind == SearchKind.Linear ? "linear" : "binary";
 
+        public static int CardCount(SearchKind kind, int level) =>
+            (kind == SearchKind.Linear ? LinearCounts : BinaryCounts)[level];
+
         public SearchRound(SearchKind kind, IEnumerable<int> values, int target)
         {
             Kind = kind;
@@ -51,7 +54,7 @@ namespace AlgoVenture.Core
             if (level < 0 || level >= LinearCounts.Length) throw new ArgumentOutOfRangeException(nameof(level));
             if (kind == SearchKind.Linear)
             {
-                int count = LinearCounts[level];
+                int count = CardCount(kind, level);
                 int target = range(1, 20);
                 var cards = new int[count];
                 for (int i = 0; i < count; i++)
@@ -69,7 +72,7 @@ namespace AlgoVenture.Core
                 int j = range(0, i + 1);
                 (pool[i], pool[j]) = (pool[j], pool[i]);
             }
-            var sorted = pool.Take(BinaryCounts[level]).OrderBy(value => value).ToArray();
+            var sorted = pool.Take(CardCount(kind, level)).OrderBy(value => value).ToArray();
             var candidates = Enumerable.Range(0, sorted.Length)
                 .Where(index => MinimumComparisons(index, 0, sorted.Length - 1) >= 3).ToArray();
             return new SearchRound(kind, sorted, sorted[candidates[range(0, candidates.Length)]]);

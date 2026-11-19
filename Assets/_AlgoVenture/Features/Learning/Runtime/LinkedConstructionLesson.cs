@@ -142,17 +142,18 @@ namespace AlgoVenture.Features.Learning
                 var challenge = await _account.IssueLessonChallengeAsync("linked-list", round.Stage,
                     _assignmentId, cancellation);
                 if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
+                _round = new LinkedConstruction(round.Stage, challenge.Input);
                 _attempt = challenge.AttemptId;
                 if (challenge.TimeLimitSeconds > 0) _timeLimit = challenge.TimeLimitSeconds;
                 RenderClock();
                 _loadingChallenge = false;
-                BeginTelemetry(round, serverIssued: true);
+                BeginTelemetry(_round, serverIssued: true);
                 Render();
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             catch (Exception error)
             {
-                if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
+                if (cancellation.IsCancellationRequested || !this) return;
                 _loadingChallenge = false;
                 _timeout = true;
                 _result.Show("Chưa tải được lượt chơi", 0, 0, false,
@@ -161,7 +162,7 @@ namespace AlgoVenture.Features.Learning
             }
             finally
             {
-                if (!cancellation.IsCancellationRequested && ReferenceEquals(_round, round) && _loadingScreen)
+                if (!cancellation.IsCancellationRequested && this && _loadingScreen)
                     _loadingScreen.Hide();
             }
         }

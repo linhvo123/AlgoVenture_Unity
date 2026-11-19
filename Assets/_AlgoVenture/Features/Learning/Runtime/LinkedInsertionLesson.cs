@@ -97,10 +97,10 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _demo = demo;
-            if (IsReversal) BeginReversal(stage);
+            if (IsReversal) BeginReversal(stage, challenge?.Input);
             else
             {
-                _round = new LinkedInsertion(stage, IsDeletion);
+                _round = new LinkedInsertion(stage, IsDeletion, challenge?.Input, challenge?.Supply);
                 _frames = demo ? LinkedInsertion.Demo(stage, IsDeletion) : null;
             }
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :

@@ -75,10 +75,10 @@ namespace AlgoVenture.Core
         public int Head { get; private set; }
         public bool Finished { get; private set; }
 
-        public LinkedReversal(int stage)
+        public LinkedReversal(int stage, IReadOnlyList<int> values = null)
         {
             if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
-            Values = Array.AsReadOnly(Original[..(stage + 2)]);
+            Values = Array.AsReadOnly(values?.ToArray() ?? Original[..(stage + 2)]);
             _links = new Dictionary<int, int?>(Values.Count);
             for (int i = 0; i < Values.Count; i++)
                 _links.Add(Values[i], i + 1 < Values.Count ? Values[i + 1] : null);
@@ -134,7 +134,9 @@ namespace AlgoVenture.Core
             var proposed = new LinkedReversal(this);
             if (move.Card is Pointer grabbed)
             {
-                proposed._cursor = Array.IndexOf(Original, move.Target.Value) - PointerOffset(grabbed);
+                int index = 0;
+                while (Values[index] != move.Target.Value) index++;
+                proposed._cursor = index - PointerOffset(grabbed);
                 return new Attempt(proposed);
             }
             proposed._links[move.Source] = move.Target;

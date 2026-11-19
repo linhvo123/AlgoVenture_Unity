@@ -225,6 +225,8 @@ namespace AlgoVenture.Core
         public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
+        public int[] Supply { get; set; }
+        public IssuedGraphBoard Graph { get; set; }
         public int Target { get; set; }
         public string Difficulty { get; set; }
         public int TimeLimitSeconds { get; set; }
@@ -302,6 +304,7 @@ namespace AlgoVenture.Core
         public int[] Input { get; set; }
         public int Target { get; set; }
         public int TimeLimitSeconds { get; set; }
+        public string Difficulty { get; set; }
     }
 
     public sealed class CollectionChallenge

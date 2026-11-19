@@ -599,6 +599,84 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator SignedInSortAndSearchUseTheIssuedInputAtEasyAndMedium()
+        {
+            _listener = new GameObject("Issued input audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (string lesson in new[] { "selection", "insertion", "merge", "quick", "linear", "binary" })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var account = new TestAccount();
+                var progress = new ProgressService(new MemoryProgress());
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
+                    .Single(component => component.GetType().Name == Controller(lesson));
+                for (int level = 0; level < 2; level++)
+                {
+                    if (level > 0) Call(controller, "StartChallenge", level);
+                    yield return null;
+                    var log = account.Attempts.Values.Last().Log;
+                    Assert.That(Field(controller, "_level"), Is.EqualTo(level), lesson);
+                    Assert.That(log.Difficulty, Is.EqualTo(BubbleNextAction.DifficultyKey(level)), lesson);
+                    Assert.That(log.ServerChallengeId, Is.EqualTo(account.Issued.ToString("D")), lesson);
+                    if (lesson is "linear" or "binary")
+                    {
+                        var state = (SearchRound)Field(controller, "_round");
+                        Assert.That(state.Values, Is.EqualTo(account.LastIssued.Input), lesson);
+                        Assert.That(state.Target, Is.EqualTo(account.LastIssued.Target), lesson);
+                        Assert.That(log.InputSnapshot["values"].ToObject<int[]>(), Is.EqualTo(account.LastIssued.Input));
+                    }
+                    else
+                    {
+                        Assert.That(log.InputSnapshot["input"].ToObject<int[]>(), Is.EqualTo(account.LastIssued.Input));
+                        Assert.That(log.InputSnapshot["sortOrder"].ToObject<string>(), Is.EqualTo(account.LastIssued.SortOrder));
+                    }
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TreeTraversalsUseEveryIssuedRound()
+        {
+            _listener = new GameObject("Issued tree audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (string lesson in new[] { "tree-dfs", "tree-bfs" })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var account = new TestAccount();
+                var services = new ApplicationServices(new ProgressService(new MemoryProgress()), new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
+                    .Single(component => component.GetType().Name == "TreeLesson");
+                var rounds = account.LastIssued.Rounds;
+                Set(controller, "_focused", true);
+                for (int round = 0; round < rounds.Length; round++)
+                {
+                    var state = (TreeLessonRound)Field(controller, "_state");
+                    Assert.That(state.Nodes, Is.EqualTo(rounds[round].Nodes), lesson);
+                    while (!state.Finished)
+                    {
+                        int before = state.Lit.Count;
+                        Call(controller, "Attempt", state.Expected, null);
+                        Call(controller, "Land");
+                        Assert.That(state.Lit.Count, Is.EqualTo(before + 1), lesson);
+                    }
+                    if (round < rounds.Length - 1) Call(controller, "Advance");
+                }
+                var log = account.Attempts.Values.Single().Log;
+                Assert.That(log.Events.Last().Kind, Is.EqualTo("completed"));
+                Assert.That(log.Events.Count(e => e.Kind == "stage"), Is.EqualTo(2));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator EverySignedInControllerCapturesActualInputAndSceneLeave()
         {
             var listener = _listener = new GameObject("Telemetry test audio listener", typeof(AudioListener));
@@ -728,6 +806,7 @@ namespace AlgoVenture.Tests
             public bool UseMatrixDemoBoard { get; set; }
             public int[] CollectionDeck { get; set; } = new[] { 1, 2, 3, 4 };
             public int[] SortInput { get; set; } = new[] { 4, 1, 3, 2, 5 };
+            public LessonChallenge LastIssued { get; private set; }
             public int CollectionTimeLimit { get; set; } = 300;
             public string CompletedAssignment { get; private set; }
             public Dictionary<string, GameplayAttempt> Attempts { get; } = new();
@@ -782,20 +861,49 @@ namespace AlgoVenture.Tests
                 {
                     var sort = await IssueSortChallengeAsync(lesson, assignmentId, cancellation);
                     challenge.Input = sort.Input;
-                    challenge.Difficulty = sort.Difficulty;
+                    challenge.Difficulty = assignmentId == null ? BubbleNextAction.DifficultyKey(level) : sort.Difficulty;
                     challenge.TimeLimitSeconds = sort.TimeLimitSeconds;
+                    challenge.SortOrder = SortDirection.Ascending;
                 }
                 else if (lesson is "linear" or "binary")
                 {
-                    var search = await IssueSearchChallengeAsync(lesson == "linear" ? SearchKind.Linear : SearchKind.Binary,
-                        assignmentId, cancellation);
-                    challenge.Input = search.Input;
+                    int issuedLevel = assignmentId == null ? level : 2;
+                    var random = new System.Random(42 + issuedLevel);
+                    var search = SearchRound.Create(lesson == "linear" ? SearchKind.Linear : SearchKind.Binary, issuedLevel, random.Next);
+                    challenge.Input = search.Values.ToArray();
                     challenge.Target = search.Target;
+                    challenge.Difficulty = BubbleNextAction.DifficultyKey(issuedLevel);
                 }
                 else if (lesson == LinkedTraversal.SearchLessonId)
                 {
-                    challenge.Input = LinkedSearchInput;
-                    challenge.Target = LinkedSearchTarget;
+                    var round = new LinkedTraversal(level, true);
+                    challenge.Input = LinkedSearchInput ?? round.Values.ToArray();
+                    challenge.Target = LinkedSearchInput == null ? round.Target.Value : LinkedSearchTarget;
+                }
+                else if (lesson == LinkedTraversal.LessonId)
+                    challenge.Input = new LinkedTraversal(level).Values.ToArray();
+                else if (lesson == "linked-list")
+                    challenge.Input = new LinkedConstruction(level).Values.ToArray();
+                else if (lesson == LinkedReversal.LessonId)
+                    challenge.Input = new LinkedReversal(level).Values.ToArray();
+                else if (lesson is LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId)
+                {
+                    var round = new LinkedInsertion(level, lesson == LinkedInsertion.DeletionLessonId);
+                    challenge.Input = round.Slots.ToArray();
+                    challenge.Supply = round.Supply.ToArray();
+                }
+                else if (GraphLessonData.TryGetLesson(lesson, out var graph))
+                {
+                    var board = GraphLessonData.Challenge(graph, level);
+                    var roads = graph == GraphLessonKind.Basics ? new GraphRoadMission(level) : null;
+                    challenge.Graph = new IssuedGraphBoard
+                    {
+                        Budget = roads?.Budget ?? 0,
+                        Edges = (roads == null ? board.Edges : board.Vertices.SelectMany(from =>
+                            board.Vertices.Where(to => to.Id > from.Id).Select(to => new GraphEdge(from.Id, to.Id,
+                                roads.RoadCost(from.Id, to.Id)))).Where(edge => edge.Weight > 0)).Select(edge =>
+                            new IssuedGraphEdge { From = edge.From - 'A', To = edge.To - 'A', Weight = edge.Weight }).ToArray()
+                    };
                 }
                 else if (CollectionMixedExercise.Supports(lesson))
                 {
@@ -823,6 +931,14 @@ namespace AlgoVenture.Tests
                         matrix.Advance();
                     }
                 }
+                else if (lesson is "tree-dfs" or "tree-bfs")
+                {
+                    challenge.Rounds = Enumerable.Range(0, 3).Select(round => new TreeChallengeRound
+                    {
+                        Nodes = Enumerable.Range(0, lesson == "tree-bfs" ? 3 + round * 2 : 7)
+                            .ToDictionary(slot => slot, slot => 90 - round * 10 - slot)
+                    }).ToArray();
+                }
                 else if (lesson == "tree-basics" || lesson.StartsWith("bst-"))
                 {
                     var work = await IssueTreeWorkChallengeAsync(lesson, assignmentId, cancellation);
@@ -831,7 +947,7 @@ namespace AlgoVenture.Tests
                         Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots
                     }).ToArray();
                 }
-                return challenge;
+                return LastIssued = challenge;
             }
             public Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
                 CancellationToken cancellation) => throw new NotSupportedException();

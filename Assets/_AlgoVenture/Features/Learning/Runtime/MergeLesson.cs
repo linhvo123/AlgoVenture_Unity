@@ -385,11 +385,12 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
+                if (signedIn && expectOfficialResult)
                 {
                     _account.QueueCompletion(_attempt, "merge", _challenge.AssignmentId,
                         actions: _model.CopyActions());
