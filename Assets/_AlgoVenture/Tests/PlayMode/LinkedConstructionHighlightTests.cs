@@ -5,7 +5,9 @@ using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using AlgoVenture.Infrastructure.Scenes;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -46,6 +48,8 @@ namespace AlgoVenture.Tests
 
             data.onClick.Invoke();
             CheckHighlight(data, art, highlight, Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Left);
+            var discoveryLabel = lesson.GetComponentsInChildren<TMP_Text>().Single(label => label.name == "Khái niệm");
+            Assert.That(discoveryLabel.text, Is.EqualTo("data"));
             next.onClick.Invoke();
             CheckHighlight(next, art, highlight, Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Right);
 
@@ -57,6 +61,80 @@ namespace AlgoVenture.Tests
 
             buttons.Single(button => button.name == "Data:0").onClick.Invoke();
             Assert.That(highlight.enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator StageTwoTagsDisplayOneLabelDuringPlacementFeedback() => CheckPlacementFeedback(2);
+
+        [UnityTest]
+        public IEnumerator StageThreeTagsDisplayOneLabelDuringPlacementFeedback() => CheckPlacementFeedback(3);
+
+        private static IEnumerator CheckPlacementFeedback(int stage)
+        {
+            int lastNode = stage + 2;
+            var placements = new[]
+            {
+                (Text: "data", Target: $"Data:{lastNode}"),
+                (Text: "next", Target: $"Next:{lastNode}"),
+                (Text: "NULL", Target: "Null:0"),
+                (Text: "HEAD", Target: "Head:0"),
+                (Text: "TAIL", Target: "Tail:0")
+            };
+            foreach (bool drag in new[] { true, false })
+            {
+                var progress = new ProgressService(new MemoryProgress());
+                progress.SetSoundEnabled(false);
+                for (int completed = 1; completed < stage; completed++)
+                    progress.CompleteGuestLinkedConstructionStage(completed);
+                var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
+                var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
+                services.SelectLesson("linked-list", "Linked List Construction", LearningMode.Challenge);
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+                yield return null;
+
+                var lesson = Object.FindAnyObjectByType<LinkedConstructionLesson>();
+                var buttons = lesson.GetComponentsInChildren<Button>();
+                Canvas.ForceUpdateCanvases();
+                foreach (var placement in placements)
+                {
+                    var source = buttons.Single(button => button.name == "Thẻ " + placement.Text);
+                    var target = buttons.Single(button => button.name == placement.Target);
+                    if (drag) DragTag(source, target);
+                    else
+                    {
+                        source.onClick.Invoke();
+                        target.onClick.Invoke();
+                    }
+                    CheckAttachedLabel(lesson, source, placement.Text);
+                    yield return null;
+                    CheckAttachedLabel(lesson, source, placement.Text);
+                }
+            }
+        }
+
+        private static void DragTag(Button source, Button target)
+        {
+            var sourceRect = (RectTransform)source.transform;
+            var targetRect = (RectTransform)target.transform;
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                pointerId = -1,
+                button = PointerEventData.InputButton.Left,
+                position = RectTransformUtility.WorldToScreenPoint(null, sourceRect.TransformPoint(sourceRect.rect.center))
+            };
+            ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.beginDragHandler);
+            pointer.position = RectTransformUtility.WorldToScreenPoint(null, targetRect.TransformPoint(targetRect.rect.center));
+            ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.dragHandler);
+            ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.endDragHandler);
+        }
+
+        private static void CheckAttachedLabel(LinkedConstructionLesson lesson, Button source, string text)
+        {
+            Assert.That(source.gameObject.activeSelf, Is.False, "The placed tag should leave the tray.");
+            var labels = lesson.GetComponentsInChildren<TMP_Text>().Where(label => label.text == text).ToArray();
+            Assert.That(labels, Has.Length.EqualTo(1), "Only the attached tag should display " + text + ".");
+            Assert.That(labels[0].transform.parent.name, Is.EqualTo("Thẻ đã gắn " + text));
         }
 
         private static void CheckHighlight(Button button, Image art, Image highlight, Image.FillMethod direction, int origin)

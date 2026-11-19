@@ -147,10 +147,14 @@ namespace AlgoVenture.Features.Learning
                     Vector2 hand = point + Vector2.Lerp(new Vector2(-55, 28), new Vector2(-16, 4), Ease(_beat / .48f));
                     Box(_hand.rectTransform, hand.x, hand.y, 49, 57);
                 }
-                _floating.gameObject.SetActive(!_demo);
-                _floating.text = Names[(int)focus.Concept];
-                _floating.fontSize = 18;
-                Box(_floating.rectTransform, point.x - 55, point.y - 52, 110, 25);
+                bool showDiscoveryLabel = !_demo && _round.Explore;
+                _floating.gameObject.SetActive(showDiscoveryLabel);
+                if (showDiscoveryLabel)
+                {
+                    _floating.text = Names[(int)focus.Concept];
+                    _floating.fontSize = 18;
+                    Box(_floating.rectTransform, point.x - 55, point.y - 52, 110, 25);
+                }
             }
             else
             {
