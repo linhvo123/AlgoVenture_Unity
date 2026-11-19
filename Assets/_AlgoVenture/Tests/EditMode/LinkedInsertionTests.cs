@@ -66,7 +66,14 @@ namespace AlgoVenture.Tests
         public void DemoHasThreeConstantTimeOperationsPerNode(int stage)
         {
             var frames = Demo(stage);
-            Assert.That(frames.Count, Is.EqualTo(16 * stage));
+            var warning = frames.Single(frame => frame.Cue == DemoCue.EarlyHead);
+            Assert.That(warning.State.Head, Is.EqualTo(8));
+            Assert.That(warning.State.Destination(2), Is.Null);
+            Assert.That(warning.Operations, Is.EqualTo(1));
+            var preserved = frames.First(frame => frame.Motion == Gesture.DropLink);
+            Assert.That(preserved.State.Head, Is.EqualTo(8));
+            Assert.That(preserved.State.Destination(2), Is.EqualTo(8));
+            Assert.That(frames.Count(frame => frame.Motion == Gesture.Explain), Is.EqualTo(4));
             Assert.That(frames.Count(frame => frame.Motion == Gesture.DragNode), Is.EqualTo(stage));
             Assert.That(frames.Count(frame => frame.Motion == Gesture.DragLink), Is.EqualTo(stage * 2));
             Assert.That(frames[^1].Operations, Is.EqualTo(3 * stage));

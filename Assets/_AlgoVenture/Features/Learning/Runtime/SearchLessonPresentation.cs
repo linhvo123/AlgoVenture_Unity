@@ -188,18 +188,18 @@ namespace AlgoVenture.Features.Learning
 
             float margin = _compact ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _mapBack, _restart, _gear);
-            float levelsTop = _compact ? 73 : 87;
+            float levelsTop = Mathf.Max(header + 4, _compact ? 73 : 87);
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelsTop, 44, 12);
             Box(_clock.rectTransform, 0, levelsTop + 14, _width, 28);
-            Box(_objective.rectTransform, 12, levelsTop + 42, _width - 24, 23);
-            Box(_narration.rectTransform, margin, _compact ? 89 : 87, _width - 2 * margin, _compact ? 55 : 66);
-            _narration.fontSize = _compact ? 15 : 20;
+            _view.LayoutLessonCopy(_objective, 12, levelsTop + 42, _width - 24, 23);
+            _view.LayoutLessonCopy(_narration, margin, Mathf.Max(header + 4, _compact ? 89 : 87), _width - 2 * margin, _compact ? 55 : 66);
             if (_demo && UnityEngine.Device.Application.isMobilePlatform)
             {
-                Box(_narration.rectTransform, margin, header + 4, _width - 2 * margin, _compact ? 55 : 66);
+                _view.LayoutLessonCopy(_narration, margin, header + 4, _width - 2 * margin, _compact ? 55 : 66);
             }
+            if (_demo)
+                _view.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
             LayoutCards();
-            LayoutFooter();
             _result.Layout();
         }
 
@@ -218,8 +218,12 @@ namespace AlgoVenture.Features.Learning
             float rowGap = Linear ? 16 : _compact && _height >= 700 ? 94 : 60;
             float boardLimit = Mathf.Min(maxWidth, _width - 2 * margin);
             if (!Linear && !_compact && _height < 600) boardLimit = Mathf.Min(boardLimit, _demo ? 650 : 710);
+            var copy = (_demo ? _narration : _objective).rectTransform;
+            float top = Mathf.Max(_demo ? 151 : Linear ? 128 : 174,
+                -copy.anchoredPosition.y + copy.rect.height + (Linear ? 6 : 50));
+            float bottom = _demo ? -_footer.anchoredPosition.y - 8 : _height - 26;
             _cardWidth = Mathf.Min(maxCard, (boardLimit - gap * (columns - 1)) / columns,
-                (_height - (_demo ? 295 : 185) - (rows - 1) * rowGap) / (1.4f * rows));
+                Mathf.Max(12, bottom - top - (rows - 1) * rowGap) / (1.4f * rows));
             _cardHeight = _cardWidth * 1.4f;
             _boundWidth = _compact ? _demo ? 47 : count > 7 ? 28 : 33 : count > 7 ? 50 : 72;
             _boundHeight = _compact ? 37 : 43;
@@ -227,8 +231,7 @@ namespace AlgoVenture.Features.Learning
             float contentHeight = rows * _cardHeight + (rows - 1) * rowGap;
             float center = _height / 2 + (Linear ? _compact && !_demo ? -6 : _demo ? _compact ? 14 : 4 : 0
                 : _compact ? 37 : _demo ? 26 : 55);
-            float boardTop = Mathf.Clamp(center - contentHeight / 2, _demo ? 151 : Linear ? 128 : 174,
-                Mathf.Max(_demo ? 151 : Linear ? 128 : 174, _height - contentHeight - (_demo ? 159 : 26)));
+            float boardTop = Mathf.Clamp(center - contentHeight / 2, top, Mathf.Max(top, bottom - contentHeight));
             for (int i = 0; i < _cards.Length; i++)
             {
                 var card = _cards[i];
@@ -244,35 +247,16 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void LayoutFooter()
-        {
-            if (_demo && UnityEngine.Device.Application.isMobilePlatform)
-            {
-                _view.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track,
-                    _previous, _play, _next, _speedButton);
-                return;
-            }
-            float width = Mathf.Min(500, _width - 32);
-            float top = _height - (_compact ? 131 : 138);
-            Box(_footer, (_width - width) / 2, top, width, 130);
-            _stats.fontSize = _complexity.fontSize = _compact ? 12 : 14;
-            Box(_stats.rectTransform, 0, _compact ? -8 : -18, width / 2, 26);
-            Box(_complexity.rectTransform, width / 2, _compact ? -8 : -18, width / 2, 26);
-            Box(RectOf(_previous), 0, 23, 44, 44);
-            Box(RectOf(_play), 52, 21, width - 104, 48);
-            Box(RectOf(_next), width - 44, 23, 44, 44);
-            Box(_position.rectTransform, 0, 84, 50, 29);
-            LayoutDemoSpeed(_track, _speedButton, width, 48, 79, 42);
-        }
-
         private void Render()
         {
             _restart.interactable = (!_round.Finished || _resultShown);
             _clock.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
             _narration.gameObject.SetActive(_demo);
-            _objective.gameObject.SetActive(!_demo && !Linear && !Intro && !_round.Finished &&
-                (_round.High - _round.Low + 1) % 2 == 0);
+            _objective.gameObject.SetActive(!_demo && !_round.Finished);
+            _objective.text = Linear ? "Mở từng thẻ từ trái sang phải để tìm số cần tìm."
+                : !Intro && (_round.High - _round.Low + 1) % 2 == 0 ? "Hai vị trí giữa: chọn trái hoặc phải."
+                : "Chọn thẻ ở giữa khoảng đang tìm.";
             for (int i = 0; i < _levels.Length; i++)
             {
                 _levels[i].gameObject.SetActive(!_demo);
@@ -306,7 +290,7 @@ namespace AlgoVenture.Features.Learning
             Label(_play).text = DemoDone ? "Tự mình thử" : _auto ? "Tạm dừng" : _frame == 0 && _demoMotion <= 0 ? "Bắt đầu" : "Tiếp tục";
             var icon = _play.transform.Find("Icon").GetComponent<Image>();
             icon.sprite = _view.Sprite(_auto ? "icon-pause" : "icon-play");
-            CenterButtonContent(_play, icon, 18);
+            CenterButtonContent(_play, icon, DemoPlayIconSize);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
             Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
             RenderDemoProgress(_track, _fill, (float)_frame / (_frames.Count - 1));

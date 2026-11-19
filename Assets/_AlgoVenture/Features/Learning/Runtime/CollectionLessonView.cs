@@ -182,7 +182,6 @@ namespace AlgoVenture.Features.Learning
             _height = _ui.Stage.rect.height;
             bool narrow = touch ? _width < 480 : available.x * CanvasScale <= 650;
             bool shortScreen = _height <= 500;
-            bool compactHeader = narrow || (shortScreen && demo);
             _result.Layout();
             bool compact = narrow || shortScreen;
             foreach (var mark in _levelMarks) mark.gameObject.SetActive(!demo);
@@ -193,17 +192,11 @@ namespace AlgoVenture.Features.Learning
             if (demo)
             {
                 float noticeY = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
-                _notice.fontSize = compact ? 14 : 16;
                 float noticeWidth = Mathf.Min(_width - 24, 680);
                 float noticeHeight = _width <= 440 ? 58 : 44;
-                Box(_notice.rectTransform, (_width - noticeWidth) / 2, noticeY, noticeWidth, noticeHeight);
-                boardTop = noticeY + noticeHeight + 2;
-                float footerInset = shortScreen ? 118 : narrow ? 138 : 156;
-                LayoutFooter(footerInset, compactHeader, shortScreen);
-                if (touch)
-                    _ui.LayoutTouchDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
-                boardBottom = _height - footerInset - 8;
-                if (touch) boardBottom = -_footer.anchoredPosition.y - 6;
+                boardTop = _ui.LayoutLessonCopy(_notice, (_width - noticeWidth) / 2, noticeY, noticeWidth, noticeHeight) + 2;
+                _ui.LayoutDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
+                boardBottom = -_footer.anchoredPosition.y - 8;
             }
             else
             {
@@ -221,24 +214,6 @@ namespace AlgoVenture.Features.Learning
             else LayoutStack(demo, narrow, shortScreen, boardTop, boardBottom);
             if (touch && !demo)
                 LayoutActions(_width / 2, _height - 64, Mathf.Min(_width - 24, 240), Mathf.Min(_width - 24, 420), 52, false);
-        }
-
-        private void LayoutFooter(float inset, bool compact, bool shortScreen)
-        {
-            float width = Mathf.Min(500, _width - 32);
-            float playbackY = shortScreen ? 24 : compact ? 32 : 36;
-            float playbackHeight = compact ? 44 : 50;
-            float progressY = playbackY + playbackHeight + (shortScreen ? 4 : 8);
-            Box(_footer, (_width - width) / 2, _height - inset, width, inset);
-            _steps.fontSize = _complexity.fontSize = compact ? 11 : 14;
-            Box(_steps.rectTransform, 0, 0, width / 2, 24);
-            Box(_complexity.rectTransform, width / 2, 0, width / 2, 24);
-            Box(RectOf(_previous), 0, playbackY, 44, playbackHeight);
-            Box(RectOf(_play), 52, playbackY, width - 104, playbackHeight);
-            Box(RectOf(_next), width - 44, playbackY, 44, playbackHeight);
-            Label(_play).fontSize = compact ? 16 : 18;
-            Box(_position.rectTransform, 0, progressY, 40, 44);
-            LayoutDemoSpeed(_track, _speed, width, 40, progressY, 44);
         }
 
         private void LayoutStack(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)

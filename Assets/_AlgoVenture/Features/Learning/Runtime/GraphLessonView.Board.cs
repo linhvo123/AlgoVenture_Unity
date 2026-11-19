@@ -24,7 +24,7 @@ namespace AlgoVenture.Features.Learning
         }
         private sealed class LinkControl
         {
-            public GraphLinkGraphic Art;
+            public GraphLinkGraphic Art, WeightGuide;
             public UnityEngine.UI.Button Button, WeightButton;
             public TextMeshProUGUI Weight;
             public GraphCostBadge WeightBadge;
@@ -40,7 +40,9 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<char, Vector2> _points = new();
         private readonly List<TextMeshProUGUI> _waiting = new(), _output = new();
         private readonly List<Rect> _labelObstacles = new();
-        private readonly Dictionary<string, (Vector2 From, Vector2 Control, Vector2 To)> _mobileEdgePaths = new();
+        private readonly Dictionary<char, Vector2> _distancePoints = new();
+        private readonly List<(Rect Bounds, Vector2[] Points)> _edgeStrokes = new();
+        private readonly Dictionary<string, Vector2> _edgeControls = new();
         private (Vector2 Start, Vector2 Bend, Vector2 End) _costFlight;
         private float _graphHeight, _diameter, _railTop, _railStep, _railLeft, _pendingLeft, _cell, _pendingCell, _graphScale, _curveY;
         private bool _demoBoard, _inlineTraversalMemory;
@@ -116,7 +118,7 @@ namespace AlgoVenture.Features.Learning
             return line;
         }
 
-        private void LayoutBoard(bool demo, bool narrow, bool shortScreen, float header)
+        private void LayoutBoard(bool demo, bool narrow, bool shortScreen, float header, float captionBottom)
         {
             _demoBoard = demo;
             bool traversalDemo = demo && _lesson.IsTraversal;
@@ -125,7 +127,7 @@ namespace AlgoVenture.Features.Learning
             float top, bottom;
             if (demo)
             {
-                float availableTop = shortScreen ? header + 46 : header + (narrow ? 74 : 78);
+                float availableTop = Mathf.Max(captionBottom + 2, shortScreen ? header + 46 : header + (narrow ? 74 : 78));
                 float availableBottom = -_footer.anchoredPosition.y - (_inlineTraversalMemory ? 5 : shortScreen ? 8 : 18);
                 _railStep = _inlineTraversalMemory ? 0 : (_pendingCell + _cell) / 2 + (shortScreen ? 21 : 29);
                 float firstRail = _pendingCell / 2 + (shortScreen ? 8 : 12);
@@ -161,10 +163,8 @@ namespace AlgoVenture.Features.Learning
             const int pendingSlots = 5, resultSlots = 7;
             if (_inlineTraversalMemory)
             {
-                const float groupGap = 18, pendingExtra = 6;
-                float cardWidth = _width - 24 - 2 * InlineRailLabelWidth - groupGap - pendingSlots * pendingExtra;
-                _cell = Mathf.Min(38, cardWidth / (pendingSlots + resultSlots) - RailGap);
-                _pendingCell = _cell + pendingExtra;
+                const float groupGap = 18;
+                (_pendingCell, _cell, _) = MeasureTraversalCards(_width, _height);
                 float pendingWidth = InlineRailLabelWidth + pendingSlots * (_pendingCell + RailGap);
                 float resultWidth = InlineRailLabelWidth + resultSlots * (_cell + RailGap);
                 _pendingLeft = (_width - pendingWidth - groupGap - resultWidth) / 2 + InlineRailLabelWidth;
@@ -173,13 +173,38 @@ namespace AlgoVenture.Features.Learning
             }
 
             float labelWidth = narrow ? (traversalDemo ? 65 : 71) : shortScreen ? 76 : 104;
-            float outputLimit = traversalDemo ? (shortScreen ? 32 : 62) : shortScreen ? 24 : demo ? 42 : 54;
-            float pendingLimit = traversalDemo ? (shortScreen ? 40 : 72) : shortScreen ? 30 : demo ? 54 : 60;
-            float targetWidth = traversalDemo ? labelWidth + resultSlots * (outputLimit + RailGap) + 12 : 680;
-            float width = Mathf.Min(_width - (traversalDemo ? 24 : 32), targetWidth);
+            if (traversalDemo)
+            {
+                float traversalWidth;
+                (_pendingCell, _cell, traversalWidth) = MeasureTraversalCards(_width, _height);
+                _pendingLeft = _railLeft = (_width - traversalWidth) / 2 + labelWidth;
+                return;
+            }
+            float outputLimit = shortScreen ? 24 : demo ? 42 : 54;
+            float pendingLimit = shortScreen ? 30 : demo ? 54 : 60;
+            float width = Mathf.Min(_width - 32, 680);
             _pendingLeft = _railLeft = (_width - width) / 2 + labelWidth;
             _cell = Mathf.Clamp((width - labelWidth - 30) / resultSlots, 15, outputLimit);
             _pendingCell = Mathf.Min((width - labelWidth - 20) / pendingSlots, pendingLimit);
+        }
+
+        internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height)
+        {
+            const int pendingSlots = 5, resultSlots = 7;
+            bool shortScreen = height <= 500;
+            if (shortScreen && width >= 600)
+            {
+                const float groupGap = 18, pendingExtra = 6;
+                float cardWidth = width - 24 - 2 * InlineRailLabelWidth - groupGap - pendingSlots * pendingExtra;
+                float result = Mathf.Min(38, cardWidth / (pendingSlots + resultSlots) - RailGap);
+                return (result + pendingExtra, result, width);
+            }
+            float labelWidth = width <= 650 ? 65 : shortScreen ? 76 : 104;
+            float resultLimit = shortScreen ? 32 : 62;
+            float pendingLimit = shortScreen ? 40 : 72;
+            float layoutWidth = Mathf.Min(width - 24, labelWidth + resultSlots * (resultLimit + RailGap) + 12);
+            return (Mathf.Min((layoutWidth - labelWidth - 20) / pendingSlots, pendingLimit),
+                Mathf.Clamp((layoutWidth - labelWidth - 30) / resultSlots, 15, resultLimit), layoutWidth);
         }
 
         private void PlaceVertices(GraphBoard board)
@@ -208,6 +233,8 @@ namespace AlgoVenture.Features.Learning
                 var origin = new Vector2((_width - 360 * scale.x) / 2, (_graphHeight - 240 * scale.y) / 2);
                 foreach (var vertex in board.Vertices)
                     _points[vertex.Id] = origin + Vector2.Scale(new Vector2(vertex.X, vertex.Y), scale);
+                if (_lesson.IsBasics && _demoBoard && _points.TryGetValue('E', out var end))
+                    _points['E'] = new Vector2(Mathf.Min(end.x + 10 * scale.x, _width - _diameter / 2 - 8), end.y);
                 _curveY = origin.y - 10 * scale.y;
                 return;
             }
@@ -259,7 +286,7 @@ namespace AlgoVenture.Features.Learning
                 _points[vertex.Id] = origin + new Vector2(
                     (Array.IndexOf(columns, vertex.X) - (columns.Length - 1) / 2f) * pitch,
                     (vertex.Y - (minY + maxY) / 2) * scaleY);
-            // Leave the cost badge on the short D–E edge when the vertices grow.
+            // Keep the D–E edge readable without forcing its badge into the gap.
             if (_points.TryGetValue('D', out var from) && _points.TryGetValue('E', out var to))
                 _points['D'] = new Vector2(Mathf.Min(from.x, to.x - _diameter - 44), from.y);
             _curveY = padding - 10 * _graphScale;
@@ -287,32 +314,32 @@ namespace AlgoVenture.Features.Learning
             PlaceVertices(frame.Board);
             if (UnityEngine.Device.Application.isMobilePlatform)
                 EnlargeMobileVertices();
-            _mobileEdgePaths.Clear();
-            if (UnityEngine.Device.Application.isMobilePlatform)
-                foreach (var edge in frame.Board.Edges)
-                {
-                    Vector2 from = _points[edge.From], to = _points[edge.To];
-                    Vector2 control = Control(edge.Id, from, to);
-                    from += Vector2.ClampMagnitude((control - from) * .98f, EdgeTrim);
-                    to += Vector2.ClampMagnitude((control - to) * .98f, EdgeTrim);
-                    _mobileEdgePaths.Add(edge.Id, (from, control, to));
-                }
-            _labelObstacles.Clear();
-            foreach (var point in _points.Values)
-                _labelObstacles.Add(AtBounds(point, Vector2.one * (_diameter + 9)));
-            if (_lesson.IsDijkstra)
+            if (_lesson.IsDijkstra && UnityEngine.Device.Application.isMobilePlatform &&
+                frame.Board.Edges.Any(edge => edge.Id == "AG"))
             {
-                if (frame.Distance != null)
-                    foreach (var vertex in frame.Distance.Keys)
-                        _labelObstacles.Add(AtBounds(DistancePoint(_points[vertex]), DistanceSize));
-                if (_points.TryGetValue('G', out var goal))
-                    _labelObstacles.Add(AtBounds(FlagPoint(goal), new Vector2(20, 24) * _graphScale));
+                Vector2 from = _points['A'], to = _points['G'];
+                Vector2 control = OuterEdgeControl(from, to);
+                float clearance = EdgeClearance("AG", from, control, to);
+                _diameter = Mathf.Min(_diameter, Mathf.Max(18, 2 * (clearance - StrokeClearance - 1)));
             }
-            foreach (var control in _nodeControls.Values) control.Face.gameObject.SetActive(false);
+            _edgeControls.Clear();
+            _labelObstacles.Clear();
+            _distancePoints.Clear();
+            _edgeStrokes.Clear();
+            foreach (var point in _points.Values)
+                _labelObstacles.Add(AtBounds(point + Vector2.up * 2.5f, new Vector2(_diameter + 10, _diameter + 15)));
+            if (_lesson.IsDijkstra && _points.TryGetValue('G', out var goal))
+                _labelObstacles.Add(AtBounds(FlagPoint(goal), new Vector2(20, 24) * _graphScale));
+            foreach (var control in _nodeControls.Values)
+            {
+                control.Face.gameObject.SetActive(false);
+                control.Cost.gameObject.SetActive(false);
+            }
             foreach (var control in _linkControls.Values)
             {
                 control.Art.gameObject.SetActive(false);
                 control.Weight.transform.parent.gameObject.SetActive(false);
+                if (control.WeightGuide) control.WeightGuide.gameObject.SetActive(false);
             }
             foreach (var edge in frame.Board.Edges)
             {
@@ -323,30 +350,53 @@ namespace AlgoVenture.Features.Learning
                 if (link.WeightButton) link.WeightButton.interactable = link.WeightBadge.raycastTarget = editable;
                 Vector2 from = _points[edge.From], to = _points[edge.To];
                 bool path = OnPath(frame.Path, edge);
-                bool focus = frame.Highlight.Contains(edge.Id) ||
+                bool focus = frame.Highlight.Contains(edge.Id) || edge.Id == frame.TeachingEdge ||
                     (frame.From != '\0' && frame.To != '\0' && edge.Other(frame.From) == frame.To);
                 bool complete = _lesson.IsBasics && !frame.Wave &&
                     frame.Visited.Contains(edge.From) && frame.Visited.Contains(edge.To);
-                Vector2 controlPoint = _mobileEdgePaths.TryGetValue(edge.Id, out var route)
-                    ? route.Control : Control(edge.Id, from, to);
+                Vector2 controlPoint = Control(edge.Id, from, to);
+                _edgeControls.Add(edge.Id, controlPoint);
                 link.Art.Draw(from, to, controlPoint, EdgeTrim,
                     path && !frame.Wave || complete ? Mint : focus ? new Color32(255, 248, 230, 255) :
                     frame.Path.Length > 0 && !path ? Muted : new Color32(112, 98, 159, 255),
                     (path || focus ? 2.9f : _lesson.IsDijkstra ? 2 : 2.5f) * _graphScale, frame.Board.Style == GraphStyle.Directed);
-                link.Weight.transform.parent.gameObject.SetActive(frame.Board.Style == GraphStyle.Weighted);
                 if (frame.Board.Style == GraphStyle.Weighted)
                 {
+                    var samples = new Vector2[33];
+                    Vector2 min = link.Art.PointAt(0), max = min;
+                    for (int i = 0; i < samples.Length; i++)
+                    {
+                        Vector2 point = samples[i] = link.Art.PointAt(i / 32f);
+                        min = Vector2.Min(min, point);
+                        max = Vector2.Max(max, point);
+                    }
+                    _edgeStrokes.Add((UnityEngine.Rect.MinMaxRect(min.x, min.y, max.x, max.y), samples));
+                }
+            }
+
+            if (_lesson.IsDijkstra)
+                PlaceDistances(frame.Board);
+            foreach (var edge in frame.Board.Edges)
+            {
+                var link = _linkControls[edge.Id];
+                link.Weight.transform.parent.gameObject.SetActive(frame.Board.Style == GraphStyle.Weighted);
+                link.WeightBadge.rectTransform.localScale = Vector3.one;
+                if (frame.Board.Style == GraphStyle.Weighted)
+                {
+                    bool complete = _lesson.IsBasics && !frame.Wave &&
+                        frame.Visited.Contains(edge.From) && frame.Visited.Contains(edge.To);
                     link.WeightBadge.Paint(complete ? new Color32(189, 244, 213, 255) : _lesson.IsDijkstra
                         ? new Color32(217, 204, 255, 255) : new Color32(240, 235, 255, 255),
                         new Color32(108, 91, 160, 255), false);
                     bool mobile = UnityEngine.Device.Application.isMobilePlatform;
-                    Vector2 size = Vector2.one * (mobile ? Mathf.Max(24, 22 * _graphScale) : 22 * _graphScale);
-                    Vector2 weight = PlaceWeight(link.Art, edge.Id, from, to, size);
-                    _labelObstacles.Add(AtBounds(weight, size));
+                    Vector2 size = Vector2.one * Mathf.Max(mobile ? 24 : 18, 22 * _graphScale);
+                    Vector2 weight = PlaceWeight(link.Art, size);
+                    _labelObstacles.Add(AtBounds(weight, size * BadgeClearanceScale));
                     link.Weight.text = edge.Weight.ToString();
                     link.Weight.fontSize = Mathf.Max(mobile ? 12 : 9, (_lesson.IsDijkstra ? 13 : 15) * _graphScale);
                     link.Weight.textWrappingMode = mobile ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
                     At((RectTransform)link.Weight.transform.parent, weight, size.x, size.y);
+                    DrawWeightGuide(link, weight, size.x);
                 }
             }
 
@@ -362,7 +412,7 @@ namespace AlgoVenture.Features.Learning
                     ? Vector4.one * ((_diameter - TouchNodeSize(point, _diameter, _points.Values)) / 2) : Vector4.zero;
                 control.Face.rectTransform.localScale = Vector3.one;
                 bool highlight = (_demoBoard || _lesson.IsBasics) && frame.Focus.Contains(id) &&
-                    (!_lesson.IsTraversal || frame.Visited.Length > 0);
+                    (!_lesson.IsTraversal || frame.Visited.Length > 0 || frame.Teaching != GraphTeachingCue.None);
                 bool distance = frame.Distance?.ContainsKey(id) == true;
                 bool visitingBfs = _demoBoard && _lesson.IsTraversal && !_lesson.DepthFirst && highlight;
                 Color32 fill = id == frame.Rejected ? Red : frame.Path.Length > 0 && !frame.Path.Contains(id) ? Dormant :
@@ -373,10 +423,10 @@ namespace AlgoVenture.Features.Learning
                 control.Ring.gameObject.SetActive(highlight);
                 Center(control.Ring.rectTransform, 0, 0, _diameter + 9, _diameter + 9);
                 control.Number.fontSize = _diameter * .43f;
-                control.Cost.gameObject.SetActive(distance);
-                if (distance)
+                control.Cost.gameObject.SetActive(distance || frame.ShowUnknownDistance);
+                if (control.Cost.gameObject.activeSelf)
                 {
-                    control.Distance.text = frame.Distance[id].ToString();
+                    control.Distance.text = distance ? frame.Distance[id].ToString() : "∞";
                     bool mobile = UnityEngine.Device.Application.isMobilePlatform;
                     control.Distance.fontSize = Mathf.Max(mobile ? 12 : 10, 16 * _graphScale);
                     control.Distance.textWrappingMode = mobile ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
@@ -386,7 +436,7 @@ namespace AlgoVenture.Features.Learning
                         : settled ? (new Color32(129, 233, 180, 255), new Color32(42, 127, 89, 255))
                         : (new Color32(255, 233, 147, 255), new Color32(134, 98, 38, 255));
                     control.Cost.Paint(background, highlight ? new Color32(255, 241, 175, 255) : border, highlight);
-                    At(control.Cost.rectTransform, DistancePoint(Vector2.one * (_diameter / 2)), DistanceSize.x, DistanceSize.y);
+                    At(control.Cost.rectTransform, DistancePoint(id), DistanceSize.x, DistanceSize.y);
                 }
             }
 
@@ -437,7 +487,7 @@ namespace AlgoVenture.Features.Learning
             ring.Paint(Bright, ring: true);
             var number = _ui.Text(face.transform, "Name", id.ToString(), 22, true);
             Stretch(number.rectTransform);
-            var cost = Rect(face.transform, "Distance " + id).gameObject.AddComponent<GraphCostBadge>();
+            var cost = Rect(_vertices, "Distance " + id).gameObject.AddComponent<GraphCostBadge>();
             cost.raycastTarget = false;
             var distance = _ui.Text(cost.transform, "Text", "", 13, true);
             distance.color = new Color32(75, 55, 105, 255);
@@ -477,18 +527,17 @@ namespace AlgoVenture.Features.Learning
 
         private Vector2 Control(string id, Vector2 from, Vector2 to)
         {
-            var center = (from + to) / 2;
-            if (UnityEngine.Device.Application.isMobilePlatform)
-                return MobileEdgeControl(id, from, to);
-            if (id == "AG" || !_lesson.IsDijkstra && id == "AE")
-                return new Vector2(_width / 2, _curveY);
-            return center;
-        }
-
-        private Vector2 MobileEdgeControl(string id, Vector2 from, Vector2 to)
-        {
             Vector2 center = (from + to) / 2;
+            bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+            Vector2 preferred = (_lesson.IsDijkstra && id == "AG" || !mobile && _lesson.IsBasics && id == "AE")
+                ? new Vector2(_width / 2, _curveY) : center;
             float required = _diameter / 2 + 6 * _graphScale;
+            if (preferred != center && EdgeClearance(id, from, preferred, to) >= required) return preferred;
+            if (_lesson.IsDijkstra && id == "AG" && mobile)
+            {
+                Vector2 outside = OuterEdgeControl(from, to);
+                if (EdgeClearance(id, from, outside, to) >= required) return outside;
+            }
             float bestClearance = EdgeClearance(id, from, center, to);
             if (bestClearance >= required) return center;
 
@@ -496,13 +545,15 @@ namespace AlgoVenture.Features.Learning
             Vector2 normal = new(-direction.y, direction.x);
             Vector2 best = center;
             // Take the smallest bend that clears the other vertices and stays inside the board.
-            for (int step = 1; step <= 10; step++)
+            float increment = Mathf.Max(4, _diameter * .4f);
+            int steps = Mathf.Clamp(Mathf.CeilToInt((_graphHeight * 1.5f + _width * .16f) / increment), 10, 48);
+            for (int step = 1; step <= steps; step++)
             {
-                float offset = step * _diameter * .5f;
+                float offset = step * increment;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Vector2 candidate = center + normal * (offset * side);
-                    float clearance = EdgeClearance(id, from, candidate, to);
+                    float clearance = EdgeClearance(id, from, candidate, to, bestClearance);
                     if (clearance >= required) return candidate;
                     if (clearance <= bestClearance) continue;
                     bestClearance = clearance;
@@ -512,7 +563,14 @@ namespace AlgoVenture.Features.Learning
             return best;
         }
 
-        private float EdgeClearance(string id, Vector2 from, Vector2 control, Vector2 to)
+        private Vector2 OuterEdgeControl(Vector2 from, Vector2 to)
+        {
+            Vector2 midpoint = (from + to) / 2;
+            return new Vector2(midpoint.x, 2 * (StrokeClearance + 2) - midpoint.y);
+        }
+
+        private float EdgeClearance(string id, Vector2 from, Vector2 control, Vector2 to,
+            float stopBelow = float.NegativeInfinity)
         {
             float clearance = float.PositiveInfinity;
             from += Vector2.ClampMagnitude((control - from) * .98f, EdgeTrim);
@@ -526,60 +584,164 @@ namespace AlgoVenture.Features.Learning
                 foreach (var vertex in _points)
                     if (vertex.Key != id[0] && vertex.Key != id[1])
                         clearance = Mathf.Min(clearance, Vector2.Distance(point, vertex.Value));
+                if (clearance <= stopBelow) break;
             }
             return clearance;
         }
 
         private float EdgeTrim => _lesson.IsDijkstra ? _diameter * .46f : _diameter * .5f + 4 * _graphScale;
 
-        private Vector2 WeightPoint(string id, Vector2 from, Vector2 to)
+        private const float BadgeClearanceScale = 1.1f;
+
+        private Vector2 PlaceWeight(GraphLinkGraphic link, Vector2 size)
         {
-            Vector2 point = (from + to) / 2;
-            if (_lesson.IsDijkstra)
+            Vector2 preferred = link.PointAt(.5f);
+            Vector2 best = preferred;
+            float score = float.PositiveInfinity;
+            foreach (float position in new[] { .5f, .4f, .6f, .3f, .7f, .2f, .8f })
             {
-                if (id == "AG") point = (from + 2 * Control(id, from, to) + to) / 4;
-                point.x += (id == "BC" ? -12 : id == "DE" ? 36 : 0) * _graphScale;
+                Vector2 anchor = link.PointAt(position);
+                Vector2 tangent = (link.PointAt(position + .02f) - link.PointAt(position - .02f)).normalized;
+                Vector2 normal = new(-tangent.y, tangent.x);
+                float offset = (Mathf.Abs(normal.x) * size.x + Mathf.Abs(normal.y) * size.y) * BadgeClearanceScale / 2
+                    + StrokeClearance;
+                for (int extra = 2; extra <= 20; extra += 4)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector2 point = anchor + normal * (offset + extra) * side;
+                    float cost = (point - preferred).sqrMagnitude;
+                    if (cost >= score || !HasBadgeSpace(point, size * BadgeClearanceScale)) continue;
+                    score = cost;
+                    best = point;
+                }
             }
-            else
-            {
-                if (id == "BC") point.x += 14 * _graphScale;
-                else point.y -= (id is "AE" or "AG" ? 65 : 4) * _graphScale;
-            }
-            return point;
+            return float.IsPositiveInfinity(score)
+                ? NearestBadgePoint(preferred, size * BadgeClearanceScale, link) : best;
         }
 
-        private Vector2 PlaceWeight(GraphLinkGraphic link, string id, Vector2 from, Vector2 to, Vector2 size)
+        private void DrawWeightGuide(LinkControl link, Vector2 weight, float size)
         {
-            Vector2 along = (to - from).normalized, across = new(-along.y, along.x);
-            Vector2 preferred = UnityEngine.Device.Application.isMobilePlatform
-                ? link.PointAt(.5f)
-                : WeightPoint(id, from, to);
-            if (HasWeightSpace(preferred, size, id)) return preferred;
-            foreach (float position in new[] { .5f, .42f, .58f, .34f, .66f })
-            foreach (float offset in new[] { 0f, 12f, -12f, 22f, -22f })
+            Vector2 anchor = ClosestEdgePoint(link.Art, weight);
+            if (Vector2.Distance(anchor, weight) <= size * .8f + 12) return;
+            if (!link.WeightGuide)
             {
-                Vector2 candidate = link.PointAt(position) + across * (offset * _graphScale);
-                if (HasWeightSpace(candidate, size, id)) return candidate;
+                link.WeightGuide = Rect(_weights, "Weight guide").gameObject.AddComponent<GraphLinkGraphic>();
+                link.WeightGuide.raycastTarget = false;
+                Stretch(link.WeightGuide.rectTransform);
+                link.WeightGuide.transform.SetAsFirstSibling();
             }
-            return NearestLabelPoint(preferred, size, 2, 8);
+            link.WeightGuide.gameObject.SetActive(true);
+            link.WeightGuide.Draw(anchor, weight, (anchor + weight) / 2, 0, new Color32(74, 54, 126, 220),
+                1.4f, false, dashPattern: new Vector2(3, 3));
         }
 
-        private bool HasWeightSpace(Vector2 point, Vector2 size, string edgeId)
+        private static Vector2 ClosestEdgePoint(GraphLinkGraphic link, Vector2 target)
+        {
+            Vector2 closest = link.PointAt(0);
+            for (int i = 1; i <= 16; i++)
+            {
+                Vector2 sample = link.PointAt(i / 16f);
+                if ((sample - target).sqrMagnitude < (closest - target).sqrMagnitude) closest = sample;
+            }
+            return closest;
+        }
+
+        private void PlaceDistances(GraphBoard board)
+        {
+            foreach (var vertex in board.Vertices)
+            {
+                Vector2 origin = _points[vertex.Id];
+                float vertical = _diameter / 2 + DistanceSize.y / 2 + 10;
+                float horizontal = _diameter / 2 + DistanceSize.x / 2 + 10;
+                Vector2 preferred = origin + Vector2.up * vertical;
+                Vector2 position = preferred;
+                bool placed = false;
+                foreach (var offset in new[] { new Vector2(0, vertical), new Vector2(0, -vertical),
+                    new Vector2(horizontal, 0), new Vector2(-horizontal, 0),
+                    new Vector2(horizontal * .7f, vertical), new Vector2(-horizontal * .7f, vertical),
+                    new Vector2(horizontal * .7f, -vertical), new Vector2(-horizontal * .7f, -vertical) })
+                {
+                    position = origin + offset;
+                    if (!HasBadgeSpace(position, DistanceSize)) continue;
+                    placed = true;
+                    break;
+                }
+                position = placed ? position : NearestBadgePoint(preferred, DistanceSize);
+                _distancePoints[vertex.Id] = position;
+                _labelObstacles.Add(AtBounds(position, DistanceSize));
+            }
+        }
+
+        private float StrokeClearance => Mathf.Max(2, 1.8f * _graphScale + 1.5f);
+
+        private bool HasBadgeSpace(Vector2 point, Vector2 size)
         {
             if (!HasLabelSpace(point, size, 2)) return false;
-            Rect bounds = AtBounds(point, size + Vector2.one * 4);
-            foreach (var edge in _mobileEdgePaths)
+            Rect bounds = AtBounds(point, size + Vector2.one * (2 * StrokeClearance));
+            foreach (var (strokeBounds, points) in _edgeStrokes)
             {
-                if (edge.Key == edgeId) continue;
-                for (int sample = 0; sample <= 32; sample++)
-                    if (bounds.Contains(CurvePoint(edge.Value.From, edge.Value.Control, edge.Value.To, sample / 32f)))
-                        return false;
+                if (!bounds.Overlaps(strokeBounds)) continue;
+                for (int i = 1; i < points.Length; i++)
+                    if (SegmentTouchesBounds(points[i - 1], points[i], bounds)) return false;
             }
             return true;
         }
 
-        private Vector2 DistancePoint(Vector2 vertex) => vertex +
-            new Vector2(0, Mathf.Max(43 * _graphScale, _diameter / 2 + 11 * _graphScale + 7));
+        private static bool SegmentTouchesBounds(Vector2 from, Vector2 to, Rect bounds)
+        {
+            if (Mathf.Max(from.x, to.x) < bounds.xMin || Mathf.Min(from.x, to.x) > bounds.xMax ||
+                Mathf.Max(from.y, to.y) < bounds.yMin || Mathf.Min(from.y, to.y) > bounds.yMax) return false;
+            float start = 0, end = 1;
+            Vector2 delta = to - from;
+            return ClipAxis(from.x, delta.x, bounds.xMin, bounds.xMax, ref start, ref end) &&
+                ClipAxis(from.y, delta.y, bounds.yMin, bounds.yMax, ref start, ref end);
+        }
+
+        private static bool ClipAxis(float origin, float delta, float min, float max, ref float start, ref float end)
+        {
+            if (Mathf.Abs(delta) < .001f) return origin >= min && origin <= max;
+            float a = (min - origin) / delta, b = (max - origin) / delta;
+            start = Mathf.Max(start, Mathf.Min(a, b));
+            end = Mathf.Min(end, Mathf.Max(a, b));
+            return start <= end;
+        }
+
+        private Vector2 NearestBadgePoint(Vector2 target, Vector2 size, GraphLinkGraphic link = null)
+        {
+            float insetX = size.x / 2 + 6, insetY = size.y / 2 + 3;
+            Vector2 best = default;
+            float bestCost = float.PositiveInfinity;
+            void Consider(Vector2 point)
+            {
+                float offset = (point - target).sqrMagnitude;
+                float cost = link ? offset * .2f : offset;
+                if (cost >= bestCost || !HasBadgeSpace(point, size)) return;
+                if (link) cost += (point - ClosestEdgePoint(link, point)).sqrMagnitude;
+                if (cost >= bestCost) return;
+                best = point;
+                bestCost = cost;
+            }
+            const float step = 8;
+            for (float y = insetY; y <= _graphHeight - insetY; y += step)
+            for (float x = insetX; x <= _width - insetX; x += step)
+                Consider(new Vector2(x, y));
+            if (float.IsPositiveInfinity(bestCost))
+            {
+                for (float y = insetY; y <= _graphHeight - insetY; y += 4)
+                for (float x = insetX; x <= _width - insetX; x += 4)
+                    Consider(new Vector2(x, y));
+            }
+            else
+            {
+                Vector2 center = best;
+                for (int y = -6; y <= 6; y += 2)
+                for (int x = -6; x <= 6; x += 2)
+                    Consider(center + new Vector2(x, y));
+            }
+            return float.IsPositiveInfinity(bestCost) ? NearestLabelPoint(target, size, 2, step) : best;
+        }
+
+        private Vector2 DistancePoint(char vertex) => _distancePoints[vertex];
 
         private Vector2 DistanceSize => UnityEngine.Device.Application.isMobilePlatform
             ? Vector2.Max(CostSize * _graphScale, new Vector2(32, 22)) : CostSize * _graphScale;
@@ -592,8 +754,11 @@ namespace AlgoVenture.Features.Learning
         private bool HasLabelSpace(Vector2 center, Vector2 size, float gap)
         {
             Rect candidate = AtBounds(center, size + Vector2.one * (2 * gap));
-            return candidate.xMin >= 4 && candidate.xMax <= _width - 4 && candidate.yMin >= 1 &&
-                candidate.yMax <= _graphHeight - 1 && !_labelObstacles.Any(other => other.Overlaps(candidate));
+            if (candidate.xMin < 4 || candidate.xMax > _width - 4 || candidate.yMin < 1 || candidate.yMax > _graphHeight - 1)
+                return false;
+            foreach (var other in _labelObstacles)
+                if (other.Overlaps(candidate)) return false;
+            return true;
         }
 
         private static bool OnPath(char[] path, GraphEdge edge)
@@ -707,7 +872,7 @@ namespace AlgoVenture.Features.Learning
                 }
                 else if (frame.Beat == GraphBeat.Land)
                 {
-                    badge = change.Improves ? Vector2.Lerp(comparison, DistancePoint(target), Mathf.SmoothStep(0, 1, progress)) :
+                    badge = change.Improves ? Vector2.Lerp(comparison, DistancePoint(change.To), Mathf.SmoothStep(0, 1, progress)) :
                         comparison + Vector2.up * (Mathf.Sin(progress * Mathf.PI) * 12);
                     Callout(text, badge, change.Improves ? Mathf.Lerp(1, .52f, progress) : 1,
                         change.Improves ? 1 - Mathf.InverseLerp(.82f, 1, progress) : 1 - progress);
@@ -770,7 +935,7 @@ namespace AlgoVenture.Features.Learning
             control.Distance.text = change.Candidate.ToString();
             control.Distance.fontSize = Mathf.Max(10, 16 * _graphScale);
             control.Cost.Paint(new Color32(255, 233, 147, 255), new Color32(134, 98, 38, 255), false);
-            At(control.Cost.rectTransform, DistancePoint(Vector2.one * (_diameter / 2)), DistanceSize.x, DistanceSize.y);
+            At(control.Cost.rectTransform, DistancePoint(change.To), DistanceSize.x, DistanceSize.y);
         }
 
         private const float MemoryFlight = .60f, MemoryStagger = .12f, EnqueueAfterVisit = .42f;
@@ -852,7 +1017,8 @@ namespace AlgoVenture.Features.Learning
             if (frame.Wave) Wave(frame, elapsed);
             else if (_lesson.IsTraversal && previous != null)
             {
-                char[] route = frame.From != '\0' && frame.To != '\0' ? new[] { frame.From, frame.To } : null;
+                char[] route = frame.Route.Length > 1 ? frame.Route :
+                    frame.From != '\0' && frame.From != frame.To && frame.To != '\0' ? new[] { frame.From, frame.To } : null;
                 Transfer(frame, previous, elapsed, route);
             }
             else if (frame.Flow.Length > 0)
@@ -865,10 +1031,21 @@ namespace AlgoVenture.Features.Learning
             else
             {
                 Motion(frame, progress);
-                if (frame.Relaxation is GraphRelaxation change)
+                if (frame.Relaxation is GraphRelaxation change && frame.Beat != GraphBeat.Travel)
                     Trace(change.From, change.To, .42f, .68f, Bright, arrow: true);
             }
+            if (!_lesson.IsTraversal && frame.Route.Length == 2)
+            {
+                if (elapsed < .7f) EdgeFlow(frame.Route[0], frame.Route[1], elapsed / .7f);
+                else
+                {
+                    _trace.gameObject.SetActive(false);
+                    _signal.gameObject.SetActive(false);
+                }
+            }
+            if (!frame.Wave && frame.Teaching != GraphTeachingCue.None) TeachMotion(frame, elapsed);
             char finger = _lesson.IsDijkstra ? frame.Focus.FirstOrDefault(id => _points.ContainsKey(id)) : '\0';
+            if (frame.Teaching == GraphTeachingCue.Question) finger = '\0';
             if (_lesson.IsTraversal && previous != null && frame.Visited.Length > previous.Visited.Length)
                 finger = frame.Visited[frame.Visited.Length - 1];
             _demoHand.gameObject.SetActive(finger != '\0' && _points.ContainsKey(finger) && (previous == null || progress < .58f));
@@ -876,6 +1053,25 @@ namespace AlgoVenture.Features.Learning
             var point = _points[finger] + new Vector2(_diameter * .29f, _diameter * .30f);
             float size = Mathf.Clamp(_diameter * .67f, 24, 48);
             At(_demoHand.rectTransform, point + new Vector2(size * .18f, size * .45f), size, size * 1.16f);
+        }
+
+        private void TeachMotion(GraphFrame frame, float elapsed)
+        {
+            float cycle = Mathf.Sin(Mathf.PI * Mathf.Min(elapsed, frame.Seconds) / frame.Seconds * 2);
+            float pulse = cycle * cycle;
+            float lift = Mathf.Min(5, _diameter * .075f) * pulse;
+            foreach (char id in frame.Focus)
+            {
+                if (!_nodeControls.TryGetValue(id, out var node)) continue;
+                if (id != frame.Rejected)
+                    At(node.Face.rectTransform, _points[id] - Vector2.up * lift, _diameter, _diameter);
+                int index = Array.IndexOf(frame.Waiting, id);
+                if (index >= 0 && index < _waiting.Count)
+                    At((RectTransform)_waiting[index].transform.parent, RailPoint(index, true) - Vector2.up * lift,
+                        _pendingCell, _pendingCell + 3);
+            }
+            if (_linkControls.TryGetValue(frame.TeachingEdge, out var edge) && edge.WeightBadge.gameObject.activeSelf)
+                edge.WeightBadge.rectTransform.localScale = Vector3.one * (1 + .10f * pulse);
         }
 
         internal void RoadMotion(string edge, float elapsed)
@@ -923,8 +1119,9 @@ namespace AlgoVenture.Features.Learning
                 if (elapsed >= end * WaveSpacing)
                 {
                     var link = _linkControls[edge.Id];
-                    link.Art.Draw(_points[edge.From], _points[edge.To],
-                        Control(edge.Id, _points[edge.From], _points[edge.To]), EdgeTrim, Mint, 3 * _graphScale, false);
+                    Vector2 from = _points[edge.From], to = _points[edge.To];
+                    Vector2 control = _edgeControls[edge.Id];
+                    link.Art.Draw(from, to, control, EdgeTrim, Mint, 3 * _graphScale, false);
                     if (_lesson.IsBasics)
                         link.WeightBadge.Paint(new Color32(189, 244, 213, 255), new Color32(108, 91, 160, 255), false);
                 }

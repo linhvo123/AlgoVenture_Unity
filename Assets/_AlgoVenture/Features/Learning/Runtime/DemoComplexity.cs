@@ -25,7 +25,7 @@ namespace AlgoVenture.Features.Learning
             "matrix-dfs" => "Độ phức tạp: Tệ nhất O(hàng × cột). DFS có thể ghé mọi ô và chỉ kiểm tra tối đa bốn ô kề mỗi lần.",
             "linked-list" => "Độ phức tạp: Tìm vị trí từ HEAD tốn O(n). Khi đã biết nút đứng trước, chèn hoặc xóa bằng vài lần đổi liên kết, O(1).",
             "linked-traversal" => "Độ phức tạp: O(n). Từ HEAD, ta đi theo next và ghé từng nút một lần cho tới NULL.",
-            "linked-search" => "Độ phức tạp: Tệ nhất O(n). Ta đi từ HEAD và có thể phải kiểm tra từng nút trước khi tìm thấy số cần tìm.",
+            "linked-search" => "Độ phức tạp tệ nhất O(n). Nếu tới NULL mà chưa gặp giá trị cần tìm, kết quả là không tìm thấy.",
             "linked-insertion" => "Độ phức tạp: Chèn tốn O(1) khi đã biết nút đứng trước. Nếu phải tìm nút đó từ HEAD thì tốn thêm O(n).",
             "linked-deletion" => "Độ phức tạp: Xóa tốn O(1) khi đã biết nút đứng trước. Duyệt từ HEAD để tìm nút đứng trước có thể tốn O(n).",
             "linked-reversal" => "Độ phức tạp: O(n). Ta ghé từng nút và đảo liên kết next của nó một lần, dùng số con trỏ phụ cố định.",

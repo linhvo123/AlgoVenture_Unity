@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using AlgoVenture.Core;
 using NUnit.Framework;
 
@@ -14,7 +15,12 @@ namespace AlgoVenture.Tests
             var round = new LinkedTraversal(stage);
             Assert.That(round.Values, Is.EqualTo(new ArraySegment<int>(new[] { 8, 3, 6, 1, 2, 5, 9 }, 0, count)));
             Assert.That(round.Values[count - 1], Is.EqualTo(tail));
-            var demo = round.Demo();
+            var frames = round.Demo();
+            var warning = frames.Single(frame => frame.Phase == TraversalPhase.SkipPreview);
+            Assert.That(warning.Cursor, Is.Zero);
+            Assert.That(warning.Revealed, Is.EqualTo(1));
+            var demo = frames.Where(frame => frame.Phase != TraversalPhase.SkipPreview).ToList();
+            Assert.That(warning.Operations, Is.EqualTo(demo[2].Operations));
             Assert.That(demo.Count, Is.EqualTo(count * 3 + 2));
             for (int i = 0; i < count; i++)
             {

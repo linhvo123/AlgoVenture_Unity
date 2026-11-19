@@ -84,6 +84,7 @@ namespace AlgoVenture.Features.Learning
         private bool _restoreRing;
         private int[] _visibleSlots = Array.Empty<int>();
         private float _width, _height, _nodeSize, _railY, _railSize, _railLeft, _railStep, _headerBottom, _footerTop;
+        private float _pendingSize, _pendingLeft;
         private float _hudBottom, _boardBottom;
         private Rect _supplyReturnArea;
         private Rect _insertDockBounds;
@@ -96,6 +97,11 @@ namespace AlgoVenture.Features.Learning
         internal float CanvasScale => _canvas.scaleFactor;
         private bool CompactBstDemo => _demo && _shortScreen && _width >= 700;
         private bool InsertionDemo => _demo && _lesson.Kind == TreeLessonKind.Insert;
+        private bool DfsDemo => _demo && _lesson.Kind == TreeLessonKind.Dfs;
+        private bool TraversalDemo => _demo && _lesson.Traversal;
+        private bool CompactTraversalDemo => TraversalDemo && _height <= 600;
+        private float BasicsDemoDiameter => _shortScreen ? 56 : _narrow ? 68 : 88;
+        private const float RailGap = 4;
         private bool SideInsertionSupply => InsertionDemo && (_width >= 700 || _shortScreen && _width >= 480);
         private bool SideDeletionTray => CompactBstDemo && _lesson.Kind == TreeLessonKind.Delete;
         private const float InsertionDockGap = 22;
@@ -234,9 +240,7 @@ namespace AlgoVenture.Features.Learning
                 float captionWidth = Mathf.Min(_width - 26, 1020);
                 float captionY = _headerBottom + 4;
                 float captionHeight = _shortScreen ? 32 : 46;
-                Box(_notice.rectTransform, (_width - captionWidth) / 2, captionY, captionWidth, captionHeight);
-                _hudBottom = captionY + captionHeight;
-                _notice.fontSize = _narrow || _shortScreen ? 14 : 19;
+                _hudBottom = _ui.LayoutLessonCopy(_notice, (_width - captionWidth) / 2, captionY, captionWidth, captionHeight);
             }
             else
             {
@@ -254,9 +258,7 @@ namespace AlgoVenture.Features.Learning
             _footer.gameObject.SetActive(demo);
             if (demo)
             {
-                if (UnityEngine.Device.Application.isMobilePlatform)
-                    _ui.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
-                else _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+                _ui.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
             }
             _footerTop = demo ? -_footer.anchoredPosition.y : _height;
             if (InsertionDemo) LayoutInsertionDock();
@@ -296,6 +298,9 @@ namespace AlgoVenture.Features.Learning
             _railLeft = (_width - railWidth) / 2 + railLabel;
             _railSize = Mathf.Min(_shortScreen ? 32 : _narrow ? 37 : 64, (railWidth - railLabel - 5) / Mathf.Max(1, round.Nodes.Count) - 4);
             if (_demo) _railSize = Mathf.Min(_railSize, _shortScreen ? 23 : 33);
+            _pendingSize = _railSize;
+            _pendingLeft = _railLeft;
+            if (TraversalDemo) LayoutTraversalDemoRails(round.Nodes.Count);
 
             bool deletion = _lesson.Kind == TreeLessonKind.Delete;
             bool showBin = deletion && !round.Finished;
@@ -308,10 +313,14 @@ namespace AlgoVenture.Features.Learning
                 ? (SideInsertionSupply ? _footerTop - 6 : _insertDockBounds.yMin - 12)
                 : Mathf.Min(_footerTop, supply.Top);
             if (deletion && !_demo) _boardBottom = Mathf.Min(_boardBottom, binPoint.y - bin / 2);
-            if (traversal) _boardBottom = Mathf.Min(_boardBottom, _railY - _railStep - _railSize / 2);
+            if (traversal)
+            {
+                float upperTileSize = _railStep == 0 ? Mathf.Max(_pendingSize, _railSize) : _pendingSize;
+                _boardBottom = Mathf.Min(_boardBottom, _railY - _railStep - upperTileSize / 2 - (TraversalDemo ? 5 : 0));
+            }
             var concepts = _visibleSlots.ToDictionary(slot => slot, slot => round.LabelAt(slot).Replace(" · ", "\n"));
             float labelRoom = _demo && _lesson.Traversal
-                ? (_shortScreen ? (_lesson.Kind == TreeLessonKind.Dfs ? 0 : 10) : 16) : 0;
+                ? (CompactTraversalDemo && DfsDemo ? 0 : 13) : 0;
             BuildPoints(round.LayoutSlots, labelRoom, concepts);
             if (deletion && _demo) binPoint.y = _points[0].y;
             int drawnEdges = 0;
@@ -326,12 +335,13 @@ namespace AlgoVenture.Features.Learning
                 node.Face.Paint(slot == selectedNode ? new Color32(255, 170, 69, 255) :
                     !exists ? Empty : round.Lit.Contains(slot) ? Mint : Gold);
                 node.Face.rectTransform.localScale = Vector3.one;
+                node.Art.alpha = 1;
                 At(node.Face.rectTransform, _points[slot], _nodeSize);
                 node.Face.raycastPadding = UnityEngine.Device.Application.isMobilePlatform
                     ? Vector4.one * ((_nodeSize - NodeTouchSize(slot)) / 2) : Vector4.zero;
                 node.Number.text = NodeText(round, slot);
                 node.Number.fontSize = _nodeSize * (_demo && _lesson.Traversal ? .32f : .36f);
-                bool role = _demo && !_shortScreen && _lesson.Kind == TreeLessonKind.Dfs && slot < 3;
+                bool role = DfsDemo && !CompactTraversalDemo && slot < 3;
                 bool emptyRoot = _lesson.IsBasics && slot == 0 && !exists && !_demo;
                 DrawNodeLabel(node, concepts[slot], role ? (slot == 0 ? "Gốc" : slot == 1 ? "Trái" : "Phải") : emptyRoot ? "Gốc" : "", emptyRoot);
                 if (slot != 0 && (round.Nodes.ContainsKey(BinaryTreeSlots.Parent(slot)) || open.Contains(BinaryTreeSlots.Parent(slot))))
@@ -369,6 +379,33 @@ namespace AlgoVenture.Features.Learning
             At(RectOf(_tray), binPoint, bin, bin);
         }
 
+        private void LayoutTraversalDemoRails(int nodeCount)
+        {
+            var reference = GraphLessonView.MeasureTraversalCards(_width, _height);
+            // One full result row and at most one tree level in the waiting row.
+            int waitingSlots = DfsDemo ? 3 : 4;
+            int resultSlots = Mathf.Max(1, nodeCount);
+            float labelWidth = _narrow ? 72 : 108;
+            float maxSize(int slots, float label) => (_width - 24 - label - (slots - 1) * RailGap) / slots;
+            _pendingSize = Mathf.Min(reference.Pending, maxSize(waitingSlots, labelWidth));
+            _railSize = Mathf.Min(reference.Result, maxSize(resultSlots, labelWidth));
+            float pendingWidth = waitingSlots * (_pendingSize + RailGap) - RailGap;
+            float resultWidth = resultSlots * (_railSize + RailGap) - RailGap;
+            const float inlineLabel = 78, groupGap = 16;
+            float inlineWidth = 2 * inlineLabel + pendingWidth + groupGap + resultWidth;
+            if (CompactTraversalDemo && inlineWidth <= _width - 24)
+            {
+                _pendingLeft = (_width - inlineWidth) / 2 + inlineLabel;
+                _railLeft = _pendingLeft + pendingWidth + groupGap + inlineLabel;
+                _railStep = 0;
+                _railY = _footerTop - Mathf.Max(15, Mathf.Max(_pendingSize, _railSize) / 2) - 10;
+                return;
+            }
+            _pendingLeft = _railLeft = (_width - labelWidth - Mathf.Max(pendingWidth, resultWidth)) / 2 + labelWidth;
+            _railStep = (_pendingSize + _railSize) / 2 + 9;
+            _railY = _footerTop - Mathf.Max(15, _railSize / 2) - 8;
+        }
+
         private void BuildPoints(IEnumerable<int> layout, float labelRoom, IReadOnlyDictionary<int, string> concepts)
         {
             _points.Clear();
@@ -404,23 +441,23 @@ namespace AlgoVenture.Features.Learning
                 float middle = (_headerBottom + _footerTop) / 2;
                 top = middle - (_shortScreen ? 43 : _narrow ? 96 : 88);
                 bottom = middle + (_shortScreen ? 71 : _narrow ? 115 : 95);
-                if (_lesson.Kind == TreeLessonKind.Dfs)
+                if (DfsDemo)
                 {
                     top = middle - (_shortScreen ? 40 : 62);
-                    diameter = _shortScreen ? 75 : _narrow ? 106 : 128;
+                    diameter = BasicsDemoDiameter;
                     span = Mathf.Min(680, _width * .95f);
                 }
                 else if (_lesson.Kind == TreeLessonKind.Bfs)
                 {
                     bottom = middle + (_shortScreen ? 91 : _narrow ? 173 : 156);
-                    diameter = _shortScreen ? 70 : _narrow ? 84 : 114;
+                    diameter = BasicsDemoDiameter;
                     span = Mathf.Min(744, _width * .92f);
                 }
                 else if (_lesson.IsBasics)
                 {
                     top = Mathf.Max(top, _shortScreen ? 133 : 165);
                     bottom = _railY - (_shortScreen ? 38 : 65);
-                    diameter = _shortScreen ? 56 : _narrow ? 68 : 88;
+                    diameter = BasicsDemoDiameter;
                     if (depth == 0) bottom = top;
                 }
                 else
@@ -455,7 +492,7 @@ namespace AlgoVenture.Features.Learning
 
             bool demoBst = _demo && balancedBst;
             float safeTop = _hudBottom + (InsertionDemo && _shortScreen ? 22 :
-                demoBst ? 28 : _demo && _lesson.Kind == TreeLessonKind.Dfs ? 31 : 0);
+                demoBst ? 28 : DfsDemo ? 27 : 0);
             var labelSpace = Enumerable.Repeat(labelRoom, layers + 1).ToArray();
             // In the complete Tree Basics board, adjacent rows are offset by at least half a leaf lane.
             bool cardsFitBetweenNodes = _lesson.IsBasics && span / leaves >= diameter + ConceptWidthLimit + 8;
@@ -757,21 +794,29 @@ namespace AlgoVenture.Features.Learning
         private void DrawRail(List<RailTile> pool, TextMeshProUGUI label, UnityEngine.UI.Image line,
             string title, IEnumerable<int> values, float y, bool visible)
         {
+            bool pending = pool == _pending;
+            float size = pending ? _pendingSize : _railSize;
+            float left = pending ? _pendingLeft : _railLeft;
             var entries = visible ? values.ToArray() : Array.Empty<int>();
             for (int i = 0; i < entries.Length; i++)
-                PaintRailTile(pool, i, entries[i], RailPoint(i, y), Vector2.one * _railSize, 1);
+                PaintRailTile(pool, i, entries[i], RailPoint(i, y, pending), Vector2.one * size, 1);
             HideRailTiles(pool, entries.Length);
             label.text = title;
             label.gameObject.SetActive(visible);
             line.gameObject.SetActive(visible);
             label.alignment = TextAlignmentOptions.Left;
-            Box(label.rectTransform, Mathf.Max(8, _railLeft - (_narrow ? 70 : 108)), y - 15, _narrow ? 68 : 103, 30);
+            float labelRoom = TraversalDemo && _railStep == 0 ? 78 : _narrow ? 70 : 108;
+            Box(label.rectTransform, Mathf.Max(8, left - labelRoom), y - 15, labelRoom - 5, 30);
             line.color = new Color32(85, 72, 135, 255);
-            RailLength(line, y, entries.Length);
+            RailLength(line, y, entries.Length, pending);
         }
 
-        private void RailLength(UnityEngine.UI.Image line, float y, float count) =>
-            Box(line.rectTransform, _railLeft, y + _railSize * .42f, _railSize + Mathf.Max(0, count - 1) * (_railSize + 4), 3);
+        private void RailLength(UnityEngine.UI.Image line, float y, float count, bool pending)
+        {
+            float size = pending ? _pendingSize : _railSize;
+            float left = pending ? _pendingLeft : _railLeft;
+            Box(line.rectTransform, left, y + size * .42f, size + Mathf.Max(0, count - 1) * (size + RailGap), 3);
+        }
 
         private static void HideRailTiles(List<RailTile> pool, int from)
         {
@@ -799,7 +844,7 @@ namespace AlgoVenture.Features.Learning
             tile.Number.text = value.ToString();
             tile.Number.fontSize = Mathf.Clamp(size.x * Mathf.Lerp(.36f, .45f, square), 11, 37);
             At(tile.Face.rectTransform, point, size.x, size.y);
-            if (size.x != _railSize || square < 1) tile.Face.transform.SetAsLastSibling();
+            if (size.x != (pool == _pending ? _pendingSize : _railSize) || square < 1) tile.Face.transform.SetAsLastSibling();
         }
 
         private void FlyToRail(List<RailTile> pool, int index, int value, Vector2 from, Vector2 to, float size,
@@ -809,7 +854,7 @@ namespace AlgoVenture.Features.Learning
             Vector2 point = Vector2.Lerp(from, to, t);
             point.y -= arc * Mathf.Sin(Mathf.PI * t);
             float landing = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.82f, 1, progress));
-            float width = Mathf.Lerp(size, _railSize, t);
+            float width = Mathf.Lerp(size, pool == _pending ? _pendingSize : _railSize, t);
             var shape = new Vector2(width * (1 + .07f * landing), width * (1 - .09f * landing));
             float square = round ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.22f, .84f, progress)) : 1;
             PaintRailTile(pool, index, value, point, shape, square);
@@ -830,15 +875,15 @@ namespace AlgoVenture.Features.Learning
                     int slot = transfer.Before[i];
                     float start = i * TraversalTransfer.PushGap;
                     if (transfer.Opening && time < start) break;
-                    Vector2 destination = RailPoint(i, pendingY);
+                    Vector2 destination = RailPoint(i, pendingY, true);
                     if (transfer.Opening)
                         FlyToRail(_pending, i, round.Nodes[slot], _points[slot], destination, _nodeSize, 20,
                             Mathf.InverseLerp(start, start + TraversalTransfer.PushDuration, time), true);
-                    else PaintRailTile(_pending, i, round.Nodes[slot], destination, Vector2.one * _railSize, 1);
+                    else PaintRailTile(_pending, i, round.Nodes[slot], destination, Vector2.one * _pendingSize, 1);
                     shown++;
                 }
                 HideRailTiles(_pending, shown);
-                RailLength(_pendingLine, pendingY, shown);
+                RailLength(_pendingLine, pendingY, shown, true);
                 if (_demo) DrawDemoHand(_points[transfer.Slot], travel, _nodeSize / 2);
                 return;
             }
@@ -847,16 +892,16 @@ namespace AlgoVenture.Features.Learning
             if (dropPoint.HasValue && collect < 1) MoveSource(transfer.Slot, false);
             else RestoreSource();
             int outputIndex = round.Output.Count;
-            FlyToRail(_output, outputIndex, round.Nodes[transfer.Slot], dropPoint ?? RailPoint(transfer.TakeIndex, pendingY),
-                RailPoint(outputIndex, _railY), dropPoint.HasValue ? _nodeSize : _railSize, dropPoint.HasValue ? 14 : 26,
+            FlyToRail(_output, outputIndex, round.Nodes[transfer.Slot], dropPoint ?? RailPoint(transfer.TakeIndex, pendingY, true),
+                RailPoint(outputIndex, _railY, false), dropPoint.HasValue ? _nodeSize : _pendingSize, dropPoint.HasValue ? 14 : 26,
                 collect, dropPoint.HasValue);
-            RailLength(_outputLine, _railY, outputIndex + Mathf.SmoothStep(0, 1, collect));
+            RailLength(_outputLine, _railY, outputIndex + Mathf.SmoothStep(0, 1, collect), false);
             if (_demo && time < transfer.PushAt)
             {
                 float t = Mathf.SmoothStep(0, 1, collect);
-                Vector2 start = RailPoint(transfer.TakeIndex, pendingY), end = RailPoint(outputIndex, _railY);
+                Vector2 start = RailPoint(transfer.TakeIndex, pendingY, true), end = RailPoint(outputIndex, _railY, false);
                 Vector2 hand = Vector2.Lerp(start, end, t) - Vector2.up * (26 * Mathf.Sin(Mathf.PI * t));
-                DrawDemoHand(hand, collect, _railSize / 2);
+                DrawDemoHand(hand, collect, Mathf.Lerp(_pendingSize, _railSize, t) / 2);
             }
             else if (_demo) _hand.gameObject.SetActive(false);
 
@@ -867,11 +912,11 @@ namespace AlgoVenture.Features.Learning
             {
                 int slot = transfer.After[i];
                 int previous = Array.IndexOf(transfer.Before, slot);
-                Vector2 destination = RailPoint(i, pendingY);
+                Vector2 destination = RailPoint(i, pendingY, true);
                 if (previous >= 0 && !(transfer.Opening && dropPoint.HasValue))
                 {
-                    PaintRailTile(_pending, i, round.Nodes[slot], Vector2.Lerp(RailPoint(previous, pendingY), destination, slide),
-                        Vector2.one * _railSize, 1);
+                    PaintRailTile(_pending, i, round.Nodes[slot], Vector2.Lerp(RailPoint(previous, pendingY, true), destination, slide),
+                        Vector2.one * _pendingSize, 1);
                     waitingCount = Mathf.Max(waitingCount, Mathf.Lerp(previous + 1, i + 1, slide));
                     continue;
                 }
@@ -885,7 +930,7 @@ namespace AlgoVenture.Features.Learning
                 else if (i < _pending.Count) _pending[i].Face.gameObject.SetActive(false);
             }
             HideRailTiles(_pending, transfer.After.Length);
-            RailLength(_pendingLine, pendingY, waitingCount);
+            RailLength(_pendingLine, pendingY, waitingCount, true);
         }
 
         private Vector2 RoutePoint(int[] route, float progress)
@@ -895,8 +940,11 @@ namespace AlgoVenture.Features.Learning
             return Vector2.Lerp(_points[route[index]], _points[route[Mathf.Min(index + 1, route.Length - 1)]], along - index);
         }
 
-        private Vector2 RailPoint(int index, float y) =>
-            new(_railLeft + _railSize / 2 + index * (_railSize + 4), y);
+        private Vector2 RailPoint(int index, float y, bool pending)
+        {
+            float size = pending ? _pendingSize : _railSize;
+            return new Vector2((pending ? _pendingLeft : _railLeft) + size / 2 + index * (size + RailGap), y);
+        }
 
         internal Vector2 Local(Vector2 screen, Camera camera)
         {
@@ -998,6 +1046,8 @@ namespace AlgoVenture.Features.Learning
         internal void DemoCue(TreeLessonRound round, TreeDemoStep step, float progress, bool animating, TraversalTransfer transfer)
         {
             float travel = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.1f, .82f, progress));
+            float lift = Mathf.Min(7, _nodeSize * .13f) *
+                Mathf.Pow(Mathf.Sin(Mathf.PI * progress * (step.Teaching ? 2 : 1)), 2);
             if (_lesson.Kind == TreeLessonKind.Bfs)
             {
                 int level = BinaryTreeSlots.Depth(step.To);
@@ -1009,7 +1059,14 @@ namespace AlgoVenture.Features.Learning
             switch (step.Cue)
             {
                 case TreeDemoCue.Follow:
-                    Vector2 from = _points[step.From], to = _points[step.To];
+                    if (!_points.TryGetValue(step.From, out var from) || !_points.TryGetValue(step.To, out var to)) break;
+                    if (round.ComparisonValue.HasValue && !_lesson.IsBasics && BinaryTreeSlots.Parent(step.To) == step.From)
+                    {
+                        int other = step.To == BinaryTreeSlots.Left(step.From)
+                            ? BinaryTreeSlots.Right(step.From) : BinaryTreeSlots.Left(step.From);
+                        int sibling = Array.IndexOf(_visibleSlots, other);
+                        if (sibling >= 0) _nodePool[sibling].Art.alpha = .5f;
+                    }
                     Vector2 control = (from + to) / 2;
                     if (step.From != BinaryTreeSlots.Parent(step.To) && step.To != BinaryTreeSlots.Parent(step.From))
                         control.y -= Mathf.Min(30, _nodeSize * .52f);
@@ -1018,19 +1075,40 @@ namespace AlgoVenture.Features.Learning
                     Vector2 point = _cueArrow.PointAt(travel);
                     float arrival = Mathf.InverseLerp(.86f, 1, travel);
                     DrawDemoHand(Vector2.Lerp(point, to, arrival), progress, _nodeSize * .42f * arrival);
-                    if (progress >= .80f) PlaceRing(to, Mint);
+                    if (progress >= .80f) FloatDemoNode(step.To, lift);
                     break;
+                case TreeDemoCue.Frontier:
+                    var waiting = round.VisitFrontier;
+                    float y = _railY - _railStep;
+                    if (round.Pending.Count == 0)
+                        DrawRail(_pending, _pendingName, _pendingLine, _lesson.Kind == TreeLessonKind.Bfs ? "Queue" : "Stack",
+                            waiting.Select(slot => round.Nodes[slot]), y, true);
+                    for (int i = 0; i < waiting.Count; i++)
+                    {
+                        if (waiting[i] != step.To) continue;
+                        Vector2 tilePoint = RailPoint(i, y, true) - Vector2.up * lift;
+                        At(_pending[i].Face.rectTransform, tilePoint, _pendingSize);
+                        break;
+                    }
+                    FloatDemoNode(step.To, lift);
+                    break;
+                case TreeDemoCue.Explain:
                 case TreeDemoCue.Inspect:
                 case TreeDemoCue.Pick:
-                    if (step.To >= 0)
+                    if (_points.TryGetValue(step.To, out var focusPoint))
                     {
-                        SetRing(step.To, Mint);
-                        DrawDemoHand(_points[step.To], progress, _nodeSize / 2);
+                        FloatDemoNode(step.To, lift);
+                        if (!step.Teaching) DrawDemoHand(focusPoint - Vector2.up * lift, progress, _nodeSize / 2);
                         if (progress >= .30f && step.Card != null && !_comparisonCard.gameObject.activeSelf)
                             DrawComparison(round, step.To, step.Card);
                     }
-                    else if (_supplyItems.TryGetValue(step.Move.Item, out var item))
-                        DrawDemoHand(item.Point, progress, ((RectTransform)item.Art.transform).rect.width / 2);
+                    else if (_supplyItems.TryGetValue(step.Move.Kind == TreeMoveKind.Visit
+                        ? round.ComparisonValue ?? -1 : step.Move.Item, out var item))
+                    {
+                        var art = (RectTransform)item.Art.transform;
+                        At(art, item.Point - Vector2.up * lift, art.rect.width, art.rect.height);
+                        if (!step.Teaching) DrawDemoHand(item.Point - Vector2.up * lift, progress, art.rect.width / 2);
+                    }
                     break;
                 case TreeDemoCue.Record:
                     if (transfer != null)
@@ -1041,18 +1119,33 @@ namespace AlgoVenture.Features.Learning
                     TreeMove move = step.Move;
                     if (animating)
                     {
-                        Vector2 slot = _points[move.Slot];
-                        Vector2 source = move.Kind == TreeMoveKind.Replace ? _points[move.Item] : slot;
-                        if (_supplyItems.TryGetValue(move.Item, out var supply)) source = supply.Point;
-                        Vector2 destination = move.Kind == TreeMoveKind.Remove ? TrayPoint : slot;
-                        var bend = InsertionDemo ? InsertionDragControl(source, destination) : (source + destination) / 2;
-                        DrawDemoArrow(source, destination, bend, Mathf.Min(20, _nodeSize * .38f));
-                        Motion(round, move, null, true, Mathf.InverseLerp(.16f, .90f, progress), null);
+                        const float dragStart = .16f;
+                        if (progress < dragStart)
+                        {
+                            Vector2 slot = _points[move.Slot];
+                            Vector2 source = move.Kind == TreeMoveKind.Replace ? _points[move.Item] : slot;
+                            if (_supplyItems.TryGetValue(move.Item, out var supply)) source = supply.Point;
+                            Vector2 destination = move.Kind == TreeMoveKind.Remove ? TrayPoint : slot;
+                            var bend = InsertionDemo ? InsertionDragControl(source, destination) : (source + destination) / 2;
+                            DrawDemoArrow(source, destination, bend, Mathf.Min(20, _nodeSize * .38f));
+                        }
+                        else if (_cueArrow.gameObject.activeSelf)
+                            _cueArrow.gameObject.SetActive(false);
+                        Motion(round, move, null, true, Mathf.InverseLerp(dragStart, .90f, progress), null);
                     }
                     else if (round.Nodes.ContainsKey(move.Slot))
-                        SetRing(move.Slot, Mint);
+                        FloatDemoNode(move.Slot, lift);
                     break;
             }
+        }
+
+        private void FloatDemoNode(int slot, float lift)
+        {
+            if (!_points.TryGetValue(slot, out var origin)) return;
+            Vector2 point = origin - Vector2.up * lift;
+            int index = Array.IndexOf(_visibleSlots, slot);
+            if (index >= 0) At(_nodePool[index].Face.rectTransform, point, _nodeSize);
+            PlaceRing(point, Mint);
         }
 
         private Vector2 InsertionDragControl(Vector2 from, Vector2 to) =>

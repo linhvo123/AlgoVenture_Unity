@@ -154,21 +154,20 @@ namespace AlgoVenture.Features.Learning
             _view.Stage.localScale = Vector3.one * scale;
             float margin = _portrait ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
-            _narration.fontSize = NarrationSize(_portrait, _height);
-            Box(_narration.rectTransform, margin, header + 12, _width - 2 * margin, _portrait ? 62 : 46);
+            float narrationBottom = _view.LayoutLessonCopy(_narration, margin, header + (_demo ? 12 : 54),
+                _width - 2 * margin, _portrait ? 62 : 46);
             Box(_clock.rectTransform, 0, header + 25, _width, 27);
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 10, 44, 12);
-            _narration.gameObject.SetActive(_demo);
+            if (!_demo) _narration.text = "Chọn chốt, rồi xếp các số vào nhóm nhỏ hơn, bằng hoặc lớn hơn chốt.";
             _footer.gameObject.SetActive(_demo);
             _clock.gameObject.SetActive(!_demo);
-            _sourceTop = header + (_portrait ? 86 : 70);
-            _sourceBottom = _height - (_demo ? DemoFooterInset + 10 : 22);
+            _sourceTop = narrationBottom + 10;
+            _sourceBottom = _height - 22;
             if (_demo)
             {
-                _view.LayoutDemoFooter(_footer, _portrait, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
-                if (UnityEngine.Device.Application.isMobilePlatform)
-                    _sourceBottom = Mathf.Min(_sourceBottom, -_footer.anchoredPosition.y - 12);
+                _view.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
+                _sourceBottom = -_footer.anchoredPosition.y - 10;
             }
             CancelPointer();
             Array.Clear(_hits, 1, LaneCount - 1);
@@ -486,7 +485,7 @@ namespace AlgoVenture.Features.Learning
             Label(_play).text = DemoDone ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
             _nextIcon.sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
-            CenterButtonContent(_play, _playIcon, 22);
+            CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
             bool ready = !DemoDone || _phase == Phase.Result;
             _play.interactable = _next.interactable = ready;
             _previous.interactable = ready && _cursor > 0;

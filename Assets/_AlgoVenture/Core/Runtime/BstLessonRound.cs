@@ -198,6 +198,7 @@ namespace AlgoVenture.Core
                 var sample = Reference(50, 25, 75, 10, 35, 60, 90);
                 if (lesson == TreeLessonKind.Search) return (sample, new[] { 35 }, sample.Keys.ToArray());
                 if (lesson == TreeLessonKind.Insert) return (sample, new[] { 30 }, sample.Keys.Concat(new[] { 9, 10 }).ToArray());
+                sample[Right(Left(Right(0)))] = 65;
                 return (sample, new[] { 50 }, sample.Keys.ToArray());
             }
 

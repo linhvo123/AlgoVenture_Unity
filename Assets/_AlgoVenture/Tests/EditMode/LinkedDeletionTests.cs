@@ -56,20 +56,38 @@ namespace AlgoVenture.Tests
         [TestCase(1)]
         [TestCase(2)]
         [TestCase(3)]
-        public void DemoRedirectsHeadAndDiscardsOnlyEightAtEveryStage(int stage)
+        public void DemoRedirectsTheIncomingLinkBeforeDiscardingEachExample(int stage)
         {
             var frames = Demo(stage, deletion: true);
-            Assert.That(frames.Count, Is.EqualTo(11));
-            var drag = frames.Single(frame => frame.Motion == Gesture.DragNode);
+            var warnings = frames.Where(frame => frame.Cue == DemoCue.EarlyDiscard).ToArray();
+            Assert.That(warnings.Length, Is.EqualTo(stage == 1 ? 1 : 2));
+            foreach (var warning in warnings)
+            {
+                Assert.That(warning.State.Destination(warning.Source), Is.EqualTo(warning.Value));
+                Assert.That(warning.State.Destination(warning.Value), Is.EqualTo(warning.Successor));
+                Assert.That(warning.State.Slots, Does.Contain(warning.Value));
+            }
+            var drag = frames.First(frame => frame.Motion == Gesture.DragNode);
             Assert.That(drag.Value, Is.EqualTo(8));
             Assert.That(drag.Source, Is.EqualTo(HeadSource));
             Assert.That(drag.State.Head, Is.EqualTo(1));
             Assert.That(drag.State.Slots, Does.Contain(8));
             Assert.That(drag.State.DeletionPredecessor(8), Is.Null);
-            Assert.That(frames.Single(frame => frame.Motion == Gesture.DropNode).Value, Is.EqualTo(8));
-            Assert.That(frames[^1].Operations, Is.EqualTo(3));
-            Assert.That(frames[^1].State.Finished, Is.True);
-            Assert.That(frames[^1].State.Slots, Is.EqualTo(new[] { 1, 3, 6 }));
+            Assert.That(frames.First(frame => frame.Motion == Gesture.DropNode).Value, Is.EqualTo(8));
+            Assert.That(frames[^1].Operations, Is.EqualTo(warnings.Length * 2));
+            Assert.That(frames[^1].State.Slots, Is.EqualTo(stage switch
+            {
+                1 => new[] { 1, 3, 6 },
+                2 => new[] { 8, 3, 6 },
+                _ => new[] { 8, 1, 6 }
+            }));
+            if (stage > 1)
+            {
+                var middle = frames.Last(frame => frame.Motion == Gesture.DragNode);
+                Assert.That(middle.State.Head, Is.EqualTo(8));
+                Assert.That(middle.State.Destination(middle.Source), Is.EqualTo(middle.Successor));
+                Assert.That(middle.State.Slots, Does.Contain(middle.Value));
+            }
             Assert.That(frames[0].State.Slots, Is.EqualTo(new[] { 8, 1, 3, 6 }));
         }
 

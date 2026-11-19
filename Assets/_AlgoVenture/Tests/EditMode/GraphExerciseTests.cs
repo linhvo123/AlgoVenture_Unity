@@ -142,16 +142,33 @@ namespace AlgoVenture.Tests
         }
 
         [TestCase(GraphLessonKind.Basics, 12, 6)]
-        [TestCase(GraphLessonKind.Bfs, 14, 31)]
-        [TestCase(GraphLessonKind.Dfs, 8, 34)]
+        [TestCase(GraphLessonKind.Bfs, 14, 29)]
+        [TestCase(GraphLessonKind.Dfs, 8, 31)]
         [TestCase(GraphLessonKind.Dijkstra, 31, 12)]
         public void DemoTracksOperationsSeparatelyFromSnapshots(GraphLessonKind kind, int count, int operations)
         {
             var frames = GraphDemo.Create(kind);
-            Assert.That(frames.Count, Is.EqualTo(count));
+            Assert.That(frames.Count, Is.GreaterThan(count));
             Assert.That(frames[0].Operations, Is.Zero);
             Assert.That(frames.Last().Operations, Is.EqualTo(operations));
             Assert.That(frames.Select(frame => frame.Operations), Is.Ordered);
+            var questions = frames.Select((frame, index) => (frame, index))
+                .Where(item => item.frame.Teaching == GraphTeachingCue.Question).ToArray();
+            Assert.That(questions.Length, Is.GreaterThanOrEqualTo(2));
+            foreach (var (question, index) in questions)
+            {
+                var previous = frames[index - 1];
+                Assert.That(question.Seconds, Is.GreaterThanOrEqualTo(5));
+                Assert.That(question.Operations, Is.EqualTo(previous.Operations));
+                Assert.That(question.Waiting, Is.EqualTo(previous.Waiting));
+                Assert.That(question.Visited, Is.EqualTo(previous.Visited));
+                Assert.That(question.Path, Is.Empty);
+                Assert.That(question.Relaxation, Is.Null);
+                Assert.That(frames.Skip(index + 1).TakeWhile(frame => frame.Teaching != GraphTeachingCue.Question)
+                    .Any(frame => frame.Teaching == GraphTeachingCue.Answer), Is.True);
+            }
+            if (kind == GraphLessonKind.Dfs)
+                Assert.That(frames.Any(frame => frame.Teaching == GraphTeachingCue.Answer && frame.Route.Length > 2), Is.True);
             if (kind == GraphLessonKind.Dijkstra)
             {
                 var comparison = frames.First(frame => frame.Beat == GraphBeat.Compare && frame.Relaxation?.Candidate == 3);

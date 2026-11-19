@@ -458,7 +458,7 @@ namespace AlgoVenture.Features.Learning
             }
 
             var step = _demoSteps[_demoPosition - 1];
-            float duration = _transfer?.Duration ?? (step.Cue == TreeDemoCue.Edit ? 1.05f : .78f);
+            float duration = _transfer?.Duration ?? (step.Teaching ? 2.8f : step.Cue == TreeDemoCue.Edit ? 1.15f : .95f);
             _demoTime = Mathf.Min(1, _demoTime + delta / duration);
             if (_demoTime < 1)
             {
@@ -480,7 +480,7 @@ namespace AlgoVenture.Features.Learning
             }
             _demoAnimating = false;
             _transfer = null;
-            _demoWait = _state.Finished ? 1.4f : .42f;
+            _demoWait = _state.Finished ? 1.4f : step.Teaching ? .6f : .55f;
             Render();
         }
 
@@ -557,7 +557,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemo()
         {
-            string complexity = IsBasics ? "O(nh)" : Traversal ? "O(n)" : "O(h)";
+            string complexity = IsBasics ? "O(n × h)" : Traversal ? "O(n)" : "O(h)";
             int completed = _demoAnimating ? _demoPosition - 1 : _demoPosition;
             int operations = _demoSteps.Take(completed).Sum(step => step.Operations);
             _view.Demo(_demoPosition, _demoSteps.Count + 1, operations, _autoplay, AtComplexity, SpeedNames[_speed], complexity);

@@ -182,32 +182,25 @@ namespace AlgoVenture.Features.Learning
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
-            if (!touch || _demo) _ui.LayoutLessonHeader(_title, _back, _replay, _gear);
-            float levelTop = _portrait ? 73 : 87;
+            float header = !touch || _demo ? _ui.LayoutLessonHeader(_title, _back, _replay, _gear) : 0;
+            float levelTop = Mathf.Max(header + 4, _portrait ? 73 : 87);
             for (int i = 0; i < 3; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             Box(_clock.rectTransform, 0, levelTop + 13, _width, 27);
-            _caption.fontSize = _portrait ? 15 : 19;
-            float captionTop = _demo ? levelTop + (_portrait ? 4 : -7) : levelTop + 43;
-            Box(_caption.rectTransform, 12, captionTop, _width - 24, _demo ? 65 : 47);
+            float captionTop = _demo ? Mathf.Max(header + 4, levelTop + (_portrait ? 4 : -7)) : levelTop + 43;
+            float captionBottom = _ui.LayoutLessonCopy(_caption, 12, captionTop, _width - 24, _demo ? 65 : 47);
             float tagWidth = _portrait ? 47 : 49;
             for (int i = 0; i < _tags.Length; i++)
                 Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
-                    levelTop + 87, tagWidth, tagWidth * 1.2f);
-            if (touch)
+                    Mathf.Max(levelTop + 87, captionBottom + 4), tagWidth, tagWidth * 1.2f);
+            if (_demo)
+                _ui.LayoutDemoFooter(_footer, null, null, _position, _track, _prev, _play, _next, _speedButton);
+            else if (touch)
             {
-                if (_demo)
-                {
-                    _ui.LayoutTouchDemoFooter(_footer, null, null, _position, _track, _prev, _play, _next, _speedButton);
-                }
-                else
-                {
-                    float bottom = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
-                    for (int i = 0; i < _tags.Length; i++)
-                        Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
-                            bottom + 6, tagWidth, tagWidth * 1.2f);
-                }
+                float bottom = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
+                for (int i = 0; i < _tags.Length; i++)
+                    Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
+                        bottom + 6, tagWidth, tagWidth * 1.2f);
             }
-            else _ui.LayoutDemoFooter(_footer, _portrait, _position, _track, _prev, _play, _next, _speedButton);
             _result.Layout();
             Render();
         }
@@ -233,7 +226,7 @@ namespace AlgoVenture.Features.Learning
                 _prev.interactable = _step > 0;
                 Label(_play).text = DemoDone ? "Tự mình thử" : _auto ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
                 _play.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(_auto ? "icon-pause" : "icon-play");
-                CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), 20);
+                CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
                 _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
                 Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
                 RenderDemoProgress(_track, _fill, (float)_step / (DemoFrames.Length - 1));

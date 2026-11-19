@@ -9,6 +9,7 @@ namespace AlgoVenture.Core
         public const string LessonId = "linked-reversal";
         private static readonly int[] Original = { 8, 3, 6, 1, 5 };
         public enum Pointer { Prev, Curr, Next }
+        public enum DemoFocus { None, Pointers, Prev, Curr, Next, LostSuffix }
 
         public readonly struct Move
         {
@@ -53,13 +54,17 @@ namespace AlgoVenture.Core
             public readonly Move? Operation;
             public readonly string Note;
             public readonly int Steps;
+            public readonly DemoFocus Focus;
+            public readonly float Seconds;
 
-            internal Frame(LinkedReversal state, Move? operation, string note, int steps)
+            internal Frame(LinkedReversal state, Move? operation, string note, int steps, DemoFocus focus, float seconds)
             {
                 State = state;
                 Operation = operation;
                 Note = note;
                 Steps = steps;
+                Focus = focus;
+                Seconds = seconds;
             }
         }
 
@@ -191,27 +196,46 @@ namespace AlgoVenture.Core
         public static IReadOnlyList<Frame> Demo(int stage)
         {
             var state = new LinkedReversal(stage);
-            var frames = new List<Frame> { new Frame(state, null, "Đảo chiều các mũi tên next. Từ HEAD, nối nút hiện tại (curr) về nút trước (prev).", 0) };
+            var frames = new List<Frame>();
             int steps = 0;
-            void Apply(Move move, string note)
+            void Explain(DemoFocus focus, string note, float seconds = 4)
+                => frames.Add(new Frame(state, null, note, steps, focus, seconds));
+
+            Explain(DemoFocus.Pointers, "Để đảo danh sách, ta dùng ba con trỏ: prev, curr và next. Mỗi thẻ giữ vị trí của một nút.");
+            Explain(DemoFocus.Prev, "prev giữ nút đầu của phần đã đảo. Ban đầu phần này còn trống, nên prev = NULL.");
+            Explain(DemoFocus.Curr, "curr là nút đang xử lý. Bắt đầu tại HEAD, nên curr trỏ vào nút 8.");
+            Explain(DemoFocus.Next, "Lưu curr.next vào biến next trước khi tháo mũi tên. next giữ nút 3, nơi bắt đầu phần chưa đảo.", 4.5f);
+            Explain(DemoFocus.LostSuffix, "Nếu tháo mũi tên từ nút 8 mà quên lưu next, ta mất đường đi tới nút 3 và các nút phía sau.", 4.5f);
+
+            void Apply(Move move, string note, DemoFocus focus = DemoFocus.None, float seconds = 2.6f)
             {
                 var result = state.Try(move);
                 if (result.Error != null) throw new InvalidOperationException(result.Error);
                 steps += state.Head == result.State.Head ? 1 : 2;
                 state = result.State;
-                frames.Add(new Frame(state, move, note, steps));
+                frames.Add(new Frame(state, move, note, steps, focus, seconds));
             }
 
             foreach (int current in state.Values)
             {
                 int? successor = state.At(Pointer.Next), previous = state.At(Pointer.Prev);
-                string connect = previous.HasValue ? $"Cho next của {current} trỏ về {previous}. Đây là nút trước (prev)."
-                    : $"Đặt next của {current} thành NULL. Nút đầu cũ sẽ là nút cuối mới.";
-                Apply(new Move(current, previous), connect);
+                if (previous.HasValue)
+                {
+                    Explain(DemoFocus.Next, successor.HasValue
+                        ? $"Lưu curr.next vào next. Lần này next giữ nút {successor}."
+                        : "curr đã tới nút cuối cũ. Lưu curr.next vào next, lúc này next = NULL.", 3.5f);
+                }
+                string connect = !previous.HasValue
+                    ? "Giờ có thể đặt 8.next = prev (NULL). Biến next vẫn giữ nút 3, nên ta còn đường đi tiếp."
+                    : successor.HasValue
+                        ? $"Đặt {current}.next = prev để nối nút {current} về phần đã đảo."
+                        : $"Nối {current}.next về prev. Khi đi tiếp tới NULL, phần đã đảo trở thành danh sách mới và {current} là HEAD.";
+                Apply(new Move(current, previous), connect, previous.HasValue ? DemoFocus.None : DemoFocus.Next,
+                    !previous.HasValue ? 4.5f : successor.HasValue ? 2.6f : 4.5f);
                 if (successor is int next)
                 {
-                    string advance = $"Chuyển curr sang {next}. Nút vừa đảo {current} trở thành prev.";
-                    Apply(new Move(Pointer.Curr, next), advance);
+                    string advance = $"Đặt prev = curr (nút {current}), rồi đặt curr = next để đi tiếp tới nút {next}.";
+                    Apply(new Move(Pointer.Curr, next), advance, seconds: 3.5f);
                 }
             }
             return frames.AsReadOnly();

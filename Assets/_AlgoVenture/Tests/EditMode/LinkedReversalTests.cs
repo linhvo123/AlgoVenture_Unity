@@ -16,17 +16,27 @@ namespace AlgoVenture.Tests
             var frames = Demo(stage);
             var state = frames[0].State;
             Assert.That(state.Values.Count, Is.EqualTo(stage + 2));
-            Assert.That(frames.Count, Is.EqualTo(state.Values.Count * 2));
+            Assert.That(frames.Take(6).Select(frame => frame.Focus), Is.EqualTo(new[]
+                { DemoFocus.Pointers, DemoFocus.Prev, DemoFocus.Curr, DemoFocus.Next, DemoFocus.LostSuffix, DemoFocus.Next }));
+            Assert.That(frames.Take(5).All(frame => frame.State.Link(8) == 3 && frame.Steps == 0), Is.True);
+            Assert.That(frames[5].State.Link(8), Is.Null);
+            Assert.That(frames[5].State.At(Pointer.Next), Is.EqualTo(3));
             Assert.That(state.Head, Is.EqualTo(8));
             Assert.That(state.Tail, Is.EqualTo(newHead));
             Assert.That(state.Current, Is.EqualTo(8));
             Assert.That(state.At(Pointer.Prev), Is.Null);
             Assert.That(state.At(Pointer.Next), Is.EqualTo(3));
-            foreach (var frame in frames.Skip(1))
+            foreach (var frame in frames)
             {
+                if (!frame.Operation.HasValue)
+                {
+                    Assert.That(frame.State, Is.SameAs(state));
+                    continue;
+                }
                 var result = state.Try(frame.Operation.Value);
                 Assert.That(result.Error, Is.Null);
-                state = result.State;
+                Assert.That(frame.State.Values.Select(frame.State.Link), Is.EqualTo(result.State.Values.Select(result.State.Link)));
+                state = frame.State;
             }
             Assert.That(state.Finished, Is.True);
             Assert.That(state.Head, Is.EqualTo(newHead));
@@ -35,7 +45,7 @@ namespace AlgoVenture.Tests
             Assert.That(state.At(Pointer.Next), Is.Null);
             Assert.That(state.Link(8), Is.Null);
             Assert.That(state.Link(3), Is.EqualTo(8));
-            Assert.That(frames[^1].Steps, Is.EqualTo(frames.Count));
+            Assert.That(frames[^1].Steps, Is.EqualTo(state.Values.Count * 2));
             Assert.That(frames[0].State.Link(8), Is.EqualTo(3));
         }
 

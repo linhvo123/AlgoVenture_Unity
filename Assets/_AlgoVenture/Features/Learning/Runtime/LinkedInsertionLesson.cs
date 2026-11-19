@@ -138,14 +138,14 @@ namespace AlgoVenture.Features.Learning
                 if (_demoPaused) return;
                 float before = _frameTime;
                 _frameTime += dt * Speeds[_speed];
-                if (IsReversal && !DemoDone && _step > 0 && before < ReversalRelease && ReversalReleased)
+                if (IsReversal && HasReversalOperation && before < ReversalRelease && ReversalReleased)
                 {
                     Sound(_placeSound);
                     Render();
                 }
                 if (IsReversal && _step == DemoCount - 2 && ReversalReleased)
                     AdvanceWave(_frameTime - ReversalRelease, _reversal.Values.Count);
-                if (_playing && _step < DemoCount - 1 && _frameTime >= (IsReversal ? 2.2f : Frame.Seconds)) Step(1, true);
+                if (_playing && !DemoDone && _frameTime >= (IsReversal ? ReversalFrame.Seconds : Frame.Seconds)) Step(1, true);
                 RenderBoard(dt);
                 return;
             }

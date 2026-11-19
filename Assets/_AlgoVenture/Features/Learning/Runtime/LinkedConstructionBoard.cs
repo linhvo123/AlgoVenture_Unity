@@ -26,9 +26,9 @@ namespace AlgoVenture.Features.Learning
             int count = _round.Values.Count;
             bool scattered = _demo ? DemoStep == ConstructionDemoStep.Storage && (_portrait || _height > 550) : _round.Stage == 3;
             float top = _demo ? 153 : _round.Explore ? 186 : (_portrait ? 241 : 273);
-            float bottom = _demo ? _height - 171 : _height - 22;
+            top = Mathf.Max(top, -_caption.rectTransform.anchoredPosition.y + _caption.rectTransform.rect.height + 4);
+            float bottom = _demo ? -_footer.anchoredPosition.y - 6 : _height - 22;
             bool touch = UnityEngine.Device.Application.isMobilePlatform;
-            if (touch && _demo) bottom = -_footer.anchoredPosition.y - 6;
             float room = Mathf.Max(130, bottom - top);
             float gap = _portrait ? (!_demo && _round.Explore ? 30 : 22) : _width >= 1150 ? 48 : 26;
             float nullRoom = _round.Explore ? 66 : 55;
@@ -237,17 +237,25 @@ namespace AlgoVenture.Features.Learning
                     : _nodes[next].Position + (_portrait ? new Vector2(_nodeWidth / 2, 0) : new Vector2(0, _nodeHeight * .46f));
                 if (DemoBypassesSecond && i == 0)
                 {
+                    // Leave the next port along its outward axis and reserve a straight leg for the arrowhead.
+                    var skipped = _nodes[1];
+                    float sourceEdge = _portrait ? _nodes[0].Position.y + _nodeHeight : _nodes[0].Position.x + _nodeWidth;
+                    float gap = (_portrait ? skipped.Position.y : skipped.Position.x) - sourceEdge;
+                    float turn = sourceEdge + gap / 2;
+                    float headRun = 40 * _wires.CableScale;
+                    float clearRun = gap - 8 * _wires.CableScale;
+                    float approach = Mathf.Lerp(headRun, Mathf.Min(headRun, clearRun), skipped.Visibility.alpha);
                     if (_portrait)
                     {
                         float lane = _nodes[0].Position.x + _nodeWidth + 26;
-                        _wires.Add(true, from, new Vector2(lane, from.y), new Vector2(lane, end.y - 12),
-                            new Vector2(end.x, end.y - 12), end);
+                        _wires.Add(true, from, new Vector2(from.x, turn), new Vector2(lane, turn),
+                            new Vector2(lane, end.y - approach), new Vector2(end.x, end.y - approach), end);
                     }
                     else
                     {
                         float lane = _nodes[0].Position.y - 20;
-                        _wires.Add(true, from, new Vector2(from.x, lane), new Vector2(end.x - 12, lane),
-                            new Vector2(end.x - 12, end.y), end);
+                        _wires.Add(true, from, new Vector2(turn, from.y), new Vector2(turn, lane),
+                            new Vector2(end.x - approach, lane), new Vector2(end.x - approach, end.y), end);
                     }
                 }
                 else if (scattered && _demo && final)

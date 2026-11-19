@@ -74,9 +74,9 @@ namespace AlgoVenture.Features.Learning
             _width = _ui.Stage.rect.width;
             _height = _ui.Stage.rect.height;
             bool narrow = _width <= 650, shortScreen = _height <= 500;
-            bool touch = UnityEngine.Device.Application.isMobilePlatform;
             _result.Layout();
             float header;
+            float captionBottom = 0;
             for (int i = 0; i < _levels.Length; i++)
             {
                 _levels[i].gameObject.SetActive(!demo);
@@ -85,40 +85,18 @@ namespace AlgoVenture.Features.Learning
             }
             _clock.gameObject.SetActive(!demo);
             _footer.gameObject.SetActive(demo);
-            _notice.enableAutoSizing = demo;
             if (demo)
             {
                 header = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 float captionWidth = Mathf.Min(900, _width - 28);
-                Box(_notice.rectTransform, (_width - captionWidth) / 2, header + 5, captionWidth, shortScreen ? 40 : narrow ? 62 : 56);
-                _notice.fontSize = narrow || shortScreen ? 14 : 18;
-                if (_notice.enableAutoSizing)
-                {
-                    _notice.fontSizeMin = 12;
-                    _notice.fontSizeMax = _notice.fontSize;
-                }
-                if (touch) _ui.LayoutTouchDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
-                else _ui.LayoutWebDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
-                if (!touch && ((_lesson.IsTraversal && ShortLandscape) || (_lesson.IsDijkstra && _height <= 410 && _width >= 440)))
-                    LayoutCompactDemoControls();
+                captionBottom = _ui.LayoutLessonCopy(_notice, (_width - captionWidth) / 2, header + 5, captionWidth,
+                    shortScreen ? 40 : narrow ? 62 : 56);
+                _ui.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
             }
             else
                 header = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
                     _levels, _clock, _notice, touchControls: true).InstructionBottom;
-            LayoutBoard(demo, narrow, shortScreen, header);
-        }
-
-        private void LayoutCompactDemoControls()
-        {
-            float width = Mathf.Min(680, _width - 24);
-            float playback = width - 184;
-            Box(_footer, (_width - width) / 2, _height - 76, width, 76);
-            LayoutDemoSummary(_stats, _complexity, width, true, 20);
-            Box(RectOf(_previous), 0, 23, 42, 44);
-            Box(RectOf(_play), 49, 23, playback - 98, 44);
-            Box(RectOf(_next), playback - 42, 23, 42, 44);
-            Box(_position.rectTransform, playback + 12, 27, 48, 36);
-            LayoutDemoSpeed(_track, _speed, width, playback + 62, 24, 42, trackHeight: 10);
+            LayoutBoard(demo, narrow, shortScreen, header, captionBottom);
         }
 
         internal void Demo(int step, int count, int operations, bool playing, bool finished, string speed)

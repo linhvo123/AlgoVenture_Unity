@@ -180,7 +180,6 @@ namespace AlgoVenture.Features.Learning
                 width = available.x / scale;
             }
             float height = available.y / scale;
-            bool showLabels = demo || round.Algorithm == MatrixAlgorithm.RowTraversal;
             bool compactDemo = demo && !portrait && height < 620;
             bool compactPortraitDemo = demo && portrait && height < 700;
             float narrationHeight = portrait ? 76 : compactDemo ? 52 : 58;
@@ -188,7 +187,6 @@ namespace AlgoVenture.Features.Learning
             _ui.Stage.localScale = Vector3.one * scale;
             _result.Layout();
             foreach (var mark in _marks) mark.gameObject.SetActive(!demo);
-            _prompt.gameObject.SetActive(showLabels);
             _clock.gameObject.SetActive(!demo);
             _demoControls.gameObject.SetActive(demo);
             _title.enableAutoSizing = _clock.enableAutoSizing = mobile;
@@ -207,33 +205,15 @@ namespace AlgoVenture.Features.Learning
             {
                 header = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 demoHeader = header;
-                _prompt.fontSize = compactDemo && round.Algorithm != MatrixAlgorithm.RowTraversal
-                    ? 15 : NarrationSize(portrait, height);
                 _prompt.fontWeight = FontWeight.Regular;
-                Box(_prompt.rectTransform, 16, header + 5, width - 32, narrationHeight);
-                header += narrationHeight + 5;
-                _ui.LayoutDemoFooter(_demoControls, portrait, _demoPosition, _track, _previous, _play, _next, _speed);
+                header = _ui.LayoutLessonCopy(_prompt, 16, header + 5, width - 32, narrationHeight);
+                _ui.LayoutDemoFooter(_demoControls, null, null, _demoPosition, _track, _previous, _play, _next, _speed);
                 if (compactDemo && !mobile)
-                {
-                    Box(_prompt.rectTransform, 16, demoHeader + 4, width * .42f - 32, 96);
-                    LayoutCompactDemoFooter(width, height);
-                }
-                else if (compactPortraitDemo && !mobile) LayoutCompactPortraitFooter(width, height);
-                // Previous remains usable after the last frame; the main action becomes Challenge.
-                RectOf(_challenge).anchorMin = RectOf(_play).anchorMin;
-                RectOf(_challenge).anchorMax = RectOf(_play).anchorMax;
-                RectOf(_challenge).pivot = RectOf(_play).pivot;
-                RectOf(_challenge).anchoredPosition = RectOf(_play).anchoredPosition;
-                RectOf(_challenge).sizeDelta = RectOf(_play).sizeDelta;
-                Label(_challenge).fontSize = portrait ? 20 : 21;
-                if (mobile)
-                {
-                    Label(_challenge).enableAutoSizing = true;
-                    Label(_challenge).fontSizeMin = 12;
-                    Label(_challenge).fontSizeMax = 16;
-                    Label(_challenge).textWrappingMode = TextWrappingModes.NoWrap;
-                }
-                CenterButtonContent(_challenge, _challenge.transform.Find("Icon").GetComponent<Image>(), 22);
+                    _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width * .42f - 32, 96);
+
+                CopyRect(RectOf(_play), RectOf(_challenge));
+                FitDemoLabel(Label(_challenge), 16, 12);
+                CenterButtonContent(_challenge, _challenge.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
             }
             else
             {
@@ -241,8 +221,7 @@ namespace AlgoVenture.Features.Learning
                     _marks, _clock, _prompt, touchControls: true);
                 if (mobile && height < 440)
                     _clock.rectTransform.sizeDelta = new Vector2(Mathf.Min(220, width / 2 - 8), _clock.rectTransform.rect.height);
-                var metricRect = _clock.rectTransform;
-                header = showLabels ? bounds.InstructionBottom : -metricRect.anchoredPosition.y + metricRect.rect.height;
+                header = bounds.InstructionBottom;
             }
 
             bool extended = round.Algorithm != MatrixAlgorithm.RowTraversal;
@@ -262,26 +241,8 @@ namespace AlgoVenture.Features.Learning
                 // Advanced lessons keep the same header and footer, with a scrollable board only
                 // when a short portrait viewport cannot contain two legible transpose grids.
                 if (compactDemo)
-                    Box(_prompt.rectTransform, 16, demoHeader + 4, width - 32, narrationHeight);
-                bool shortDemo = demo && !portrait && height < 520;
-                float bottom = height - (demo ? shortDemo ? 84 : 144 : 26);
-                if (demo)
-                {
-                    if (!mobile) LayoutCompactPortraitFooter(width, height);
-                    if (!portrait && !mobile)
-                    {
-                        float controlHeight = shortDemo ? 44 : 60;
-                        float progressTop = shortDemo ? 52 : 86;
-                        Box(_demoControls, (width - 600) / 2, height - (shortDemo ? 80 : 132), 600, shortDemo ? 80 : 124);
-                        Box(RectOf(_previous), 0, shortDemo ? 0 : 8, 60, controlHeight);
-                        Box(RectOf(_play), 76, shortDemo ? 0 : 6, 448, controlHeight + 4);
-                        Box(RectOf(_next), 540, shortDemo ? 0 : 8, 60, controlHeight);
-                        Box(_demoPosition.rectTransform, 0, progressTop, 58, 26);
-                        LayoutDemoSpeed(_track, _speed, 600, 66, progressTop - 4, shortDemo ? 30 : 48);
-                    }
-                    CopyRect(RectOf(_play), RectOf(_challenge));
-                    if (mobile) bottom = -_demoControls.anchoredPosition.y - 8;
-                }
+                    _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width - 32, narrationHeight);
+                float bottom = demo ? -_demoControls.anchoredPosition.y - 8 : height - 26;
                 LayoutAlgorithm(round, width, header + 8, Mathf.Max(130, bottom - header - 8), portrait, demo);
                 SizeNumber(_ghostValue);
                 return;
@@ -293,13 +254,11 @@ namespace AlgoVenture.Features.Learning
             float gap = portrait ? 12 : height < 500 ? 14 : 24;
             float axisSpace = demo && !compactPortraitDemo ? 54 : 34;
             float topBound = header + axisSpace + 14;
-            float bottomBound = height - (demo ? DemoFooterInset + 12 : 32);
-            if (compactDemo) { topBound = demoHeader + 42; bottomBound = height - 28; }
-            if (compactPortraitDemo) bottomBound = height - 144;
+            float bottomBound = demo ? -_demoControls.anchoredPosition.y - 12 : height - 32;
+            if (compactDemo) topBound = demoHeader + 42;
             if (mobile && demo)
             {
                 topBound = Mathf.Max(topBound, header + 20);
-                bottomBound = Mathf.Min(bottomBound, -_demoControls.anchoredPosition.y - 12);
             }
             float trayGap = portrait ? 32 : 40;
             float captionHeight = portrait ? 24 : 30;
@@ -308,11 +267,12 @@ namespace AlgoVenture.Features.Learning
             int visualRows = placing && !beside ? rows + 1 : rows;
             float extraHeight = (rows - 1) * gap + (placing && !beside ? trayGap + captionHeight : 0);
             float widthLimit = beside ? (width - 170 - 4 * gap) / 6 : (width - (portrait ? 56 : 100) - 2 * gap) / 3;
+            float promptBottom = -_prompt.rectTransform.anchoredPosition.y + _prompt.rectTransform.rect.height;
             if (compactDemo) widthLimit = (width * (placing ? .42f : .54f) - 48 - 2 * gap) / 3;
             _cellSize = Mathf.Min(portrait ? 104 : 160, widthLimit,
                 (availableHeight - extraHeight) / (visualRows * TileAspect));
             if (compactDemo && placing)
-                _cellSize = Mathf.Min(_cellSize, (height - 150 - demoHeader - 70 - captionHeight) / TileAspect);
+                _cellSize = Mathf.Min(_cellSize, (bottomBound - promptBottom - 12 - captionHeight) / TileAspect);
             _cellSize = Mathf.Max(portrait ? 44 : 36, _cellSize);
             float tileHeight = _cellSize * TileAspect;
             float gridWidth = 3 * _cellSize + 2 * gap;
@@ -333,7 +293,7 @@ namespace AlgoVenture.Features.Learning
             {
                 left = width * .72f - gridWidth / 2;
                 deckLeft = (width * .42f - gridWidth) / 2;
-                deckTop = demoHeader + 70;
+                deckTop = promptBottom + 6;
             }
             _indexSize = portrait ? 18 : height < 500 ? 16 : 22;
             _rowTitle.gameObject.SetActive(demo && !compactDemo && !compactPortraitDemo);
@@ -472,30 +432,6 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void LayoutCompactDemoFooter(float width, float height)
-        {
-            float controls = Mathf.Min(340, width * .42f - 36);
-            Box(_demoControls, (width * .42f - controls) / 2, height - 150, controls, 140);
-            Box(RectOf(_previous), 0, 20, 52, 52);
-            Box(RectOf(_play), 60, 18, controls - 120, 56);
-            Box(RectOf(_next), controls - 52, 20, 52, 52);
-            Label(_play).fontSize = 18;
-            Box(_demoPosition.rectTransform, 0, 94, 50, 30);
-            LayoutDemoSpeed(_track, _speed, controls, 52, 86, 46);
-        }
-
-        private void LayoutCompactPortraitFooter(float width, float height)
-        {
-            float controls = width - 32;
-            Box(_demoControls, 16, height - 132, controls, 124);
-            Box(RectOf(_previous), 0, 8, 52, 52);
-            Box(RectOf(_play), 60, 6, controls - 120, 56);
-            Box(RectOf(_next), controls - 52, 8, 52, 52);
-            Label(_play).fontSize = 18;
-            Box(_demoPosition.rectTransform, 0, 82, 50, 30);
-            LayoutDemoSpeed(_track, _speed, controls, 54, 76, 48);
-        }
-
         private void SizeNumber(TextMeshProUGUI label)
         {
             label.fontSize = Mathf.Clamp(_cellSize * .43f, 20, 64);
@@ -511,11 +447,18 @@ namespace AlgoVenture.Features.Learning
             bool celebrate = round.PhaseComplete;
             for (int i = 0; i < 3; i++)
                 _marks[i].sprite = _ui.Sprite(i < round.Stage || round.PhaseComplete && i == round.Stage ? "fill" : "level");
-            _prompt.text = demo ? frame.Caption : !rowTraversal || round.PhaseComplete ? "" : round.Phase switch
+            _prompt.text = demo ? frame.Caption : round.PhaseComplete ? "" : round.Algorithm switch
             {
-                MatrixPhase.Locate => "Chọn ô <b>" + round.Address(round.ExpectedCell) + "</b>.",
-                MatrixPhase.Place => "Kéo số vào đúng ô.",
-                _ => "Duyệt từng hàng →"
+                MatrixAlgorithm.Transpose => "Đổi hàng thành cột. Kéo từng số vào vị trí mới.",
+                MatrixAlgorithm.Spiral => "Duyệt theo đường xoắn ốc, từ vòng ngoài vào trong.",
+                MatrixAlgorithm.BreadthFirst => "Từ ô bắt đầu, duyệt các ô kề theo từng lớp.",
+                MatrixAlgorithm.DepthFirst => "Từ ô bắt đầu, đi sâu từng nhánh rồi quay lại.",
+                _ => round.Phase switch
+                {
+                    MatrixPhase.Locate => "Chọn ô <b>" + round.Address(round.ExpectedCell) + "</b>.",
+                    MatrixPhase.Place => "Kéo số vào đúng ô.",
+                    _ => "Duyệt từng hàng →"
+                }
             };
             int axisCell = hover >= 0 ? hover : landingCell >= 0 ? landingCell : demo && animating ? recent : -1;
             int source = selected;
@@ -616,7 +559,7 @@ namespace AlgoVenture.Features.Learning
             Label(_speed).text = speed;
             RenderDemoProgress(_track, _fill, cursor / (float)Mathf.Max(1, demoSteps));
             _ui.WebDemoPlay(_play, playing ? "Dừng" : cursor == 0 ? "Bắt đầu" : "Chạy", playing, false);
-            CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), 22);
+            CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
         }
 
         internal void SetRemainingTime(float remaining)

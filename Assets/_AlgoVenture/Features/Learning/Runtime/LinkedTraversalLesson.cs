@@ -11,7 +11,7 @@ namespace AlgoVenture.Features.Learning
     {
         private GameplayTelemetry _telemetry;
         private const float FlipDuration = .32f, RevealTime = .12f, HideWrongAt = .9f, FinishDelay = .38f;
-        private const float WaveGap = .15f, WavePulse = .52f, DemoInterval = .9f;
+        private const float WaveGap = .15f, WavePulse = .52f;
         private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
@@ -26,7 +26,7 @@ namespace AlgoVenture.Features.Learning
         private Guid _attempt;
         private bool _demo, _playing, _demoMotionPaused, _focused = true, _appPaused, _timedOut, _queued;
         private int _step, _speed, _clockSeconds, _turning, _wrong, _waveTone;
-        private float _elapsed, _frameTime, _autoTime, _turnTime, _pulseTime, _waveTime;
+        private float _elapsed, _frameTime, _turnTime, _pulseTime, _waveTime;
         private float _cursorFrom;
         private AudioSource _audio;
         private AudioClip _visit, _retry, _wave, _finish, _reset;
@@ -43,6 +43,13 @@ namespace AlgoVenture.Features.Learning
             : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
         private float WaveDuration => _round.Endpoint * WaveGap + WavePulse;
         private (TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note) Frame => _frames[_step];
+        private float DemoSeconds => Frame.Phase switch
+        {
+            TraversalPhase.Intro or TraversalPhase.SkipPreview or TraversalPhase.Null or TraversalPhase.Found => 4,
+            TraversalPhase.Reveal or TraversalPhase.Compare or TraversalPhase.Next when Frame.Cursor == 0 => 3.5f,
+            TraversalPhase.Compare or TraversalPhase.Next => 2,
+            _ => 1.5f
+        };
 
         internal static string TitleFor(string lessonId) => lessonId == LinkedTraversal.SearchLessonId
             ? "Linked List Search" : "Linked List Traversal";
@@ -91,7 +98,7 @@ namespace AlgoVenture.Features.Learning
             _playing = _demoMotionPaused = _timedOut = _queued = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;
-            _elapsed = _frameTime = _autoTime = _turnTime = _pulseTime = _waveTime = _cursorFrom = 0;
+            _elapsed = _frameTime = _turnTime = _pulseTime = _waveTime = _cursorFrom = 0;
             _introTime = IsSearch && !demo ? 0 : IntroDuration;
             _result.Hide();
             _result.Sync = "";
@@ -119,7 +126,7 @@ namespace AlgoVenture.Features.Learning
             if (_demo)
             {
                 _frameTime += dt * Speeds[_speed];
-                if (_playing && (_autoTime += dt * Speeds[_speed]) >= DemoInterval) Step(1, true);
+                if (_playing && _frameTime >= DemoSeconds) Step(1, true);
                 if (DemoDone) AdvanceWave(dt);
                 RenderBoard();
                 return;
@@ -196,9 +203,9 @@ namespace AlgoVenture.Features.Learning
         {
             _playing = auto;
             _demoMotionPaused = false;
-            _cursorFrom = IsSearch ? Mathf.Max(0, Frame.Cursor) : DemoCursor;
+            _cursorFrom = DemoCursor;
             _step = Mathf.Clamp(_step + direction, 0, _frames.Count - 1);
-            _frameTime = _autoTime = _pulseTime = _waveTime = 0;
+            _frameTime = _pulseTime = _waveTime = 0;
             _waveTone = 0;
             if (DemoDone) _playing = false;
             Sound(_step == 0 ? _reset : _visit);

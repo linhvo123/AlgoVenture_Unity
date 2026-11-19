@@ -201,12 +201,10 @@ namespace AlgoVenture.Features.Learning
             _view.Stage.localScale = Vector3.one * scale;
             float margin = _compact ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
-            _narration.fontSize = NarrationSize(_compact, _height);
-            Box(_narration.rectTransform, margin, header + 17, _width - 2 * margin, 48);
+            float narrationBottom = _view.LayoutLessonCopy(_narration, margin, header + 17, _width - 2 * margin, 48);
             _clock.fontSize = _compact ? 13 : 16;
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
-            _instruction.fontSize = InstructionSize(_compact);
-            Box(_instruction.rectTransform, margin, header + 62, _width - 2 * margin, 42);
+            float instructionBottom = _view.LayoutLessonCopy(_instruction, margin, header + 62, _width - 2 * margin, 42);
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
@@ -214,13 +212,12 @@ namespace AlgoVenture.Features.Learning
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
             _challengeLayer.gameObject.SetActive(!_demo);
-            _boardTop = header + (_demo ? 78 : 111);
-            _boardBottom = _height - (_demo ? DemoFooterInset + 15 : 58);
+            _boardTop = _demo ? narrationBottom + 13 : instructionBottom + 7;
+            _boardBottom = _height - 58;
             if (_demo)
             {
-                _view.LayoutDemoFooter(_footer, _compact, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
-                if (UnityEngine.Device.Application.isMobilePlatform)
-                    _boardBottom = Mathf.Min(_boardBottom, -_footer.anchoredPosition.y - 12);
+                _view.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
+                _boardBottom = -_footer.anchoredPosition.y - 15;
             }
             RenderLevels();
             _clockSeconds = -1;
@@ -612,7 +609,7 @@ namespace AlgoVenture.Features.Learning
             _play.interactable = !Done || (_celebrated && _wave < 0);
             Label(_play).text = Done ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            CenterButtonContent(_play, _playIcon, 23);
+            CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(Done ? "icon-replay" : "icon-next");
         }
 

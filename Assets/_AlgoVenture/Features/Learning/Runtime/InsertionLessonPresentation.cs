@@ -162,12 +162,10 @@ namespace AlgoVenture.Features.Learning
             float margin = compact ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
             float narrationHeight = compact ? 58 : 48;
-            _narration.fontSize = NarrationSize(compact, _height);
-            Box(_narration.rectTransform, margin, header + 18, _width - 2 * margin, narrationHeight);
+            float narrationBottom = _view.LayoutLessonCopy(_narration, margin, header + 18, _width - 2 * margin, narrationHeight);
             _clock.fontSize = compact ? 13 : 16;
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
-            _instruction.fontSize = InstructionSize(compact);
-            Box(_instruction.rectTransform, margin, header + 62, _width - 2 * margin, 24);
+            float instructionBottom = _view.LayoutLessonCopy(_instruction, margin, header + 62, _width - 2 * margin, 24);
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + 52 * i, header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
@@ -178,7 +176,7 @@ namespace AlgoVenture.Features.Learning
             _lastSecond = -1;
             RenderClock();
             if (_demo)
-                _view.LayoutDemoFooter(_footer, compact, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
+                _view.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
 
             float gap = compact ? 6 : 18;
             _tile = Mathf.Min(_demo ? 156 : 142, (_width - 2 * margin - (_state.Items.Count - 1) * gap) / _state.Items.Count);
@@ -187,9 +185,8 @@ namespace AlgoVenture.Features.Learning
             _row = _tileHeight + (compact ? 76 : 104);
             _boardWidth = _state.Items.Count * _pitch - gap;
             float boardHeight = _row + _tileHeight;
-            float ceiling = header + (_demo ? 18 + narrationHeight + (compact ? 24 : 9) : 108);
-            float floor = _height - (_demo ? DemoFooterInset + 15 : 110);
-            if (_demo && DeviceApplication.isMobilePlatform) floor = Mathf.Min(floor, -_footer.anchoredPosition.y - 12);
+            float ceiling = _demo ? narrationBottom + (compact ? 24 : 9) : instructionBottom + 22;
+            float floor = _demo ? -_footer.anchoredPosition.y - 15 : _height - 110;
             float boardScale = Mathf.Min(1, (floor - ceiling) / boardHeight);
             float boardTop = ceiling + (floor - ceiling - boardHeight * boardScale) / 2;
             Box(_board, (_width - _boardWidth * boardScale) / 2, boardTop, _boardWidth, boardHeight);
@@ -417,7 +414,7 @@ namespace AlgoVenture.Features.Learning
             _play.interactable = _next.interactable = !DemoDone || (Centered && _wave < 0);
             Label(_play).text = DemoDone ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            CenterButtonContent(_play, _playIcon, 23);
+            CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
         }
 

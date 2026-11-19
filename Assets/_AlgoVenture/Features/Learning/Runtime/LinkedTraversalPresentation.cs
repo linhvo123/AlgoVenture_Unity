@@ -32,6 +32,8 @@ namespace AlgoVenture.Features.Learning
         private Sprite _levelOn, _levelOff, _nullIdle, _nullLit;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _head, _tail, _nullLabel;
+        private TextMeshProUGUI _demoTarget;
+        private float _demoTargetTop;
         private Canvas _canvas;
         private Vector2 _size;
         private float _canvasScale, _width, _height;
@@ -70,6 +72,7 @@ namespace AlgoVenture.Features.Learning
             _clock = Text(stage, "Đồng hồ", "", 15);
             _caption = Text(stage, "Hướng dẫn", "", 19);
             _caption.fontWeight = FontWeight.SemiBold;
+            if (IsSearch) _demoTarget = Text(stage, "Số cần tìm", "", 17, true);
 
             _board = Rect(stage, "Danh sách");
             if (IsSearch)
@@ -178,35 +181,33 @@ namespace AlgoVenture.Features.Learning
             _ui.Stage.localScale = Vector3.one * scale;
 
             float margin = _portrait ? 12 : 24;
-            if (!touch || _demo) _ui.LayoutLessonHeader(_title, _back, _replay, _gear);
+            float header = !touch || _demo ? _ui.LayoutLessonHeader(_title, _back, _replay, _gear) : 0;
             float levelTop = _portrait ? 73 : 81;
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             _clock.fontSize = _portrait ? 13 : 15;
             Box(_clock.rectTransform, 0, levelTop + 14, _width, 28);
-            _caption.fontSize = _portrait ? (IsSearch && !_demo ? 14 : 16) : 19;
-            float captionTop = _demo ? (_portrait ? 68 : 76) : 109;
-            Box(_caption.rectTransform, 12, captionTop, _width - 24, _demo && _portrait ? 70 : _demo ? 56 : 42);
+            float captionTop = _demo ? Mathf.Max(header + 4, _portrait ? 68 : 76) : levelTop + 42;
+            float captionBottom = _ui.LayoutLessonCopy(_caption, 12, captionTop, _width - 24, _demo && _portrait ? 70 : _demo ? 56 : 42);
 
-            float footerHeight = _portrait ? 150 : 163;
             float touchHeader = 0;
-            if (touch)
-            {
-                if (_demo)
-                {
-                    _ui.LayoutTouchDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
-                }
-                else touchHeader = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
-            }
-            else LayoutFooter(footerHeight);
+            if (_demo)
+                _ui.LayoutDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
+            else if (touch)
+                touchHeader = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
+
             int count = _round.Values.Count;
             float boardWidth = _portrait ? 360 : 240 + count * 210;
             float boardHeight = _portrait ? 174 + count * 154 : 330;
-            float boardTop = _demo ? (_portrait ? 148 : 140) : 132;
-            float boardBottom = _height - (_demo ? footerHeight + (_portrait ? 10 : 28) : _portrait ? 24 : 20);
+            float boardTop = Mathf.Max(captionBottom + 4, _demo ? (_portrait ? 148 : 140) : 132);
+            float boardBottom = _demo ? -_footer.anchoredPosition.y - 6 : _height - (_portrait ? 24 : 20);
             if (touch)
             {
-                boardTop = _demo ? captionTop + (_portrait ? 70 : 56) : touchHeader + 4;
-                if (_demo) boardBottom = -_footer.anchoredPosition.y - 6;
+                boardTop = _demo ? captionBottom + 4 : touchHeader + 4;
+            }
+            if (_demo && IsSearch)
+            {
+                _demoTargetTop = captionBottom;
+                boardTop = Mathf.Max(boardTop, _demoTargetTop + 30);
             }
             float boardScale = Mathf.Min(_portrait ? .555f : .975f, Mathf.Min((_width - 2 * margin - 16) / boardWidth,
                 (boardBottom - boardTop) / boardHeight));
@@ -216,26 +217,6 @@ namespace AlgoVenture.Features.Learning
             LayoutBoard();
             _result.Layout();
             Render();
-        }
-
-        private void LayoutFooter(float height)
-        {
-            float width = Mathf.Min(500, _width - 32);
-            Box(_footer, (_width - width) / 2, _height - height - 6, width, height);
-            _operations.fontSize = _complexity.fontSize = _portrait ? 11 : 14;
-            float summary = _portrait ? 6 : -10;
-            Box(_operations.rectTransform, 0, summary, width / 2, 24);
-            Box(_complexity.rectTransform, width / 2, summary, width / 2, 24);
-            const float arrow = 44;
-            float controls = _portrait ? 49 : 45;
-            Box(RectOf(_prev), 0, controls + 3, arrow, arrow);
-            Box(RectOf(_play), arrow + 8, controls, width - 2 * (arrow + 8), 48);
-            Box(RectOf(_next), width - arrow, controls + 3, arrow, arrow);
-            Label(_play).fontSize = 16;
-            const float timeline = 104;
-            _position.fontSize = _portrait ? 13 : 14;
-            Box(_position.rectTransform, 0, timeline + 2, 48, 34);
-            LayoutDemoSpeed(_track, _speedButton, width, 52, timeline, 42);
         }
 
         private void Render()
@@ -258,13 +239,15 @@ namespace AlgoVenture.Features.Learning
 
             if (_demo)
             {
-                _operations.text = $"Tổng số bước: <b>{Frame.Operations} bước</b>";
+                _operations.text = IsSearch
+                    ? $"Đã so sánh: <b>{Frame.Operations / 2} nút</b>"
+                    : $"Tổng số bước: <b>{Frame.Operations} bước</b>";
                 _position.text = $"{_step + 1} / {_frames.Count}";
                 _prev.interactable = _step > 0;
                 Label(_play).text = DemoDone ? "Tự mình thử" : _playing ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
                 var icon = _play.transform.Find("Icon").GetComponent<Image>();
                 icon.sprite = _ui.Sprite(_playing ? "icon-pause" : "icon-play");
-                CenterButtonContent(_play, icon, 18);
+                CenterButtonContent(_play, icon, DemoPlayIconSize);
                 _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
                 Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
                 RenderDemoProgress(_track, _fill, (float)_step / (_frames.Count - 1));

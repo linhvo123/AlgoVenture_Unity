@@ -174,7 +174,8 @@ namespace AlgoVenture.Core
             }
         }
 
-        public enum Gesture { PointHead, PointNode, GripNode, DragNode, DropNode, PointLink, GripLink, Detach, DragLink, DropLink, Complete }
+        public enum Gesture { PointHead, PointNode, GripNode, DragNode, DropNode, PointLink, GripLink, Detach, DragLink, DropLink, Complete, Explain }
+        public enum DemoCue { None, Roles, Incoming, Suffix, EarlyHead, EarlyDiscard }
 
         public readonly struct DemoFrame
         {
@@ -184,9 +185,11 @@ namespace AlgoVenture.Core
             public readonly Gesture Motion;
             public readonly string Note;
             public readonly float Seconds;
+            public readonly DemoCue Cue;
+            public readonly int? Successor;
 
             internal DemoFrame(LinkedInsertion state, int value, int source, int operations, int? target,
-                Gesture motion, string note, float seconds)
+                Gesture motion, string note, float seconds, DemoCue cue, int? successor)
             {
                 State = state;
                 Value = value;
@@ -195,7 +198,9 @@ namespace AlgoVenture.Core
                 Target = target;
                 Motion = motion;
                 Note = note;
-                Seconds = seconds / 1.5f;
+                Seconds = seconds;
+                Cue = cue;
+                Successor = successor;
             }
         }
 
@@ -204,7 +209,7 @@ namespace AlgoVenture.Core
             if (deletion)
             {
                 if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
-                return DeletionDemo();
+                return DeletionDemo(stage);
             }
             var round = new LinkedInsertion(stage);
             var frames = new List<DemoFrame>();
@@ -212,73 +217,101 @@ namespace AlgoVenture.Core
             foreach (int value in round.Supply)
             {
                 int successor = round.Head.Value;
+                bool first = operations == 0;
                 var shown = new LinkedInsertion(round);
-                void Show(Gesture motion, string note, float seconds = 2, int source = HeadSource, int? target = null) =>
-                    frames.Add(new DemoFrame(shown, value, source, operations, target, motion, note, seconds));
+                void Show(Gesture motion, string note, float seconds = 1.35f, int source = HeadSource,
+                    int? target = null, DemoCue cue = DemoCue.None) =>
+                    frames.Add(new DemoFrame(shown, value, source, operations, target, motion, note, seconds, cue, successor));
 
-                Show(Gesture.PointHead, $"Chèn {value} trước nút đầu {successor}. Nối next của nút mới trước, rồi cập nhật HEAD.");
                 string place = $"Đặt nút mới {value} trước {successor}. {successor} sẽ đứng ngay sau {value}.";
-                Show(Gesture.PointNode, place);
-                Show(Gesture.GripNode, place, 1.6f);
+                if (first)
+                {
+                    Show(Gesture.Explain, $"Chèn nút {value} trước nút đầu {successor}. HEAD đang giữ điểm bắt đầu của danh sách cũ.", 3.8f, cue: DemoCue.Roles);
+                    Show(Gesture.PointNode, place);
+                    Show(Gesture.GripNode, place, 1.1f);
+                }
                 Show(Gesture.DragNode, place, 2.4f);
                 round.Place(value, 0);
                 shown = new LinkedInsertion(round);
                 operations++;
                 string linkNext = $"Cho next của {value} trỏ tới {successor} để giữ phần danh sách cũ.";
-                Show(Gesture.DropNode, linkNext);
+                if (first)
+                {
+                    Show(Gesture.Explain, $"Có hai mũi tên cần cập nhật. Nối {value}.next tới {successor} trước, rồi mới đổi HEAD sang {value}.", 4.2f, cue: DemoCue.Roles);
+                    Show(Gesture.Explain, $"Nút {successor} dẫn tới toàn bộ danh sách cũ. Ta cần giữ đường đi từ nút này tới NULL.", 3.8f, cue: DemoCue.Suffix);
+                    Show(Gesture.Explain, $"Nếu đổi HEAD sang {value} quá sớm, {value}.next vẫn là NULL. Từ HEAD sẽ mất đường tới danh sách cũ.", 4.5f, cue: DemoCue.EarlyHead);
+                }
 
                 void MoveLink(int source, int target, string instruction, string result)
                 {
-                    Show(Gesture.GripLink, instruction, 1.6f, source);
-                    Show(Gesture.Detach, instruction, 1.7f, source);
+                    if (first)
+                    {
+                        Show(Gesture.GripLink, instruction, 1.1f, source);
+                        Show(Gesture.Detach, instruction, 1.15f, source);
+                    }
                     Show(Gesture.DragLink, instruction, 2.2f, source, target);
                     round.Connect(source, target);
                     shown = new LinkedInsertion(round);
                     operations++;
-                    Show(Gesture.DropLink, result, 2, source, target);
+                    if (first) Show(Gesture.DropLink, result, 3, source, target, DemoCue.Suffix);
                 }
 
-                Show(Gesture.PointLink, linkNext, source: value);
+                if (first) Show(Gesture.PointLink, linkNext, source: value);
                 MoveLink(value, successor, linkNext, $"Từ {value} đã đi tiếp được tới {successor}. Bây giờ đổi HEAD.");
                 string linkHead = $"Cho HEAD trỏ tới {value} để nút mới đứng đầu danh sách.";
-                Show(Gesture.PointHead, linkHead);
+                if (first) Show(Gesture.PointHead, linkHead);
                 MoveLink(HeadSource, value, linkHead, $"HEAD đã trỏ tới {value}. Nút đầu cũ {successor} đứng ngay sau.");
                 Show(Gesture.Complete, $"Kiểm tra từ HEAD. Thứ tự mới là {string.Join(" → ", round.Slots)} → NULL.", 2.6f);
             }
             return frames.AsReadOnly();
         }
 
-        private static IReadOnlyList<DemoFrame> DeletionDemo()
+        private static IReadOnlyList<DemoFrame> DeletionDemo(int stage)
         {
-            var round = new LinkedInsertion(1, deletion: true);
             var frames = new List<DemoFrame>();
-            int value = round.Head.Value;
-            int successor = round.DeletionBypassTarget(HeadSource).Value;
             int operations = 0;
-            var shown = new LinkedInsertion(round);
-            void Show(Gesture motion, string note, float seconds = 2, int? target = null) =>
-                frames.Add(new DemoFrame(shown, value, HeadSource, operations, target, motion, note, seconds));
+            void Example(LinkedInsertion round, int value)
+            {
+                int source = round.DeletionPredecessor(value).Value;
+                int successor = round.DeletionBypassTarget(source).Value;
+                bool atHead = source == HeadSource;
+                var shown = new LinkedInsertion(round);
+                void Show(Gesture motion, string note, float seconds, DemoCue cue = DemoCue.None, int? target = null) =>
+                    frames.Add(new DemoFrame(shown, value, source, operations, target, motion, note, seconds, cue, successor));
 
-            Show(Gesture.PointLink, $"Xóa nút đầu {value}. Trước hết, cho HEAD trỏ tới nút kế tiếp {successor}.");
-            operations++;
-            Show(Gesture.PointNode, $"HEAD đang trỏ tới {value}. Nút liền sau nó là {successor}.");
-            string bypass = $"Đổi HEAD từ {value} sang {successor} để giữ phần danh sách phía sau.";
-            Show(Gesture.GripLink, bypass, 1.6f);
-            Show(Gesture.Detach, bypass, 1.7f);
-            Show(Gesture.DragLink, bypass, 2.2f, successor);
-            round.Connect(HeadSource, successor);
-            shown = new LinkedInsertion(round);
-            operations++;
-            Show(Gesture.DropLink, $"HEAD đã trỏ tới {successor}. Có thể bỏ nút {value}.", target: successor);
-            string remove = $"Bỏ nút {value}. Danh sách đã bắt đầu từ {successor}.";
-            Show(Gesture.PointNode, remove);
-            Show(Gesture.GripNode, remove, 1.6f);
-            Show(Gesture.DragNode, remove, 2.4f);
-            round.Discard(value);
-            shown = new LinkedInsertion(round);
-            operations++;
-            Show(Gesture.DropNode, $"Đã xóa {value}. Các nút còn lại vẫn nối liền.");
-            Show(Gesture.Complete, $"Kiểm tra từ HEAD. Danh sách còn {string.Join(" → ", round.Slots)} → NULL.", 2.6f);
+                Show(Gesture.Explain, atHead
+                    ? $"Xóa nút đầu {value}. Hãy tìm mũi tên đi vào nút này và nút kế tiếp {successor}."
+                    : $"Ví dụ mới. Xóa nút giữa {value}, nằm sau nút {source} và trước nút {successor}.", 4, DemoCue.Roles);
+                Show(Gesture.Explain, atHead
+                    ? $"HEAD là liên kết đi vào nút đầu {value}. Ta sẽ chuyển mũi tên này."
+                    : $"Mũi tên đi vào nút {value} là {source}.next. HEAD vẫn giữ nút đầu.", 3.8f, DemoCue.Incoming);
+                Show(Gesture.Explain, $"Nút {successor} dẫn tới phần danh sách cần giữ. Hãy nối vòng qua nút {value} tới nút này.", 3.8f, DemoCue.Suffix);
+                Show(Gesture.Explain, atHead
+                    ? $"Nếu bỏ nút {value} ngay, HEAD vẫn trỏ vào chỗ cũ và mất đường tới phần còn lại."
+                    : $"Nếu bỏ nút {value} ngay, {source}.next vẫn trỏ vào chỗ cũ và mất đường tới phần phía sau.", 4.5f, DemoCue.EarlyDiscard);
+
+                string bypass = atHead
+                    ? $"Đổi HEAD từ {value} sang {successor} để giữ phần danh sách phía sau."
+                    : $"Đổi {source}.next sang {successor} để nối vòng qua nút {value}.";
+                Show(Gesture.GripLink, bypass, 1.1f);
+                Show(Gesture.Detach, bypass, 1.15f);
+                Show(Gesture.DragLink, bypass, 2.2f, target: successor);
+                round.Connect(source, successor);
+                shown = new LinkedInsertion(round);
+                operations++;
+                Show(Gesture.DropLink, $"Đã có đường đi tới nút {successor}. Có thể bỏ nút {value}.", 3, DemoCue.Suffix, successor);
+                string remove = $"Không còn mũi tên nào trỏ vào nút {value}. Bây giờ có thể bỏ nút này.";
+                Show(Gesture.GripNode, remove, 1.6f, DemoCue.Roles);
+                Show(Gesture.DragNode, remove, 2.4f);
+                round.Discard(value);
+                shown = new LinkedInsertion(round);
+                operations++;
+                Show(Gesture.DropNode, $"Đã xóa {value}. Các nút còn lại vẫn nối liền.", 1.5f);
+                Show(Gesture.Complete, $"Kiểm tra từ HEAD. Danh sách còn {string.Join(" → ", round.Slots)} → NULL.", 2.6f);
+            }
+
+            Example(new LinkedInsertion(1, deletion: true), Original[0]);
+            if (stage > 1) Example(new LinkedInsertion(stage, deletion: true), Original[stage - 1]);
             return frames.AsReadOnly();
         }
     }

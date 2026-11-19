@@ -14,15 +14,38 @@ namespace AlgoVenture.Features.Learning
         private bool _frontPreview;
         private bool LossPreview => _rejectedEdit.Lost != null && _lossTime < 2.7f;
         private bool LossRed => LossPreview && _lossTime >= 1.2f;
-        private int? DisplayHead => LossPreview && _lossSource == HeadSource ? _lossTarget : Shown.Head;
+        private int? DisplayHead => ActiveDemoCue == DemoCue.EarlyHead && PreviewFade > 0 ? Frame.Value
+            : LossPreview && _lossSource == HeadSource ? _lossTarget : Shown.Head;
+        private DemoCue ActiveDemoCue => _demo && !DemoDone ? Frame.Cue : DemoCue.None;
+        private float PreviewFade => ActiveDemoCue is DemoCue.EarlyHead or DemoCue.EarlyDiscard
+            ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.55f, 1.25f, _frameTime)) : 0;
+        private int SuffixStart => Frame.Successor is int successor ? Shown.IndexOf(successor) : -1;
+
+        private float DemoLift(float delay = 0)
+        {
+            float phase = Mathf.Max(0, _frameTime - delay) / 1.2f;
+            return 7 * (.5f - .5f * Mathf.Cos(phase * 2 * Mathf.PI));
+        }
+
+        private float NodeDemoLift(int value, int index) => ActiveDemoCue switch
+        {
+            DemoCue.Roles when value == Frame.Value => DemoLift(.15f),
+            DemoCue.Roles when value == Frame.Source => DemoLift(),
+            DemoCue.Roles when value == Frame.Successor => DemoLift(.3f),
+            DemoCue.Incoming when value == Frame.Source || value == Frame.Value => DemoLift(),
+            DemoCue.Suffix when !IsDeletion && Frame.Motion == Gesture.DropLink && value == Frame.Value => DemoLift(),
+            DemoCue.Suffix when SuffixStart >= 0 && index >= SuffixStart => DemoLift((index - SuffixStart) * .15f),
+            _ => 0
+        };
         private int MaxNodes => IsDeletion
             ? Shown.Slots.Count + ((_demo ? Frame.Motion is Gesture.DropNode or Gesture.Complete : _round.Finished) ? 1 : 0)
             : _demo ? Shown.Slots.Count + (Shown.IndexOf(Frame.Value) < 0 ? 1 : 0) : 4 + _round.Stage;
         private const float CardHeightRatio = 104f / 120;
         private bool SideSupply => _demo && (_portrait || _height <= 550);
         private float CardWidth => _portrait ? 144 : 160;
-        private float LandscapeBankTop => Mathf.Max(162, _height * .296f);
-        private const float PortraitBankTop = 150;
+        private float CaptionBottom => -_caption.rectTransform.anchoredPosition.y + _caption.rectTransform.rect.height;
+        private float LandscapeBankTop => Mathf.Max(CaptionBottom + 6, Mathf.Max(162, _height * .296f));
+        private float PortraitBankTop => Mathf.Max(CaptionBottom + 6, 150);
         private Vector2 OutputOffset => _portrait ? new Vector2(0, 40) : new Vector2(51, -2);
         private Vector2 InputOffset => _portrait ? new Vector2(0, -58) : new Vector2(-77, -2);
         private Vector2 HeadInputOffset => _portrait ? new Vector2(-42, -58) : new Vector2(-23, -64);
@@ -146,9 +169,9 @@ namespace AlgoVenture.Features.Learning
             bool supply = _available.Length > 0;
             float top = IsDeletion ? DeletionBoardTop
                 : _portrait ? (_demo ? 155 : supply ? 220 : 155) : _demo ? 145 : 138;
-            float bottom = IsDeletion ? BinBottom - BinSize - 16 : _height - (_demo ? 169 : 18);
-            if (UnityEngine.Device.Application.isMobilePlatform && _demo)
-                bottom = Mathf.Min(IsDeletion ? bottom : _height, -_footer.anchoredPosition.y - 6);
+            top = Mathf.Max(top, CaptionBottom + 4);
+            float bottom = IsDeletion ? BinBottom - BinSize - 16
+                : _demo ? -_footer.anchoredPosition.y - 6 : _height - 18;
             float reserve = supply && SideSupply && !_portrait ? 96 : 0;
             float fit = Mathf.Min(_portrait ? .61f : .975f, Mathf.Min((_width - (_portrait ? 12 : 64) - reserve) / _boardWidth,
                 (bottom - top) / _boardHeight));
@@ -213,6 +236,9 @@ namespace AlgoVenture.Features.Learning
                     draw = Vector2.Lerp(draw, RetainedPoint(j), LossCenter);
                 }
                 if (wave) draw.y -= Bounce(waveTime, index) * 14;
+                draw.y -= NodeDemoLift(value, index) / _boardScale;
+                if (ActiveDemoCue == DemoCue.EarlyHead && value != Frame.Value)
+                    draw += (_portrait ? Vector2.down : Vector2.right) * (PreviewFade * 14 / _boardScale);
                 _drawn.Add(value, draw);
             }
             Vector2 nil = SlotTarget(count, count);
@@ -225,6 +251,8 @@ namespace AlgoVenture.Features.Learning
                 ? _drawn[_rejectedEdit.Retained[0]] : _drawn[shown.Slots[0]];
             _headPoint = first - (_portrait ? new Vector2(0, 110) : new Vector2(155, 2));
             if (_frontPreview) _headPoint = Slot(0, count) - (_portrait ? new Vector2(0, 110) : new Vector2(280, 2));
+            if ((ActiveDemoCue is DemoCue.Roles or DemoCue.Incoming) && Frame.Source == HeadSource)
+                _headPoint.y -= DemoLift() / _boardScale;
 
             bool interact = CanEdit;
             if (!IsDeletion) LayoutGaps(count, interact);
@@ -241,11 +269,18 @@ namespace AlgoVenture.Features.Learning
                 if (!visible) continue;
                 node.Body.interactable = interact;
                 float alpha = HiddenForDeletionDrag(value) ? 0 : DraggingDeletionNode(value) ? .2f : Retained(value) ? 1 : LostAlpha;
+                int index = shown.IndexOf(value);
+                if (PreviewFade > 0 && SuffixStart >= 0 && index >= SuffixStart)
+                    alpha *= Mathf.Lerp(1, .35f, PreviewFade);
+                if (ActiveDemoCue == DemoCue.EarlyDiscard && value == Frame.Value && _frameTime >= .55f)
+                    alpha = 0;
                 node.Group.alpha = alpha;
                 node.Group.blocksRaycasts = alpha >= 1;
-                int index = shown.IndexOf(value);
-                int tone = LossRed && Retained(value) ? 2 : painted > index ? 1 : 0;
+                bool suffix = ActiveDemoCue == DemoCue.Suffix && SuffixStart >= 0 && index >= SuffixStart
+                    && _frameTime >= (index - SuffixStart) * .15f;
+                int tone = LossRed && Retained(value) ? 2 : painted > index || suffix ? 1 : 0;
                 PaintCard(node.Card, value, point, CardWidth, _portrait, tone);
+                ScaleDemoCard(node.Card, NodeDemoLift(value, index));
                 node.Card.Art.color = IsDeletion && _pick == Pick.Node && value == _selection
                     ? new Color32(255, 239, 187, 255) : Color.white;
                 bool sharesHead = IsDeletion && value == HeadSocketTarget;
@@ -267,7 +302,7 @@ namespace AlgoVenture.Features.Learning
             int tail = shown.Slots[count - 1];
             bool tailVisible = Destination(tail) == null;
             _tailLabel.gameObject.SetActive(tailVisible);
-            _tailLabel.color = new Color(0, 0, 0, Retained(tail) ? 1 : LostAlpha);
+            _tailLabel.color = new Color(0, 0, 0, PreviewFade > 0 ? Mathf.Lerp(1, .35f, PreviewFade) : Retained(tail) ? 1 : LostAlpha);
             Vector2 tailPoint = _drawn[tail];
             _tailLabel.alignment = _portrait ? TMPro.TextAlignmentOptions.MidlineRight : TMPro.TextAlignmentOptions.Center;
             Box(_tailLabel.rectTransform, _portrait ? tailPoint.x - 205 : tailPoint.x - 50,
@@ -304,7 +339,10 @@ namespace AlgoVenture.Features.Learning
                 card.Group.alpha = ghost ? 0 : 1;
                 card.Group.blocksRaycasts = !ghost;
                 var point = new Vector2(side ? 13 + width / 2 : row + width / 2 + i * (width + gap), y);
+                float lift = NodeDemoLift(value, -1);
+                point.y -= lift;
                 PaintCard(card, value, point, width, _portrait, 0);
+                ScaleDemoCard(card, lift);
                 var dot = (RectTransform)card.Root.Find("Chấm tím");
                 PlaceOutputDot(dot, width, _portrait);
                 _supplies[value].interactable = CanEdit;
@@ -336,6 +374,9 @@ namespace AlgoVenture.Features.Learning
             card.Value.fontSize = width * .34f;
             Box(card.Value.rectTransform, width * (vertical ? .16f : .01f), height * (vertical ? .07f : .13f), width * .70f, height * .56f);
         }
+
+        private static void ScaleDemoCard(Card card, float lift) =>
+            card.Art.rectTransform.localScale = Vector3.one * (1 + .03f * lift / 7);
 
         private static void PlaceOutputDot(RectTransform dot, float width, bool vertical)
         {
@@ -379,19 +420,37 @@ namespace AlgoVenture.Features.Learning
             int? moving = _dragging && _pick == Pick.Link ? _selection
                 : _demo && Frame.Motion is Gesture.Detach or Gesture.DragLink ? Frame.Source : null;
             _links.Clear();
-            _links.StrokeColor = LossRed ? Rose : LinkedConstructionWire.IdleCable;
+            _links.StrokeColor = LossRed || PreviewFade > 0 ? Rose : LinkedConstructionWire.IdleCable;
             if (moving != HeadSource && (DisplayHead.HasValue || LossPreview))
-                DrawHead(painted > 0);
+                DrawHead(painted > 0 || ActiveDemoCue == DemoCue.Incoming && Frame.Source == HeadSource);
             for (int i = 0; i < shown.Slots.Count; i++)
             {
                 int source = shown.Slots[i];
                 var target = Destination(source);
                 if (moving == source || HiddenForDeletionDrag(source) || LossPreview && _lossTime >= .45f &&
                     (!Retained(source) || target.HasValue && !Retained(target.Value))) continue;
-                DrawNext(source, i, target, painted > i + 1);
+                if (ActiveDemoCue == DemoCue.EarlyDiscard && _frameTime >= .55f && source == Frame.Value) continue;
+                bool highlight = ActiveDemoCue == DemoCue.Incoming && source == Frame.Source
+                    || ActiveDemoCue == DemoCue.Suffix && SuffixStart >= 0 && i >= SuffixStart
+                        && _frameTime >= (i - SuffixStart) * .15f;
+                highlight |= ActiveDemoCue == DemoCue.Suffix && Frame.Motion == Gesture.DropLink && Frame.Source == source;
+                DrawNext(source, i, target, painted > i + 1 || highlight);
+            }
+            if (!IsDeletion && ActiveDemoCue == DemoCue.Roles && shown.IndexOf(Frame.Value) >= 0)
+            {
+                if (_frameTime >= .35f) DrawDemoGuide(SourcePoint(Frame.Value), InputPoint(Frame.Successor, Frame.Value));
+                if (_frameTime >= 1.25f) DrawDemoGuide(_headPoint, InputPoint(Frame.Value, HeadSource));
             }
             _links.SetVerticesDirty();
             RenderTool(moving);
+        }
+
+        private void DrawDemoGuide(Vector2 start, Vector2 end)
+        {
+            float length = Vector2.Distance(start, end);
+            Vector2 axis = (end - start).normalized;
+            for (float offset = 5; offset < length - 8; offset += 22)
+                _links.Add(true, false, start + axis * offset, start + axis * Mathf.Min(length - 8, offset + 9));
         }
 
         private void DrawHead(bool green)
@@ -465,8 +524,9 @@ namespace AlgoVenture.Features.Learning
         {
             bool demoNode = _demo && Frame.Motion == Gesture.DragNode;
             bool dragNode = _dragging && _pick == Pick.Node;
-            _ghost.Root.gameObject.SetActive(demoNode || dragNode || DiscardAnimating);
-            _hand.gameObject.SetActive(_demo && Frame.Motion != Gesture.Complete);
+            bool previewDiscard = ActiveDemoCue == DemoCue.EarlyDiscard && _frameTime >= .55f && _frameTime < 1.25f;
+            _ghost.Root.gameObject.SetActive(demoNode || dragNode || DiscardAnimating || previewDiscard);
+            _hand.gameObject.SetActive(_demo && Frame.Motion is not (Gesture.Complete or Gesture.Explain));
             _heldWire.Clear();
             Vector2 hand = Vector2.zero;
             if (demoNode || dragNode)
@@ -495,7 +555,7 @@ namespace AlgoVenture.Features.Learning
                 hand = to;
                 DrawHeldWire(start, to);
             }
-            else if (_demo && Frame.Motion != Gesture.Complete)
+            else if (_hand.gameObject.activeSelf)
             {
                 hand = Frame.Motion switch
                 {
@@ -504,6 +564,12 @@ namespace AlgoVenture.Features.Learning
                     Gesture.DropLink => InputPoint(Frame.Target, Frame.Source),
                     _ => SourcePoint(Frame.Source)
                 };
+            }
+            if (previewDiscard)
+            {
+                var center = Vector2.Lerp(_drawn[Frame.Value], BinPoint, PreviewFade);
+                PaintCard(_ghost, Frame.Value, center, CardWidth * Mathf.Lerp(1, .28f, PreviewFade), _portrait, 2);
+                PlaceOutputDot((RectTransform)_ghost.Root.Find("Chấm tím"), _ghost.Root.rect.width, _portrait);
             }
             if (DiscardAnimating && !dragNode)
             {

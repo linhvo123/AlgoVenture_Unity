@@ -4,7 +4,7 @@ using static AlgoVenture.Core.BinaryTreeSlots;
 
 namespace AlgoVenture.Core
 {
-    public enum TreeDemoCue { Follow, Pick, Inspect, Record, Edit }
+    public enum TreeDemoCue { Follow, Pick, Inspect, Record, Edit, Explain, Frontier }
 
     public readonly struct TreeDemoStep
     {
@@ -15,11 +15,13 @@ namespace AlgoVenture.Core
         public int From { get; }
         public int To { get; }
         public string Card { get; }
+        public bool Teaching => Cue is TreeDemoCue.Explain or TreeDemoCue.Frontier;
         public bool Commits => Cue is TreeDemoCue.Record or TreeDemoCue.Edit ||
             Cue == TreeDemoCue.Inspect && Move.Kind == TreeMoveKind.Visit;
         public int Operations => Commits ? _operationCost : 0;
 
-        private TreeDemoStep(TreeDemoCue cue, TreeMove move, string caption, int from, int to, string card, int operationCost)
+        private TreeDemoStep(TreeDemoCue cue, TreeMove move, string caption, int from, int to, string card,
+            int operationCost)
         {
             Cue = cue;
             Move = move;
@@ -33,6 +35,8 @@ namespace AlgoVenture.Core
         public static IReadOnlyList<TreeDemoStep> Build(TreeLessonKind kind, TreeLessonRound sample)
         {
             var steps = new List<TreeDemoStep>();
+            int visits = 0;
+            bool explainedRoot = false, explainedSuccessor = false;
             while (!sample.Finished)
             {
                 TreeMove move = sample.Expected;
@@ -47,6 +51,46 @@ namespace AlgoVenture.Core
                     case TreeMoveKind.Visit:
                         int cursor = sample.Cursor;
                         int value = sample.Nodes[slot];
+                        if (kind is TreeLessonKind.Dfs or TreeLessonKind.Bfs)
+                        {
+                            bool dfs = kind == TreeLessonKind.Dfs;
+                            if (visits == 0)
+                                Add(TreeDemoCue.Frontier, dfs
+                                    ? "Preorder: thăm gốc trước. Stack giữ các nút chờ; vào sau thì ra trước."
+                                    : "Bắt đầu bằng nút gốc. Queue giữ các nút chờ; vào trước thì ra trước.",
+                                    to: slot);
+                            else if (visits == 1)
+                            {
+                                Add(TreeDemoCue.Frontier, dfs
+                                    ? "Đưa 60 vào Stack trước để giữ chỗ cho nhánh phải."
+                                    : "Đưa 20 vào cuối Queue trước vì đó là con trái.",
+                                    to: sample.VisitFrontier[0]);
+                                Add(TreeDemoCue.Frontier, dfs
+                                    ? "Đưa 20 vào sau. 20 nằm trên đỉnh Stack nên được lấy ra trước."
+                                    : "Đưa 60 vào cuối Queue. 20 vẫn ở đầu hàng nên được lấy ra trước.",
+                                    to: slot);
+                            }
+                            else if (!dfs && visits == 2)
+                            {
+                                Add(TreeDemoCue.Frontier, "Sau khi thăm 20, đưa con trái 10 vào cuối Queue. 60 vẫn đứng đầu.",
+                                    to: sample.VisitFrontier[1]);
+                                Add(TreeDemoCue.Frontier, "Đưa tiếp 30 vào cuối Queue. Lấy 60 ra trước khi xuống tầng dưới.",
+                                    to: slot);
+                            }
+                            else if (dfs && sample.VisitFrontier.Count == 1 && slot == Right(0))
+                                Add(TreeDemoCue.Frontier, "Nhánh trái đã xong. Stack vẫn giữ 60 để tiếp tục ở nhánh phải.",
+                                    to: slot);
+                            visits++;
+                        }
+                        else if (visits++ == 0)
+                        {
+                            Add(TreeDemoCue.Explain, kind switch
+                            {
+                                TreeLessonKind.Insert => "Giữ thẻ cần chèn trong khay. So sánh từ gốc để tìm một nhánh trống.",
+                                TreeLessonKind.Delete => "Trước khi xóa, tìm đúng nút từ gốc bằng quy tắc nhỏ đi trái, lớn đi phải.",
+                                _ => "Bắt đầu ở gốc. So sánh số cần tìm để loại hẳn một nhánh mỗi lần."
+                            }, to: kind == TreeLessonKind.Insert ? -1 : slot);
+                        }
                         if (kind == TreeLessonKind.Dfs)
                         {
                             var route = Route(cursor, slot);
@@ -66,9 +110,17 @@ namespace AlgoVenture.Core
                         }
 
                         if (kind is TreeLessonKind.Dfs or TreeLessonKind.Bfs)
+                        {
+                            if (visits <= 2)
+                                Add(TreeDemoCue.Explain, "Thăm nút đang sáng. Sau đó mới ghi giá trị vào kết quả.", to: slot);
                             Add(TreeDemoCue.Record, $"Ghi {value} vào kết quả", to: slot);
+                        }
                         else if (sample.ComparisonValue is int target)
                         {
+                            if (kind == TreeLessonKind.Search && target == value)
+                                Add(TreeDemoCue.Explain,
+                                    "Ví dụ nếu tìm 34, từ 35 sẽ đi trái. Nhánh trái trống nghĩa là không tìm thấy.",
+                                    to: slot, card: "34 < 35");
                             string sign = target < value ? "<" : target > value ? ">" : "=";
                             string decision = target < value ? "Nhỏ hơn nút này nên đi trái." : target > value ? "Lớn hơn nút này nên đi phải." :
                                 kind == TreeLessonKind.Search ? "Tìm thấy" : "Đúng nút cần xóa";
@@ -76,12 +128,22 @@ namespace AlgoVenture.Core
                         }
                         else
                         {
+                            if (!explainedSuccessor)
+                            {
+                                Add(TreeDemoCue.Explain, "Sang cây con phải một lần, rồi đi trái hết mức để tìm nút thế chỗ.", to: slot);
+                                explainedSuccessor = true;
+                            }
                             bool hasLeft = sample.Nodes.ContainsKey(Left(slot));
                             Add(TreeDemoCue.Inspect, hasLeft ? "Còn nút bên trái, nên vẫn có số nhỏ hơn." : "Hết nhánh trái. Đây là số nhỏ nhất ở cây con phải.",
                                 to: slot, card: hasLeft ? "← Trái" : $"Min = {value}");
                         }
                         break;
                     case TreeMoveKind.Place:
+                        if (kind == TreeLessonKind.Basics && slot > 0 && !explainedRoot)
+                        {
+                            Add(TreeDemoCue.Explain, "Nút trên cùng là gốc. Gốc không có nút cha.", to: 0);
+                            explainedRoot = true;
+                        }
                         Add(TreeDemoCue.Pick, $"Chọn thẻ {move.Item}");
                         if (slot > 0)
                         {
@@ -105,6 +167,8 @@ namespace AlgoVenture.Core
                             _ => null
                         };
                         if (concept != null) Add(TreeDemoCue.Inspect, concept, to: slot);
+                        if (label == "Cha" && sample.Nodes.ContainsKey(Left(slot)))
+                            Add(TreeDemoCue.Follow, "Cạnh này nối nút cha với nút con bên trái.", slot, Left(slot));
                         Add(TreeDemoCue.Pick, $"Chọn thẻ {label}");
                         if (label.StartsWith("Độ sâu", StringComparison.Ordinal))
                         {
@@ -115,10 +179,18 @@ namespace AlgoVenture.Core
                         Add(TreeDemoCue.Edit, $"Gắn thẻ {label}");
                         break;
                     case TreeMoveKind.Remove:
+                        Add(TreeDemoCue.Explain, "Nút lá không có con: xóa nút và bỏ cạnh nối với cha.", to: Left(Left(slot)));
+                        Add(TreeDemoCue.Explain, "Nếu nút có đúng một con, nối cây con đó vào vị trí của nút bị xóa.", to: Left(Right(slot)));
+                        Add(TreeDemoCue.Explain, "Nút này có hai con. Giữ cả hai cây con và tìm một nút thế chỗ.", to: slot);
                         Add(TreeDemoCue.Pick, "Nút cần xóa có hai con", to: slot, card: "2 con");
                         Add(TreeDemoCue.Edit, $"Bỏ nút {sample.Nodes[slot]}, giữ lại hai cây con.");
                         break;
                     case TreeMoveKind.Replace:
+                        if (sample.Nodes.ContainsKey(Right(move.Item)))
+                            Add(TreeDemoCue.Explain, "Nút thế chỗ có con phải. Giữ liên kết này để nối lại sau khi di chuyển.",
+                                to: Right(move.Item));
+                        else if (Parent(move.Item) == move.Slot)
+                            Add(TreeDemoCue.Explain, "Nối cây con còn lại vào chỗ trống mà nút thế chỗ vừa rời đi.", to: move.Item);
                         Add(TreeDemoCue.Pick, $"Chọn {sample.Nodes[move.Item]} làm nút thế chỗ.", to: move.Item);
                         Add(TreeDemoCue.Edit, $"Đặt {sample.Nodes[move.Item]} vào vị trí vừa xóa.");
                         break;

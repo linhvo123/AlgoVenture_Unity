@@ -172,25 +172,23 @@ namespace AlgoVenture.Features.Learning
             _view.Stage.localScale = Vector3.one * scale;
             float margin = portrait ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
-            _narration.fontSize = NarrationSize(portrait, _height);
-            Box(_narration.rectTransform, margin, header + (portrait ? 18 : 21), _width - 2 * margin, portrait ? 54 : 48);
+            float narrationBottom = _view.LayoutLessonCopy(_narration, margin, header + (portrait ? 18 : 21), _width - 2 * margin, portrait ? 54 : 48);
             _narration.gameObject.SetActive(_demo);
             _clock.gameObject.SetActive(!_demo);
             _clock.fontSize = portrait ? 13 : 16;
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
             _instruction.gameObject.SetActive(!_demo);
-            _instruction.fontSize = InstructionSize(portrait);
-            Box(_instruction.rectTransform, margin, header + 62, _width - 2 * margin, 24);
+            _view.LayoutLessonCopy(_instruction, margin, header + 62, _width - 2 * margin, 24);
             _clockSeconds = -1;
             RenderClock();
             for (int i = 0; i < _levelMarks.Length; i++)
                 Box(_levelMarks[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
             RenderLevelMarks();
 
-            LayoutBoard(portrait, header);
-            ShowSlotLabels(false);
             _footer.gameObject.SetActive(_demo);
-            if (_demo) _view.LayoutDemoFooter(_footer, portrait, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
+            if (_demo) _view.LayoutDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
+            LayoutBoard(portrait, header, narrationBottom);
+            ShowSlotLabels(false);
             CompleteLayout();
         }
 
@@ -220,13 +218,10 @@ namespace AlgoVenture.Features.Learning
             if (_demo)
             {
                 const float edge = 8;
-                _view.LayoutLessonHeader(_title, _back, _restart, _gear);
-                _narration.fontSize = 16;
-                Box(_narration.rectTransform, edge, 68, _width - 2 * edge, 54);
-                boardTop = _touchShortDemo ? 162 : 240;
-                if (_touchShortDemo)
-                    _view.LayoutTouchDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
-                else _view.LayoutDemoFooter(_footer, _width < 480, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
+                float header = _view.LayoutLessonHeader(_title, _back, _restart, _gear);
+                float narrationBottom = _view.LayoutLessonCopy(_narration, edge, Mathf.Max(68, header + 4), _width - 2 * edge, 54);
+                boardTop = Mathf.Max(narrationBottom + 8, _touchShortDemo ? 162 : 240);
+                _view.LayoutDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
                 boardBottom = -_footer.anchoredPosition.y - (_touchShortDemo ? 34 : 78);
             }
             else
@@ -276,7 +271,7 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void LayoutBoard(bool portrait, float headerBottom)
+        private void LayoutBoard(bool portrait, float headerBottom, float narrationBottom)
         {
             _tile = TileSize(_width, _height, _items.Count, portrait, _demo, out float gap);
             _tileHeight = _tile * 104 / 96;
@@ -288,8 +283,8 @@ namespace AlgoVenture.Features.Learning
             {
                 float above = _tileHeight / 2 + CompareBadgeGap + GuideBadgeHeight;
                 float below = _tileHeight / 2 + SwapGuideGap + SwapGuideHeight + 6;
-                float ceiling = headerBottom + (portrait ? 75 : 67);
-                float floor = _height - DemoFooterInset - 4;
+                float ceiling = Mathf.Max(narrationBottom + 2, headerBottom + (portrait ? 75 : 67));
+                float floor = -_footer.anchoredPosition.y - 4;
                 boardScale = Mathf.Min(1, (floor - ceiling) / (above + below));
                 middle = Mathf.Clamp(_height * .53f, ceiling + above * boardScale, floor - below * boardScale);
             }
@@ -383,7 +378,7 @@ namespace AlgoVenture.Features.Learning
             _play.interactable = _next.interactable = !landing;
             Label(_play).text = DemoComplete ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            CenterButtonContent(_play, _playIcon, 23);
+            CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoComplete ? "icon-replay" : "icon-next");
             RenderGuide();
         }

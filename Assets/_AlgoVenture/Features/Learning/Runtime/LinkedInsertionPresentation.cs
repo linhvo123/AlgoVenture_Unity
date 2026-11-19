@@ -260,52 +260,22 @@ namespace AlgoVenture.Features.Learning
             _height = _size.y / scale;
             Center(_ui.Stage, 0, 0, _width, _height);
             _ui.Stage.localScale = Vector3.one * scale;
-            if (!touch || _demo) _ui.LayoutLessonHeader(_title, _back, _replay, _gear);
-            float levelTop = _portrait ? 73 : 81;
+            float header = !touch || _demo ? _ui.LayoutLessonHeader(_title, _back, _replay, _gear) : 0;
+            float levelTop = Mathf.Max(header + 4, _portrait ? 73 : 81);
             for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
             Box(_clock.rectTransform, 0, levelTop + 14, _width, 28);
-            _caption.fontSize = _portrait ? (_demo ? 15.5f : IsReversal ? 13 : 14) : 19;
-            if (IsReversal)
-            {
-                _caption.enableAutoSizing = true;
-                _caption.fontSizeMin = _portrait ? 10.5f : 13;
-                _caption.fontSizeMax = _caption.fontSize;
-            }
-            float captionTop = _demo ? (_portrait ? 66 : 76) : levelTop + 36;
-            Box(_caption.rectTransform, 12, captionTop,
+            float captionTop = _demo ? Mathf.Max(header + 4, _portrait ? 66 : 76) : levelTop + 42;
+            _ui.LayoutLessonCopy(_caption, 12, captionTop,
                 _width - 24, _demo ? (_portrait ? 65 : 56) : _portrait ? 32 : 42);
-            if (touch)
-            {
-                if (!_demo) _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
-                if (_demo) _ui.LayoutTouchDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
-            }
-            else LayoutFooter();
+            if (_demo)
+                _ui.LayoutDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
+            else if (touch)
+                _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
             _result.Layout();
             _positions.Clear();
             _boardScale = 0;
             _clockSeconds = -1;
             Render();
-        }
-
-        private void LayoutFooter()
-        {
-            float width = Mathf.Min(500, _width - 32);
-            Box(_footer, (_width - width) / 2, _height - (_portrait ? 156 : CompactDeletionDemo ? 132 : 169), width, 150);
-            _operations.fontSize = _complexity.fontSize = _portrait ? 11 : 14;
-            float summary = _portrait ? 6 : CompactDeletionDemo ? 0 : -10;
-            if (IsReversal) summary += _portrait ? 10 : 18;
-            Box(_operations.rectTransform, 0, summary, width / 2, 24);
-            Box(_complexity.rectTransform, width / 2, summary, width / 2, 24);
-            const float arrow = 44;
-            float row = _portrait ? 49 : CompactDeletionDemo ? 32 : 45;
-            Box(RectOf(_prev), 0, row + 3, arrow, arrow);
-            Box(RectOf(_play), arrow + 8, row, width - 2 * (arrow + 8), 48);
-            Box(RectOf(_next), width - arrow, row + 3, arrow, arrow);
-            Label(_play).fontSize = 16;
-            _position.fontSize = _portrait ? 13 : 14;
-            float timeline = CompactDeletionDemo ? 87 : 104;
-            Box(_position.rectTransform, 0, timeline + 2, 52, 34);
-            LayoutDemoSpeed(_track, _speedButton, width, 52, timeline, 42);
         }
 
         private void Render()
@@ -321,7 +291,6 @@ namespace AlgoVenture.Features.Learning
             _caption.text = _demo ? (DemoDone ? DemoComplexity.Text(_lessonId) : IsReversal ? ReversalDemoCaption() : Frame.Note)
                 : ChallengeObjective();
             _caption.color = Ink;
-            _caption.gameObject.SetActive(_demo || !IsDeletion);
 
             if (_demo)
             {
@@ -331,7 +300,7 @@ namespace AlgoVenture.Features.Learning
                 Label(_play).text = DemoDone ? "Tự mình thử" : _playing ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
                 var icon = _play.transform.Find("Icon").GetComponent<Image>();
                 icon.sprite = _ui.Sprite(_playing ? "icon-pause" : "icon-play");
-                CenterButtonContent(_play, icon, 18);
+                CenterButtonContent(_play, icon, DemoPlayIconSize);
                 _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
                 Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
                 RenderDemoProgress(_track, _fill, (float)_step / (DemoCount - 1));
@@ -342,7 +311,7 @@ namespace AlgoVenture.Features.Learning
 
         private string ChallengeObjective()
         {
-            if (IsDeletion) return "";
+            if (IsDeletion) return _deletionObjective;
             if (IsReversal) return "Đảo ngược toàn bộ danh sách.";
             string nodes = string.Join(", ", _round.Supply);
             return _round.Supply.Count == 1 ? $"Chèn nút {nodes} và nối lại danh sách."

@@ -425,12 +425,15 @@ namespace AlgoVenture.Features.Learning
             if (!_demo && _won && _ended && _assignmentId == null && _level < 2) StartChallenge(_level + 1);
         }
 
-        private void UpdateDemo()
+        private void UpdateDemo() => AdvanceDemo(Time.unscaledDeltaTime);
+
+        private void AdvanceDemo(float delta)
         {
             if (_motionPaused) return;
             if (!_playing && _demoElapsed >= _frame.Seconds) return;
             bool wasFinished = DemoFinished;
-            _demoElapsed = Mathf.Min(_frame.Seconds, _demoElapsed + Time.unscaledDeltaTime * Speeds[_speed]);
+            float speed = _frame.Teaching == GraphTeachingCue.Question ? 1 : Speeds[_speed];
+            _demoElapsed = Mathf.Min(_frame.Seconds, _demoElapsed + delta * speed);
             RenderDemoMotion();
             if (!wasFinished && DemoFinished) RenderDemo();
             if (_playing && _demoElapsed >= _frame.Seconds && _cursor < _demoFrames.Count - 1)
@@ -445,7 +448,7 @@ namespace AlgoVenture.Features.Learning
             _demoElapsed = complexity ? _demoFrames[index].Seconds : 0;
             if (complexity) _playing = false;
             Render();
-            if (index > 0 && !complexity)
+            if (index > 0 && !complexity && _frame.Teaching != GraphTeachingCue.Question)
                 Sound(_frame.Wave ? _finishClip : _frame.Beat == GraphBeat.Land ||
                     _frame.Waiting.Length > _demoFrames[index - 1].Waiting.Length ? _updateClip : _moveClip);
         }
@@ -476,8 +479,7 @@ namespace AlgoVenture.Features.Learning
             _playing = !_playing;
             _motionPaused = !_playing;
             if (_motionPaused) _audio.Stop();
-            if (_playing && _cursor == 0) ShowFrame(1);
-            else RenderDemo();
+            RenderDemo();
         }
 
         internal void CycleSpeed()

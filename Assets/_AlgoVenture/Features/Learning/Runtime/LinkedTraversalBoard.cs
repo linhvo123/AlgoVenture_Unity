@@ -8,7 +8,35 @@ namespace AlgoVenture.Features.Learning
     {
         private Vector2 Point(float index) => _portrait ? new Vector2(190, 110 + index * 154) : new Vector2(140 + index * 210, 170);
 
-        private float DemoCursor => Mathf.SmoothStep(_cursorFrom, Mathf.Max(0, Frame.Cursor), _frameTime / (IsSearch ? .55f : .28f));
+        private bool ShowingSkippedNode => _demo && Frame.Phase == TraversalPhase.SkipPreview;
+        private float DemoCursor => Frame.Phase switch
+        {
+            TraversalPhase.Intro => 0,
+            TraversalPhase.SkipPreview => 1.75f * Mathf.SmoothStep(0, 1,
+                Mathf.Min(Mathf.InverseLerp(.25f, .95f, _frameTime), 1 - Mathf.InverseLerp(1.25f, 2.15f, _frameTime))),
+            TraversalPhase.Next => Frame.Cursor + Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, .95f, _frameTime)),
+            TraversalPhase.Null => _round.Values.Count,
+            TraversalPhase.Move => Mathf.SmoothStep(_cursorFrom, Frame.Cursor, _frameTime / .55f),
+            _ => Frame.Cursor
+        };
+
+        private float DemoFloat(float delay = 0)
+        {
+            float phase = Mathf.Max(0, _frameTime - delay) / 1.2f;
+            return 7 * (.5f - .5f * Mathf.Cos(phase * 2 * Mathf.PI));
+        }
+
+        private float NodeFloat(int index)
+        {
+            if (!_demo || DemoDone) return 0;
+            if (Frame.Phase == TraversalPhase.Intro && index == 0) return DemoFloat(.3f);
+            if (ShowingSkippedNode && index == 1) return DemoFloat(.35f);
+            if (Frame.Phase == TraversalPhase.Next && index == Frame.Cursor + 1) return DemoFloat(.95f);
+            return index == Frame.Cursor && Frame.Phase is TraversalPhase.Move or TraversalPhase.Reveal
+                or TraversalPhase.Press or TraversalPhase.Compare or TraversalPhase.Found ? DemoFloat() : 0;
+        }
+
+        private Vector2 LiftedPoint(int index) => Point(index) + Vector2.down * (NodeFloat(index) + WaveAt(index) * 14);
 
         private void LayoutBoard()
         {
@@ -49,6 +77,8 @@ namespace AlgoVenture.Features.Learning
             float cardScale = _portrait ? 1.2f : 4f / 3f;
 
             _links.Clear();
+            if (ShowingSkippedNode) lit = 1;
+            _links.HighlightColor = ShowingSkippedNode ? new Color32(232, 88, 112, 255) : new Color32(79, 206, 147, 255);
             bool pulsing = false;
             for (int i = 0; i < count; i++)
             {
@@ -58,7 +88,7 @@ namespace AlgoVenture.Features.Learning
                 bool showNumber = visited || wrong && _turnTime >= RevealTime;
                 bool trail = visited && (_demo || !IsSearch);
                 bool confirmed = IsSearch && _round.Finished && i == _round.Endpoint;
-                int tone = wrong ? 2 : trail || confirmed ? 1 : 0;
+                int tone = wrong || ShowingSkippedNode && i == 1 ? 2 : trail || confirmed ? 1 : 0;
                 node.Base.sprite = _bases[tone];
                 node.Face.sprite = _faces[_portrait ? 1 : 0, tone];
                 node.Ring.gameObject.SetActive(trail && !wrong);
@@ -67,8 +97,9 @@ namespace AlgoVenture.Features.Learning
                 if (node.Value.text != label) node.Value.text = label;
                 Vector2 point = Point(i);
                 float bounce = WaveAt(i);
-                node.Motion.anchoredPosition = new Vector2(0, bounce * 14 / cardScale);
-                node.Motion.localScale = Vector3.one * (1 + bounce * .07f);
+                float lift = NodeFloat(i);
+                node.Motion.anchoredPosition = new Vector2(0, (bounce * 14 + lift) / cardScale);
+                node.Motion.localScale = Vector3.one * (1 + bounce * .07f + .03f * lift / 7);
 
                 float flipTime = -1;
                 if (_demo && i == Frame.Cursor && Frame.Phase is TraversalPhase.Reveal or TraversalPhase.Press or TraversalPhase.Found)
@@ -79,13 +110,11 @@ namespace AlgoVenture.Features.Learning
                 node.Face.rectTransform.localScale = new Vector3(1 - rock * .04f, 1 - rock * .065f, 1);
                 node.Face.rectTransform.localRotation = Quaternion.Euler(0, rock * -9, rock * 1.5f);
 
-                Vector2 next = Point(i + 1);
                 bool last = i == count - 1;
-                float nextBounce = last ? 0 : WaveAt(i + 1);
-                Vector2 from = _portrait ? point + new Vector2(0, 40.8f) : point + new Vector2(54.6667f, 0);
+                Vector2 lifted = LiftedPoint(i);
+                Vector2 next = last ? EndPoint : LiftedPoint(i + 1);
+                Vector2 from = _portrait ? lifted + new Vector2(0, 40.8f) : lifted + new Vector2(54.6667f, 0);
                 Vector2 to = _portrait ? next - new Vector2(0, last ? 33 : 58) : next - new Vector2(last ? 49 : 77, 2);
-                from.y -= bounce * 14;
-                to.y -= nextBounce * 14;
                 if (IntroActive)
                 {
                     PlaceIntroNode(node, i, point, cardScale);
@@ -96,20 +125,56 @@ namespace AlgoVenture.Features.Learning
             _links.SetVerticesDirty();
             _pulse.gameObject.SetActive(pulsing);
 
-            Vector2 end = Point(count);
-            bool litEnd = !IsSearch && shown == count;
+            Vector2 end = EndPoint;
+            bool litEnd = !IsSearch && (_demo ? Frame.Phase == TraversalPhase.Null ||
+                Frame.Phase == TraversalPhase.Next && Frame.Cursor == count - 1 && _frameTime >= .95f : shown == count);
             _null.sprite = litEnd ? _nullLit : _nullIdle;
             Box(_null.rectTransform, end.x - (litEnd ? 58 : 54), end.y - (litEnd ? 44 : 38),
                 litEnd ? 116 : 108, litEnd ? 89 : 76);
+            Box(_nullLabel.rectTransform, end.x - 50, end.y - 21, 100, 42);
+            var head = LiftedPoint(0);
+            if (_demo && Frame.Phase == TraversalPhase.Intro) head = Point(0) + Vector2.down * DemoFloat();
+            PlaceEndLabel(_head, head);
+            PlaceEndLabel(_tail, LiftedPoint(count - 1));
 
-            if (IsSearch) RenderSearchIntro();
+            if (IsSearch)
+            {
+                RenderSearchIntro();
+                RenderDemoTarget();
+            }
             RenderDemoTool();
         }
 
+        private void RenderDemoTarget()
+        {
+            _demoTarget.gameObject.SetActive(_demo && !DemoDone);
+            if (!_demoTarget.gameObject.activeSelf) return;
+            bool comparing = Frame.Phase == TraversalPhase.Compare;
+            int target = LinkedTraversal.SearchTarget;
+            string label = comparing ? $"{_round.Values[Frame.Cursor]} {(Frame.Cursor == _round.Endpoint ? "=" : "≠")} {target}" : $"Tìm {target}";
+            if (_demoTarget.text != label) _demoTarget.text = label;
+            float lift = comparing || Frame.Phase == TraversalPhase.Intro ? DemoFloat() * .55f : 0;
+            Box(_demoTarget.rectTransform, (_width - 190) / 2, _demoTargetTop - lift, 190, 27);
+        }
+
+        private Vector2 EndPoint => Point(_round.Values.Count) + Vector2.down *
+            (_demo && (Frame.Phase == TraversalPhase.Null || IsSearch && DemoDone) ? DemoFloat() : 0);
+
         private void RenderDemoTool()
         {
-            _cursor.gameObject.SetActive(_demo);
-            Vector2 cursor = _demo ? Point(DemoCursor) : Vector2.zero;
+            _cursor.gameObject.SetActive(_demo && (!IsSearch || !DemoDone));
+            Vector2 cursor = Vector2.zero;
+            if (_demo)
+            {
+                float index = DemoCursor;
+                int left = Mathf.FloorToInt(index);
+                int right = Mathf.Min(left + 1, _round.Values.Count);
+                var start = left == _round.Values.Count ? EndPoint : LiftedPoint(left);
+                var end = right == _round.Values.Count ? EndPoint : LiftedPoint(right);
+                cursor = Vector2.Lerp(start, end, index - left);
+                if (ShowingSkippedNode)
+                    cursor += (_portrait ? Vector2.right * 65 : Vector2.up * 42) * Mathf.Sin(Mathf.PI * index / 2);
+            }
             if (_demo) Box(_cursor, cursor.x - 70, cursor.y - (_portrait ? 110 : 125), 140, 49);
             if (IsSearch)
             {
@@ -117,7 +182,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            bool showHand = _demo && Frame.Cursor >= 0 && !DemoDone;
+            bool showHand = _demo && Frame.Cursor >= 0 && Frame.Phase != TraversalPhase.Null && !DemoDone;
             _hand.gameObject.SetActive(showHand);
             _ripple.gameObject.SetActive(false);
             if (!showHand) return;
@@ -138,8 +203,8 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderMagnifier(Vector2 cursor)
         {
-            _magnifier.gameObject.SetActive(_demo);
-            bool pressing = _demo && Frame.Phase is TraversalPhase.Press or TraversalPhase.Found;
+            _magnifier.gameObject.SetActive(_demo && !DemoDone);
+            bool pressing = _demo && !DemoDone && Frame.Phase is TraversalPhase.Press or TraversalPhase.Found;
             bool ring = pressing && _frameTime < .55f;
             bool rays = pressing && _frameTime < .45f;
             _clickRing.gameObject.SetActive(ring);
@@ -151,7 +216,7 @@ namespace AlgoVenture.Features.Learning
             Box(_magnifier.rectTransform, cursor.x + 40 - 32 * scale, cursor.y - 32 - 32 * scale + 12 * tap, 86 * scale, 86 * scale);
             if (!ring) return;
 
-            Vector2 node = Point(Frame.Cursor);
+            Vector2 node = LiftedPoint(Frame.Cursor);
             float progress = Mathf.Clamp01(_frameTime / .55f);
             float radius = Mathf.Lerp(34, 92, progress);
             _clickRing.color = new Color(1, 1, 1, 1 - progress);
@@ -181,8 +246,10 @@ namespace AlgoVenture.Features.Learning
             node.LitLink[0] = from;
             node.LitLink[1] = Vector2.Lerp(from, to, 1 - (1 - grow) * (1 - grow));
             _links.Add(true, grow >= 1, node.LitLink);
-            if (index != shown - 1 || grow <= 0) return false;
-            Vector2 pulse = Vector2.Lerp(from, node.LitLink[1], Mathf.Repeat(_pulseTime / .85f, 1));
+            if (index != shown - 1 || grow <= 0 || _demo && Frame.Phase != TraversalPhase.Next) return false;
+            float progress = _demo ? Mathf.Clamp01(_frameTime / .95f) : Mathf.Repeat(_pulseTime / .85f, 1);
+            if (_demo && progress >= 1) return false;
+            Vector2 pulse = Vector2.Lerp(from, node.LitLink[1], _demo ? Mathf.Min(1, progress / grow) : progress);
             Box(_pulse.rectTransform, pulse.x - 8, pulse.y - 8, 16, 16);
             return true;
         }

@@ -217,6 +217,7 @@ namespace AlgoVenture.Tests
             var steps = TreeDemoStep.Build(kind, sample);
 
             Assert.That(steps.Any(step => !step.Commits), Is.True);
+            Assert.That(steps.Any(step => step.Teaching), Is.True);
             foreach (var step in steps)
             {
                 Assert.That(replay.Finished, Is.False);
@@ -233,6 +234,17 @@ namespace AlgoVenture.Tests
             Assert.That(replay.Finished, Is.True);
             Assert.That(replay.Nodes, Is.EquivalentTo(sample.Nodes));
             Assert.That(replay.Output, Is.EqualTo(sample.Output));
+        }
+
+        [Test]
+        public void DeleteDemoReconnectsTheSuccessorsRightChild()
+        {
+            var sample = TreeLessonRound.Create(TreeLessonKind.Delete, 0, true, new Random(1));
+            var steps = TreeDemoStep.Build(TreeLessonKind.Delete, sample);
+            Assert.That(steps.Count(step => step.Commits && step.Move.Kind == TreeMoveKind.Replace), Is.EqualTo(2));
+            Assert.That(sample.Nodes[0], Is.EqualTo(60));
+            Assert.That(sample.Nodes[BinaryTreeSlots.Left(BinaryTreeSlots.Right(0))], Is.EqualTo(65));
+            AssertBst(sample.Nodes, 0, int.MinValue, int.MaxValue);
         }
 
         [Test]

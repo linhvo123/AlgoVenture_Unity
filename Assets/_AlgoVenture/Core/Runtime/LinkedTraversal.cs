@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AlgoVenture.Core
 {
     public enum TraversalVisit { Ignored, Revealed, StartAtHead, Backward, Skipped, WrongAnswer, PastTarget, Confirmed }
-    public enum TraversalPhase { Intro, Move, Reveal, Next, Null, Press, Compare, Found }
+    public enum TraversalPhase { Intro, Move, Reveal, Next, Null, Press, Compare, Found, SkipPreview }
 
     public sealed class LinkedTraversal
     {
@@ -74,8 +74,8 @@ namespace AlgoVenture.Core
             var frames = new List<(TraversalPhase, int, int, int, string)>
             {
                 (TraversalPhase.Intro, -1, 0, 0, IsSearch
-                    ? $"Tìm số {SearchTarget}. Từ HEAD, so từng giá trị rồi theo next nếu chưa thấy."
-                    : "Duyệt toàn bộ danh sách. Đọc từng nút từ HEAD rồi đi theo mũi tên next.")
+                    ? $"Tìm số {SearchTarget}. Bắt đầu từ HEAD và so sánh từng giá trị với số cần tìm."
+                    : "HEAD dẫn tới nút đầu tiên. Đặt current ở đó, rồi đọc từng nút và đi theo next.")
             };
             int operations = 1;
             for (int i = 0; i <= Endpoint; i++)
@@ -99,6 +99,9 @@ namespace AlgoVenture.Core
                 }
                 else frames.Add((TraversalPhase.Reveal, i, i + 1, ++operations,
                     $"Ghi nhận số {value} ở chỉ số {i}. Đã duyệt {i + 1}/{Values.Count} nút."));
+                if (!IsSearch && i == 0)
+                    frames.Add((TraversalPhase.SkipPreview, i, i + 1, operations,
+                        $"Nếu nhảy từ nút {value} thẳng tới nút {Values[2]}, ta sẽ bỏ qua nút {Values[1]}. Hãy đi theo mũi tên next."));
                 frames.Add((TraversalPhase.Next, i, i + 1, ++operations, i == Values.Count - 1
                     ? $"Nút cuối {value} trỏ tới NULL. Dừng duyệt tại đây."
                     : $"Theo mũi tên next của {value} để sang nút kế tiếp."));

@@ -26,6 +26,93 @@ namespace AlgoVenture.Tests
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
 
 #if UNITY_EDITOR
+        [Test]
+        public void AllDemoFootersMatchLinkedListAndBoardsStayUpright()
+        {
+            var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
+                "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
+            var lessons = catalog.topics.SelectMany(topic => topic.lessons)
+                .Where(lesson => lesson.hasPlayableContent)
+                .OrderBy(lesson => lesson.id == "linked-list" ? 0 : 1).ToArray();
+            Assert.That(lessons[0].id, Is.EqualTo("linked-list"));
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var services = new ApplicationServices(progress, new SceneNavigator(new Dictionary<AppScene, string>()),
+                new UnavailableAuthenticationService(), new SilentAudio());
+            var canvas = new GameObject("Demo footer test canvas", typeof(RectTransform), typeof(Canvas));
+            var open = typeof(LearningSceneEntry).GetMethod("OpenLesson", Members);
+            try
+            {
+                foreach (var size in new[] { new Vector2(1440, 810), new Vector2(960, 540),
+                    new Vector2(390, 844), new Vector2(844, 390), new Vector2(1756, 988) })
+                {
+                    Vector3[] reference = null;
+                    foreach (var lesson in lessons)
+                    {
+                        var entry = new GameObject(lesson.id, typeof(RectTransform)).AddComponent<LearningSceneEntry>();
+                        var viewport = (RectTransform)entry.transform;
+                        viewport.SetParent(canvas.transform, false);
+                        viewport.sizeDelta = size;
+                        try
+                        {
+                            foreach (string field in new[] { "bubbleHeading", "bubbleBody" })
+                                typeof(LearningSceneEntry).GetField(field, Members).SetValue(entry, TMP_Settings.defaultFontAsset);
+                            var content = (RectTransform)open.Invoke(entry,
+                                new object[] { services, new LessonLaunch(lesson.id, lesson.title, LearningMode.Demo) });
+                            Canvas.ForceUpdateCanvases();
+                            string context = lesson.id + " at " + size;
+                            var visibleRects = content.GetComponentsInChildren<RectTransform>();
+                            foreach (var rect in visibleRects)
+                            {
+                                Assert.That(rect.localScale.x, Is.Positive, context + " / " + rect.name);
+                                Assert.That(rect.localScale.y, Is.Positive, context + " / " + rect.name);
+                            }
+                            var footer = visibleRects.Single(rect =>
+                                rect.name is "Demo controls" or "Điều khiển demo");
+                            var controls = footer.Cast<RectTransform>().Where(rect =>
+                                rect.GetComponent<UnityEngine.UI.Button>() && rect.name != "Start challenge").ToArray();
+                            var track = footer.Cast<RectTransform>().Single(rect =>
+                                rect.name is "Progress track" or "Thanh tiến trình");
+                            var bounds = new Vector3[4];
+                            footer.GetWorldCorners(bounds);
+                            Assert.That((bounds[0].x + bounds[2].x) / 2,
+                                Is.EqualTo(viewport.position.x).Within(.1f), context);
+                            Assert.That(bounds[0].x, Is.GreaterThanOrEqualTo(viewport.position.x - size.x / 2), context);
+                            Assert.That(bounds[2].x, Is.LessThanOrEqualTo(viewport.position.x + size.x / 2), context);
+                            Assert.That(bounds[0].y, Is.GreaterThanOrEqualTo(viewport.position.y - size.y / 2), context);
+                            Assert.That(controls.Length, Is.EqualTo(4), context);
+                            if (lesson.id == "selection")
+                            {
+                                var board = visibleRects.Single(rect => rect.name == "Selection board");
+                                var narration = visibleRects.Single(rect => rect.name == "Narration");
+                                var boardBounds = new Vector3[4];
+                                var narrationBounds = new Vector3[4];
+                                board.GetWorldCorners(boardBounds);
+                                narration.GetWorldCorners(narrationBounds);
+                                Assert.That(boardBounds[1].y, Is.LessThan(narrationBounds[0].y), context);
+                                Assert.That(boardBounds[0].y, Is.GreaterThan(bounds[1].y), context);
+                            }
+                            if (size.x == 1440)
+                            {
+                                Assert.That(footer.rect.width, Is.EqualTo(500).Within(.1f), context);
+                                Assert.That(controls.Count(rect => rect.rect.size == new Vector2(44, 44)), Is.EqualTo(2), context);
+                                Assert.That(track.rect.height, Is.EqualTo(12).Within(.1f), context);
+                            }
+                            var metrics = controls.OrderBy(rect => rect.anchoredPosition.x)
+                                .Prepend(track).Prepend(footer).Select(rect => new Vector3(
+                                    rect.rect.width * rect.lossyScale.x, rect.rect.height * rect.lossyScale.y,
+                                    rect.position.y - viewport.position.y)).ToArray();
+                            reference ??= metrics;
+                            for (int i = 0; i < metrics.Length; i++)
+                                Assert.That(Vector3.Distance(metrics[i], reference[i]), Is.LessThan(.15f), context);
+                        }
+                        finally { Object.DestroyImmediate(entry.gameObject); }
+                    }
+                }
+            }
+            finally { Object.DestroyImmediate(canvas); }
+        }
+
         [UnityTest]
         public IEnumerator EveryPlayableLessonHasADedicatedComplexityStepAtTheEnd()
         {
