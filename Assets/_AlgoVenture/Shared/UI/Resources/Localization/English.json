@@ -592,6 +592,7 @@
     {"source":"Hết thời gian!","text":"Time's up!"},
     {"source":"Từ {0} đã hết đường đi tiếp. Quay lui rồi chọn {1} trên cùng ngăn xếp.","text":"We've reached the end of this branch at {0}. Backtrack, then pick {1} from the top of the stack."},
     {"source":"Hồ sơ người chơi","text":"Player Profile"},
+    {"source":"Hồ sơ","text":"Profile"},
     {"source":"Hủy","text":"Cancel"},
     {"source":"Hủy thiết lập","text":"Cancel settings"},
     {"source":"Khay nhận","text":"Output tray"},

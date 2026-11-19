@@ -13,6 +13,7 @@ namespace AlgoVenture.UI
         private float _radius;
         private Sprite _namedSprite;
         private string _control = "";
+        private (Color32 Face, Color32 Border, Color32 Depth, Color32 Shine)? _buttonPalette;
 
         public static Image Add(GameObject target) => target.AddComponent<MobileUiImage>();
 
@@ -42,6 +43,12 @@ namespace AlgoVenture.UI
             SetVerticesDirty();
         }
 
+        internal void RaisedButton(Color32 face, Color32 border, Color32 depth, Color32 shine)
+        {
+            _buttonPalette = (face, border, depth, shine);
+            SetAllDirty();
+        }
+
         private string Control
         {
             get
@@ -54,7 +61,7 @@ namespace AlgoVenture.UI
                 return _control;
             }
         }
-        private bool Smooth => UnityEngine.Device.Application.isMobilePlatform &&
+        private bool Smooth => _buttonPalette.HasValue || UnityEngine.Device.Application.isMobilePlatform &&
             ((_surface && sprite == _surface) || Control is "button" or "button-primary" or "button-hint" or "button-secondary" or
                 "icon-back" or "icon-settings" or "icon-replay" or "icon-previous" or "icon-next" or "icon-play" or "icon-pause");
 
@@ -66,6 +73,11 @@ namespace AlgoVenture.UI
             mesh.Clear();
             float feather = .65f * MobileUiMesh.PixelSize(rectTransform, canvas);
             Rect rect = GetPixelAdjustedRect();
+            if (_buttonPalette is { } palette)
+            {
+                DrawButton(mesh, rect, feather, palette.Face, palette.Border, palette.Depth, palette.Shine);
+                return;
+            }
             if (_surface && sprite == _surface)
             {
                 MobileUiMesh.RoundedRect(mesh, rect, _circle ? Mathf.Min(rect.width, rect.height) / 2 : _radius, color, feather);
@@ -73,7 +85,12 @@ namespace AlgoVenture.UI
             }
             if (Control.StartsWith("button", StringComparison.Ordinal))
             {
-                DrawButton(mesh, rect, feather);
+                bool secondary = Control == "button-secondary";
+                DrawButton(mesh, rect, feather,
+                    secondary ? new Color32(226, 214, 255, 255) : new Color32(255, 226, 59, 255),
+                    new Color32(33, 35, 35, 255),
+                    secondary ? new Color32(173, 141, 206, 255) : new Color32(239, 169, 16, 255),
+                    new Color32(255, 249, 180, 255));
                 return;
             }
             DrawIcon(mesh, rect, feather);
@@ -81,25 +98,23 @@ namespace AlgoVenture.UI
 
         private Color32 Tint(Color32 value) => (Color)value * color;
 
-        private void DrawButton(VertexHelper mesh, Rect rect, float feather)
+        private void DrawButton(VertexHelper mesh, Rect rect, float feather, Color32 face, Color32 border,
+            Color32 shadow, Color32 highlight)
         {
             float unit = Mathf.Min(rect.width, rect.height) / 56;
             float radius = 12 * unit, stroke = 2 * unit, depth = 4 * unit;
-            bool secondary = Control == "button-secondary";
-            var ink = Tint(new Color32(33, 35, 35, 255));
-            var face = Tint(secondary ? new Color32(226, 214, 255, 255) : new Color32(255, 226, 59, 255));
+            var ink = Tint(border);
             MobileUiMesh.RoundedRect(mesh, rect, radius, ink, feather);
             Rect inset = Rect.MinMaxRect(rect.xMin + stroke, rect.yMin + stroke, rect.xMax - stroke, rect.yMax - stroke);
-            MobileUiMesh.RoundedRect(mesh, inset, radius - stroke,
-                Tint(secondary ? new Color32(173, 141, 206, 255) : new Color32(239, 169, 16, 255)), feather);
+            MobileUiMesh.RoundedRect(mesh, inset, radius - stroke, Tint(shadow), feather);
             Rect top = rect;
             top.yMin += depth;
             MobileUiMesh.RoundedRect(mesh, top, radius, ink, feather);
             top = Rect.MinMaxRect(top.xMin + stroke, top.yMin + stroke, top.xMax - stroke, top.yMax - stroke);
-            MobileUiMesh.RoundedRect(mesh, top, radius - stroke, face, feather);
+            MobileUiMesh.RoundedRect(mesh, top, radius - stroke, Tint(face), feather);
             float shineWidth = Mathf.Min(33 * unit, top.width - 8 * unit);
             var shine = new Rect(top.center.x - shineWidth / 2, top.yMax - 3.5f * unit, shineWidth, 2 * unit);
-            MobileUiMesh.RoundedRect(mesh, shine, unit, Tint(new Color32(255, 249, 180, 255)), feather);
+            MobileUiMesh.RoundedRect(mesh, shine, unit, Tint(highlight), feather);
         }
 
         private void DrawIcon(VertexHelper mesh, Rect rect, float feather)

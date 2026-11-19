@@ -53,12 +53,10 @@ namespace AlgoVenture.Features.WorldMap
         private Button _leaderboardAction, _sandboxAction, _notificationAction, _classroomAction;
         private readonly List<Button> _accountActions = new();
         private bool _mobileMap;
+        private bool _wideSandboxHeader;
         private Rect _mobileMapArea;
         private Vector2 _mobileMapParentSize;
         private float _mobileMapScale;
-        private Image _mapSettingsGear;
-        private Sprite _desktopSettingsGearSprite;
-        private Vector2 _desktopSettingsGearPosition;
         private int _notificationCount;
 
         public void Initialize(ApplicationServices services)
@@ -83,12 +81,8 @@ namespace AlgoVenture.Features.WorldMap
             if (lessonPopup) { lessonPopup.Requested += StartLesson; lessonPopup.Hide(); }
             if (settingsButton)
             {
-                _mapSettingsGear = settingsButton.transform.Find("Gear")?.GetComponent<Image>();
-                if (_mapSettingsGear)
-                {
-                    _desktopSettingsGearSprite = _mapSettingsGear.sprite;
-                    _desktopSettingsGearPosition = _mapSettingsGear.rectTransform.anchoredPosition;
-                }
+                var gear = settingsButton.transform.Find("Gear")?.GetComponent<Image>();
+                LessonIconButton.Apply(settingsButton, "icon-settings", gear);
                 _mapSettings = GameSettingsDialog.Create((RectTransform)transform, _services, HeadingFont, profile.font);
                 settingsButton.onClick.AddListener(() => { if (lessonPopup) lessonPopup.Hide(); _mapSettings.Show(); });
             }
@@ -112,6 +106,7 @@ namespace AlgoVenture.Features.WorldMap
                     if (selected.name == "Nav1" || selected.name == "Sandbox")
                     {
                         _sandboxAction = selected;
+                        StyleHeaderAction(selected);
                         selected.onClick.AddListener(OpenSandbox);
                         continue;
                     }
@@ -121,6 +116,7 @@ namespace AlgoVenture.Features.WorldMap
                     if (leaderboard)
                     {
                         _leaderboardAction = selected;
+                        StyleHeaderAction(selected);
                         selected.GetComponentInChildren<TMP_Text>(true).text = "Xếp hạng";
                         selected.onClick.AddListener(OpenLeaderboard);
                         continue;
@@ -128,6 +124,7 @@ namespace AlgoVenture.Features.WorldMap
                     if (selected.name is "Nav0" or "Extra practice" or "Notifications")
                     {
                         _notificationAction = selected;
+                        StyleHeaderAction(selected);
                         var oldIcon = selected.transform.Find("Icon") as RectTransform;
                         if (oldIcon)
                         {
@@ -141,6 +138,7 @@ namespace AlgoVenture.Features.WorldMap
                     if (selected.name is "Nav3" or "Classroom")
                     {
                         _classroomAction = selected;
+                        StyleHeaderAction(selected);
                         selected.onClick.AddListener(() => OpenClassroom());
                         continue;
                     }
@@ -151,6 +149,8 @@ namespace AlgoVenture.Features.WorldMap
                     });
                 }
             if (journeyLayout && journeyLayout.stage) _mapStage = journeyLayout.stage.GetComponent<ReferenceStage>();
+            LayoutSandboxHeader();
+            GameLanguage.Changed += LayoutSandboxHeader;
             for (int i = 0; i < topicButtons.Length && i < catalog.topics.Length; i++)
             {
                 int index = i;
@@ -182,21 +182,70 @@ namespace AlgoVenture.Features.WorldMap
             var frame = journeyLayout.stage.Find("Header/AvatarFrame");
             if (!frame) return;
             var graphic = frame.GetComponent<Image>();
-            graphic.raycastTarget = true;
+            graphic.enabled = false;
             var button = frame.GetComponent<Button>();
             if (!button) button = frame.gameObject.AddComponent<Button>();
-            button.targetGraphic = graphic;
             button.onClick.AddListener(OpenProfile);
+            var inner = frame.Find("AvatarInner");
+            if (inner) inner.gameObject.SetActive(false);
             var fox = frame.Find("FoxAvatar");
             if (fox) fox.gameObject.SetActive(false);
-            _mapAvatar = ProfileAvatarView.Create(frame, HeadingFont, 24);
-            var rect = (RectTransform)_mapAvatar.transform;
-            rect.anchorMin = Vector2.one * .13f;
-            rect.anchorMax = Vector2.one * .87f;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            _mapAvatar = ProfileAvatarView.Create(frame, HeadingFont, 24, fullBleed: true);
+            ProfileUi.Fill((RectTransform)_mapAvatar.transform);
+            button.targetGraphic = _mapAvatar.Face;
+            button.targetGraphic.raycastTarget = true;
         }
 
         private TMP_FontAsset HeadingFont => topicButtons[0].GetComponentInChildren<TMP_Text>(true).font;
+
+        private static void StyleHeaderAction(Button button)
+        {
+            LessonIconButton.Apply(button, null);
+            if (button.transform.Find("Icon") is RectTransform icon)
+            {
+                icon.anchorMin = icon.anchorMax = new Vector2(0, .5f);
+                icon.pivot = Vector2.one * .5f;
+                icon.sizeDelta = Vector2.one * 23;
+                icon.anchoredPosition = new Vector2(25, 2);
+            }
+
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            if (!label) return;
+            ProfileUi.Fill(label.rectTransform);
+            label.rectTransform.offsetMin = new Vector2(43, 8);
+            label.rectTransform.offsetMax = new Vector2(-10, -4);
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 11;
+            label.fontSizeMax = 15;
+            label.raycastTarget = false;
+        }
+
+        private void LayoutSandboxHeader()
+        {
+            bool wide = !GameLanguage.IsEnglish;
+            if (!_mapStage || !_sandboxAction || !_notificationAction || wide == _wideSandboxHeader) return;
+
+            // Keep the gap to Leaderboard. Move Notifications left by the same amount as Sandbox grows.
+            float extraWidth = wide ? 48 : -48;
+            var placements = _mapStage.placements;
+            for (int i = 0; i < placements.Length; i++)
+            {
+                ref var placement = ref placements[i];
+                if (placement.target == _sandboxAction.transform)
+                    placement.landscape.xMin -= extraWidth;
+                else if (placement.target == _notificationAction.transform)
+                    placement.landscape.x -= extraWidth;
+            }
+            _wideSandboxHeader = wide;
+            _mapStage.Refresh(force: true);
+        }
+
+        private static void FitHeaderAction(Button button)
+        {
+            if (button) LessonIconButton.FitArtwork(button, button.image.rectTransform.rect.height);
+        }
 
         private void LateUpdate()
         {
@@ -207,15 +256,15 @@ namespace AlgoVenture.Features.WorldMap
                 if (_mobileMap)
                 {
                     _mobileMap = false;
-                    if (_mapSettingsGear)
-                    {
-                        _mapSettingsGear.sprite = _desktopSettingsGearSprite;
-                        _mapSettingsGear.rectTransform.anchoredPosition = _desktopSettingsGearPosition;
-                    }
                     journeyLayout.SetMobileHeader(0);
                     _mapStage.enabled = true;
                     RefreshHeaderActionVisibility();
                 }
+                FitHeaderAction(_notificationAction);
+                FitHeaderAction(_sandboxAction);
+                FitHeaderAction(_leaderboardAction);
+                FitHeaderAction(_classroomAction);
+                if (settingsButton) LessonIconButton.FitArtwork(settingsButton, settingsButton.image.rectTransform.rect.width);
                 return;
             }
             if (!journeyLayout.stage.gameObject.activeInHierarchy) return;
@@ -235,11 +284,6 @@ namespace AlgoVenture.Features.WorldMap
             if (_mobileMap && area == _mobileMapArea && parent.rect.size == _mobileMapParentSize &&
                 pixelsPerUnit == _mobileMapScale) return;
 
-            if (!_mobileMap && _mapSettingsGear)
-            {
-                var mobileGear = Resources.Load<Sprite>("map-settings-gear-mobile");
-                if (mobileGear) _mapSettingsGear.sprite = mobileGear;
-            }
             _mobileMap = true;
             _mobileMapArea = area;
             _mobileMapParentSize = parent.rect.size;
@@ -264,13 +308,9 @@ namespace AlgoVenture.Features.WorldMap
             MapBranchView.Box(header, (width - headerWidth) / 2, 0, headerWidth, headerHeight);
             MapBranchView.Box((RectTransform)home.transform, margin, margin, touch, touch);
             MapBranchView.Box((RectTransform)_mapAvatar.transform.parent, headerWidth - margin - 2 * touch - gap, margin, touch, touch);
-            MapBranchView.Box((RectTransform)settingsButton.transform, headerWidth - margin - touch, margin, touch, touch);
-            if (_mapSettingsGear)
-            {
-                RectTransform gear = _mapSettingsGear.rectTransform;
-                Vector2 inset = (Vector2.one * touch - gear.rect.size) / 2;
-                gear.anchoredPosition = new Vector2(inset.x, -inset.y);
-            }
+            float settingsSize = LessonIconButton.TouchSize;
+            if (settingsButton) LessonIconButton.Place(settingsButton, headerWidth - margin - settingsSize,
+                margin + (touch - settingsSize) / 2, settingsSize);
             float titleX = margin + touch + gap;
             MapBranchView.Box((RectTransform)header.Find("Title"), titleX, margin, titleRight - titleX, touch);
             journeyLayout.SetMobileHeader(headerHeight);
@@ -287,7 +327,7 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.Play(AudioCue.UiClose);
                 if (_sandbox) Destroy(_sandbox.gameObject);
                 _sandbox = null;
-            }, settingsButton ? settingsButton.image?.sprite : null);
+            });
             journeyLayout.stage.gameObject.SetActive(false);
             _sandbox.Show();
         }
@@ -735,6 +775,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (lessonPopup) lessonPopup.Requested -= StartLesson;
             if (_services == null) return;
+            GameLanguage.Changed -= LayoutSandboxHeader;
             _initialProgress.Changed -= RefreshProgress;
             if (_services.Account != null)
             {

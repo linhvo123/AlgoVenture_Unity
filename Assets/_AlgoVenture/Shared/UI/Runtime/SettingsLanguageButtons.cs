@@ -8,7 +8,7 @@ namespace AlgoVenture.UI
 {
     internal sealed class SettingsLanguageButtons : MonoBehaviour
     {
-        private (Image Border, Image Face, Image Highlight, Shadow Depth) _vietnamese, _english;
+        private Button _vietnamese, _english;
         private TMP_Text _label, _vietnameseLabel, _englishLabel;
 
         internal static SettingsLanguageButtons Add(RectTransform panel, TMP_FontAsset heading)
@@ -33,49 +33,33 @@ namespace AlgoVenture.UI
             _label.fontSize = mobile ? 19 : 17;
             Box(_label.rectTransform, 0, 0, mobile ? width : left, mobile ? 24 : 46);
             _vietnameseLabel.fontSize = _englishLabel.fontSize = mobile ? 18 : 16;
-            Box(_vietnamese.Border.rectTransform, left, buttonY, buttonWidth, buttonHeight);
-            Box(_english.Border.rectTransform, left + buttonWidth + gap, buttonY, buttonWidth, buttonHeight);
+            Box((RectTransform)_vietnamese.transform, left, buttonY, buttonWidth, buttonHeight);
+            Box((RectTransform)_english.transform, left + buttonWidth + gap, buttonY, buttonWidth, buttonHeight);
         }
 
-        private static (Image, Image, Image, Shadow) AddOption(RectTransform root, TMP_FontAsset font,
+        private static Button AddOption(RectTransform root, TMP_FontAsset font,
             string title, bool english, out TMP_Text label)
         {
-            var border = Outline(root, title, Pale, Plum, 2, radius: 13, highlight: 2);
-            Depth(border, Plum, 3);
-            border.raycastTarget = true;
-            var face = border.transform.Find("Fill").GetComponent<Image>();
-            var highlight = border.transform.Find("Top highlight").GetComponent<Image>();
-            var button = border.gameObject.AddComponent<Button>();
-            button.targetGraphic = face;
-            button.onClick.AddListener(() => GameLanguage.Select(english));
-            label = Text(border.transform, font, title, 16, localize: false);
-            Fill(label.rectTransform, 5);
-            return (border, face, highlight, border.GetComponent<Shadow>());
+            var button = CreatePanelButton(root, title, Pale, () => GameLanguage.Select(english));
+            label = Text(button.transform, font, title, 16, localize: false);
+            InsetButtonLabel(label);
+            return button;
         }
 
         private void OnEnable()
         {
             GameLanguage.Changed += Refresh;
-            if (_vietnamese.Border) Refresh();
+            if (_vietnamese) Refresh();
         }
 
         private void OnDisable() => GameLanguage.Changed -= Refresh;
 
         private void Refresh()
         {
-            _english.Border.GetComponent<Button>().interactable = GameLanguage.BilingualEnabled;
+            _english.interactable = GameLanguage.BilingualEnabled;
             bool english = GameLanguage.IsEnglish;
-            Paint(_vietnamese, !english);
-            Paint(_english, english);
-        }
-
-        private static void Paint((Image Border, Image Face, Image Highlight, Shadow Depth) option, bool selected)
-        {
-            Color fill = selected ? Gold : Pale;
-            option.Border.color = selected ? Ink : Plum;
-            option.Face.color = fill;
-            option.Highlight.color = Color.Lerp(fill, Color.white, .65f);
-            option.Depth.effectColor = selected ? new Color32(174, 130, 39, 255) : new Color32(173, 141, 206, 255);
+            PaintPanelButton(_vietnamese, english ? Pale : Gold);
+            PaintPanelButton(_english, english ? Gold : Pale);
         }
     }
 }

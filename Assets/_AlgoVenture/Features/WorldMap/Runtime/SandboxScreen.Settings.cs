@@ -84,7 +84,8 @@ namespace AlgoVenture.Features.WorldMap
             Depth(window, Ink, 6); _window = window.rectTransform; Box(_window, (sw - w) / 2, (sh - h) / 2, w, h);
             var title = Text(_window, _heading, "Thiết lập Sandbox", narrow ? 22 : 28, TextAlignmentOptions.Left); Box(title.rectTransform, pad, 14, w - 100, 50);
             float closeSize = _touchLayout ? TouchTarget : 46;
-            var close = Icon(_window, "Hủy thiết lập", "close", CancelSettings); Box((RectTransform)close.transform, w - pad - closeSize, 15, closeSize, closeSize);
+            var close = Icon(_window, "Hủy thiết lập", "close", CancelSettings);
+            LessonIconButton.Place(close, w - pad - closeSize, 15, closeSize);
             float scrollTop = h < 420 ? 64 : 78, footerHeight = w < 480 ? 112 : 98;
             var viewport = Rect(_window, "Settings scroll viewport");
             Box(viewport, pad, scrollTop, w - 2 * pad - 12, Mathf.Max(1, h - scrollTop - footerHeight));

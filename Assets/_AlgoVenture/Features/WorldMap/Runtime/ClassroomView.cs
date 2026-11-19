@@ -140,8 +140,7 @@ namespace AlgoVenture.Features.WorldMap
             _contentLayout.childAlignment = TextAnchor.UpperLeft;
             _contentMinimum.minHeight = -1;
 
-            var backButton = Control(_bar, "Classroom back", null, ClassroomSymbol.Back, back, Sunshine, Dark);
-            Width(backButton.transform, Touch);
+            var backButton = NavigationButton(_bar, "Classroom back", "icon-back", back);
             backButton.interactable = !busy;
 
             var heading = Rect(_bar, "Classroom heading");
@@ -154,11 +153,23 @@ namespace AlgoVenture.Features.WorldMap
 
             if (refresh != null)
             {
-                var reload = Control(_bar, "Refresh classroom", null, ClassroomSymbol.Refresh, refresh, Paper, Dark);
-                Width(reload.transform, Touch);
+                var reload = NavigationButton(_bar, "Refresh classroom", "icon-replay", refresh);
                 reload.interactable = !busy;
             }
-            else Width(Rect(_bar, "Toolbar spacer"), Touch);
+            else Width(Rect(_bar, "Toolbar spacer"), NavigationSize);
+        }
+
+        private static float NavigationSize => UnityEngine.Device.Application.isMobilePlatform ?
+            LessonIconButton.TouchSize : LessonIconButton.StandardSize;
+
+        private static UnityEngine.UI.Button NavigationButton(Transform parent, string name, string icon, Action click)
+        {
+            var button = LessonIconButton.Create(parent, name, icon, click);
+            float size = NavigationSize;
+            Width(button.transform, size);
+            Height(button.transform, size);
+            LessonIconButton.FitArtwork(button, size);
+            return button;
         }
 
         internal void End(float position)
@@ -178,12 +189,10 @@ namespace AlgoVenture.Features.WorldMap
         {
             _footer.gameObject.SetActive(true);
             if (label == null) return _footer;
-            var left = Control(_footer, "Previous", null, ClassroomSymbol.Back, previous, Tint, Purple);
+            var left = NavigationButton(_footer, "Previous", "icon-previous", previous);
             var count = Label(_footer, label, 20, true, Purple, localize: false, align: TextAlignmentOptions.Center);
-            var right = Control(_footer, "Next", null, ClassroomSymbol.Next, next, next != null ? Sunshine : Tint, Dark);
-            Width(left.transform, Touch);
+            var right = NavigationButton(_footer, "Next", "icon-next", next);
             Width(count.transform, Narrow ? 62 : 86);
-            Width(right.transform, Touch);
             left.interactable = previous != null;
             right.interactable = next != null;
             return _footer;

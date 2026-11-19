@@ -81,11 +81,13 @@ namespace AlgoVenture.Features.WorldMap
             Depth(window, PanelBorder, 5);
             _window = window.rectTransform;
             _controls = _window.gameObject.AddComponent<CanvasGroup>();
-            _backButton = IconButton(_window, "Back to map", "back", Gold, Close);
+            _backButton = LessonIconButton.Create(_window, "Back to map", "icon-back", Close);
             _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body, CloseSettings);
-            _settings = GameSettingsDialog.SettingsButton(_window, OpenSettings);
+            _settings = LessonIconButton.Create(_window, "Settings", "icon-settings", OpenSettings);
+            _settings.gameObject.AddComponent<ButtonFeedback>();
             _title = Label(_window, "Title", "", 32);
-            _title.overflowMode = TextOverflowModes.Overflow;
+            _title.enableAutoSizing = true;
+            _title.fontSizeMin = 16;
 
             _periodBar = Outline(_window, "Ranking period", new Color32(199, 178, 231, 255), PanelBorder, 2, radius: 17).rectTransform;
             _weekly = ButtonWithLabel(_periodBar, "This week", "", Gold, () => SelectPeriod(LeaderboardPeriod.Weekly));
@@ -108,8 +110,8 @@ namespace AlgoVenture.Features.WorldMap
             _scroll.movementType = ScrollRect.MovementType.Clamped;
             _scroll.scrollSensitivity = 32;
             _dock = Rect(_window, "Your ranking");
-            _previousPage = ButtonWithLabel(_window, "Previous page", "‹", Pale, () => { _page--; Render(); });
-            _nextPage = ButtonWithLabel(_window, "Next page", "›", Pale, () => { _page++; Render(); });
+            _previousPage = LessonIconButton.Create(_window, "Previous page", "icon-previous", () => { _page--; Render(); });
+            _nextPage = LessonIconButton.Create(_window, "Next page", "icon-next", () => { _page++; Render(); });
 
             _status = Rect(_window, "Leaderboard status");
             _message = Label(_status, "Status message", "", 17);
@@ -149,11 +151,12 @@ namespace AlgoVenture.Features.WorldMap
             float inset = _compact ? 14 : _short ? 20 : 30;
             float inner = w - inset * 2;
             float headerY = _compact || _short ? 14 : 23;
-            float buttonSize = _compact || _short ? 40 : 44;
-            Box(RectOf(_backButton), inset, headerY, buttonSize, buttonSize);
-            Box(RectOf(_settings), w - inset - buttonSize, headerY, buttonSize, buttonSize);
+            float buttonSize = UnityEngine.Device.Application.isMobilePlatform ? LessonIconButton.TouchSize :
+                _compact || _short ? 44 : LessonIconButton.StandardSize;
+            LessonIconButton.Place(_backButton, inset, headerY, buttonSize);
+            LessonIconButton.Place(_settings, w - inset - buttonSize, headerY, buttonSize);
             Box(_title.rectTransform, inset + buttonSize + 6, headerY, inner - 2 * (buttonSize + 6), buttonSize);
-            _title.fontSize = _compact ? 23 : _short ? 25 : 33;
+            _title.fontSizeMax = _compact ? 23 : _short ? 25 : 33;
 
             bool sideTabs = !_compact && _short;
             float periodWidth = sideTabs ? 182 : 260;
@@ -166,9 +169,12 @@ namespace AlgoVenture.Features.WorldMap
 
             float dockHeight = _compact ? 64 : _short ? 58 : 74;
             float dockY = h - (_compact ? 14 : 18) - dockHeight;
-            Box(_dock, inset + 40, dockY, inner - 80, dockHeight);
-            Box(RectOf(_previousPage), inset, dockY, 35, dockHeight);
-            Box(RectOf(_nextPage), w - inset - 35, dockY, 35, dockHeight);
+            const float pageSize = 44, dockGap = 6;
+            float dockInset = pageSize + dockGap;
+            float pageY = dockY + (dockHeight - pageSize) / 2;
+            Box(_dock, inset + dockInset, dockY, inner - 2 * dockInset, dockHeight);
+            LessonIconButton.Place(_previousPage, inset, pageY, pageSize);
+            LessonIconButton.Place(_nextPage, w - inset - pageSize, pageY, pageSize);
             float bodyTop = sideTabs ? periodY : periodY + periodHeight + (_compact ? 4 : 14);
             float bodyBottom = dockY - (_compact || _short ? 10 : 15);
             float podiumWidth = _compact ? inner : Mathf.Min(220, inner * .24f);
@@ -513,13 +519,6 @@ namespace AlgoVenture.Features.WorldMap
         {
             var button = Action(parent, name, fill, run);
             Fill(Label(button.transform, "Label", value, 14).rectTransform, 4);
-            return button;
-        }
-
-        private Button IconButton(Transform parent, string name, string icon, Color fill, Action run)
-        {
-            var button = Action(parent, name, fill, run);
-            Fill(ArtIcon(button.transform, icon, Ink).rectTransform, 10);
             return button;
         }
 

@@ -77,10 +77,11 @@ namespace AlgoVenture.UI
             _plate.raycastTarget = false;
 
             _title = Text(panel, heading, "Settings", 26);
-            _closeButton = IconButton(panel, "Close", Pale, "Settings/Map_Icon_Settings_Close", 22, close);
-            _soundButton = IconButton(panel, "Sound", Gold, "Settings/Map_Icon_Settings_SoundOn", 30, ToggleSound);
+            _closeButton = AddIcon(CreatePanelButton(panel, "Close", Pale, close), "Settings/Map_Icon_Settings_Close", 22, 2);
+            _soundButton = AddIcon(CreatePanelButton(panel, "Sound", Gold, ToggleSound), "Settings/Map_Icon_Settings_SoundOn", 30, 2);
             var slash = Surface(_soundButton.transform, "Mute slash", Gold, radius: 3);
             Center(slash.rectTransform, 36, 7);
+            slash.rectTransform.anchoredPosition = Vector2.up * 2;
             slash.rectTransform.localRotation = Quaternion.Euler(0, 0, -45);
             Fill(Surface(slash.transform, "Stroke", Ink, radius: 2).rectTransform, 2);
             _muteSlash = slash.gameObject;
@@ -300,7 +301,7 @@ namespace AlgoVenture.UI
         }
 
         public static Button SettingsButton(Transform parent, Action open) =>
-            IconButton(parent, "Settings", Gold, "Bubble/icon-settings", 23, open);
+            AddIcon(Action(parent, "Settings", Gold, open), "Bubble/icon-settings", 23, 0);
 
         public void AddCornerButton(RectTransform parent)
         {
@@ -313,21 +314,46 @@ namespace AlgoVenture.UI
         private static Button LabelButton(RectTransform parent, TMP_FontAsset font, string name, string label,
             Color fill, Action click)
         {
-            var button = Action(parent, name, fill, click);
-            Fill(Text(button.transform, font, label, 17).rectTransform, 4);
-            button.gameObject.AddComponent<ButtonFeedback>();
+            var button = CreatePanelButton(parent, name, fill, click);
+            InsetButtonLabel(Text(button.transform, font, label, 17));
             return button;
         }
 
-        private static Button IconButton(Transform parent, string name, Color fill, string iconPath, float size, Action click)
+        internal static Button CreatePanelButton(Transform parent, string name, Color fill, Action click)
         {
-            var button = Action(parent, name, fill, click);
+            var rect = Rect(parent, name);
+            var image = rect.gameObject.AddComponent<MobileUiImage>();
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.onClick.AddListener(() => click());
+            rect.gameObject.AddComponent<ButtonFeedback>();
+            PaintPanelButton(button, fill);
+            return button;
+        }
+
+        internal static void PaintPanelButton(Button button, Color fill)
+        {
+            bool gold = fill == (Color)Gold;
+            ((MobileUiImage)button.targetGraphic).RaisedButton(fill, gold ? Ink : Plum,
+                gold ? new Color32(174, 130, 39, 255) : new Color32(173, 141, 206, 255),
+                Color.Lerp(fill, Color.white, .65f));
+        }
+
+        internal static void InsetButtonLabel(TMP_Text label)
+        {
+            Fill(label.rectTransform, 4);
+            label.rectTransform.offsetMin = new Vector2(4, 8);
+        }
+
+        private static Button AddIcon(Button button, string iconPath, float size, float lift)
+        {
             var image = MobileUiImage.Add(Rect(button.transform, "Icon").gameObject);
             image.sprite = Resources.Load<Sprite>(iconPath);
             image.preserveAspect = true;
             image.raycastTarget = false;
             Center(image.rectTransform, size, size);
-            button.gameObject.AddComponent<ButtonFeedback>();
+            image.rectTransform.anchoredPosition = Vector2.up * lift;
+            if (!button.GetComponent<ButtonFeedback>()) button.gameObject.AddComponent<ButtonFeedback>();
             return button;
         }
 

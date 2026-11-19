@@ -120,4 +120,62 @@ namespace AlgoVenture.UI
                 100, 0, SpriteMeshType.FullRect, border);
         }
     }
+
+    public static class LessonIconButton
+    {
+        public const float StandardSize = 50;
+        public const float TouchSize = 56;
+
+        public static Button Create(Transform parent, string name, string icon, Action click)
+        {
+            var root = ProfileUi.Rect(parent, name).gameObject;
+            root.AddComponent<Image>();
+            var button = root.AddComponent<Button>();
+            Apply(button, icon);
+            if (click != null) button.onClick.AddListener(() => click());
+            return button;
+        }
+
+        public static void Apply(Button button, string icon, Image glyph = null)
+        {
+            var face = button.GetComponent<Image>();
+            face.sprite = Resources.Load<Sprite>("Bubble/button");
+            face.type = Image.Type.Sliced;
+            face.color = Color.white;
+            face.preserveAspect = false;
+            face.raycastTarget = true;
+            button.targetGraphic = face;
+
+            if (string.IsNullOrEmpty(icon)) return;
+            if (!glyph) glyph = ProfileUi.Rect(button.transform, "Icon").gameObject.AddComponent<Image>();
+            glyph.sprite = Resources.Load<Sprite>("Bubble/" + icon);
+            glyph.color = Color.white;
+            glyph.preserveAspect = true;
+            glyph.raycastTarget = false;
+            var rect = glyph.rectTransform;
+            var half = Vector2.one * (27f / (2 * StandardSize));
+            var center = new Vector2(.5f, .5f + 2f / StandardSize);
+            rect.anchorMin = center - half;
+            rect.anchorMax = center + half;
+            rect.pivot = Vector2.one * .5f;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        public static void FitArtwork(Button button, float size)
+        {
+            if (size <= 0) return;
+            float multiplier = StandardSize / size;
+            if (!Mathf.Approximately(button.image.pixelsPerUnitMultiplier, multiplier))
+                button.image.pixelsPerUnitMultiplier = multiplier;
+        }
+
+        public static void Place(Button button, float x, float y, float size)
+        {
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = Vector2.one * size;
+            FitArtwork(button, size);
+        }
+    }
 }

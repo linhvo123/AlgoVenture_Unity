@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -278,14 +279,14 @@ namespace AlgoVenture.Features.Learning
             float unit = mobile ? TouchControlUnit() : referenceScale / Stage.localScale.x;
             float width = mobile ? available.x / Stage.localScale.x : referenceWidth * unit;
             float edge = (Stage.rect.width - width) / 2;
-            float size = (mobile ? 56 : portrait ? 43 : shortScreen ? 44 : 50) * unit;
+            float size = (mobile ? LessonIconButton.TouchSize : portrait ? 43 : shortScreen ? 44 : LessonIconButton.StandardSize) * unit;
             float gap = (mobile ? 8 : 10) * unit;
             float x = edge + (mobile ? 8 : portrait ? 12 : 28) * unit;
             float y = (mobile ? 8 : portrait ? 11 : shortScreen ? 6 : 16) * unit;
             float right = Stage.rect.width - x;
-            LayoutHeaderButton(back, x, y, size);
-            LayoutHeaderButton(settings, right - size, y, size);
-            LayoutHeaderButton(restart, right - 2 * size - gap, y, size);
+            LessonIconButton.Place(back, x, y, size);
+            LessonIconButton.Place(settings, right - size, y, size);
+            LessonIconButton.Place(restart, right - 2 * size - gap, y, size);
 
             float titleLeft = x + size + gap;
             float titleRight = right - 2 * (size + gap);
@@ -296,14 +297,6 @@ namespace AlgoVenture.Features.Learning
             FitLessonText(title, (narrow ? 22 : low ? 26 : 32) * textUnit, 18 * textUnit);
             Box(title.rectTransform, titleLeft, y, titleWidth, titleHeight);
             return y + titleHeight;
-        }
-
-        private static void LayoutHeaderButton(Button button, float x, float y, float size)
-        {
-            Box(RectOf(button), x, y, size, size);
-            button.image.pixelsPerUnitMultiplier = 50 / size;
-            float glyph = size * (27f / 50);
-            Center((RectTransform)button.transform.Find("Icon"), 0, size * (2f / 50), glyph, glyph);
         }
 
         internal static string DemoStepTotal(int operations) => $"Tổng số bước: <b>{operations}</b> bước";
@@ -355,10 +348,10 @@ namespace AlgoVenture.Features.Learning
             return sprite;
         }
 
-        internal Image Art(Transform parent, string name, string sprite, bool sliced = false, bool originalArtwork = false)
+        internal Image Art(Transform parent, string name, string sprite, bool sliced = false)
         {
             var target = Rect(parent, name).gameObject;
-            var image = originalArtwork ? target.AddComponent<Image>() : AlgoVenture.UI.MobileUiImage.Add(target);
+            var image = MobileUiImage.Add(target);
             image.sprite = Sprite(sprite);
             image.type = sliced ? Image.Type.Sliced : Image.Type.Simple;
             image.raycastTarget = false;
@@ -412,17 +405,17 @@ namespace AlgoVenture.Features.Learning
             AlgoVenture.UI.GameSettingsDialog.Create((RectTransform)Stage.parent, services, _heading, _body, close).RectTransform;
 
         internal Button HeaderButton(string name, string icon, Action action) =>
-            Action(Stage, name, null, icon, action, originalArtwork: true);
+            LessonIconButton.Create(Stage, name, icon, action);
 
-        internal Button Action(Transform parent, string name, string label, string icon, Action action, bool originalArtwork = false)
+        internal Button Action(Transform parent, string name, string label, string icon, Action action)
         {
-            var art = Art(parent, name, "button", true, originalArtwork);
+            var art = Art(parent, name, "button", true);
             art.raycastTarget = true;
             var button = art.gameObject.AddComponent<Button>();
             button.targetGraphic = art;
             if (icon != null)
             {
-                var iconImage = Art(art.transform, "Icon", icon, originalArtwork: originalArtwork);
+                var iconImage = Art(art.transform, "Icon", icon);
                 iconImage.preserveAspect = true;
                 Center(iconImage.rectTransform, 0, 2, 23, 23);
             }

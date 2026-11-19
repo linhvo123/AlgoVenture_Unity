@@ -35,6 +35,7 @@ namespace AlgoVenture.Features.WorldMap
         private Button[] _topics;
         private Image[] _topicOutlines, _topicMarks, _topicSelections;
         private RawImage _nextTopicIcon, _logoutIcon;
+        private Image _nextActionIcon;
         private Material _lockedMedalMaterial;
         private TMP_Text[] _topicNames, _topicCounts;
         private const int BadgeColumns = 4, BadgesPerPage = 8;
@@ -109,18 +110,21 @@ namespace AlgoVenture.Features.WorldMap
             Fill(_window);
             _window.anchoredPosition = Vector2.up * 11;
 
-            _back = IconButton(_window, "Back to map", "back", () =>
+            _back = LessonIconButton.Create(_window, "Back to map", "icon-back", () =>
             {
                 gameObject.SetActive(false);
                 _backAction();
             });
             var settings = GameSettingsDialog.Create(_host, _services, _heading, _bodyFont);
-            _settings = GameSettingsDialog.SettingsButton(_window, settings.Show);
+            _settings = LessonIconButton.Create(_window, "Settings", "icon-settings", settings.Show);
+            _settings.gameObject.AddComponent<ButtonFeedback>();
             _title = Text(_window, _heading, "Hồ sơ người chơi", 28);
-            _account = LabelButton(_window, "Account", "", Pale, OpenAccount);
+            _title.enableAutoSizing = true;
+            _title.fontSizeMin = 14;
+            _account = LabelButton(_window, "Account", OpenAccount);
             _logoutIcon = Art(_account.transform, "Logout icon", "logout");
             _logoutIcon.rectTransform.anchorMin = _logoutIcon.rectTransform.anchorMax = new Vector2(0, .5f);
-            _logoutIcon.rectTransform.anchoredPosition = new Vector2(18, 0);
+            _logoutIcon.rectTransform.anchoredPosition = new Vector2(18, 2);
             _logoutIcon.rectTransform.sizeDelta = Vector2.one * 17;
             _notice = Text(_window, _bodyFont, "", 14);
 
@@ -174,12 +178,15 @@ namespace AlgoVenture.Features.WorldMap
             _nextState = Text(_nextCard, _heading, "", 11, TextAlignmentOptions.MidlineLeft);
             _nextState.color = Plum;
             _nextTitle = Text(_nextCard, _heading, "", 20, TextAlignmentOptions.MidlineLeft);
-            _next = LabelButton(_nextCard, "Play next lesson", "", Gold, Continue);
-            _next.GetComponentInChildren<TMP_Text>().rectTransform.offsetMax = new Vector2(-22, -3);
-            var arrow = Art(_next.transform, "Next arrow", "next").rectTransform;
+            _next = LabelButton(_nextCard, "Play next lesson", Continue);
+            _next.GetComponentInChildren<TMP_Text>().rectTransform.offsetMax = new Vector2(-32, -4);
+            _nextActionIcon = Rect(_next.transform, "Lesson action icon").gameObject.AddComponent<Image>();
+            _nextActionIcon.preserveAspect = true;
+            _nextActionIcon.raycastTarget = false;
+            var arrow = _nextActionIcon.rectTransform;
             arrow.anchorMin = arrow.anchorMax = new Vector2(1, .5f);
-            arrow.anchoredPosition = new Vector2(-15, 0);
-            arrow.sizeDelta = Vector2.one * 18;
+            arrow.anchoredPosition = new Vector2(-18, 2);
+            arrow.sizeDelta = Vector2.one * 20;
 
             _collection = Rect(_content, "Achievements");
             _badgeTitle = Text(_collection, _heading, "Thành tựu", 22, TextAlignmentOptions.MidlineLeft);
@@ -228,8 +235,8 @@ namespace AlgoVenture.Features.WorldMap
         private void BuildBadges()
         {
             _lockedMedalMaterial = new Material(Resources.Load<Shader>("Profile/MedalGrayscale"));
-            _previousBadges = LabelButton(_collection, "Previous achievements", "‹", Pale, () => MoveBadgePage(-1));
-            _nextBadges = LabelButton(_collection, "Next achievements", "›", Pale, () => MoveBadgePage(1));
+            _previousBadges = LessonIconButton.Create(_collection, "Previous achievements", "icon-previous", () => MoveBadgePage(-1));
+            _nextBadges = LessonIconButton.Create(_collection, "Next achievements", "icon-next", () => MoveBadgePage(1));
             _badgePageText = Text(_collection, _heading, "", 13);
             for (int i = 0; i < _badges.Length; i++)
             {
@@ -257,10 +264,16 @@ namespace AlgoVenture.Features.WorldMap
             return button;
         }
 
-        private Button LabelButton(Transform parent, string name, string label, Color color, Action run)
+        private Button LabelButton(Transform parent, string name, Action run)
         {
-            var button = Action(parent, name, color, run);
-            Fill(Text(button.transform, _heading, label, 15).rectTransform, 3);
+            var button = LessonIconButton.Create(parent, name, null, run);
+            var label = Text(button.transform, _heading, "", 15);
+            label.raycastTarget = false;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 11;
+            label.fontSizeMax = 15;
+            Fill(label.rectTransform, 4);
+            label.rectTransform.offsetMin = new Vector2(4, 8);
             return button;
         }
 
@@ -293,12 +306,8 @@ namespace AlgoVenture.Features.WorldMap
             float inner = width - inset * 2;
             float bodyTop = compact ? 70 : 82;
             float bodyHeight = height - bodyTop - 48;
-            Box((RectTransform)_back.transform, inset, 14, 46, 46);
-            Box((RectTransform)_settings.transform, inset + 53, 14, 46, 46);
-            Box(_title.rectTransform, compact ? 118 : 180, 15, compact ? 132 : 650, 43);
-            _title.fontSize = compact ? 16 : 28;
-            Box((RectTransform)_account.transform, width - inset - (compact ? 100 : 146), 14, compact ? 100 : 146, 46);
-            _account.GetComponentInChildren<TMP_Text>().fontSize = compact ? 12 : 15;
+            LayoutHeader(width, inset, 14, LessonIconButton.StandardSize, compact ? 100 : 146,
+                compact ? 18 : 28, compact ? 12 : 15);
             Box(_viewport, inset, bodyTop, inner, bodyHeight);
             Box(_notice.rectTransform, inset, height - 47, inner, 40);
             _notice.fontSize = compact ? 13 : 15;
@@ -331,8 +340,10 @@ namespace AlgoVenture.Features.WorldMap
 
             float density = _lastDpi > 0 ? _lastDpi / 160f : 1;
             float width = Mathf.Min((max.x - min.x) / density - 16, 560);
-            const float inset = 8, top = 10, hit = 50, gap = 6;
-            const float bodyTop = 68, journeyTop = 153, journeyHeight = 250, collectionGap = 10;
+            const float inset = 8, top = 10, hit = LessonIconButton.TouchSize;
+            const float journeyTop = 153, journeyHeight = 250, collectionGap = 10;
+            bool accountOnSecondRow = width < 340;
+            float bodyTop = top + hit + (accountOnSecondRow ? 52 : 8);
             float inner = width - 2 * inset;
             float collectionTop = journeyTop + journeyHeight + collectionGap;
             float badgeAreaHeight = BadgeAreaHeight(true, inner);
@@ -349,15 +360,7 @@ namespace AlgoVenture.Features.WorldMap
             shadow.localScale = Vector3.one * (density / Mathf.Abs(_host.lossyScale.x));
 
             float accountWidth = Mathf.Clamp(inner * .33f, 92, 154);
-            float settingsX = width - inset - hit;
-            float accountX = settingsX - gap - accountWidth;
-            Box((RectTransform)_back.transform, inset, top, hit, hit);
-            Box((RectTransform)_settings.transform, settingsX, top, hit, hit);
-            float titleX = inset + hit + gap;
-            Box(_title.rectTransform, titleX, top, Mathf.Max(0, accountX - gap - titleX), hit);
-            _title.fontSize = 17;
-            Box((RectTransform)_account.transform, accountX, top, accountWidth, hit);
-            _account.GetComponentInChildren<TMP_Text>().fontSize = 14;
+            LayoutHeader(width, inset, top, hit, accountWidth, 18, 14, accountOnSecondRow);
 
             float bodyHeight = Mathf.Max(24, height - bodyTop - bottomInset);
             Box(_viewport, inset, bodyTop, inner, bodyHeight);
@@ -446,7 +449,9 @@ namespace AlgoVenture.Features.WorldMap
             Box(_nextState.rectTransform, titleX, 8, width - actionWidth - titleX - 20, 21);
             Box(_nextTitle.rectTransform, titleX, 28, width - actionWidth - titleX - 20, 37);
             _nextTitle.fontSize = compact ? 17 : 20;
-            Box((RectTransform)_next.transform, width - actionWidth - 10, _mobileProfile ? 11 : 13, actionWidth, _mobileProfile ? 50 : 46);
+            float actionHeight = _mobileProfile ? 50 : 46;
+            Box((RectTransform)_next.transform, width - actionWidth - 10, (72 - actionHeight) / 2, actionWidth, actionHeight);
+            LessonIconButton.FitArtwork(_next, actionHeight);
         }
 
         private int BadgePageCount => (_badges.Length + BadgesPerPage - 1) / BadgesPerPage;
@@ -465,14 +470,36 @@ namespace AlgoVenture.Features.WorldMap
             Layout();
         }
 
+        private void LayoutHeader(float width, float inset, float top, float size, float accountWidth,
+            float titleSize, float accountFontSize, bool accountOnSecondRow = false)
+        {
+            const float gap = 6;
+            float settingsX = width - inset - size;
+            float accountX = (accountOnSecondRow ? width - inset : settingsX - gap) - accountWidth;
+            float titleX = inset + size + gap;
+            float titleWidth = (accountOnSecondRow ? settingsX : accountX) - gap - titleX;
+            LessonIconButton.Place(_back, inset, top, size);
+            LessonIconButton.Place(_settings, settingsX, top, size);
+            Box(_title.rectTransform, titleX, top, Mathf.Max(1, titleWidth), size);
+            _title.text = titleWidth < 104 ? "Hồ sơ" : "Hồ sơ người chơi";
+            _title.fontSizeMax = titleSize;
+            float accountHeight = accountOnSecondRow ? 40 : size;
+            Box((RectTransform)_account.transform, accountX, accountOnSecondRow ? top + size + gap : top,
+                accountWidth, accountHeight);
+            LessonIconButton.FitArtwork(_account, accountHeight);
+            _account.GetComponentInChildren<TMP_Text>().fontSizeMax = accountFontSize;
+        }
+
         private void LayoutBadges(bool compact, float width)
         {
-            const float navWidth = 120, arrowWidth = 36;
-            _badgeTitle.fontSize = compact ? 17 : 22;
-            Box(_badgeTitle.rectTransform, 0, 0, width - navWidth, 42);
-            Box((RectTransform)_previousBadges.transform, width - navWidth, 0, arrowWidth, 42);
-            Box((RectTransform)_nextBadges.transform, width - arrowWidth, 0, arrowWidth, 42);
-            Box(_badgePageText.rectTransform, width - navWidth + arrowWidth, 0, navWidth - 2 * arrowWidth, 42);
+            const float navWidth = 128, arrowWidth = 44;
+            _badgeTitle.enableAutoSizing = true;
+            _badgeTitle.fontSizeMin = 12;
+            _badgeTitle.fontSizeMax = compact ? 17 : 22;
+            Box(_badgeTitle.rectTransform, 0, 0, width - navWidth - 6, arrowWidth);
+            LessonIconButton.Place(_previousBadges, width - navWidth, 0, arrowWidth);
+            LessonIconButton.Place(_nextBadges, width - arrowWidth, 0, arrowWidth);
+            Box(_badgePageText.rectTransform, width - navWidth + arrowWidth, 0, navWidth - 2 * arrowWidth, arrowWidth);
             _previousBadges.interactable = _badgePage > 0;
             _nextBadges.interactable = _badgePage + 1 < BadgePageCount;
             _badgePageText.text = $"{_badgePage + 1}/{BadgePageCount}";
@@ -509,7 +536,7 @@ namespace AlgoVenture.Features.WorldMap
             _logoutIcon.gameObject.SetActive(signedIn);
             var accountLabel = _account.GetComponentInChildren<TMP_Text>();
             accountLabel.text = signedIn ? "Đăng xuất" : "Kết nối tài khoản";
-            accountLabel.rectTransform.offsetMin = new Vector2(signedIn ? 26 : 3, 3);
+            accountLabel.rectTransform.offsetMin = new Vector2(signedIn ? 30 : 4, 8);
             int finished = 0, total = 0, conquered = 0;
             for (int i = 0; i < _catalog.topics.Length; i++)
             {
@@ -537,7 +564,7 @@ namespace AlgoVenture.Features.WorldMap
             _nextState.text = topicComplete ? "ĐÃ HOÀN THÀNH" : "BÀI TIẾP THEO";
             _nextTitle.text = _nextLesson == null ? "Chưa có bài để chơi" : _services.Progress.LessonName(_nextLesson.id, _nextLesson.title);
             _next.GetComponentInChildren<TMP_Text>().text = topicComplete ? "Chơi lại" : finished > 0 ? "Chơi tiếp" : "Bắt đầu";
-            _next.transform.Find("Fill").GetComponent<Image>().color = _nextLesson == null ? Lilac : Gold;
+            _nextActionIcon.sprite = Resources.Load<Sprite>(topicComplete ? "Bubble/icon-replay" : "Bubble/icon-play");
 
             bool showBadges = _services.Account?.FeatureEnabled("badges") != false;
             bool showBadgeDetail = _selectedBadge >= 0;

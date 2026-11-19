@@ -44,46 +44,31 @@ namespace AlgoVenture.Features.WorldMap
         private int Length => _mode == "compare" ? Math.Max(_frames.Count, _otherFrames.Count) : _frames.Count;
 
         internal static SandboxScreen Create(Transform parent, ApplicationServices services, TMP_FontAsset heading,
-            TMP_FontAsset body, Action back, Sprite gameSettingsArtwork)
+            TMP_FontAsset body, Action back)
         {
             var host = Rect(parent, "Sandbox"); Fill(host);
             var screen = host.gameObject.AddComponent<SandboxScreen>();
             screen._host = host; screen._services = services; screen._heading = heading; screen._body = body ? body : heading; screen._backAction = back;
-            screen.Build(gameSettingsArtwork); screen.RebuildTimelines(); host.gameObject.SetActive(false); return screen;
+            screen.Build(); screen.RebuildTimelines(); host.gameObject.SetActive(false); return screen;
         }
         internal void Show()
         {
             transform.SetAsLastSibling(); gameObject.SetActive(true); _size = Vector2.zero; Layout(); Refresh(false);
         }
-        private void Build(Sprite gameSettingsArtwork)
+        private void Build()
         {
             gameObject.AddComponent<Image>().color = new Color32(145, 145, 255, 255);
             _audio = gameObject.AddComponent<AudioSource>(); _audio.playOnAwake = false;
             _stage = Rect(transform, "Sandbox stage");
             _back = Icon(_stage, "Về bản đồ", "back", NavigateBack);
             _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body);
-            _gameSettingsButton = Button(_stage, "Settings", "", () =>
+            _gameSettingsButton = Icon(_stage, "Settings", "settings", () =>
             {
                 Pause();
                 Refresh(false);
                 _gameSettings.Show();
             });
-            if (gameSettingsArtwork)
-            {
-                var background = _gameSettingsButton.image;
-                background.sprite = gameSettingsArtwork;
-                background.type = Image.Type.Simple;
-                background.preserveAspect = true;
-            }
             _gameSettingsButton.gameObject.AddComponent<ButtonFeedback>();
-            var gear = Rect(_gameSettingsButton.transform, "Gear").gameObject.AddComponent<Image>();
-            gear.sprite = Resources.Load<Sprite>("map-settings-gear-mobile");
-            gear.preserveAspect = true;
-            gear.raycastTarget = false;
-            var gearRect = gear.rectTransform;
-            gearRect.anchorMin = gearRect.anchorMax = gearRect.pivot = Vector2.one * .5f;
-            gearRect.sizeDelta = Vector2.one * 22;
-            gearRect.anchoredPosition = new Vector2(0, 2);
             _title = Text(_stage, _heading, "Sandbox", 32);
             _title.textWrappingMode = TextWrappingModes.NoWrap;
             _title.enableAutoSizing = true;
@@ -129,11 +114,8 @@ namespace AlgoVenture.Features.WorldMap
             text.enableAutoSizing = true; text.fontSizeMin = 11; text.fontSizeMax = 17; text.textWrappingMode = TextWrappingModes.NoWrap;
             button.onClick.AddListener(() => { _services.Audio.PlayTap(); action(); }); return button;
         }
-        private Button Icon(Transform parent, string name, string asset, Action action)
-        {
-            var button = Button(parent, name, "", action); var icon = Art(button.transform, "Icon", asset);
-            Fill(icon.rectTransform, 14); return button;
-        }
+        private Button Icon(Transform parent, string name, string asset, Action action) =>
+            LessonIconButton.Create(parent, name, "icon-" + asset, () => { _services.Audio.PlayTap(); action(); });
         private Slider MakeSlider(Transform parent)
         {
             var root = Rect(parent, "Bước mô phỏng"); var hit = root.gameObject.AddComponent<Image>(); hit.color = Color.clear;
@@ -251,18 +233,27 @@ namespace AlgoVenture.Features.WorldMap
             _stage.anchorMin = _stage.anchorMax = _stage.pivot = Vector2.one * .5f;
             _stage.anchoredPosition = Vector2.zero; _stage.sizeDelta = _size / scale; _stage.localScale = Vector3.one * scale;
             float w = _stage.rect.width, h = _stage.rect.height, margin = narrow ? 14 : 28, top = h < 550 ? 8 : 16;
-            Box((RectTransform)_back.transform, margin, top, 50, 50); Box(_title.rectTransform, w / 2 - 90, top, 180, 50); _title.fontSizeMax = narrow ? 25 : 32;
-            Box((RectTransform)_gameSettingsButton.transform, margin + 58, top, 50, 50);
-            Box((RectTransform)_settings.transform, w - margin - (narrow ? 50 : 230), top, narrow ? 50 : 230, 50);
-            Box(_settingsIcon, 14, 14, 22, 22);
+            const float size = LessonIconButton.StandardSize, gap = 8;
+            float gearX = w - margin - size, setupWidth = narrow ? size : 230, setupX = gearX - gap - setupWidth;
+            LessonIconButton.Place(_back, margin, top, size);
+            LessonIconButton.Place(_gameSettingsButton, gearX, top, size);
+            float titleLeft = Mathf.Max(margin + size + gap, w / 2 - 90);
+            float titleRight = Mathf.Min(setupX - gap, w / 2 + 90);
+            Box(_title.rectTransform, titleLeft, top, Mathf.Max(1, titleRight - titleLeft), size);
+            _title.fontSizeMax = narrow ? 25 : 32;
+            Box((RectTransform)_settings.transform, setupX, top, setupWidth, size);
+            if (narrow) Box(_settingsIcon, 11.5f, 9.5f, 27, 27);
+            else Box(_settingsIcon, 14, 14, 22, 22);
             Label(_settings).gameObject.SetActive(!narrow);
             bool shortLandscape = !narrow && h < 520;
             float footerTop = h - (shortLandscape ? 70 : 134);
             Box(_boardScroll.viewport, margin, top + 68, w - 2 * margin, footerTop - top - 82);
             float fw = Mathf.Min(shortLandscape ? 760 : 560, w - 2 * margin), buttonsW = shortLandscape ? fw * .53f : fw;
             Box(_footer, (w - fw) / 2, footerTop, fw, shortLandscape ? 54 : 114);
-            Box((RectTransform)_reset.transform, 0, 0, 50, 50); Box((RectTransform)_previous.transform, 60, 0, 50, 50);
-            Box((RectTransform)_play.transform, 120, 0, buttonsW - 180, 50); Box((RectTransform)_next.transform, buttonsW - 50, 0, 50, 50);
+            LessonIconButton.Place(_reset, 0, 0, LessonIconButton.StandardSize);
+            LessonIconButton.Place(_previous, 60, 0, LessonIconButton.StandardSize);
+            LessonIconButton.Place(_next, buttonsW - 50, 0, LessonIconButton.StandardSize);
+            Box((RectTransform)_play.transform, 120, 0, buttonsW - 180, 50);
             _playIcon.rectTransform.anchorMin = _playIcon.rectTransform.anchorMax = _playIcon.rectTransform.pivot = Vector2.one * .5f;
             _playIcon.rectTransform.sizeDelta = Vector2.one * 21; _playIcon.rectTransform.anchoredPosition = new Vector2(-33, 2);
             Label(_play).rectTransform.offsetMin = new Vector2(27, 5);
@@ -293,15 +284,16 @@ namespace AlgoVenture.Features.WorldMap
             _stage.localScale = Vector3.one * scale;
 
             float w = _stage.rect.width, h = _stage.rect.height;
-            const float margin = 8, gap = 8, headerButton = 56;
-            float titleX = margin + 2 * (headerButton + gap);
-            float settingsX = w - margin - headerButton;
-            Box((RectTransform)_back.transform, margin, margin, headerButton, headerButton);
-            Box((RectTransform)_gameSettingsButton.transform, margin + headerButton + gap, margin, headerButton, headerButton);
+            const float margin = 8, gap = 8, headerButton = LessonIconButton.TouchSize;
+            float titleX = margin + headerButton + gap;
+            float gearX = w - margin - headerButton;
+            float settingsX = gearX - gap - headerButton;
+            LessonIconButton.Place(_back, margin, margin, headerButton);
+            LessonIconButton.Place(_gameSettingsButton, gearX, margin, headerButton);
             Box(_title.rectTransform, titleX, margin, settingsX - gap - titleX, headerButton);
             _title.fontSizeMax = 25;
             Box((RectTransform)_settings.transform, settingsX, margin, headerButton, headerButton);
-            Box(_settingsIcon, 17, 17, 22, 22);
+            Box(_settingsIcon, 13, 11, 30, 30);
             Label(_settings).gameObject.SetActive(false);
 
             const float boardTop = margin + headerButton + gap;
@@ -313,10 +305,10 @@ namespace AlgoVenture.Features.WorldMap
             Box(_footer, (w - fw) / 2, footerTop, fw, footerHeight);
 
             float buttonRowWidth = inline ? 248 : fw;
-            Box((RectTransform)_reset.transform, 0, 0, TouchTarget, TouchTarget);
-            Box((RectTransform)_previous.transform, TouchTarget + gap, 0, TouchTarget, TouchTarget);
+            LessonIconButton.Place(_reset, 0, 0, TouchTarget);
+            LessonIconButton.Place(_previous, TouchTarget + gap, 0, TouchTarget);
             Box((RectTransform)_play.transform, 2 * (TouchTarget + gap), 0, buttonRowWidth - 3 * (TouchTarget + gap), TouchTarget);
-            Box((RectTransform)_next.transform, buttonRowWidth - TouchTarget, 0, TouchTarget, TouchTarget);
+            LessonIconButton.Place(_next, buttonRowWidth - TouchTarget, 0, TouchTarget);
             _playIcon.rectTransform.anchorMin = _playIcon.rectTransform.anchorMax = _playIcon.rectTransform.pivot = Vector2.one * .5f;
             _playIcon.rectTransform.sizeDelta = new Vector2(21, 21);
             _playIcon.rectTransform.anchoredPosition = new Vector2(-23, 0);
