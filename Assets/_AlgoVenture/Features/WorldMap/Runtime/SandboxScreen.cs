@@ -169,16 +169,16 @@ namespace AlgoVenture.Features.WorldMap
             if (_audio) _audio.Stop();
             if (_play && _frames != null && (_mode != "compare" || _otherFrames != null)) UpdateControls();
         }
-        private void OnEnable() => GameLanguage.Changed += RefreshChallengeLanguage;
+        private void OnEnable() => GameLanguage.Changed += RefreshLanguage;
         private void OnDisable()
         {
-            GameLanguage.Changed -= RefreshChallengeLanguage;
+            GameLanguage.Changed -= RefreshLanguage;
             Pause();
         }
 
-        private void RefreshChallengeLanguage()
+        private void RefreshLanguage()
         {
-            if (_mode == "challenge" && _challenge) BuildChallenge();
+            if (_frames != null) Refresh(false);
             if (_modal) LayoutSettings(true);
         }
         private void NavigateBack()

@@ -211,6 +211,7 @@
     {"source":"BFS duyệt từng lớp từ A. Ta sẽ thăm hết đồ thị, ưu tiên đỉnh cách A ít cạnh hơn.","text":"BFS visits the graph layer by layer from A, starting with vertices fewer edges away."},
     {"source":"Stack · Tổng hợp","text":"Stack · Operations Challenge"},
     {"source":"Queue · Tổng hợp","text":"Queue · Operations Challenge"},
+    {"source":"Tổng hợp","text":"Operations Challenge"},
     {"source":"BST theo thứ tự chèn: ","text":"BST in order:"},
     {"source":"BST theo thứ tự chèn: {0}. {1}","text":"BST insertion order: {0}. {1}"},
     {"source":"Ban đầu có: ","text":"At first there was:"},
