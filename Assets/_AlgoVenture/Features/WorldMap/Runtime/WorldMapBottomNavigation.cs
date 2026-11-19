@@ -30,6 +30,7 @@ namespace AlgoVenture.Features.WorldMap
         private float _bottomHostScale;
         private Rect _bottomHostRect;
         private int _shownNotificationCount = -1;
+        private bool _bottomShowsNotifications;
 
         private MapTab SelectedTab => _nextActions || _practiceScreen ? MapTab.Notifications : _sandbox ? MapTab.Sandbox :
             _leaderboard ? MapTab.Leaderboard : _classroom ? MapTab.Classroom : MapTab.Map;
@@ -113,12 +114,15 @@ namespace AlgoVenture.Features.WorldMap
             // CanvasScaler can settle a frame after the device/safe area changes.
             // The same screen bounds can then have different local coordinates.
             float hostScale = Mathf.Abs(host.lossyScale.x);
-            if (_bottomArea != area || _bottomScale != scale || _bottomHostScale != hostScale || _bottomHostRect != host.rect)
+            bool showNotifications = CanOpenTab(MapTab.Notifications);
+            if (_bottomArea != area || _bottomScale != scale || _bottomHostScale != hostScale ||
+                _bottomHostRect != host.rect || _bottomShowsNotifications != showNotifications)
             {
                 _bottomArea = area;
                 _bottomScale = scale;
                 _bottomHostScale = hostScale;
                 _bottomHostRect = host.rect;
+                _bottomShowsNotifications = showNotifications;
                 LayoutBottomNavigation(host, hostMin, hostMax, area, scale);
             }
             bool visible = !_sandbox && (journeyLayout.stage.gameObject.activeSelf || SelectedTab != MapTab.Map) &&
@@ -166,8 +170,10 @@ namespace AlgoVenture.Features.WorldMap
             _bottomNav.localScale = Vector3.one * (scale / Mathf.Abs(host.lossyScale.x));
             _bottomNav.sizeDelta = new Vector2(width, height + rise);
             MapBranchView.Box(_bottomRail, 0, rise, width, height);
-            float column = width / _bottomTabs.Length;
-            for (int i = 0; i < _bottomTabs.Length; i++)
+            int visibleTabs = _bottomShowsNotifications ? _bottomTabs.Length : (int)MapTab.Notifications;
+            _bottomTabs[(int)MapTab.Notifications].Hit.gameObject.SetActive(_bottomShowsNotifications);
+            float column = width / visibleTabs;
+            for (int i = 0; i < visibleTabs; i++)
             {
                 var tab = _bottomTabs[i];
                 MapBranchView.Box(tab.Hit, i * column, 0, column, height + rise);
@@ -190,13 +196,14 @@ namespace AlgoVenture.Features.WorldMap
                 MapTab.Classroom => account?.IsSignedIn == true &&
                     (account.CanJoinClassrooms || account is IInstructorPreview { CanPreviewAssignments: true }),
                 MapTab.Sandbox => account?.FeatureEnabled("sandbox") != false && account?.Settings.Maintenance != true,
+                MapTab.Notifications => account?.IsSignedIn == true,
                 _ => true
             };
         }
 
         private void RefreshHeaderActionVisibility()
         {
-            if (_notificationAction) _notificationAction.gameObject.SetActive(!_mobileMap);
+            if (_notificationAction) _notificationAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Notifications));
             if (_sandboxAction) _sandboxAction.gameObject.SetActive(!_mobileMap && _services.Account?.FeatureEnabled("sandbox") != false);
             foreach (var action in _accountActions)
                 action.gameObject.SetActive(!_mobileMap && CanOpenTab(action == _leaderboardAction ? MapTab.Leaderboard : MapTab.Classroom));

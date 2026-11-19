@@ -60,7 +60,7 @@ namespace AlgoVenture.Features.WorldMap
             gameObject.AddComponent<Image>().color = new Color32(145, 145, 255, 255);
             _audio = gameObject.AddComponent<AudioSource>(); _audio.playOnAwake = false;
             _stage = Rect(transform, "Sandbox stage");
-            _back = Icon(_stage, "Về bản đồ", "back", Close);
+            _back = Icon(_stage, "Về bản đồ", "back", NavigateBack);
             _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body);
             _gameSettingsButton = Button(_stage, "Settings", "", () =>
             {
@@ -187,8 +187,31 @@ namespace AlgoVenture.Features.WorldMap
             if (_audio) _audio.Stop();
             if (_play && _frames != null && (_mode != "compare" || _otherFrames != null)) UpdateControls();
         }
-        private void OnDisable() { Pause(); }
-        internal void Close() { Pause(); gameObject.SetActive(false); _backAction(); }
+        private void OnEnable() => GameLanguage.Changed += RefreshChallengeLanguage;
+        private void OnDisable()
+        {
+            GameLanguage.Changed -= RefreshChallengeLanguage;
+            Pause();
+        }
+
+        private void RefreshChallengeLanguage()
+        {
+            if (_mode == "challenge" && _challenge) BuildChallenge();
+            if (_modal) LayoutSettings(true);
+        }
+        private void NavigateBack()
+        {
+            if (_mode == "challenge") OpenSettings();
+            else Close();
+        }
+
+        internal void Close()
+        {
+            Pause();
+            CancelSettings();
+            gameObject.SetActive(false);
+            _backAction();
+        }
         private void TogglePlayback()
         {
             if (_cursor == Length - 1) Move(0, false);
@@ -307,6 +330,8 @@ namespace AlgoVenture.Features.WorldMap
         private void Refresh(bool animate)
         {
             bool challenge = _mode == "challenge";
+            _settings.gameObject.SetActive(!challenge);
+            _back.name = challenge ? "Về thiết lập Sandbox" : "Về bản đồ";
             _boardScroll.gameObject.SetActive(!challenge); _footer.gameObject.SetActive(!challenge); _challenge.gameObject.SetActive(challenge);
             if (challenge) { BuildChallenge(); return; }
             bool compare = _mode == "compare", vertical = compare && (_touchLayout

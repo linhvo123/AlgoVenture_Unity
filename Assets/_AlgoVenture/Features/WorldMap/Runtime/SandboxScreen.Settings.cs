@@ -51,10 +51,10 @@ namespace AlgoVenture.Features.WorldMap
             try {
                 if (_draftMode == "challenge")
                 {
-                    var challengeInput = _draftInputs[DraftInputKey];
-                    GetChallengeRun(_draftAlgorithm, challengeInput);
+                    var run = GetChallengeRun(_draftAlgorithm);
+                    if ((_mode != "challenge" || _algorithm != _draftAlgorithm) && run.Index == run.Questions.Count)
+                        _challengeRuns[_draftAlgorithm] = new ChallengeRun(run.Deck);
                     Pause();
-                    _inputs[DraftInputKey] = challengeInput;
                     _mode = _draftMode;
                     _algorithm = _draftAlgorithm;
                     CancelSettings();
@@ -184,24 +184,27 @@ namespace AlgoVenture.Features.WorldMap
                 y = Mathf.Max(leftEnd, rightEnd);
             }
             else y = leftEnd;
-            y += 12;
-            Heading(DraftCompare ? "Dữ liệu chung cho hai thuật toán" : "Dữ liệu đầu vào");
-            y = LayoutInputFields(contentWidth, y);
-            var presets = Presets();
-            int presetCols = small ? 2 : 4;
-            float presetW = (contentWidth - 8 * (presetCols - 1)) / presetCols;
-            float presetRow = _touchLayout || small ? 56 : 50;
-            for (int i = 0; i < presets.Length; i++) {
-                var preset = presets[i];
-                var button = Button(_settingsContent, preset.Name, preset.Name, () =>
-                {
-                    _draftInputs[DraftInputKey] = preset.Value();
-                    LayoutSettings(true);
-                }, false);
-                Label(button).textWrappingMode = TextWrappingModes.Normal;
-                Box((RectTransform)button.transform, i % presetCols * (presetW + 8), y + i / presetCols * presetRow, presetW, presetRow - 6);
+            if (_draftMode != "challenge")
+            {
+                y += 12;
+                Heading(DraftCompare ? "Dữ liệu chung cho hai thuật toán" : "Dữ liệu đầu vào");
+                y = LayoutInputFields(contentWidth, y);
+                var presets = Presets();
+                int presetCols = small ? 2 : 4;
+                float presetW = (contentWidth - 8 * (presetCols - 1)) / presetCols;
+                float presetRow = _touchLayout || small ? 56 : 50;
+                for (int i = 0; i < presets.Length; i++) {
+                    var preset = presets[i];
+                    var button = Button(_settingsContent, preset.Name, preset.Name, () =>
+                    {
+                        _draftInputs[DraftInputKey] = preset.Value();
+                        LayoutSettings(true);
+                    }, false);
+                    Label(button).textWrappingMode = TextWrappingModes.Normal;
+                    Box((RectTransform)button.transform, i % presetCols * (presetW + 8), y + i / presetCols * presetRow, presetW, presetRow - 6);
+                }
+                y += Mathf.CeilToInt((float)presets.Length / presetCols) * presetRow;
             }
-            y += Mathf.CeilToInt((float)presets.Length / presetCols) * presetRow;
             Box(_settingsContent, 0, 0, contentWidth, Mathf.Max(viewport.rect.height, y + 10));
             if (_settingsContent.rect.height > viewport.rect.height) {
                 var track = SandboxShape.Surface(_window, "Settings scroll track", Lilac, radius: 4);
@@ -215,8 +218,13 @@ namespace AlgoVenture.Features.WorldMap
             _settingsError = Text(_window, _body, "", 14, TextAlignmentOptions.Left); _settingsError.color = new Color32(143, 35, 63, 255);
             _settingsError.textWrappingMode = TextWrappingModes.Normal;
             Box(_settingsError.rectTransform, pad, h - footerHeight, contentWidth, footerHeight - 64);
+            const float actionGap = 8;
+            float actionY = h - 62;
+            float actionWidth = (w - 2 * pad - actionGap) / 2;
+            var backToMap = Button(_window, "Về bản đồ", "Về bản đồ", Close, primary: false);
+            Box((RectTransform)backToMap.transform, pad, actionY, actionWidth, TouchTarget);
             var apply = Button(_window, "Áp dụng", "Áp dụng  ›", ApplySettings);
-            Box((RectTransform)apply.transform, pad, h - 62, w - 2 * pad, 48);
+            Box((RectTransform)apply.transform, pad + actionWidth + actionGap, actionY, actionWidth, TouchTarget);
             Canvas.ForceUpdateCanvases();
             float overflow = _settingsContent.rect.height - viewport.rect.height;
             _settingsScroll.verticalNormalizedPosition = overflow > 0 ? 1 - Mathf.Clamp01(scroll / overflow) : 1;

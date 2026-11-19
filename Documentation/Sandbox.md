@@ -1,8 +1,8 @@
 # Sandbox trong Unity
 
-Từ **Chơi ngay → Bản đồ → Sandbox**, chọn **Thiết lập Sandbox** để đổi chế độ, thuật toán hoặc dữ liệu. **Áp dụng** chạy kiểm tra dữ liệu cho cả hai thuật toán nếu đang so sánh. Đóng cửa sổ thiết lập giữ nguyên dữ liệu và bước đang xem.
+Từ **Chơi ngay → Bản đồ → Sandbox**, chọn **Thiết lập Sandbox** để đổi chế độ, thuật toán hoặc dữ liệu. **Áp dụng** chạy kiểm tra dữ liệu cho cả hai thuật toán nếu đang so sánh. Đóng cửa sổ thiết lập giữ nguyên dữ liệu và bước đang xem. Chọn **Về bản đồ** trong cửa sổ thiết lập để thoát trực tiếp khỏi Sandbox.
 
-**Thử thách** có hai câu cho mỗi bài, gồm dự đoán đầu ra từ dữ liệu đã áp dụng và chọn độ phức tạp thời gian trong trường hợp xấu nhất. Có thể sửa dữ liệu trực tiếp trong cài đặt Thử thách. **Kiểm tra** hiển thị đáp án đúng. **Kết quả** hiển thị trạng thái của từng câu và cho phép xem lại hoặc làm lại. Đề bài hỗ trợ tiếng Việt và tiếng Anh. Bộ chấm nhận cả `rỗng` và `empty` cho đầu ra rỗng. Đổi dữ liệu sẽ tạo lượt thử thách mới.
+**Thử thách** chọn ngẫu nhiên 10 câu trắc nghiệm cho thuật toán đang chọn, gồm 5 câu dự đoán kết quả hoặc lần vết bước chạy và 5 câu độ phức tạp. Mỗi câu có bốn lựa chọn. Đề lần vết cho sẵn dữ liệu, có thể hỏi kết quả cuối, cặp giá trị đang được so sánh, trạng thái ở một bước hoặc thao tác được thực hiện. **Kiểm tra** chấm lựa chọn và hiển thị đáp án đúng. Trong **Kết quả**, **Xem lại** mở lượt vừa làm và **Bộ câu mới** lấy câu khác từ ngân hàng. Các câu được trộn theo từng chủ đề và chỉ lặp sau khi đã dùng hết câu của chủ đề đó.
 
 | Nhóm | Ví dụ |
 | --- | --- |
