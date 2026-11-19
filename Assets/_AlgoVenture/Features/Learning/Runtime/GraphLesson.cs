@@ -46,6 +46,8 @@ namespace AlgoVenture.Features.Learning
         internal bool IsDijkstra => _lesson == GraphLessonKind.Dijkstra;
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
+        internal bool ManualDepthFirst => !_demo && _traversal?.ManualDepthFirst == true;
+        internal bool CanRequestBacktrack => ManualDepthFirst && _traversal.Waiting.Count > 1 && !_traversal.Finished;
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
             _services.Progress.LessonStartingDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
@@ -110,14 +112,19 @@ namespace AlgoVenture.Features.Learning
             {
                 var board = issued ?? GraphLessonData.Challenge(_lesson, level);
                 if (IsDijkstra) _dijkstra = new DijkstraExercise(board);
-                else _traversal = new GraphTraversalExercise(board, DepthFirst);
+                else
+                {
+                    bool manual = challenge?.Graph.ManualDiscovery ?? level > 0;
+                    _traversal = new GraphTraversalExercise(board, DepthFirst, manual);
+                }
             }
             var snapshotBoard = IsBasics ? _roads.Board : IsDijkstra ? _dijkstra.Board : _traversal.Board;
             var edges = IsBasics
                 ? snapshotBoard.Vertices.SelectMany(v => snapshotBoard.Vertices.Where(w => v.Id < w.Id).Select(w => new { from = v.Id - 'A', to = w.Id - 'A', weight = _roads.RoadCost(v.Id, w.Id) })).Where(edge => edge.weight > 0).ToArray()
                 : snapshotBoard.Edges.Select(edge => new { from = edge.From - 'A', to = edge.To - 'A', weight = edge.Weight }).ToArray();
             _telemetry.Begin(GraphLessonData.LessonId(_lesson), level, 1, _assignmentId, _attempt,
-                new { edges, budget = IsBasics ? _roads.Budget : 0 }, serverIssued: challenge != null);
+                new { edges, budget = IsBasics ? _roads.Budget : 0, manualDiscovery = IsTraversal && _traversal.ManualDiscovery },
+                serverIssued: challenge != null);
             ClearWire();
             _view.Sync("");
             _view.HideResult();
@@ -217,14 +224,7 @@ namespace AlgoVenture.Features.Learning
             _moving = id;
             if (IsTraversal)
             {
-                _telemetry.Action("visit", id - 'A', null, id == _traversal.Next);
-                if (id != _traversal.Next) { Reject(); return; }
-                _route = _traversal.RouteTo(id);
-                _visitBefore = ChallengeFrame();
-                _traversal.BeginVisit(id);
-                while (_traversal.HasDiscovery) _traversal.DiscoverNext();
-                Animate(Activity.Visit);
-                Sound(_moveClip);
+                Traverse(id);
                 return;
             }
 
@@ -239,6 +239,42 @@ namespace AlgoVenture.Features.Learning
                 Sound(_moveClip);
             }
             else Idle();
+        }
+
+        private void Traverse(char id)
+        {
+            bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
+            var before = ChallengeFrame();
+            _route = discovering ? Array.Empty<char>() : _traversal.RouteTo(id);
+            bool accepted = discovering ? _traversal.TryDiscover(id) : _traversal.BeginVisit(id);
+            _telemetry.Action(discovering ? "enqueue" : "visit", id - 'A', null, accepted);
+            if (!accepted) { Reject(); return; }
+
+            _visitBefore = before;
+            if (!_traversal.ManualDiscovery)
+                while (_traversal.HasDiscovery) _traversal.DiscoverNext();
+            Animate(Activity.Visit);
+            Sound(_moveClip);
+        }
+
+        internal void Backtrack()
+        {
+            if (!CanAct || !CanRequestBacktrack) return;
+            char leaving = _traversal.Current;
+            var before = ChallengeFrame();
+            bool accepted = _traversal.TryBacktrack();
+            _telemetry.Action("backtrack", leaving - 'A', null, accepted);
+            if (!accepted)
+            {
+                _moving = leaving;
+                Reject();
+                return;
+            }
+
+            _visitBefore = before;
+            _route = new[] { leaving, _traversal.Current };
+            Animate(Activity.Visit);
+            Sound(_moveClip);
         }
 
         private void Reject()
@@ -529,11 +565,14 @@ namespace AlgoVenture.Features.Learning
 
             char rejected = _activity == Activity.Reject ? _moving : '\0';
             if (IsTraversal)
+            {
+                bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
                 return new GraphFrame { Board = _traversal.Board,
                     Waiting = _traversal.Waiting.ToArray(), Visited = _traversal.Visited.ToArray(), Rejected = rejected,
+                    Focus = discovering || ManualDepthFirst ? new[] { _traversal.Current } : Array.Empty<char>(),
                     Highlight = _traversal.DiscoveryEdges(), From = _traversal.Current,
-                    Narration = DepthFirst ? "Chạm đỉnh trên cùng của Stack để duyệt theo chiều sâu." :
-                        "Chạm đỉnh ở đầu Queue để duyệt theo chiều rộng." };
+                    Narration = TraversalNotice(discovering) };
+            }
 
             GraphRelaxation? update = _activity == Activity.Relax ? _dijkstra.Pending : null;
             return new GraphFrame { Board = _dijkstra.Board, Distance = _dijkstra.Distance, Visited = _dijkstra.Settled.ToArray(),
@@ -541,6 +580,20 @@ namespace AlgoVenture.Features.Learning
                 Relaxation = update, Beat = update.HasValue ? _beat : GraphBeat.None,
                 From = update?.From ?? '\0', To = update?.To ?? '\0', Rejected = rejected,
                 Narration = "Chốt đỉnh chưa xét có khoảng cách nhỏ nhất từ A." };
+        }
+
+        private string TraversalNotice(bool discovering)
+        {
+            if (ManualDepthFirst)
+            {
+                if (_traversal.Finished) return "Đã duyệt hết đồ thị.";
+                if (_traversal.Current == '\0') return "Bắt đầu ở đỉnh A.";
+                return _traversal.HasUnvisitedNeighbor ? "Chọn một đỉnh kề chưa thăm." :
+                    "Nhánh đã hết đường. Bấm Quay lui.";
+            }
+            if (discovering) return "Chọn các đỉnh kề chưa phát hiện để đưa vào cuối hàng đợi.";
+            return DepthFirst ? "Chạm đỉnh trên cùng của Stack để duyệt theo chiều sâu." :
+                "Chạm đỉnh ở đầu Queue để duyệt theo chiều rộng.";
         }
 
         private void RenderDemo() => _view.Demo(_cursor, _demoFrames.Count, _frame.Operations, _playing, DemoFinished, SpeedNames[_speed]);

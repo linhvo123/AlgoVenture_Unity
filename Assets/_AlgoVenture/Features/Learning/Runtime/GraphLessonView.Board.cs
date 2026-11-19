@@ -33,6 +33,7 @@ namespace AlgoVenture.Features.Learning
         private RectTransform _graph, _edges, _weights, _vertices, _rails;
         private TextMeshProUGUI _wallet, _pendingName, _outputName, _endMarker, _callout, _wireCost, _mode;
         private UnityEngine.UI.Image _pendingLine, _outputLine, _destination, _demoHand;
+        private UnityEngine.UI.Button _backtrack;
         private TreeNodeDisc _signal;
         private GraphLinkGraphic _wire, _trace;
         private readonly Dictionary<char, VertexControl> _nodeControls = new();
@@ -45,9 +46,9 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<string, Vector2> _edgeControls = new();
         private (Vector2 Start, Vector2 Bend, Vector2 End) _costFlight;
         private float _graphHeight, _diameter, _railTop, _railStep, _railLeft, _pendingLeft, _cell, _pendingCell, _graphScale, _curveY;
-        private bool _demoBoard, _inlineTraversalMemory;
-        private const float TraversalDemoDiameter = 52 * 1.08f;
-        private const float TraversalDemoSpanY = 168;
+        private bool _demoBoard, _inlineTraversalMemory, _traversalUsesLayers, _cachedTraversalLayers;
+        private GraphBoard _cachedTraversalBoard;
+        private readonly Dictionary<char, Vector2> _traversalPositions = new();
         private const float InlineRailLabelWidth = 64;
         private const float RailGap = 5;
 
@@ -87,6 +88,11 @@ namespace AlgoVenture.Features.Learning
             _endMarker = _ui.Text(_rails, "Memory end", "", 10, true);
             _pendingLine = Line(_rails, "Memory baseline");
             _outputLine = Line(_rails, "Output baseline");
+            if (_lesson.DepthFirst)
+            {
+                _backtrack = _ui.Action(stage, "Backtrack", "Quay lui", null, _lesson.Backtrack);
+                _backtrack.gameObject.SetActive(false);
+            }
             _wallet = _ui.Text(stage, "Road budget", "", 18, true);
             _mode = _ui.Text(stage, "Graph mode", "Có hướng", 13, true);
         }
@@ -118,9 +124,10 @@ namespace AlgoVenture.Features.Learning
             return line;
         }
 
-        private void LayoutBoard(bool demo, bool narrow, bool shortScreen, float header, float captionBottom)
+        private void LayoutBoard(bool demo, bool narrow, bool shortScreen, float header, float captionBottom, int level)
         {
             _demoBoard = demo;
+            _traversalUsesLayers = demo || level == 0;
             bool traversalDemo = demo && _lesson.IsTraversal;
             _inlineTraversalMemory = traversalDemo && ShortLandscape && _width >= 600;
             LayoutRailWidths(demo, traversalDemo, narrow, shortScreen);
@@ -133,11 +140,11 @@ namespace AlgoVenture.Features.Learning
                 float firstRail = _pendingCell / 2 + (shortScreen ? 8 : 12);
                 float railEnd = _inlineTraversalMemory ? _pendingCell / 2 + 20 : _railStep + _cell / 2 + (shortScreen ? 8 : 12);
                 float rails = traversalDemo ? firstRail + railEnd : 0;
-                float boardWidth = _lesson.IsDijkstra ? 800 : _lesson.IsTraversal && shortScreen ? 480 : 920;
-                float widthLimit = Mathf.Min(_width - 32, boardWidth);
+                float widthLimit = Mathf.Min(_width - 32, _lesson.IsDijkstra ? 800 : 920);
                 float ratio = _lesson.IsDijkstra ? 1.3f : 1.5f;
-                float heightLimit = _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform
-                    ? (shortScreen ? 210 : 360) : widthLimit / ratio;
+                float heightLimit = traversalDemo ? Mathf.Min(540, widthLimit * 1.35f) :
+                    _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform
+                        ? (shortScreen ? 210 : 360) : widthLimit / ratio;
                 _graphHeight = Mathf.Min((availableBottom - availableTop) - rails, heightLimit);
                 _graphHeight = Mathf.Max(65, _graphHeight);
                 top = availableTop + Mathf.Max(0, (availableBottom - availableTop - _graphHeight - rails) / 2);
@@ -148,9 +155,16 @@ namespace AlgoVenture.Features.Learning
                 top = header + (_lesson.IsBasics ? 34 : 6);
                 bottom = _lesson.IsDijkstra ? _height - Mathf.Clamp(_height * .1f, 40, 100) :
                     _lesson.IsBasics ? _height - 12 : _height - (shortScreen ? 120 : narrow ? 160 : 198);
-                _graphHeight = Mathf.Max(65, bottom - top);
                 _railTop = _height - (shortScreen ? 80 : narrow ? 126 : 150);
                 _railStep = shortScreen ? 44 : narrow ? 75 : 88;
+                if (_lesson.ManualDepthFirst)
+                {
+                    float height = shortScreen ? 30 : 38;
+                    float center = _railTop - (_pendingCell + 3 + height) / 2 - 6;
+                    At((RectTransform)_backtrack.transform, new Vector2(_width / 2, center), 132, height);
+                    bottom = Mathf.Min(bottom, center - height / 2 - 7);
+                }
+                _graphHeight = Mathf.Max(65, bottom - top);
             }
             Box(_graph, 0, top, _width, _graphHeight);
             _wallet.fontSize = narrow || shortScreen ? 15 : 17;
@@ -160,7 +174,8 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutRailWidths(bool demo, bool traversalDemo, bool narrow, bool shortScreen)
         {
-            const int pendingSlots = 5, resultSlots = 7;
+            const int resultSlots = 7;
+            int pendingSlots = _lesson.ManualDepthFirst ? 7 : !demo && _lesson.IsTraversal && !_lesson.DepthFirst ? 6 : 5;
             if (_inlineTraversalMemory)
             {
                 const float groupGap = 18;
@@ -185,7 +200,7 @@ namespace AlgoVenture.Features.Learning
             float width = Mathf.Min(_width - 32, 680);
             _pendingLeft = _railLeft = (_width - width) / 2 + labelWidth;
             _cell = Mathf.Clamp((width - labelWidth - 30) / resultSlots, 15, outputLimit);
-            _pendingCell = Mathf.Min((width - labelWidth - 20) / pendingSlots, pendingLimit);
+            _pendingCell = Mathf.Min((width - labelWidth - (pendingSlots - 1) * RailGap) / pendingSlots, pendingLimit);
         }
 
         internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height)
@@ -215,21 +230,17 @@ namespace AlgoVenture.Features.Learning
                 PlaceMobileBasicsDemoVertices(board);
                 return;
             }
+            if (_lesson.IsTraversal)
+            {
+                PlaceTraversalVertices(board);
+                return;
+            }
             if (!_lesson.IsDijkstra)
             {
-                bool traversalDemo = _demoBoard && _lesson.IsTraversal;
                 float widthScale = Mathf.Min(_width - 24, 980) / 360;
-                float heightScale = traversalDemo ? (_graphHeight - 10) / (TraversalDemoSpanY + TraversalDemoDiameter) : _graphHeight / 240;
-                _graphScale = Mathf.Min(widthScale, heightScale);
-                _diameter = (traversalDemo ? TraversalDemoDiameter : 52 * (_demoBoard ? 1f : .85f)) * _graphScale;
+                _graphScale = Mathf.Min(widthScale, _graphHeight / 240);
+                _diameter = 52 * (_demoBoard ? 1f : .85f) * _graphScale;
                 var scale = Vector2.one * _graphScale;
-                if (_inlineTraversalMemory)
-                {
-                    // Keep the three tiers readable with room for the vertical edge and focus ring.
-                    _diameter = Mathf.Min(_diameter * 1.18f, (_graphHeight - 28) / 3);
-                    scale.x = Mathf.Min(widthScale, scale.x * 1.25f);
-                    scale.y = (_graphHeight - _diameter - 10) / TraversalDemoSpanY;
-                }
                 var origin = new Vector2((_width - 360 * scale.x) / 2, (_graphHeight - 240 * scale.y) / 2);
                 foreach (var vertex in board.Vertices)
                     _points[vertex.Id] = origin + Vector2.Scale(new Vector2(vertex.X, vertex.Y), scale);
@@ -269,6 +280,118 @@ namespace AlgoVenture.Features.Learning
             }
             _curveY = viewportCenter.y + (curve - center.y) * _graphScale;
         }
+
+        private void PlaceTraversalVertices(GraphBoard board)
+        {
+            if (_cachedTraversalBoard != board || _cachedTraversalLayers != _traversalUsesLayers)
+            {
+                _cachedTraversalBoard = board;
+                _cachedTraversalLayers = _traversalUsesLayers;
+                BuildTraversalPositions(board);
+            }
+
+            const float nodeSize = 56;
+            float halfWidth = _traversalPositions.Values.Max(point => Mathf.Abs(point.x));
+            float lastRow = _traversalPositions.Values.Max(point => point.y);
+            float widthScale = Mathf.Min(_width - 32, 700) / (2 * halfWidth + nodeSize);
+            float heightScale = (_graphHeight - 20) / (lastRow + nodeSize);
+            _graphScale = Mathf.Min(widthScale, heightScale);
+            _diameter = Mathf.Min(_demoBoard ? 66 : 76, nodeSize * _graphScale);
+            float laneScale = Mathf.Min(widthScale, 1.25f * _graphScale);
+            foreach (var (id, point) in _traversalPositions)
+                _points[id] = new Vector2(
+                    _width / 2 + point.x * laneScale,
+                    _graphHeight / 2 + (point.y - lastRow / 2) * _graphScale);
+        }
+
+        private void BuildTraversalPositions(GraphBoard board)
+        {
+            var layers = new List<char[]> { new[] { 'A' } };
+            if (_traversalUsesLayers)
+            {
+                var seen = new HashSet<char> { 'A' };
+                while (true)
+                {
+                    var next = layers.Last().SelectMany(id => board.From(id).Select(edge => edge.Other(id)))
+                        .Where(seen.Add).OrderBy(id => id).ToArray();
+                    if (next.Length == 0) break;
+                    layers.Add(next);
+                }
+            }
+            else layers.Add(board.Vertices.Select(vertex => vertex.Id).Where(id => id != 'A').OrderBy(id => id).ToArray());
+
+            var ids = layers.SelectMany(layer => layer).ToArray();
+            var slots = _traversalUsesLayers
+                ? layers.SelectMany((layer, row) => layer.Select((_, column) =>
+                    new Vector2((column - (layer.Length - 1) / 2f) * 88, row * 84))).ToArray()
+                : ids.Select((_, index) =>
+                {
+                    float angle = index * 2 * Mathf.PI / ids.Length;
+                    return new Vector2(148 * Mathf.Sin(angle), 112 * (1 - Mathf.Cos(angle)));
+                }).ToArray();
+            var groupEnds = new int[ids.Length];
+            int groupStart = 0;
+            foreach (var layer in layers)
+            {
+                int end = groupStart + layer.Length;
+                for (int i = groupStart; i < end; i++) groupEnds[i] = end;
+                groupStart = end;
+            }
+
+            // Seven vertices at most. Search their order once per board, then keep it throughout the round.
+            var positions = new Dictionary<char, Vector2>();
+            float best = float.PositiveInfinity;
+            _traversalPositions.Clear();
+            void TryOrder(int index)
+            {
+                if (index == ids.Length)
+                {
+                    float cost = TraversalLayoutCost(board, positions);
+                    if (cost >= best) return;
+                    best = cost;
+                    foreach (var (id, point) in positions) _traversalPositions[id] = point;
+                    return;
+                }
+                for (int i = index; i < groupEnds[index]; i++)
+                {
+                    (ids[index], ids[i]) = (ids[i], ids[index]);
+                    positions[ids[index]] = slots[index];
+                    TryOrder(index + 1);
+                    (ids[index], ids[i]) = (ids[i], ids[index]);
+                }
+            }
+            TryOrder(0);
+        }
+
+        private static float TraversalLayoutCost(GraphBoard board, Dictionary<char, Vector2> positions)
+        {
+            float cost = 0;
+            for (int i = 0; i < board.Edges.Count; i++)
+            {
+                var edge = board.Edges[i];
+                Vector2 a = positions[edge.From], b = positions[edge.To];
+                Vector2 line = b - a;
+                cost += line.magnitude * .0001f;
+                foreach (var (id, point) in positions)
+                {
+                    if (id == edge.From || id == edge.To) continue;
+                    float along = Vector2.Dot(point - a, line) / line.sqrMagnitude;
+                    if (along > 0 && along < 1 && (point - (a + along * line)).sqrMagnitude < 400)
+                        cost += 2;
+                }
+                for (int j = 0; j < i; j++)
+                {
+                    var other = board.Edges[j];
+                    Vector2 c = positions[other.From], d = positions[other.To];
+                    if (Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0)
+                        cost++;
+                }
+            }
+            return cost;
+        }
+
+        private static float Side(Vector2 a, Vector2 b, Vector2 point) =>
+            (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
 
         private void PlaceMobileBasicsDemoVertices(GraphBoard board)
         {
@@ -411,7 +534,8 @@ namespace AlgoVenture.Features.Learning
                 control.Face.raycastPadding = UnityEngine.Device.Application.isMobilePlatform
                     ? Vector4.one * ((_diameter - TouchNodeSize(point, _diameter, _points.Values)) / 2) : Vector4.zero;
                 control.Face.rectTransform.localScale = Vector3.one;
-                bool highlight = (_demoBoard || _lesson.IsBasics) && frame.Focus.Contains(id) &&
+                bool highlight = frame.Focus.Contains(id) &&
+                    (_demoBoard || _lesson.IsBasics || _lesson.IsTraversal) &&
                     (!_lesson.IsTraversal || frame.Visited.Length > 0 || frame.Teaching != GraphTeachingCue.None);
                 bool distance = frame.Distance?.ContainsKey(id) == true;
                 bool visitingBfs = _demoBoard && _lesson.IsTraversal && !_lesson.DepthFirst && highlight;
@@ -454,6 +578,11 @@ namespace AlgoVenture.Features.Learning
             _demoHand.gameObject.SetActive(false);
             _mode.gameObject.SetActive(_demoBoard && frame.Board.Style == GraphStyle.Directed);
             _rails.gameObject.SetActive(_lesson.IsTraversal);
+            if (_backtrack != null)
+            {
+                _backtrack.gameObject.SetActive(_lesson.ManualDepthFirst);
+                _backtrack.interactable = interactive && _lesson.CanRequestBacktrack;
+            }
             if (_lesson.IsTraversal)
             {
                 Rail(_waiting, _pendingName, _pendingLine, _lesson.DepthFirst ? "Stack" : "Queue", frame.Waiting, true);
@@ -980,14 +1109,15 @@ namespace AlgoVenture.Features.Learning
                 int outputIndex = frame.Visited.Length - 1;
                 char id = frame.Visited[outputIndex];
                 int old = Array.IndexOf(before.Waiting, id);
-                MoveCard(_output[outputIndex], RailPoint(old, true), RailPoint(outputIndex, false), _pendingCell, _cell,
-                    elapsed / MemoryFlight);
+                Vector2 source = old >= 0 ? RailPoint(old, true) : _points[id] - Vector2.up * _graph.anchoredPosition.y;
+                float sourceSize = old >= 0 ? _pendingCell : _diameter;
+                MoveCard(_output[outputIndex], source, RailPoint(outputIndex, false), sourceSize, _cell, elapsed / MemoryFlight);
             }
             _endMarker.gameObject.SetActive(frame.Waiting.Length > 0 && elapsed >= MemoryDuration(frame, before));
 
             _signal.gameObject.SetActive(false);
             _trace.gameObject.SetActive(false);
-            if (flowing != '\0' && from != '\0')
+            if (flowing != '\0' && from != '\0' && flowing != from)
                 EdgeFlow(from, flowing, flow);
             else if (route?.Length > 1 && elapsed < .42f)
             {

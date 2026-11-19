@@ -191,18 +191,24 @@ namespace AlgoVenture.Features.Learning
         internal void Node(int slot)
         {
             if (!CanAct || _dragging) return;
-            if (_selectedItem.HasValue && _state.Expected.Kind != TreeMoveKind.Visit)
+            var next = _state.Expected.Kind;
+            if (_selectedItem.HasValue && next != TreeMoveKind.Visit)
             {
                 Attempt(Placement(slot, _selectedItem.Value));
                 return;
             }
             if (!_state.Nodes.ContainsKey(slot))
             {
+                if (next == TreeMoveKind.Visit) return;
                 if (_selectedNode >= 0) Attempt(new TreeMove(TreeMoveKind.Replace, slot, _selectedNode));
-                else { _feedback = "Chọn thẻ hoặc nút trước khi đặt."; Render(); }
+                else if (next != TreeMoveKind.Replace)
+                {
+                    _feedback = "Chọn thẻ hoặc nút trước khi đặt.";
+                    Render();
+                }
                 return;
             }
-            if (_state.Expected.Kind == TreeMoveKind.Visit)
+            if (next == TreeMoveKind.Visit)
                 Attempt(new TreeMove(TreeMoveKind.Visit, slot));
             else
             {

@@ -91,47 +91,59 @@ namespace AlgoVenture.Tests
             Assert.That(state.Output, Is.EqualTo(order.Select(slot => state.Nodes[slot])));
         }
 
-        [TestCase(TreeLessonKind.Delete, 0)]
-        [TestCase(TreeLessonKind.Delete, 1)]
-        [TestCase(TreeLessonKind.Delete, 2)]
-        [TestCase(TreeLessonKind.Insert, 0)]
-        [TestCase(TreeLessonKind.Insert, 1)]
-        [TestCase(TreeLessonKind.Insert, 2)]
-        public void BstEditsRevealOnlyVisitedAndPlacedValues(TreeLessonKind lesson, int round)
+        [TestCase(TreeLessonKind.Search)]
+        [TestCase(TreeLessonKind.Insert)]
+        [TestCase(TreeLessonKind.Delete)]
+        public void BstChallengeVariesTheBoardAndRevealsOnlyPlayedValuesAtEveryDifficulty(TreeLessonKind lesson)
         {
-            var state = TreeLessonRound.Create(lesson, round, false, new Random(8));
-            var revealed = new HashSet<int>();
-            Assert.That(state.ConcealValues, Is.True);
-            Assert.That(state.Nodes.Keys.Any(state.IsValueRevealed), Is.False);
-            while (!state.Finished)
+            for (int round = 0; round < 3; round++)
             {
-                var move = state.Expected;
-                if (move.Kind == TreeMoveKind.Visit)
+                var shapes = new HashSet<string>();
+                var values = new HashSet<string>();
+                for (int seed = 0; seed < 30; seed++)
                 {
-                    int wrong = state.Nodes.Keys.First(slot => slot != move.Slot);
-                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, wrong)), Is.False);
-                    revealed.Add(state.Nodes[move.Slot]);
+                    var state = TreeLessonRound.Create(lesson, round, false, new Random(seed));
+                    Assert.That(state.Nodes.Count, Is.InRange(5 + 3 * round, 7 + 3 * round));
+                    Assert.That(state.Nodes.Keys.All(slot => slot <= 30 &&
+                        (slot == 0 || state.Nodes.ContainsKey(BinaryTreeSlots.Parent(slot)))), Is.True);
+                    AssertBst(state.Nodes, 0, 0, 100);
+                    shapes.Add(string.Join(",", state.Nodes.Keys.OrderBy(slot => slot)));
+                    values.Add(string.Join(",", state.Nodes.Values.OrderBy(value => value)));
+                    var layout = state.LayoutSlots.ToHashSet();
+                    var revealed = new HashSet<int>();
+                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, 1)), Is.False);
+                    Assert.That(state.Nodes.Keys.Any(state.IsValueRevealed), Is.False);
+                    if (lesson == TreeLessonKind.Insert) Assert.That(state.Supply.Count, Is.EqualTo(round + 1));
+                    while (!state.Finished)
+                    {
+                        Assert.That(state.ComparisonValue, Is.Null);
+                        Assert.That(state.Instruction, Is.EqualTo(state.Objective));
+                        var move = state.Expected;
+                        if (move.Kind == TreeMoveKind.Visit) revealed.Add(state.Nodes[move.Slot]);
+                        if (move.Kind == TreeMoveKind.Replace) revealed.Add(state.Nodes[move.Item]);
+                        if (move.Kind == TreeMoveKind.Place)
+                        {
+                            Assert.That(layout, Does.Contain(move.Slot));
+                            revealed.Add(move.Item);
+                        }
+                        if (move.Kind == TreeMoveKind.Remove)
+                        {
+                            int[] children = { BinaryTreeSlots.Left(move.Slot), BinaryTreeSlots.Right(move.Slot) };
+                            Assert.That(children.Count(state.Nodes.ContainsKey), Is.EqualTo(round));
+                        }
+                        Assert.That(state.TryApply(move), Is.True);
+                        Assert.That(state.Nodes.Where(node => state.IsValueRevealed(node.Key)).Select(node => node.Value),
+                            Is.EquivalentTo(state.Nodes.Values.Where(revealed.Contains)));
+                    }
+                    AssertBst(state.Nodes, 0, 0, 100);
                 }
-                if (move.Kind == TreeMoveKind.Replace)
-                {
-                    Assert.That(state.IsValueRevealed(move.Slot), Is.False);
-                    revealed.Add(state.Nodes[move.Item]);
-                }
-                if (move.Kind == TreeMoveKind.Place)
-                {
-                    Assert.That(state.IsValueRevealed(move.Slot), Is.False);
-                    revealed.Add(move.Item);
-                }
-                Assert.That(state.TryApply(move), Is.True);
-                foreach (var (slot, value) in state.Nodes)
-                    Assert.That(state.IsValueRevealed(slot), Is.EqualTo(revealed.Contains(value)));
+                Assert.That(shapes.Count, Is.GreaterThan(1));
+                Assert.That(values.Count, Is.GreaterThan(1));
             }
 
-            if (round < TreeLessonRound.RoundCount(lesson, true))
-            {
-                var demo = TreeLessonRound.Create(lesson, round, true, new Random(8));
-                Assert.That(demo.Nodes.Keys.All(demo.IsValueRevealed), Is.True);
-            }
+            var demo = TreeLessonRound.Create(lesson, 0, true, new Random(8));
+            Assert.That(demo.ComparisonValue, Is.Not.Null);
+            Assert.That(demo.Nodes.Keys.All(demo.IsValueRevealed), Is.True);
         }
 
         [TestCase("left-first", new[] { 0, 1, 2, 3, 6, 13 })]
@@ -221,7 +233,14 @@ namespace AlgoVenture.Tests
         [Test]
         public void DeletionMovesTheSuccessorAndThenReattachesItsChild()
         {
-            var state = TreeLessonRound.Create(TreeLessonKind.Delete, 2, false, new Random(2));
+            var nodes = new Dictionary<int, int>
+            {
+                [0] = 50, [1] = 25, [2] = 75, [3] = 10, [4] = 40, [9] = 30, [10] = 45, [20] = 35
+            };
+            var state = TreeLessonRound.FromChallenge(TreeLessonKind.Delete, 2, new TreeChallengeRound
+            {
+                Nodes = nodes, Tasks = new[] { 25 }, LayoutSlots = nodes.Keys.ToArray()
+            });
             int removed = state.Nodes[1], successor = state.Nodes[9], child = state.Nodes[20];
             while (state.Expected.Kind != TreeMoveKind.Replace) Assert.That(state.TryApply(state.Expected), Is.True);
             Assert.That(state.Nodes.Values.Contains(removed), Is.False);

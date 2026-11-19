@@ -433,6 +433,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&randomInput=true&level=" + level;
+            if (level > 0 && lesson is GraphLessonKind.Bfs or GraphLessonKind.Dfs) query += "&manualDiscovery=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();

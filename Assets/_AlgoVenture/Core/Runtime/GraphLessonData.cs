@@ -11,6 +11,7 @@ namespace AlgoVenture.Core
     {
         public IssuedGraphEdge[] Edges { get; set; }
         public int Budget { get; set; }
+        public bool ManualDiscovery { get; set; }
     }
 
     public sealed class IssuedGraphEdge
