@@ -36,7 +36,7 @@ namespace AlgoVenture.Features.Learning
         private Sprite _pair, _verticalPair, _tag, _levelOn, _levelOff;
         private Material _correctHighlight;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
-        private TMP_Text _title, _clock, _caption, _dragText, _floating;
+        private TMP_Text _title, _clock, _caption, _dragText, _demoRemovalLabel;
         private TextMeshProUGUI _position;
         private RectTransform _board, _footer, _settings;
         private Image _dragBadge, _hand, _track, _fill;
@@ -147,7 +147,8 @@ namespace AlgoVenture.Features.Learning
                 Stretch(_ui.Text(_attachments[i].transform, "Label", Names[i + 1], 10, true).rectTransform);
             }
 
-            _floating = _ui.Text(_board, "Khái niệm", "", 18);
+            _demoRemovalLabel = _ui.Text(_board, "Ghi chú nút đã tháo", "Nút 3 đã tháo", 15);
+            _demoRemovalLabel.gameObject.SetActive(false);
             _hand = ImageFor(_board, "Tay hướng dẫn", Resources.Load<Sprite>("Search/tap-hand"));
             _hand.preserveAspect = true;
             _dragBadge = ImageFor(stage, "Thẻ đang kéo", _tag);

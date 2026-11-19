@@ -130,7 +130,7 @@ namespace AlgoVenture.Tests
             foreach (bool search in new[] { false, true })
             {
                 var model = new LinkedTraversal(1, search);
-                Emit(search ? "linked-search" : "linked-traversal", new { stage = 1, values = model.Values, target = search ? (int?)LinkedTraversal.SearchTarget : null }, log => {
+                Emit(search ? "linked-search" : "linked-traversal", new { stage = 1, values = model.Values, target = model.Target }, log => {
                     log.Action("visit", 2, null, Outcome(model.Visit(2) == TraversalVisit.Revealed));
                     log.Action("visit", 0, null, Outcome(model.Visit(0) == TraversalVisit.Revealed));
                     if (_full)

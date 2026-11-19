@@ -150,7 +150,7 @@ namespace AlgoVenture.Features.Learning
             _demoTarget.gameObject.SetActive(_demo && !DemoDone);
             if (!_demoTarget.gameObject.activeSelf) return;
             bool comparing = Frame.Phase == TraversalPhase.Compare;
-            int target = LinkedTraversal.SearchTarget;
+            int target = _round.Target.Value;
             string label = comparing ? $"{_round.Values[Frame.Cursor]} {(Frame.Cursor == _round.Endpoint ? "=" : "≠")} {target}" : $"Tìm {target}";
             if (_demoTarget.text != label) _demoTarget.text = label;
             float lift = comparing || Frame.Phase == TraversalPhase.Intro ? DemoFloat() * .55f : 0;

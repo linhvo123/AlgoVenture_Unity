@@ -135,7 +135,7 @@ namespace AlgoVenture.Features.Learning
             _introPreview.localRotation = Quaternion.Euler(0, yaw, 0);
             _introFace.sprite = _faces[_portrait ? 1 : 0, 0];
             Box(_introValue.rectTransform, _portrait ? 18 : 1, _portrait ? 9 : 18, 84, 54);
-            _introValue.text = open >= .5f && cover < .5f ? LinkedTraversal.SearchTarget.ToString() : "?";
+            _introValue.text = open >= .5f && cover < .5f ? _round.Target.ToString() : "?";
 
             if (!remember) return;
             float badgeWidth = _portrait ? 150 : 180;

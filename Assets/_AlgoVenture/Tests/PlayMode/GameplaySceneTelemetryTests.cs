@@ -10,6 +10,7 @@ using AlgoVenture.Features.Learning;
 using AlgoVenture.Features.WorldMap;
 using Newtonsoft.Json;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -37,6 +38,51 @@ namespace AlgoVenture.Tests
             "tree-basics", "tree-dfs", "tree-bfs", "bst-search", "bst-insert", "bst-delete",
             "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs", "graph-basics", "bfs", "dfs", "dijkstra"
         };
+
+        [UnityTest]
+        public IEnumerator LinkedSearchUsesTheIssuedBoardTargetAndLogAtEveryStage()
+        {
+            foreach (var (stage, endpoint) in new[] { (1, 0), (2, 3), (3, 6) })
+            {
+                string lessonId = LinkedTraversal.SearchLessonId;
+                var input = Enumerable.Range(stage * 10 + 10, stage + 4).Reverse().ToArray();
+                int target = input[endpoint];
+                var account = new TestAccount { LinkedSearchInput = input, LinkedSearchTarget = target };
+                var progress = new ProgressService(new MemoryProgress());
+                progress.SetSoundEnabled(false);
+                for (int completed = 1; completed < stage; completed++)
+                    progress.CompleteGuestLinkedStage(lessonId, completed);
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(lessonId, "Tìm trong danh sách liên kết", LearningMode.Challenge);
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+                yield return null;
+
+                var lesson = Object.FindAnyObjectByType<LinkedTraversalLesson>();
+                Call(lesson, "OnApplicationFocus", true);
+                var round = (LinkedTraversal)Field(lesson, "_round");
+                Assert.That(round.Values, Is.EqualTo(input));
+                Assert.That(round.Endpoint, Is.EqualTo(endpoint));
+                Set(lesson, "_introTime", 1f);
+                Call(lesson, "RenderSearchIntro");
+                Assert.That(((TMP_Text)Field(lesson, "_introValue")).text, Is.EqualTo(target.ToString()));
+
+                Set(lesson, "_introTime", 100f);
+                for (int index = 0; index <= endpoint; index++)
+                {
+                    Call(lesson, "Visit", index);
+                    Set(lesson, "_turning", -1);
+                }
+                Call(lesson, "Visit", endpoint);
+                Assert.That(round.Finished, Is.True);
+                var log = account.Attempts.Values.Single().Log;
+                Assert.That(log.Stage, Is.EqualTo(stage));
+                Assert.That(log.InputSnapshot["values"].ToObject<int[]>(), Is.EqualTo(input));
+                Assert.That(log.InputSnapshot["target"].ToObject<int>(), Is.EqualTo(target));
+                Assert.That(log.Events.Last().Action, Is.EqualTo("claim"));
+                Assert.That(log.Events.Last().Index, Is.EqualTo(endpoint));
+            }
+        }
 
         [UnityTest]
         public IEnumerator LinkedReversalCanDragAnAttachedArrowTipToAnotherNode()
@@ -362,6 +408,86 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator MixedCollectionsUseFramedRowsAndProgressThroughTheResult()
+        {
+            foreach (string lesson in new[] { "stack-mixed", "queue-mixed" })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var progress = new ProgressService(new MemoryProgress());
+                progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Easy" } });
+                var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
+                services.SelectLesson(lesson, lesson == "queue-mixed" ? "Queue · Tổng hợp" : "Stack · Tổng hợp", LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
+                    .Single(component => component.GetType().Name == "CollectionMixedLesson");
+                Set(controller, "_focused", true);
+                var host = (RectTransform)controller.transform;
+                host.anchorMin = host.anchorMax = new Vector2(.5f, .5f);
+                var levels = (Image[])Field(controller, "_levels");
+                var next = (Button)Field(Field(controller, "_result"), "_next");
+                var actions = (Button[])Field(controller, "_actions");
+                var cards = (Image[])Field(controller, "_cards");
+                var tray = (Image)Field(controller, "_trayRail");
+
+                for (int level = 0; level < levels.Length; level++)
+                {
+                    yield return null;
+                    var board = (CollectionMixedExercise)Field(controller, "_board");
+                    Assert.That(board.Level, Is.EqualTo(level));
+                    Assert.That(levels.Take(level + 1).All(mark => mark.sprite.name.StartsWith("level-on")), Is.True);
+                    Assert.That(levels.Skip(level + 1).All(mark => mark.sprite.name.StartsWith("level-off")), Is.True);
+                    Assert.That(levels.All(mark => !mark.raycastTarget && mark.GetComponent<Selectable>() == null &&
+                        mark.GetComponentInChildren<TMP_Text>(true) == null), Is.True);
+                    Assert.That(next.gameObject.activeInHierarchy, Is.False);
+                    next.onClick.Invoke();
+                    Assert.That(Field(controller, "_board"), Is.SameAs(board));
+
+                    foreach (var size in new[] { new Vector2(1280, 720), new Vector2(390, 780), new Vector2(390, 420) })
+                    {
+                        host.sizeDelta = size;
+                        yield return null;
+                        Assert.That(levels.All(mark => mark.rectTransform.rect.size == new Vector2(44, 12)), Is.True);
+                        var tube = (Rect)Field(controller, board.Queue ? "_queueBounds" : "_stackBounds");
+                        var active = cards.Where(card => card.gameObject.activeSelf).Select(card => BoundsOf(card.rectTransform)).ToArray();
+                        Assert.That(active, Has.Length.EqualTo(board.Cards.Count));
+                        Assert.That(active.All(card => tube.Contains(card.min) && tube.Contains(card.max)), Is.True);
+                        Assert.That(actions.All(button => !BoundsOf((RectTransform)button.transform).Overlaps(tube)), Is.True);
+                        if (board.Queue)
+                        {
+                            Assert.That(active.All(card => Mathf.Approximately(card.center.y, tube.center.y)), Is.True);
+                            Assert.That(active.Select(card => card.x), Is.Ordered);
+                            var front = (TMP_Text)Field(controller, "_queueFront");
+                            var rear = (TMP_Text)Field(controller, "_queueRear");
+                            Assert.That(BoundsOf(front.rectTransform).xMax, Is.LessThanOrEqualTo(BoundsOf(rear.rectTransform).xMin));
+                            Assert.That(BoundsOf(tray.rectTransform).yMin, Is.GreaterThan(tube.yMax));
+                        }
+                        else
+                        {
+                            Assert.That(active.All(card => Mathf.Approximately(card.center.x, tube.center.x)), Is.True);
+                            Assert.That(active.Select(card => card.y), Is.Ordered);
+                            Assert.That(BoundsOf(tray.rectTransform).xMax, Is.LessThan(tube.xMin));
+                        }
+                    }
+
+                    while (!board.Finished)
+                    {
+                        int before = board.Steps;
+                        Call(controller, "Act", board.Expected);
+                        Assert.That(board.Steps, Is.EqualTo(before + 1));
+                    }
+                    Assert.That(next.gameObject.activeInHierarchy, Is.EqualTo(level < 2));
+                    if (level < 2) next.onClick.Invoke();
+                }
+            }
+        }
+
+        private static Rect BoundsOf(RectTransform rect) =>
+            new Rect(rect.anchoredPosition.x, -rect.anchoredPosition.y, rect.rect.width, rect.rect.height);
+
+        [UnityTest]
         public IEnumerator MixedCollectionsLogTheIssuedBoardWrongAnswerAndAllThreeOperations()
         {
             _listener = new GameObject("Collection telemetry audio listener", typeof(AudioListener));
@@ -521,6 +647,8 @@ namespace AlgoVenture.Tests
 
         internal sealed class TestAccount : IAccountGame, IKnowledgeState, IGuestBubbleTransfers
         {
+            public int[] LinkedSearchInput { get; set; }
+            public int LinkedSearchTarget { get; set; }
             public Guid Issued { get; } = Guid.NewGuid();
             public Guid? RegisteredGuestTrialId => null;
             public Dictionary<string, BubbleAttempt> GuestBubbleAttempts { get; } = new();
@@ -593,6 +721,11 @@ namespace AlgoVenture.Tests
                         assignmentId, cancellation);
                     challenge.Input = search.Input;
                     challenge.Target = search.Target;
+                }
+                else if (lesson == LinkedTraversal.SearchLessonId)
+                {
+                    challenge.Input = LinkedSearchInput;
+                    challenge.Target = LinkedSearchTarget;
                 }
                 else if (CollectionMixedExercise.Supports(lesson))
                 {

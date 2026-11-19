@@ -48,8 +48,6 @@ namespace AlgoVenture.Tests
 
             data.onClick.Invoke();
             CheckHighlight(data, art, highlight, Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Left);
-            var discoveryLabel = lesson.GetComponentsInChildren<TMP_Text>().Single(label => label.name == "Khái niệm");
-            Assert.That(discoveryLabel.text, Is.EqualTo("data"));
             next.onClick.Invoke();
             CheckHighlight(next, art, highlight, Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Right);
 
@@ -61,6 +59,39 @@ namespace AlgoVenture.Tests
 
             buttons.Single(button => button.name == "Data:0").onClick.Invoke();
             Assert.That(highlight.enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ExploringEachPartKeepsTheBoardLabelsStable()
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
+            services.SelectLesson("linked-list", "Linked List Construction", LearningMode.Challenge);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+
+            var lesson = Object.FindAnyObjectByType<LinkedConstructionLesson>();
+            var board = lesson.GetComponentsInChildren<Button>().Single(button => button.name == "Head:0").transform.parent;
+            var buttons = board.GetComponentsInChildren<Button>().ToDictionary(button => button.name);
+            var caption = lesson.GetComponentsInChildren<TMP_Text>().Single(label => label.name == "Hướng dẫn");
+            string[] BoardLabels() => board.GetComponentsInChildren<TMP_Text>()
+                .Select(label => label.text).Where(text => !string.IsNullOrEmpty(text)).ToArray();
+
+            var originalLabels = BoardLabels();
+            var parts = new[] { "Next:0", "Tail:0", "Null:0", "Data:0", "Head:0", "Node:0" };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var part = buttons[parts[i]];
+                Assert.That(part.IsInteractable(), Is.True, part.name);
+                part.onClick.Invoke();
+                Assert.That(caption.text, Does.Contain($"({i + 1}/6)"), part.name);
+                Assert.That(BoardLabels(), Is.EqualTo(originalLabels), part.name);
+                yield return null;
+                Assert.That(BoardLabels(), Is.EqualTo(originalLabels), part.name);
+            }
         }
 
         [UnityTest]

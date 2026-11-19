@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace AlgoVenture.Core
 {
@@ -12,7 +13,7 @@ namespace AlgoVenture.Core
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         public const string LessonId = "linked-traversal";
         public const string SearchLessonId = "linked-search";
-        public const int SearchTarget = 6;
+        private const int PresetSearchTarget = 6;
         private static readonly int[] Sequence = { 8, 3, 6, 1, 2, 5, 9 };
         private static readonly int[][] SearchSequences =
         {
@@ -25,21 +26,41 @@ namespace AlgoVenture.Core
         public IReadOnlyList<int> Values { get; }
         public int Visited { get; private set; }
         public int Mistakes { get; private set; }
-        public bool IsSearch { get; }
+        public int? Target { get; }
+        public bool IsSearch => Target.HasValue;
         public int Endpoint { get; }
         public bool AwaitingConfirmation => IsSearch && Visited == Endpoint + 1 && !Finished;
         public bool Finished => IsSearch ? _confirmed : Visited == Values.Count;
         private bool _confirmed;
 
         public LinkedTraversal(int stage, bool search = false)
+            : this(stage, PresetValues(stage, search), search ? PresetSearchTarget : null) { }
+
+        public LinkedTraversal(int stage, IReadOnlyList<int> values, int target)
+            : this(stage, values, (int?)target) { }
+
+        private LinkedTraversal(int stage, IReadOnlyList<int> values, int? target)
         {
             if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            if (target.HasValue && !IsValidSearchInput(stage, values, target.Value))
+                throw new ArgumentException("Invalid linked list search input.", nameof(values));
             Stage = stage;
-            IsSearch = search;
-            var values = search ? SearchSequences[stage - 1] : Sequence[..(stage + 4)];
-            Values = Array.AsReadOnly(values);
-            Endpoint = search ? Array.IndexOf(values, SearchTarget) : values.Length - 1;
+            Target = target;
+            var snapshot = values.ToArray();
+            Values = Array.AsReadOnly(snapshot);
+            Endpoint = target.HasValue ? Array.IndexOf(snapshot, target.Value) : snapshot.Length - 1;
         }
+
+        private static int[] PresetValues(int stage, bool search)
+        {
+            if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            return search ? SearchSequences[stage - 1] : Sequence[..(stage + 4)];
+        }
+
+        public static bool IsValidSearchInput(int stage, IReadOnlyList<int> values, int target)
+            => stage is >= 1 and <= 3 && values != null && values.Count == stage + 4 &&
+                values.All(value => value is >= 1 and <= 99) && values.Distinct().Count() == values.Count &&
+                values.Contains(target);
 
         public TraversalVisit Visit(int index)
         {
@@ -74,7 +95,7 @@ namespace AlgoVenture.Core
             var frames = new List<(TraversalPhase, int, int, int, string)>
             {
                 (TraversalPhase.Intro, -1, 0, 0, IsSearch
-                    ? $"Tìm số {SearchTarget}. Bắt đầu từ HEAD và so sánh từng giá trị với số cần tìm."
+                    ? $"Tìm số {Target}. Bắt đầu từ HEAD và so sánh từng giá trị với số cần tìm."
                     : "HEAD dẫn tới nút đầu tiên. Đặt current ở đó, rồi đọc từng nút và đi theo next.")
             };
             int operations = 1;
@@ -86,14 +107,14 @@ namespace AlgoVenture.Core
                     : $"Đi theo mũi tên tới chỉ số {i}. Chỉ số được đếm từ 0."));
                 if (IsSearch)
                 {
-                    frames.Add((TraversalPhase.Press, i, i + 1, operations, $"So sánh giá trị {value} của nút này với số cần tìm {SearchTarget}."));
+                    frames.Add((TraversalPhase.Press, i, i + 1, operations, $"So sánh giá trị {value} của nút này với số cần tìm {Target}."));
                     frames.Add((TraversalPhase.Compare, i, i + 1, ++operations, i == Endpoint
-                        ? $"Đúng số {SearchTarget}. Chọn nút ở chỉ số {i} làm kết quả."
-                        : $"{value} khác {SearchTarget}. Đi theo mũi tên để tìm tiếp."));
+                        ? $"Đúng số {Target}. Chọn nút ở chỉ số {i} làm kết quả."
+                        : $"{value} khác {Target}. Đi theo mũi tên để tìm tiếp."));
                     if (i == Endpoint)
                     {
                         frames.Add((TraversalPhase.Found, i, i + 1, operations,
-                            $"Đã tìm thấy {SearchTarget} ở chỉ số {i}. Không cần mở các nút còn lại."));
+                            $"Đã tìm thấy {Target} ở chỉ số {i}. Không cần mở các nút còn lại."));
                         return frames;
                     }
                 }

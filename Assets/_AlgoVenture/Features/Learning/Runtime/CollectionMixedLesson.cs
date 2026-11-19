@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -9,12 +8,15 @@ using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
 {
-    internal sealed class CollectionMixedLesson : MonoBehaviour
+    internal sealed partial class CollectionMixedLesson : MonoBehaviour
     {
-        private static readonly string[] LevelLabels = { "Dễ", "Vừa", "Khó" };
-        private readonly Button[] _levels = new Button[3], _actions = new Button[3];
+        private const float CardGap = 7, ButtonGap = 7, TrayChromeHeight = 40;
+        private readonly Image[] _levels = new Image[3];
+        private readonly Button[] _actions = new Button[3];
         private readonly Image[] _cards = new Image[6];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[6];
+        private readonly Image[] _trayCards = new Image[3];
+        private readonly TextMeshProUGUI[] _trayNumbers = new TextMeshProUGUI[3];
         private ApplicationServices _services;
         private CollectionMixedExercise _board;
         private GameplayTelemetry _telemetry;
@@ -24,16 +26,18 @@ namespace AlgoVenture.Features.Learning
         private Canvas _canvas;
         private CanvasGroup _controls;
         private Button _back, _restart, _gear;
-        private TextMeshProUGUI _title, _goal, _status, _ends, _supply, _feedback;
+        private TextMeshProUGUI _title, _goal, _status, _supply, _feedback;
+        private Sprite _levelOn, _levelOff;
+        private Image _trayRail;
         private string _lesson, _assignment;
         private PreviewLessonConfiguration _preview;
         private Guid _attempt;
-        private Vector2 _lastSize;
-        private Rect _cardArea;
-        private float _elapsed, _scale;
+        private Vector2 _lastSize, _trayCenter;
+        private float _elapsed, _scale, _trayTile;
         private int _level, _limit, _seconds, _minimum;
-        private bool _queue, _demo, _ended, _focused = true, _background;
-        private bool ChooseDifficulty => !_demo && _assignment == null && _preview == null;
+        private bool _queue, _demo, _ended, _won, _focused = true, _background;
+        private bool IsMapChallenge => !_demo && _assignment == null && _preview == null;
+        private bool CanAdvance => IsMapChallenge && _level < _levels.Length - 1;
 
         private bool Paused => _telemetry.LimitReached || _settings.gameObject.activeSelf || !_focused || _background
             || GetComponent<LessonChallengeLoader>().Loading;
@@ -60,17 +64,13 @@ namespace AlgoVenture.Features.Learning
             _goal.fontSizeMin = 13;
             _goal.fontSizeMax = 16;
             _status = _ui.Text(stage, "Progress and time", "", 15);
-            _ends = _ui.Text(stage, "Collection ends", _queue ? "Front  →  Rear" : "Top  ↓  Đáy", 15, true);
             _supply = _ui.Text(stage, "Incoming cards", "", 15);
+            _supply.fontWeight = FontWeight.SemiBold;
             _feedback = _ui.Text(stage, "Operation feedback", "", 16, true);
             _back = _ui.HeaderButton("Back to map", "icon-back", back);
             _restart = _ui.HeaderButton("Restart round", "icon-replay", () => StartRound(_level));
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                int level = i;
-                _levels[i] = _ui.Action(stage, LevelLabels[i], LevelLabels[i], null, () => StartRound(level));
-            }
+            BuildDifficultyMarks(stage);
             var operations = _queue
                 ? new[] { CollectionOperation.Enqueue, CollectionOperation.Dequeue, CollectionOperation.PeekFront }
                 : new[] { CollectionOperation.Push, CollectionOperation.Pop, CollectionOperation.Peek };
@@ -78,8 +78,16 @@ namespace AlgoVenture.Features.Learning
             {
                 var operation = operations[i];
                 string label = Name(operation);
-                _actions[i] = _ui.Action(stage, label, label, null, () => Act(operation));
+                var button = _actions[i] = _ui.Action(stage, label, label, null, () => Act(operation));
+                var caption = Label(button);
+                caption.enableAutoSizing = true;
+                caption.fontSizeMin = 10;
+                caption.fontSizeMax = 16;
+                caption.textWrappingMode = TextWrappingModes.NoWrap;
             }
+            BuildTray(stage);
+            if (_queue) BuildQueue(stage);
+            else BuildStack(stage);
             for (int i = 0; i < _cards.Length; i++)
             {
                 _cards[i] = _ui.Art(stage, "Card " + (i + 1), "tile");
@@ -94,13 +102,14 @@ namespace AlgoVenture.Features.Learning
 
         private void Next()
         {
+            if (!_won) return;
             if (_demo)
             {
                 _demo = false;
                 _result.SetNextLabel("Tăng độ khó");
                 StartRound(_minimum);
             }
-            else StartRound(Math.Min(_level + 1, 2));
+            else if (CanAdvance) StartRound(_level + 1);
         }
 
         private static string Name(CollectionOperation operation) => CollectionExercise.ActionName(operation).ToUpperInvariant();
@@ -118,7 +127,7 @@ namespace AlgoVenture.Features.Learning
             {
                 "easy" => 0, "medium" => 1, "hard" => 2, _ => requestedLevel
             });
-            if (ChooseDifficulty && _level > requestedLevel) _minimum = _level;
+            if (IsMapChallenge && _level > requestedLevel) _minimum = _level;
             _limit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
                 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lesson, 300, _level));
             int[] values = _demo ? new[] { 1, 2, 3, 4 } : _preview?.Input ?? challenge?.Input
@@ -130,7 +139,7 @@ namespace AlgoVenture.Features.Learning
                 demo: _demo, serverIssued: challenge != null);
             _elapsed = 0;
             _seconds = _limit;
-            _ended = false;
+            _ended = _won = false;
             _result.Hide();
             _result.Sync = "";
             _feedback.text = "";
@@ -159,6 +168,7 @@ namespace AlgoVenture.Features.Learning
         private void Finish(bool won)
         {
             _ended = true;
+            _won = won;
             if (won && !_demo)
             {
                 try
@@ -177,7 +187,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.End(won ? "completed" : "timed_out", activeSeconds: _elapsed);
             int stars = LessonTiming.Stars(_elapsed, _limit, _board.Mistakes);
             _result.Show(won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes), won ? stars : 0,
-                won && (_demo || ChooseDifficulty && _level < 2), won ? $"{_board.Score} điểm" : null,
+                won && (_demo || CanAdvance), won ? $"{_board.Score} điểm" : null,
                 note: won && _demo ? DemoComplexity.Text(_lesson) : null,
                 statistics: new[] { ("Bước hợp lệ", _board.Steps.ToString()), ("Lần thử sai", _board.Mistakes.ToString()) });
             UpdateControls();
@@ -185,7 +195,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Render()
         {
-            string peekEnd = _queue ? "Front" : "Top";
+            string peekEnd = _queue ? "đầu hàng" : "đỉnh";
             _goal.text = _level switch
             {
                 0 when _board.Finished => "Hoàn thành ba thao tác.",
@@ -198,9 +208,7 @@ namespace AlgoVenture.Features.Learning
                     + $"Số lẻ: {Name(_board.Add)} rồi {Name(_board.Remove)}. "
                     + $"Kết thúc mỗi lượt bằng một lần {Name(_board.Remove)} nữa."
             };
-            int remaining = _board.Values.Count - _board.IncomingIndex;
-            _supply.text = remaining == 0 ? "Khay trống" : _level == 2 ? $"Khay còn {remaining} thẻ"
-                : $"Khay  →  {string.Join("  ·  ", _board.Values.Skip(_board.IncomingIndex))}";
+            RenderTray();
             RenderStatus();
             for (int i = 0; i < _cards.Length; i++)
             {
@@ -213,16 +221,15 @@ namespace AlgoVenture.Features.Learning
             }
             for (int i = 0; i < _levels.Length; i++)
             {
-                _levels[i].gameObject.SetActive(ChooseDifficulty);
-                _levels[i].interactable = i != _level && i >= _minimum;
-                _levels[i].image.sprite = _ui.Sprite(i == _level ? "button-primary" : "button");
+                _levels[i].gameObject.SetActive(!_demo);
+                _levels[i].sprite = i <= _level ? _levelOn : _levelOff;
             }
             LayoutCards();
         }
 
         private void RenderStatus()
         {
-            _status.text = $"{LevelLabels[_level]}  ·  {_board.Steps}/{_board.TotalSteps}"
+            _status.text = $"{_board.Steps}/{_board.TotalSteps}"
                 + (_demo ? "" : $"  ·  {_seconds / 60:00}:{_seconds % 60:00}");
             if (_level == 2 && _board.InspectedIndex is int id)
                 _status.text += $"  ·  PEEK: {_board.Values[id]} ({(_board.Values[id] % 2 == 0 ? "chẵn" : "lẻ")})";
@@ -236,57 +243,99 @@ namespace AlgoVenture.Features.Learning
             _ui.FitWebStage(_lastSize, _scale);
             var size = _ui.Stage.rect.size;
             float top = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
-            float width = Mathf.Min(630, size.x - 24);
+            float width = Mathf.Min(896, size.x - 24);
             float left = (size.x - width) / 2;
-            bool wide = size.x >= 640 && size.y < 560;
-            float goalWidth = wide ? width * .48f : width;
-            float boardLeft = wide ? left + goalWidth + 16 : left;
-            float boardWidth = wide ? width - goalWidth - 16 : width;
-            float boardTop = top;
-            if (ChooseDifficulty)
+            if (!_demo)
             {
-                float tab = Mathf.Min(92, goalWidth / 3 - 8);
-                for (int i = 0; i < 3; i++)
-                    Box(RectOf(_levels[i]), left + goalWidth / 2 + (i - 1.5f) * (tab + 6), top, tab, 36);
-                top += 40;
+                for (int i = 0; i < _levels.Length; i++)
+                    Box(_levels[i].rectTransform, size.x / 2 - 74 + i * 52, top + 4, 44, 12);
+                top += 24;
             }
-            float goalHeight = goalWidth < 480 ? 78 : 56;
-            Box(_goal.rectTransform, left, top, goalWidth, goalHeight);
-            Box(_status.rectTransform, left, top + goalHeight, goalWidth, 24);
-            if (!wide) boardTop = top + goalHeight + 26;
-            Box(_ends.rectTransform, boardLeft, boardTop, boardWidth, 20);
-            float supplyY = size.y - (wide ? 62 : 111);
-            Box(_supply.rectTransform, boardLeft, supplyY, boardWidth, 24);
-            _cardArea = new Rect(boardLeft, boardTop + 22, boardWidth, Mathf.Max(1, supplyY - boardTop - 26));
-            Box(_feedback.rectTransform, left, size.y - 85, goalWidth, 26);
-            float buttonWidth = (goalWidth - 16) / 3;
-            for (int i = 0; i < _actions.Length; i++)
-            {
-                var button = _actions[i];
-                Label(button).fontSize = buttonWidth < 98 ? 13 : 16;
-                Box(RectOf(button), left + i * (buttonWidth + 8), size.y - 54, buttonWidth, 44);
-            }
+            float goalHeight = _level == 0 ? 32 : width < 560 ? 74 : 46;
+            Box(_goal.rectTransform, left, top, width, goalHeight);
+            Box(_status.rectTransform, left, top + goalHeight, width, 24);
+            top += goalHeight + 34;
+
+            var area = new Rect(left, top, width, size.y - 16 - top);
+            float buttonHeight = size.y < 450 ? 38 : 45;
+            if (_queue) LayoutQueue(area, buttonHeight);
+            else LayoutStack(area, buttonHeight);
             LayoutCards();
             _result.Layout();
         }
 
         private void LayoutCards()
         {
-            if (_cardArea.width <= 0) return;
-            float space = _cardArea.height;
-            float gap = 4;
-            int count = _board.Cards.Count;
-            if (count == 0) return;
-            float tile = _queue ? Mathf.Min(64, (_cardArea.width - (count - 1) * gap) / count, space)
-                : Mathf.Min(48, Mathf.Max(1, (space - (count - 1) * gap) / count));
-            float span = count * (tile + gap) - gap;
-            for (int i = 0; i < count; i++)
+            if (_queue) LayoutQueueCards();
+            else LayoutStackCards();
+            LayoutTrayCards();
+        }
+
+        private void BuildDifficultyMarks(Transform stage)
+        {
+            _levelOn = Resources.Load<Sprite>("Search/level-on");
+            _levelOff = Resources.Load<Sprite>("Search/level-off");
+            for (int i = 0; i < _levels.Length; i++)
             {
-                float x = _queue ? _cardArea.center.x - span / 2 + i * (tile + gap) : _cardArea.center.x - tile / 2;
-                float y = _queue ? _cardArea.center.y - tile / 2 : _cardArea.center.y - span / 2 + i * (tile + gap);
-                Box(_cards[i].rectTransform, x, y, tile, tile);
-                _numbers[i].fontSize = Mathf.Min(24, tile * .54f);
+                var mark = _levels[i] = CollectionLessonView.Block(stage, "Chặng " + (i + 1), Color.white);
+                mark.sprite = _levelOff;
             }
+        }
+
+        private void BuildTray(Transform stage)
+        {
+            _trayRail = CollectionLessonView.Block(stage, "Tray rail", CollectionLessonView.Ink);
+            for (int i = 0; i < _trayCards.Length; i++)
+            {
+                _trayCards[i] = _ui.Art(stage, "Incoming card " + (i + 1), "tile");
+                _trayNumbers[i] = _ui.Text(_trayCards[i].transform, "Value", "", 22, true);
+                Stretch(_trayNumbers[i].rectTransform);
+            }
+        }
+
+        private void RenderTray()
+        {
+            int remaining = _board.Values.Count - _board.IncomingIndex;
+            _supply.text = remaining == 0 ? "Khay trống" : "Khay thẻ";
+            for (int i = 0; i < _trayCards.Length; i++)
+            {
+                _trayCards[i].gameObject.SetActive(i < remaining);
+                if (i < remaining)
+                    _trayNumbers[i].text = _level == 2 ? "?" : _board.Values[_board.IncomingIndex + i].ToString();
+            }
+        }
+
+        private float TrayTile(float width, float boardTile)
+            => Mathf.Min(58, boardTile, (width - (_trayCards.Length - 1) * CardGap) / _trayCards.Length);
+
+        private float LayoutTray(float left, float top, float width, float tile)
+        {
+            Box(_supply.rectTransform, left, top, width, 22);
+            _trayCenter = new Vector2(left + width / 2, top + 24);
+            _trayTile = tile;
+            Box(_trayRail.rectTransform, left, _trayCenter.y + tile + 3, width, 3);
+            return top + tile + TrayChromeHeight;
+        }
+
+        private void LayoutTrayCards()
+        {
+            if (_trayTile <= 0) return;
+            int incoming = _board.Values.Count - _board.IncomingIndex;
+            float pitch = _trayTile + CardGap;
+            float left = _trayCenter.x - (incoming * pitch - CardGap) / 2;
+            for (int i = 0; i < incoming; i++)
+            {
+                Box(_trayCards[i].rectTransform, left + i * pitch, _trayCenter.y, _trayTile, _trayTile);
+                _trayNumbers[i].fontSize = Mathf.Min(27, _trayTile * .5f);
+            }
+        }
+
+        private void LayoutActions(float left, float top, float width, float buttonHeight, bool column = false)
+        {
+            float buttonWidth = column ? width : (width - (_actions.Length - 1) * ButtonGap) / _actions.Length;
+            for (int i = 0; i < _actions.Length; i++)
+                Box(RectOf(_actions[i]), column ? left : left + i * (buttonWidth + ButtonGap),
+                    column ? top + i * (buttonHeight + ButtonGap) : top, buttonWidth, buttonHeight);
         }
 
         private void ShowSettings(bool open)

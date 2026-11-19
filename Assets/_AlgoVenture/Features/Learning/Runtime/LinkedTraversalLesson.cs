@@ -89,13 +89,15 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _demo = demo;
-            _round = new LinkedTraversal(stage, IsSearch);
+            _round = IsSearch && challenge?.Input != null
+                ? new LinkedTraversal(stage, challenge.Input, challenge.Target)
+                : new LinkedTraversal(stage, IsSearch);
             _frames = demo ? DemoComplexity.Append(_round.Demo()) : null;
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
                 _progress.LessonTimeLimit(_lessonId, 300, stage - 1);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
-                new { stage, values = _round.Values, target = IsSearch ? (int?)LinkedTraversal.SearchTarget : null },
+                new { stage, values = _round.Values, target = _round.Target },
                 demo, serverIssued: challenge != null);
             _playing = _demoMotionPaused = _timedOut = _queued = false;
             _step = _waveTone = 0;
@@ -229,7 +231,7 @@ namespace AlgoVenture.Features.Learning
             string route = string.Join(" → ", _round.Values) + " → NULL";
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
             _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, metric: route,
-                note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {LinkedTraversal.SearchTarget}, ở chỉ số {_round.Endpoint}."
+                note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {_round.Target}, ở chỉ số {_round.Endpoint}."
                     : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",
                 statistics: new[] { ("Lỗi cần sửa", _round.Mistakes.ToString()) });
 

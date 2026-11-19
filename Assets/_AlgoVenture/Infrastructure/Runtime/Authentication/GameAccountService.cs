@@ -236,12 +236,18 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
             if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var response = await SendAsync<IssuedAttempt>("POST", "/me/linked-route-challenges" + query,
+            bool search = lessonId == LinkedTraversal.SearchLessonId;
+            if (search) query += "&randomInput=true";
+            var response = await SendAsync<LessonChallenge>("POST", "/me/linked-route-challenges" + query,
                 session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty)
                 throw new GameServiceException("Máy chủ trả về lượt danh sách liên kết không hợp lệ.");
-            return new LessonChallenge { ClientAttemptId = response.ClientAttemptId, TimeLimitSeconds = response.TimeLimitSeconds };
+            // Earlier servers omit both fields and issue the same preset as the Unity demo.
+            if (search && (response.Input != null || response.Target != 0) &&
+                !LinkedTraversal.IsValidSearchInput(stage, response.Input, response.Target))
+                throw new GameServiceException("Máy chủ trả về đề tìm kiếm danh sách liên kết không hợp lệ.");
+            return response;
         }
 
         public async Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble")

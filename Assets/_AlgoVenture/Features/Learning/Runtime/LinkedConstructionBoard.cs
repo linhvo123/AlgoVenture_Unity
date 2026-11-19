@@ -137,40 +137,24 @@ namespace AlgoVenture.Features.Learning
                 float offset = marker ? 0 : _portrait ? 28 : 13;
                 Box(icon.rectTransform, point.x - 17 + offset, point.y - (marker ? 21 : 40), 34, 42);
             }
-            if (focus != null)
+            bool showHand = _demo && focus != null;
+            _hand.gameObject.SetActive(showHand);
+            if (showHand)
             {
                 Vector2 point = CenterOf(RectOf(focus.Button));
-                bool guide = _demo;
-                _hand.gameObject.SetActive(guide);
-                if (guide)
-                {
-                    Vector2 hand = point + Vector2.Lerp(new Vector2(-55, 28), new Vector2(-16, 4), Ease(_beat / .48f));
-                    Box(_hand.rectTransform, hand.x, hand.y, 49, 57);
-                }
-                bool showDiscoveryLabel = !_demo && _round.Explore;
-                _floating.gameObject.SetActive(showDiscoveryLabel);
-                if (showDiscoveryLabel)
-                {
-                    _floating.text = Names[(int)focus.Concept];
-                    _floating.fontSize = 18;
-                    Box(_floating.rectTransform, point.x - 55, point.y - 52, 110, 25);
-                }
+                Vector2 hand = point + Vector2.Lerp(new Vector2(-55, 28), new Vector2(-16, 4), Ease(_beat / .48f));
+                Box(_hand.rectTransform, hand.x, hand.y, 49, 57);
             }
-            else
-            {
-                _hand.gameObject.SetActive(false);
-                _floating.gameObject.SetActive(false);
-            }
-            if (_demo && DemoStep == ConstructionDemoStep.Removed)
+
+            bool showDemoRemoval = _demo && DemoStep == ConstructionDemoStep.Removed;
+            _demoRemovalLabel.gameObject.SetActive(showDemoRemoval);
+            if (showDemoRemoval)
             {
                 var hole = _nodes[1].Position + (_portrait ? Vector2.right : Vector2.up) * (24 * Ease(_beat / .6f));
-                _floating.gameObject.SetActive(true);
-                _floating.text = "Nút 3 đã tháo";
-                _floating.fontSize = _portrait ? 13 : 15;
-                _floating.alpha = Ease(_beat / .6f);
-                Box(_floating.rectTransform, hole.x + _nodeWidth / 2 - 55, hole.y + _nodeHeight / 2 - 13, 110, 26);
+                _demoRemovalLabel.fontSize = _portrait ? 13 : 15;
+                _demoRemovalLabel.alpha = Ease(_beat / .6f);
+                Box(_demoRemovalLabel.rectTransform, hole.x + _nodeWidth / 2 - 55, hole.y + _nodeHeight / 2 - 13, 110, 26);
             }
-            else _floating.alpha = 1;
             DrawWires(scattered, focus);
         }
 

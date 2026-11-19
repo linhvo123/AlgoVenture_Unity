@@ -8,7 +8,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class CollectionLessonView
     {
-        private static readonly Color32 Ink = new Color32(34, 28, 54, 255);
+        internal static readonly Color32 Ink = new Color32(34, 28, 54, 255);
         private static readonly Color32 TimeWarning = new Color32(92, 18, 38, 255);
         private static readonly Color32 TubeFill = new Color32(218, 210, 255, 80);
         private readonly BubbleLessonView _ui;
@@ -24,7 +24,8 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _steps, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _previous, _play, _next, _speed;
         private UnityEngine.UI.Button _remove;
-        private readonly UnityEngine.UI.Image _rail, _tubeFill, _tubeLeft, _tubeRight, _tubeBase, _tubeLipLeft, _tubeLipRight;
+        private readonly UnityEngine.UI.Image _rail;
+        private readonly StackTube _stackTube;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
         private readonly UnityEngine.UI.Image _demoHand, _demoRipple;
         private readonly UnityEngine.UI.Image[] _levelMarks = new UnityEngine.UI.Image[1];
@@ -77,15 +78,7 @@ namespace AlgoVenture.Features.Learning
                 _queueTube = Rect(stage, "Queue tube").gameObject.AddComponent<QueueTubeGraphic>();
                 _queueTube.raycastTarget = false;
             }
-            else
-            {
-                _tubeFill = Block(stage, "Tube fill", TubeFill);
-                _tubeLeft = Block(stage, "Tube left wall", Ink);
-                _tubeRight = Block(stage, "Tube right wall", Ink);
-                _tubeBase = Block(stage, "Tube base", Ink);
-                _tubeLipLeft = Block(stage, "Tube left lip", Ink);
-                _tubeLipRight = Block(stage, "Tube right lip", Ink);
-            }
+            else _stackTube = new StackTube(stage);
             _rail = Block(stage, "Tray rail", Ink);
             _trayLabel = _ui.Text(stage, "Tray label", CollectionExercise.IsAddition(lesson) ? "Khay thẻ" : "Khay nhận", 15, true);
             _top = _ui.Text(stage, _queue ? "Front label" : "Top label", "", 14, true);
@@ -161,12 +154,38 @@ namespace AlgoVenture.Features.Learning
             return label;
         }
 
-        private static UnityEngine.UI.Image Block(Transform parent, string name, Color color)
+        internal static UnityEngine.UI.Image Block(Transform parent, string name, Color color)
         {
             var image = Rect(parent, name).gameObject.AddComponent<UnityEngine.UI.Image>();
             image.color = color;
             image.raycastTarget = false;
             return image;
+        }
+
+        internal sealed class StackTube
+        {
+            private readonly RectTransform _fill, _left, _right, _base, _leftLip, _rightLip;
+            internal float RightWallX => _right.anchoredPosition.x;
+
+            internal StackTube(Transform parent)
+            {
+                _fill = Block(parent, "Tube fill", TubeFill).rectTransform;
+                _left = Block(parent, "Tube left wall", Ink).rectTransform;
+                _right = Block(parent, "Tube right wall", Ink).rectTransform;
+                _base = Block(parent, "Tube base", Ink).rectTransform;
+                _leftLip = Block(parent, "Tube left lip", Ink).rectTransform;
+                _rightLip = Block(parent, "Tube right lip", Ink).rectTransform;
+            }
+
+            internal void Layout(Rect bounds, float stroke, float lip)
+            {
+                Box(_fill, bounds.x, bounds.y, bounds.width, bounds.height);
+                Box(_left, bounds.x, bounds.y, stroke, bounds.height);
+                Box(_right, bounds.xMax - stroke, bounds.y, stroke, bounds.height);
+                Box(_base, bounds.x, bounds.yMax - stroke, bounds.width, stroke);
+                Box(_leftLip, bounds.x - lip, bounds.y, stroke + 2 * lip, stroke);
+                Box(_rightLip, bounds.xMax - stroke - lip, bounds.y, stroke + 2 * lip, stroke);
+            }
         }
 
         internal void Layout(Vector2 available, int count, bool demo)
@@ -251,14 +270,9 @@ namespace AlgoVenture.Features.Learning
             _tubeY = Mathf.Clamp(desiredCenter - tubeHeight / 2, boardTop + _tile * 1.1f, boardBottom - tubeHeight - bottomLabelRoom);
             _tubeBottom = _tubeY + tubeHeight;
             float wallX = _tubeX - tubeWidth / 2;
-            Box(_tubeFill.rectTransform, wallX, _tubeY, tubeWidth, tubeHeight);
             float stroke = 3 * _boardScale;
             float lip = 4 * _boardScale;
-            Box(_tubeLeft.rectTransform, wallX, _tubeY, stroke, tubeHeight);
-            Box(_tubeRight.rectTransform, wallX + tubeWidth - stroke, _tubeY, stroke, tubeHeight);
-            Box(_tubeBase.rectTransform, wallX, _tubeBottom - stroke, tubeWidth, stroke);
-            Box(_tubeLipLeft.rectTransform, wallX - lip, _tubeY, stroke + 2 * lip, stroke);
-            Box(_tubeLipRight.rectTransform, wallX + tubeWidth - stroke - lip, _tubeY, stroke + 2 * lip, stroke);
+            _stackTube.Layout(new Rect(wallX, _tubeY, tubeWidth, tubeHeight), stroke, lip);
             Box(_bottom.rectTransform, _tubeX - 40, _tubeBottom + 4, 80, 22);
             _bottom.fontSize = _top.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
             _top.alignment = TextAlignmentOptions.Left;
@@ -322,7 +336,7 @@ namespace AlgoVenture.Features.Learning
             {
                 _top.text = visibleCount == 0 ? "Top ∅" : "Top";
                 float topY = visibleCount == 0 ? _tubeY - 7 : Tube(visibleCount - 1).y - 10;
-                float topX = _tubeRight.rectTransform.anchoredPosition.x + 9;
+                float topX = _stackTube.RightWallX + 9;
                 Box(_top.rectTransform, topX, topY, _width - topX - 4, 22);
             }
             _mainAction.gameObject.SetActive(!state.Finished);
