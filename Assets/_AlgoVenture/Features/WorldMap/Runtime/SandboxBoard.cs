@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -39,7 +40,7 @@ namespace AlgoVenture.Features.WorldMap
             var lines = Rect(_drawing, "Connections");
             Fill(lines);
             _connections = lines.gameObject.AddComponent<SandboxConnections>();
-            for (int i = 0; i < _metrics.Length; i++) _metrics[i] = Text(Root, heading, "", 14);
+            for (int i = 0; i < _metrics.Length; i++) _metrics[i] = Text(Root, heading, "", 14, localize: false);
         }
 
         internal void Render(SandboxFrame frame, SandboxAlgorithm info, int min, int max, bool compact, bool animate, float speed)
@@ -100,10 +101,13 @@ namespace AlgoVenture.Features.WorldMap
 
         private void UpdateMetrics(SandboxFrame frame, SandboxAlgorithm info, bool compact, bool grid, float w, float h, float height)
         {
-            string[] values = { frame.Comparisons.ToString(), frame.DataAccesses.ToString(),
-                frame.PeakAuxiliarySlots + (compact ? "" : " ô"), info.Complexity };
-            string[] labels = compact ? new[] { "So sánh", "Truy cập", "Ô nhớ", "Big O" } :
-                new[] { "So sánh", "Truy cập dữ liệu", "Bộ nhớ phụ", "Độ phức tạp" };
+            string auxiliary = frame.PeakAuxiliarySlots.ToString();
+            if (!compact)
+                auxiliary += GameLanguage.IsEnglish ? (frame.PeakAuxiliarySlots == 1 ? " slot" : " slots") : " ô";
+            string[] values = { frame.Comparisons.ToString(), frame.DataAccesses.ToString(), auxiliary, info.Complexity };
+            string comparisons = GameLanguage.IsEnglish ? "Comparisons" : "So sánh";
+            string[] labels = compact ? new[] { comparisons, GameLanguage.Text("Truy cập"), GameLanguage.Text("Ô nhớ"), "Big O" } :
+                new[] { comparisons, GameLanguage.Text("Truy cập dữ liệu"), GameLanguage.Text("Bộ nhớ phụ"), GameLanguage.Text("Độ phức tạp") };
             int columns = grid ? 2 : 4;
             float cell = Mathf.Min(w / columns, 185);
             float row = grid ? height / 2 : height;

@@ -574,6 +574,9 @@ namespace AlgoVenture.Features.WorldMap
                             if (lesson.id == view.lessonId)
                             {
                                 string name = _services.Progress.LessonName(lesson.id, lesson.title);
+                                const string queuePrefix = "Queue · ";
+                                if (topic.id == "queue" && name.StartsWith(queuePrefix, StringComparison.Ordinal))
+                                    name = name.Substring(queuePrefix.Length);
                                 if (view.label.text != name)
                                 {
                                     view.label.text = name;

@@ -72,8 +72,7 @@ namespace AlgoVenture.Tests
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
                     bool mixed = CollectionMixedExercise.Supports(id);
                     bool graph = GraphLessonData.TryGetLesson(id, out _);
-                    if (mixed) Invoke(lesson, "StartRound", 2);
-                    else if (!linked && !tree && !matrix && !graph && !CollectionExercise.OperationFor(id).HasValue)
+                    if (!mixed && !linked && !tree && !matrix && !graph && !CollectionExercise.OperationFor(id).HasValue)
                         Invoke(lesson, "StartChallenge", 2);
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
@@ -130,12 +129,19 @@ namespace AlgoVenture.Tests
                         else if (mixed)
                         {
                             Set(lesson, "_focused", true);
-                            var board = Get<CollectionMixedExercise>(lesson, "_board");
-                            while (!board.Finished)
+                            for (int level = 0; level < 3; level++)
                             {
-                                int before = board.Steps;
-                                Invoke(lesson, "Act", board.Expected);
-                                Assert.That(board.Steps, Is.EqualTo(before + 1), id);
+                                yield return Ready(lesson, id);
+                                lesson.enabled = false;
+                                Assert.That(Get<CollectionMixedExercise>(lesson, "_board").Level, Is.EqualTo(level));
+                                Guid roundId = Get<Guid>(lesson, "_attempt");
+                                SolveMixed(lesson);
+                                Set(lesson, "_calloutElapsed", .72f);
+                                Invoke(lesson, "Update");
+                                yield return Wait(() => account.SyncStateFor(roundId) == AttemptSyncState.Confirmed,
+                                    id + " " + level + " completion", account);
+                                if (level < 2)
+                                    Get<Button>(Get<object>(lesson, "_result"), "_next").onClick.Invoke();
                             }
                         }
                         else if (graph)
@@ -518,6 +524,29 @@ namespace AlgoVenture.Tests
                 }
                 RecordProof(lesson, model.CopyActions());
             }
+        }
+
+        internal static void SolveMixed(MonoBehaviour lesson)
+        {
+            var board = Get<CollectionMixedExercise>(lesson, "_board");
+            Invoke(lesson, "Act", board.Peek);
+            while (board.Cards.Count > 0)
+            {
+                int previous = board.Cards.Count;
+                Invoke(lesson, "Act", board.Remove);
+                Assert.That(board.Cards.Count, Is.EqualTo(previous - 1));
+            }
+            bool increasing = board.Queue != SortDirection.IsDescending(board.Order);
+            var sequence = Enumerable.Range(0, board.Values.Count)
+                .OrderBy(id => increasing ? board.Values[id] : -board.Values[id]);
+            var trayCards = Get<Image[]>(lesson, "_trayCards");
+            foreach (int card in sequence)
+            {
+                int slot = Array.IndexOf(board.Tray.ToArray(), card);
+                trayCards[slot].GetComponent<Button>().onClick.Invoke();
+                Invoke(lesson, "Act", board.Add);
+            }
+            Assert.That(board.Finished, Is.True);
         }
 
         private static void SolveMatrix(MonoBehaviour lesson)

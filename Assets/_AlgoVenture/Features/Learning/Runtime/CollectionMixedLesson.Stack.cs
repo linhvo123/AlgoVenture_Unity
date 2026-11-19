@@ -31,7 +31,7 @@ namespace AlgoVenture.Features.Learning
             float bottom = area.yMax - (footer ? buttonHeight + 10 : 0);
             _stackEndLabelWidth = compact ? 32 : 54;
             float tubeSpace = area.width - tubeLane - _stackEndLabelWidth - 6;
-            int capacity = _level + 4;
+            int capacity = _board.Capacity;
             float tileHeight = (bottom - area.y - 24 - 2 * StackPadding - (capacity - 1) * CardGap) / capacity;
             _stackTile = Mathf.Max(8, Mathf.Min(compact ? 61 : 78, tubeSpace - 2 * StackPadding, tileHeight));
             float tubeWidth = _stackTile + 2 * StackPadding;
@@ -43,11 +43,15 @@ namespace AlgoVenture.Features.Learning
             Box(_stackBottom.rectTransform, _stackBounds.center.x - 40, _stackBounds.yMax + 3, 80, 20);
 
             float actionsHeight = column ? _actions.Length * buttonHeight + (_actions.Length - 1) * ButtonGap : buttonHeight;
-            float tile = TrayTile(trayWidth, _stackTile);
-            float trayHeight = TrayChromeHeight + tile + (footer ? 0 : actionsHeight);
+            float feedbackHeight = _demo ? (compact ? 38 : 26) : 0;
+            int trayColumns = narrowTray && capacity == CardSlots ? 4 : capacity;
+            float tile = TrayTile(trayWidth, _stackTile, trayColumns);
+            float trayHeight = TrayChromeHeight + TrayCardsHeight(tile, trayColumns) + feedbackHeight
+                + (footer ? 0 : actionsHeight + 8);
             float trayTop = area.y + Mathf.Max(0, (bottom - area.y - trayHeight) / 2);
-            float actionTop = LayoutTray(area.x, trayTop, trayWidth, tile);
+            float actionTop = LayoutTray(area.x, trayTop, trayWidth, tile, trayColumns);
             LayoutActions(area.x, footer ? bottom + 10 : actionTop, footer ? area.width : trayWidth, buttonHeight, column);
+            if (_demo) Box(_feedback.rectTransform, area.x, actionTop + (footer ? 0 : actionsHeight + 6), trayWidth, feedbackHeight);
         }
 
         private void LayoutStackCards()

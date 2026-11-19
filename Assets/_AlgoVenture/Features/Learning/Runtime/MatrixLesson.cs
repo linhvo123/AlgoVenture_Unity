@@ -22,7 +22,7 @@ namespace AlgoVenture.Features.Learning
         private Guid _attempt;
         private string _assignment, _lessonId;
         private Vector2 _size;
-        private float _canvasScale, _elapsed, _demoDelay, _feedbackTime, _teachingTime;
+        private float _canvasScale, _elapsed, _previousElapsed, _demoDelay, _feedbackTime, _teachingTime;
         private int _selected = -1, _wrong = -1, _recent = -1, _hover = -1, _demoCursor;
         private int _dragPointer;
         private int _speed;
@@ -46,7 +46,8 @@ namespace AlgoVenture.Features.Learning
         private float _walkTime = -1, _demoTapTime = -1, _completionTime = -1;
         private int[] _waveCells = Array.Empty<int>();
         private int _lastWaveSound = -1;
-        private int _previousSteps;
+        private int _previousSteps, _previousMistakes;
+        private int StageMistakes => _round.Mistakes - _previousMistakes;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
         private bool CanAct => _round != null && !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
@@ -100,8 +101,8 @@ namespace AlgoVenture.Features.Learning
             ResetWave();
             _demo = demo;
             _playing = _demoPaused = _demoSequence = _saved = _queued = false;
-            _elapsed = _demoDelay = _feedbackTime = _teachingTime = 0;
-            _previousSteps = 0;
+            _elapsed = _previousElapsed = _demoDelay = _feedbackTime = _teachingTime = 0;
+            _previousSteps = _previousMistakes = 0;
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lessonId, 300);
             _view.SetRemainingTime(_timeLimit, _timeLimit);
             _demoCursor = 0;
@@ -130,7 +131,11 @@ namespace AlgoVenture.Features.Learning
         {
             int completed = _round.CompletedActions;
             if (!_round.Advance()) return;
-            _telemetry.Stage(_round.InputSnapshot());
+            _previousElapsed += _elapsed;
+            _elapsed = 0;
+            _previousMistakes = _round.Mistakes;
+            _view.SetRemainingTime(_timeLimit, _timeLimit);
+            _telemetry.Stage(_round.InputSnapshot(), _previousElapsed);
             _previousSteps += completed;
             ResetWave();
             _view.HideResult();
@@ -336,8 +341,8 @@ namespace AlgoVenture.Features.Learning
             {
                 bool timed = _round.Algorithm != MatrixAlgorithm.RowTraversal;
                 _elapsed = timed ? Mathf.Min(_timeLimit, _elapsed + delta) : _elapsed + delta;
-                _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes), _timeLimit);
-                if (timed && LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
+                _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, StageMistakes), _timeLimit);
+                if (timed && LessonTiming.Expired(_elapsed, _timeLimit, StageMistakes))
                 {
                     Timeout();
                     return;
@@ -385,7 +390,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
-            _telemetry.End("timed_out", activeSeconds: _elapsed);
+            _telemetry.End("timed_out", activeSeconds: _previousElapsed + _elapsed);
             CancelDrag();
             ClearFlight();
             _walkBefore = null;
@@ -393,7 +398,7 @@ namespace AlgoVenture.Features.Learning
             _selected = _wrong = _recent = -1;
             _feedbackTime = 0;
             Render();
-            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, _previousSteps + _round.CompletedActions, _round.Mistakes,
+            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, StageMistakes), 0, _previousSteps + _round.CompletedActions, _round.Mistakes,
                 "Thử lại để hoàn thành trong thời gian quy định.");
         }
 
@@ -575,8 +580,8 @@ namespace AlgoVenture.Features.Learning
             bool final = _round.Finished;
             int correct = _round.CompletedActions + (final ? _previousSteps : 0);
             int mistakes = _round.Mistakes;
-            float elapsed = LessonTiming.Charged(_elapsed, _timeLimit, mistakes);
-            int stars = LessonTiming.Stars(_elapsed, _timeLimit, mistakes);
+            float elapsed = LessonTiming.Charged(_elapsed, _timeLimit, StageMistakes);
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, StageMistakes);
             string title = final ? $"Hoàn thành bài {_round.Title}!" : $"Hoàn thành chặng {_round.Stage + 1}!";
             string note = final ? "Bạn đã hoàn thành cả ba chặng. Về bản đồ để chọn bài tiếp theo."
                 : "Bấm Tăng độ khó để sang chặng tiếp theo.";
@@ -587,7 +592,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (_demo || !_round.Finished || _saved) return;
             _saved = true;
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+            _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, StageMistakes), _timeLimit);
+            _telemetry.Complete(_previousElapsed + _elapsed, _view.VisibleTimeScore);
             try
             {
                 if (_services.Account?.IsSignedIn == true)
