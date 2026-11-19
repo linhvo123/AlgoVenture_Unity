@@ -89,8 +89,8 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _demo = demo;
-            _round = IsSearch && challenge?.Input != null
-                ? new LinkedTraversal(stage, challenge.Input, challenge.Target)
+            _round = challenge != null
+                ? new LinkedTraversal(stage, challenge.Input, IsSearch ? challenge.Target : null)
                 : new LinkedTraversal(stage, IsSearch);
             _frames = demo ? DemoComplexity.Append(_round.Demo()) : null;
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :

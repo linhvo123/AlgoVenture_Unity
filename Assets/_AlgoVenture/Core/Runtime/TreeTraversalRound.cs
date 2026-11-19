@@ -14,8 +14,17 @@ namespace AlgoVenture.Core
         private int _step;
 
         internal TreeTraversalRound(bool bfs, int round, bool demo, Random random)
-            : base(demo ? (bfs ? Reference(40, 20, 60, 10, 30, 50, 70) : Reference(40, 20, 60, 10, 30)) :
+            : this(bfs, round, demo, demo ? (bfs ? Reference(40, 20, 60, 10, 30, 50, 70) : Reference(40, 20, 60, 10, 30)) :
                 Randomized(Enumerable.Range(0, bfs ? 3 + round * 2 : 7), random))
+        {
+        }
+
+        internal TreeTraversalRound(bool bfs, int round, TreeChallengeRound plan)
+            : this(bfs, round, false, new Dictionary<int, int>(plan.Nodes))
+        {
+        }
+
+        private TreeTraversalRound(bool bfs, int round, bool demo, Dictionary<int, int> nodes) : base(nodes)
         {
             _bfs = bfs;
             _chooseWithinLevel = bfs && !demo;

@@ -14,15 +14,16 @@ namespace AlgoVenture.Infrastructure.Authentication
             // Keep the typed API validation while sharing cancellation/loading across lesson views.
             if (lessonId is "selection" or "insertion" or "merge" or "quick")
             {
-                var issued = await IssueSortChallengeAsync(lessonId, assignmentId, cancellation);
+                var issued = await IssueSortChallengeAsync(lessonId, level, assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
                     Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
             }
             if (lessonId is "linear" or "binary")
             {
                 var issued = await IssueSearchChallengeAsync(lessonId == "linear" ? SearchKind.Linear : SearchKind.Binary,
-                    assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target, TimeLimitSeconds = issued.TimeLimitSeconds };
+                    level, assignmentId, cancellation);
+                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target,
+                    TimeLimitSeconds = issued.TimeLimitSeconds, Difficulty = issued.Difficulty };
             }
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
             {

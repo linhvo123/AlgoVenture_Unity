@@ -415,14 +415,15 @@ namespace AlgoVenture.Features.Learning
 
         private void Win()
         {
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
             if (_finished) return;
             _finished = true;
             StartWave();
             bool signedIn = _services.Account?.IsSignedIn == true;
             try
             {
-                if (signedIn && (_level == 2 || _challenge.AssignmentId != null))
+                if (signedIn && expectOfficialResult)
                 {
                     _services.Account.QueueCompletion(_attemptId, "selection", _challenge.AssignmentId,
                         actions: _model.CopyActions());

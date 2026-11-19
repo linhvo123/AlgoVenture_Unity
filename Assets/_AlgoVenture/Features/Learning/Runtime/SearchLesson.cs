@@ -96,20 +96,19 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level)
-            => LessonChallengeLoader.Run(this, _account, Linear ? "linear" : "binary", level, _assignmentId,
-                level == 2 || _assignmentId != null,
+            => LessonChallengeLoader.Run(this, _account, Linear ? "linear" : "binary", level, _assignmentId, true,
                 challenge => BeginChallenge(level, challenge));
 
         private void BeginChallenge(int level, LessonChallenge challenge)
         {
             _demo = _auto = _timeout = _resultShown = _reportSync = _saveError = false;
-            _level = level;
+            _level = challenge == null ? level : challenge.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
-                _services.Progress.LessonTimeLimit(Linear ? "linear" : "binary", 300, challenge != null ? 2 : level);
+                _services.Progress.LessonTimeLimit(Linear ? "linear" : "binary", 300, _level);
             _round = challenge == null ? SearchRound.Create(_kind, level, UnityEngine.Random.Range) :
                 new SearchRound(_kind, challenge.Input, challenge.Target);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
-            _telemetry.Begin(_round.LessonId, challenge != null ? 2 : level, 1, _assignmentId, _attempt,
+            _telemetry.Begin(_round.LessonId, _level, 1, _assignmentId, _attempt,
                 new { values = _round.Values, target = _round.Target }, serverIssued: challenge != null);
             _clockSecond = -1;
             _lastWave = _wrongCard = -1;
@@ -284,11 +283,12 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+            bool expectOfficialResult = _level == 2 || _assignmentId != null;
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
             bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && (_level == 2 || _assignmentId != null))
+                if (signedIn && expectOfficialResult)
                 {
                     _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId, actions: _round.CopyActions());
                     _reportSync = true;

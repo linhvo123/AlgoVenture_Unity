@@ -36,10 +36,7 @@ namespace AlgoVenture.Core
         public LinkedTraversal(int stage, bool search = false)
             : this(stage, PresetValues(stage, search), search ? PresetSearchTarget : null) { }
 
-        public LinkedTraversal(int stage, IReadOnlyList<int> values, int target)
-            : this(stage, values, (int?)target) { }
-
-        private LinkedTraversal(int stage, IReadOnlyList<int> values, int? target)
+        public LinkedTraversal(int stage, IReadOnlyList<int> values, int? target)
         {
             if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
             if (target.HasValue && !IsValidSearchInput(stage, values, target.Value))

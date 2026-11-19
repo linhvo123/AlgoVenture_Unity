@@ -19,16 +19,16 @@ namespace AlgoVenture.Core
         public bool Finished => Found == (Explore ? 6 : 5);
         private int Placed { get; set; }
 
-        public LinkedConstruction(int stage)
+        public LinkedConstruction(int stage, IReadOnlyList<int> values = null)
         {
             Stage = stage;
-            Values = Array.AsReadOnly(stage switch
+            Values = Array.AsReadOnly(values?.ToArray() ?? (stage switch
             {
                 1 => new[] { 8, 3, 6, 1 },
                 2 => new[] { 5, 9, 2, 7, 4 },
                 3 => new[] { 5, 9, 2, 7, 4, 8 },
                 _ => throw new ArgumentOutOfRangeException(nameof(stage))
-            });
+            }));
         }
 
         public int Placement(LinkedConcept tag) => _placements[(int)tag];

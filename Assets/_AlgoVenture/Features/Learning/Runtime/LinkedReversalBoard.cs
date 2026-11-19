@@ -52,9 +52,9 @@ namespace AlgoVenture.Features.Learning
         private bool DemoHolding => _demo && _frameTime >= .28f && !ReversalReleased;
         private float ReversalGestureProgress => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.28f, ReversalRelease, _frameTime));
 
-        private void BeginReversal(int stage)
+        private void BeginReversal(int stage, int[] input)
         {
-            _reversal = new LinkedReversal(stage);
+            _reversal = new LinkedReversal(stage, input);
             _reversalFrames = _demo ? LinkedReversal.Demo(stage) : null;
             _reversalRejected = null;
         }

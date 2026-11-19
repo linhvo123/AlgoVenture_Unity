@@ -84,8 +84,9 @@ namespace AlgoVenture.Core
         public static TreeLessonRound FromChallenge(TreeLessonKind lesson, int round, TreeChallengeRound plan) => lesson switch
         {
             TreeLessonKind.Basics => new TreeBasicsRound(round, plan),
+            TreeLessonKind.Dfs or TreeLessonKind.Bfs => new TreeTraversalRound(lesson == TreeLessonKind.Bfs, round, plan),
             TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete => new BstLessonRound(lesson, round, plan),
-            _ => throw new ArgumentException("This lesson uses a traversal board.", nameof(lesson))
+            _ => throw new ArgumentOutOfRangeException(nameof(lesson))
         };
 
         protected abstract void Apply(TreeMove move);

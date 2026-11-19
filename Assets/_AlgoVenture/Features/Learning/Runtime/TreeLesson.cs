@@ -77,7 +77,9 @@ namespace AlgoVenture.Features.Learning
             : TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed));
 
         private object TelemetrySnapshot() => Traversal
-            ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = _lesson == TreeLessonKind.Bfs, sizes = _lesson == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 }, roundIndex = _round, nodes = _state.Nodes }
+            ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = _lesson == TreeLessonKind.Bfs,
+                sizes = _lesson == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 },
+                roundIndex = _round, nodes = _state.Nodes, rounds = _challenge?.Rounds }
             : new { rounds = _challenge?.Rounds, roundIndex = _round, currentRound = new { nodes = _state.Nodes, tasks = IsBasics ? Array.Empty<int>() : _state.Supply, layoutSlots = _state.LayoutSlots.ToArray() } };
 
         private void BeginTelemetry()
@@ -104,7 +106,7 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _round = round;
-            _seed = UnityEngine.Random.Range(0, int.MaxValue);
+            if (_demo || _challenge?.Rounds == null) _seed = UnityEngine.Random.Range(0, int.MaxValue);
             _state = NewState();
             if (_attempt != Guid.Empty)
             {

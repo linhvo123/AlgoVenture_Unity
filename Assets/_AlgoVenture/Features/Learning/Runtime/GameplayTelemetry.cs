@@ -56,15 +56,17 @@ namespace AlgoVenture.Features.Learning
             CheckLimit();
         }
         internal void Stage(object snapshot) => Try(() => _recorder?.Stage(snapshot));
-        internal void Complete(float activeSeconds, int? clientTimeScore) =>
+        internal void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true)
+        {
+            if (expectOfficialResult && _recorder?.Ended == false) _completedAttempt = _issuedAttempt;
             End("completed", activeSeconds: activeSeconds, clientTimeScore: clientTimeScore);
+        }
 
         internal void End(string kind, string reason = null, float? activeSeconds = null, int? clientTimeScore = null)
         {
             bool active = _recorder != null && !_recorder.Ended;
             Try(() => _recorder?.End(kind, reason, activeSeconds.HasValue ? Mathf.FloorToInt(activeSeconds.Value * 1000) : null,
                 clientTimeScore));
-            if (active && kind == "completed" && _issuedAttempt != Guid.Empty) _completedAttempt = _issuedAttempt;
             if (active && _account?.IsSignedIn == true) _ = _account.SyncAsync();
         }
         private void Update()

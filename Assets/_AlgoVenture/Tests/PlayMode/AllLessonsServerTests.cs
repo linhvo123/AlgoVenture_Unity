@@ -26,7 +26,7 @@ namespace AlgoVenture.Tests
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private static readonly string[] Lessons = {
             "bubble", "selection", "insertion", "merge", "quick", "linear", "binary",
-            "stack-push", "stack-pop", "stack-peek", "queue-enqueue", "queue-dequeue", "queue-peek",
+            "stack-push", "stack-pop", "stack-peek", "stack-mixed", "queue-enqueue", "queue-dequeue", "queue-peek", "queue-mixed",
             "linked-list", "linked-traversal", "linked-search", "linked-insertion", "linked-deletion", "linked-reversal",
             "tree-basics", "tree-dfs", "tree-bfs", "bst-search", "bst-insert", "bst-delete",
             "graph-basics", "bfs", "dfs", "dijkstra", "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs"
@@ -49,7 +49,7 @@ namespace AlgoVenture.Tests
             {
                 Application.runInBackground = true;
                 string suffix = Guid.NewGuid().ToString("N");
-                string email = suffix + "@example.test";
+                string email = "allgameqa-" + suffix + "@example.test";
                 string password = "Lesson-QA1!" + suffix;
                 var login = SignIn(services, account, email, password);
                 yield return Wait(() => login.IsCompleted, "Sign in");
@@ -70,7 +70,10 @@ namespace AlgoVenture.Tests
                     bool linked = id.StartsWith("linked-");
                     bool tree = TreeLessonRound.TryGetLesson(id, out _);
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
-                    if (!linked && !tree && !matrix && !CollectionExercise.OperationFor(id).HasValue)
+                    bool mixed = CollectionMixedExercise.Supports(id);
+                    bool graph = GraphLessonData.TryGetLesson(id, out _);
+                    if (mixed) Invoke(lesson, "StartRound", 2);
+                    else if (!linked && !tree && !matrix && !graph && !CollectionExercise.OperationFor(id).HasValue)
                         Invoke(lesson, "StartChallenge", 2);
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
@@ -124,10 +127,36 @@ namespace AlgoVenture.Tests
                     {
                         lesson.enabled = false;
                         if (matrix) SolveMatrix(lesson);
+                        else if (mixed)
+                        {
+                            Set(lesson, "_focused", true);
+                            var board = Get<CollectionMixedExercise>(lesson, "_board");
+                            while (!board.Finished)
+                            {
+                                int before = board.Steps;
+                                Invoke(lesson, "Act", board.Expected);
+                                Assert.That(board.Steps, Is.EqualTo(before + 1), id);
+                            }
+                        }
+                        else if (graph)
+                        {
+                            for (int level = 0; level < 3; level++)
+                            {
+                                if (level > 0)
+                                {
+                                    Invoke(lesson, "StartChallenge", level);
+                                    yield return Ready(lesson, id);
+                                    lesson.enabled = false;
+                                }
+                                Assert.That(Get<int>(lesson, "_level"), Is.EqualTo(level), id);
+                                Solve(lesson, id);
+                                Invoke(lesson, "StartWin");
+                                Invoke(lesson, "SaveWin");
+                            }
+                        }
                         else
                         {
                             Solve(lesson, id);
-                            if (GraphLessonData.TryGetLesson(id, out _)) Invoke(lesson, "StartWin");
                             Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
                         }
                     }
@@ -290,6 +319,7 @@ namespace AlgoVenture.Tests
                 "merge" => "MergeLesson", "quick" => "QuickLesson", "linear" or "binary" => "SearchLesson",
                 "linked-list" => "LinkedConstructionLesson", "linked-traversal" or "linked-search" => "LinkedTraversalLesson",
                 "linked-insertion" or "linked-deletion" or "linked-reversal" => "LinkedInsertionLesson",
+                "stack-mixed" or "queue-mixed" => "CollectionMixedLesson",
                 _ when id.StartsWith("stack-") || id.StartsWith("queue-") => "CollectionLesson",
                 _ when TreeLessonRound.TryGetLesson(id, out _) => "TreeLesson",
                 _ when MatrixExercise.TryGetAlgorithm(id, out _) => "MatrixLesson", _ => "GraphLesson"
@@ -337,7 +367,12 @@ namespace AlgoVenture.Tests
             else if (id == "selection")
             {
                 var model = Get<SelectionSort>(lesson, "_model");
-                while (!model.Finished) Assert.That(model.Place(model.Items.Skip(model.SettledCount).OrderBy(item => item.Value).First().Id, model.SettledCount), Is.EqualTo(SelectionPlacement.Correct));
+                while (!model.Finished)
+                {
+                    int best = model.Items.Skip(model.SettledCount)
+                        .OrderBy(item => model.Order == SortDirection.Descending ? -item.Value : item.Value).First().Id;
+                    Assert.That(model.Place(best, model.SettledCount), Is.EqualTo(SelectionPlacement.Correct));
+                }
                 RecordProof(lesson, model.CopyActions());
             }
             else if (id == "insertion")
@@ -406,7 +441,15 @@ namespace AlgoVenture.Tests
             else if (id == "graph-basics")
             {
                 var model = Get<GraphRoadMission>(lesson, "_roads");
-                foreach (string edge in new[] { "AC", "CE", "DE", "EG", "FG", "BD" }) model.Connect(edge[0], edge[1]);
+                while (!model.Finished)
+                {
+                    var reached = model.Reachable();
+                    var next = reached.SelectMany(from => model.Board.Vertices
+                        .Where(to => !reached.Contains(to.Id)).Select(to => (From: from, To: to.Id, Cost: model.RoadCost(from, to.Id))))
+                        .Where(edge => edge.Cost > 0).OrderBy(edge => edge.Cost).First();
+                    Assert.That(model.Connect(next.From, next.To), Is.True);
+                    Assert.That(model.Cost, Is.LessThanOrEqualTo(model.Budget));
+                }
                 Assert.That(model.Finished, Is.True);
                 RecordProof(lesson, model.CopyActions());
             }

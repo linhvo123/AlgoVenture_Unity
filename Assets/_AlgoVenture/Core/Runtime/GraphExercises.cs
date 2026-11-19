@@ -30,6 +30,13 @@ namespace AlgoVenture.Core
             Board = GraphLessonData.RoadBoard(level, _roads.AsReadOnly());
         }
 
+        public GraphRoadMission(GraphBoard options, int budget)
+        {
+            Budget = budget;
+            _options = options.Edges.ToDictionary(edge => edge.Id);
+            Board = new GraphBoard(options.Vertices, _roads.AsReadOnly(), options.Style);
+        }
+
         private static Dictionary<string, GraphEdge> RoadOptions(string edges) =>
             GraphLessonData.Edges(edges).ToDictionary(edge => edge.Id);
 
