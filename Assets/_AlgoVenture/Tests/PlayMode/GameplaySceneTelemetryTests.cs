@@ -11,6 +11,7 @@ using AlgoVenture.Features.WorldMap;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -36,6 +37,56 @@ namespace AlgoVenture.Tests
             "tree-basics", "tree-dfs", "tree-bfs", "bst-search", "bst-insert", "bst-delete",
             "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs", "graph-basics", "bfs", "dfs", "dijkstra"
         };
+
+        [UnityTest]
+        public IEnumerator LinkedReversalCanDragAnAttachedArrowTipToAnotherNode()
+        {
+            _listener = new GameObject("Linked Reversal audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var progress = new ProgressService(new MemoryProgress());
+            var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
+            services.SelectLesson("linked-reversal", "Đảo ngược danh sách liên kết", LearningMode.Challenge);
+            Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+            yield return null;
+
+            var lesson = Object.FindAnyObjectByType<LinkedInsertionLesson>();
+            var buttons = lesson.GetComponentsInChildren<Button>();
+            Button Named(string name) => buttons.Single(button => button.name == name);
+            Named("Nối next của 8").onClick.Invoke();
+            Named("NULL bên trái").onClick.Invoke();
+            Named("Di chuyển curr").onClick.Invoke();
+            Named("Nút 3").onClick.Invoke();
+            var before = (LinkedReversal)Field(lesson, "_reversal");
+            Assert.That(before.Current, Is.EqualTo(3));
+            Assert.That(before.Link(8), Is.Null);
+            Assert.That(before.Link(3), Is.EqualTo(6));
+
+            Canvas.ForceUpdateCanvases();
+            var socket = (RectTransform)Named("Điểm nối vào nút 6").transform;
+            var output = (RectTransform)Named("Nối next của 3").transform;
+            var towardSource = socket.InverseTransformPoint(output.TransformPoint(output.rect.center)) - (Vector3)socket.rect.center;
+            var tip = socket.TransformPoint((Vector3)socket.rect.center + 12 * towardSource.normalized);
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = RectTransformUtility.WorldToScreenPoint(null, tip)
+            };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            Assert.That(hits.First().gameObject, Is.EqualTo(socket.gameObject));
+            pointer.pointerPressRaycast = hits.First();
+            Assert.That(ExecuteEvents.Execute(socket.gameObject, pointer, ExecuteEvents.beginDragHandler), Is.True);
+            Assert.That(((LinkedReversal)Field(lesson, "_reversal")).Link(3), Is.EqualTo(6));
+
+            var target = (RectTransform)Named("Điểm nối vào nút 8").transform;
+            pointer.position = RectTransformUtility.WorldToScreenPoint(null, target.TransformPoint(target.rect.center));
+            ExecuteEvents.Execute(socket.gameObject, pointer, ExecuteEvents.dragHandler);
+            ExecuteEvents.Execute(socket.gameObject, pointer, ExecuteEvents.endDragHandler);
+            var after = (LinkedReversal)Field(lesson, "_reversal");
+            Assert.That(after.Link(3), Is.EqualTo(8));
+            Assert.That(after.Link(6), Is.Null);
+        }
 
         [UnityTest]
         public IEnumerator MatrixDfsButtonPopsADeadEndAndReturnsToThePreviousTile()
