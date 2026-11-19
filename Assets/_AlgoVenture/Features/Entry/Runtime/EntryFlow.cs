@@ -382,7 +382,7 @@ namespace AlgoVenture.Features.Entry
         private async Task FinishGoogleOnboarding(AuthSession session, CancellationToken cancellation)
         {
             _busy = true;
-            try { await FinishLogin(session, login, cancellation); }
+            try { await FinishLogin(session, login, cancellation, newAccount: true); }
             catch (OperationCanceledException) { }
             catch (Exception)
             {
@@ -411,7 +411,7 @@ namespace AlgoVenture.Features.Entry
                         _services.GuestProgress.GuestBubbleTrialForRegistration(), destroyCancellationToken);
                 else
                     session = await _services.Authentication.RegisterAsync(view.FullName.Trim(), identifier, view.Password, destroyCancellationToken);
-                await FinishLogin(session, view, destroyCancellationToken);
+                await FinishLogin(session, view, destroyCancellationToken, newAccount: createAccount);
             }
             catch (OperationCanceledException) { }
             catch (AuthenticationUnavailableException exception) { if (this) view.ShowMessage(exception.Message); }
@@ -420,9 +420,9 @@ namespace AlgoVenture.Features.Entry
             finally { if (this) { view.SetBusy(false); _busy = false; } }
         }
 
-        private async Task FinishLogin(AuthSession session, AuthFormView view, CancellationToken cancellation)
+        private async Task FinishLogin(AuthSession session, AuthFormView view, CancellationToken cancellation, bool newAccount = false)
         {
-            await _services.SignInAsync(session, cancellation);
+            await _services.SignInAsync(session, cancellation, newAccount);
             if (!this) return;
             view.ClearSecrets();
             RefreshAccountActions();

@@ -981,6 +981,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                     !Achievements.Select(item => item.Id).SequenceEqual(awards.Select(item => item.Id));
                 if (awards != null) Achievements = awards;
                 SetProfile(state.Profile);
+                if (awards != null) AnnounceAchievements(awards);
+                else if (state.NewAchievements != null) AnnounceAchievements(AchievementCatalog.FromServer(state.NewAchievements));
                 if (awardsChanged) SyncChanged?.Invoke();
                 return state;
             }

@@ -103,7 +103,7 @@ namespace AlgoVenture.Core
         public bool SoundEnabled => _snapshot.soundEnabled;
         public long LocalAchievementFlags => _snapshot.guestAchievementFlags;
 
-        public void RecordLocalAchievements(long eligible, GameSettings settings)
+        public long RecordLocalAchievements(long eligible, GameSettings settings)
         {
             long updated = LocalAchievementFlags;
             for (int i = 0; i < AchievementCatalog.Definitions.Count; i++)
@@ -112,10 +112,12 @@ namespace AlgoVenture.Core
                 if ((eligible & flag) != 0 && settings?.CanEarnAchievement(AchievementCatalog.Definitions[i].Id) == true)
                     updated |= flag;
             }
-            if (updated == LocalAchievementFlags) return;
+            long earned = updated & ~LocalAchievementFlags;
+            if (earned == 0) return 0;
             var next = _snapshot.Copy();
             next.guestAchievementFlags = updated;
             Commit(next, notify: false);
+            return earned;
         }
         public int CompletedCount => _snapshot.completedLessonIds.Count;
         public int NextBubbleLevel => !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2;

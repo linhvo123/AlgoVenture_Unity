@@ -13,6 +13,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private readonly Dictionary<Guid, ServerAttemptResult> _attemptResults = new();
         private Guid _uploadingAttempt, _retryAttempt;
         private readonly Queue<string> _achievementNotices = new();
+        private readonly HashSet<string> _knownAchievementIds = new(StringComparer.Ordinal);
+        public event Action<string> AchievementEarned;
 
         public IReadOnlyList<EarnedAchievement> Achievements { get; private set; } = Array.Empty<EarnedAchievement>();
         public ServerAttemptResult RecentResult { get; private set; }
@@ -41,7 +43,15 @@ namespace AlgoVenture.Infrastructure.Authentication
             _achievementNotices.Clear();
             RecentResult = null;
             Achievements = AchievementCatalog.FromServer(achievements);
+            _knownAchievementIds.Clear();
+            foreach (var badge in Achievements) _knownAchievementIds.Add(badge.Id);
             _uploadingAttempt = _retryAttempt = Guid.Empty;
+        }
+
+        private void AnnounceAchievements(IEnumerable<EarnedAchievement> achievements)
+        {
+            foreach (var badge in achievements)
+                if (_knownAchievementIds.Add(badge.Id)) AchievementEarned?.Invoke(badge.Id);
         }
 
         private async Task<ServerAttemptResult> LoadRecentResultAsync(AuthSession session, string directory,

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -44,7 +45,7 @@ namespace AlgoVenture.Core
         Task NavigateAsync(AppScene scene);
     }
 
-    public enum AudioCue { Tap, IslandSelect, Locked, UiOpen, UiClose, SoundOn }
+    public enum AudioCue { Tap, IslandSelect, Locked, UiOpen, UiClose, SoundOn, Achievement }
 
     public interface IAudioService
     {
@@ -82,6 +83,7 @@ namespace AlgoVenture.Core
         public bool AccessRevoked { get; set; }
         public string MapNotice { get; set; }
         public event Action LoginRequested;
+        public event Action<string> AchievementEarned;
 
         public void RequestLogin(string notice)
         {
@@ -150,14 +152,25 @@ namespace AlgoVenture.Core
             Audio = audio ?? throw new ArgumentNullException(nameof(audio));
         }
 
-        public async Task SignInAsync(AuthSession session, CancellationToken cancellation)
+        public async Task SignInAsync(AuthSession session, CancellationToken cancellation, bool newAccount = false)
         {
             if (Account == null) throw new AuthenticationUnavailableException();
             Progress = await Account.OpenAsync(session, cancellation);
             if (Account is IGuestBubbleTransfers transfers)
                 ConfirmGuestBubbleTransfer(transfers.RegisteredGuestTrialId);
             Audio.Enabled = Progress.SoundEnabled;
+            if (newAccount && Account is IAttemptResults results && results.Achievements.Any(badge => badge.Id == "account"))
+                AchievementEarned?.Invoke("account");
             _ = Account.SyncAsync();
+        }
+
+        public void RecordLocalAchievements(long eligible)
+        {
+            long earned = Progress.RecordLocalAchievements(eligible, Account?.Settings);
+            for (int i = 0; i < AchievementCatalog.Definitions.Count; i++)
+            {
+                if ((earned & (1L << i)) != 0) AchievementEarned?.Invoke(AchievementCatalog.Definitions[i].Id);
+            }
         }
 
         public void ConfirmGuestBubbleTransfer(Guid? trialId)

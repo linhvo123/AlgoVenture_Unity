@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,9 +8,9 @@ using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 using static AlgoVenture.UI.ProfileUi;
-using static AlgoVenture.Features.WorldMap.MapBranchView;
+using static AlgoVenture.Features.WorldMap.ClassroomView;
+using static AlgoVenture.Features.WorldMap.WorldMapDialog;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -20,10 +21,12 @@ namespace AlgoVenture.Features.WorldMap
         private Action _close;
         private Func<PracticeExercise, string, Task> _open;
         private Func<Task> _minigame;
-        private RectTransform _host, _stage, _panel, _viewport, _content, _scrollTrack;
-        private TMP_Text _status, _intro, _knowledge, _recommendationText;
-        private Button _recommend, _refresh, _playRecommendation, _playMinigame;
-        private ScrollRect _scroll;
+        private RectTransform _host, _recommendationCard, _catalog, _exerciseCards;
+        private WorldMapDialog _dialog;
+        private TMP_Text _status, _knowledge, _recommendationTitle, _recommendationText;
+        private UnityEngine.UI.Button _recommend, _refresh, _playRecommendation, _playMinigame;
+        private readonly List<UnityEngine.UI.Button> _exerciseButtons = new();
+        private PracticeExercise[] _renderedExercises;
         private PracticeExercise[] _exercises = Array.Empty<PracticeExercise>();
         private PracticeRecommendation _recommendation;
         private KnowledgeState _state;
@@ -32,8 +35,6 @@ namespace AlgoVenture.Features.WorldMap
         private string _owner;
         private bool _busy;
         private bool _knowledgeUnavailable;
-        private Vector2 _size;
-        private float _contentWidth;
         private bool English => GameLanguage.IsEnglish;
         private string T(string vi, string en) => English ? en : vi;
         private static string Percent(double? value) => value.HasValue ? $"{value.Value * 100:0}%" : "—";
@@ -54,151 +55,146 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Build()
         {
-            gameObject.AddComponent<Image>().color = new Color32(34, 23, 59, 220);
-            _stage = Rect(transform, "Practice stage");
-            _panel = Outline(_stage, "Practice panel", Lilac, Ink, 3, radius: 24).rectTransform;
-            var title = Label(_panel, "Practice title", T("Bài luyện bổ trợ", "Extra practice"), 27);
-            title.fontStyle = FontStyles.Bold;
-            var close = Button(_panel, "Close practice", T("Đóng", "Close"), Pale, () => _close());
-            _intro = Label(_panel, "Practice purpose", T(
-                "Bubble Sort · AI chọn bài có khả năng trả lời đúng gần 70% ở bước đổi chỗ đầu tiên.",
-                "Bubble Sort · AI targets a 70% chance of answering the first swap correctly."), 16);
-            _status = Label(_panel, "Practice status", "", 15);
-            _refresh = Button(_panel, "Refresh practice", T("Tải lại", "Refresh"), Pale, () => _ = LoadAsync());
-            _recommend = Button(_panel, "Request AI practice", T("Đề xuất cho tôi", "Recommend for me"), Gold, () => _ = RecommendAsync());
-            _viewport = Rect(_panel, "Practice viewport");
-            _viewport.gameObject.AddComponent<RectMask2D>();
-            _viewport.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0);
-            _content = Rect(_viewport, "Practice content");
-            _scroll = _viewport.gameObject.AddComponent<ScrollRect>();
-            _scroll.viewport = _viewport; _scroll.content = _content; _scroll.horizontal = false;
-            _scroll.movementType = ScrollRect.MovementType.Clamped; _scroll.scrollSensitivity = 30;
-            var track = Surface(_panel, "Practice scrollbar", new Color32(193, 173, 216, 255), radius: 4);
-            _scrollTrack = track.rectTransform; track.raycastTarget = true;
-            var scrollbar = track.gameObject.AddComponent<Scrollbar>();
-            scrollbar.direction = Scrollbar.Direction.BottomToTop;
-            var handle = Surface(track.transform, "Scroll handle", Plum, radius: 4);
-            handle.raycastTarget = true; Fill(handle.rectTransform);
-            scrollbar.handleRect = handle.rectTransform; scrollbar.targetGraphic = handle;
-            _scroll.verticalScrollbar = scrollbar; _scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
-            _knowledge = Label(_content, "Knowledge summary", "", 15);
-            _playMinigame = Button(_content, "Play Bubble minigame", T("Chơi minigame Bubble", "Play Bubble minigame"), Pale,
-                () => _ = OpenMinigameAsync());
-            _recommendationText = Label(_content, "AI recommendation", "", 17);
-            _playRecommendation = Button(_content, "Play AI recommendation", T("Chơi bài AI chọn", "Play recommended exercise"), Gold,
+            _dialog = new WorldMapDialog(_host, T("Bài luyện bổ trợ", "Extra practice"), ClassroomSymbol.Spark,
+                _heading, "Close practice", _close, 760, 760);
+            var content = _dialog.Content;
+
+            var introduction = Plate(content, "AI practice", Paper, Edge, 18);
+            Vertical(introduction, 10, 14);
+            Label(introduction, _heading, "Bubble Sort", 23, bold: true);
+            Label(introduction, _body, T(
+                "AI tìm bài mà bạn có khoảng 70% cơ hội chọn đúng cặp số cần đổi chỗ đầu tiên.",
+                "AI looks for an exercise where you have about a 70% chance of getting the first swap right."), 16).color = Muted;
+
+            var actions = Rect(introduction, "Practice actions");
+            Horizontal(actions, 8).childAlignment = TextAnchor.MiddleLeft;
+            _recommend = TextButton(actions, _heading, "Request AI practice", T("Đề xuất cho tôi", "Recommend for me"),
+                Gold, () => _ = RecommendAsync());
+            Width(_recommend.transform, 208);
+            _recommend.interactable = false;
+            _refresh = LessonIconButton.Create(actions, "Refresh practice", "icon-replay", () => _ = LoadAsync());
+            LessonIconButton.FitArtwork(_refresh, 44);
+            Width(_refresh.transform, 44);
+            Height(_refresh.transform, 44);
+            _status = Label(introduction, _body, "", 15);
+            _status.color = Muted;
+            SetStatus("");
+
+            _recommendationCard = Plate(content, "AI recommendation", Honey, Edge, 18);
+            Vertical(_recommendationCard, 8, 14);
+            var recommendationHeader = Rect(_recommendationCard, "Recommendation heading");
+            Horizontal(recommendationHeader, 10).childAlignment = TextAnchor.MiddleLeft;
+            Badge(recommendationHeader, ClassroomSymbol.Spark, Gold, Ink, 34);
+            _recommendationTitle = Label(recommendationHeader, _heading, "", 21, bold: true);
+            Flex(_recommendationTitle.transform);
+            _recommendationText = Label(_recommendationCard, _body, "", 16);
+            _playRecommendation = CardAction(_recommendationCard, "Play AI recommendation",
+                T("Chơi bài AI chọn", "Play recommended exercise"), Gold,
                 () => _ = OpenAsync(AdaptivePractice.Resolve(_recommendation, _exercises), _recommendation?.Id));
-            // Header placement is refreshed with the same responsive coordinate system as the cards.
-            title.gameObject.name = "Practice title"; close.gameObject.name = "Close practice";
+            _recommendationCard.gameObject.SetActive(false);
+
+            var knowledgeCard = Plate(content, "Bubble progress", Paper, Edge, 18);
+            Vertical(knowledgeCard, 8, 14);
+            var knowledgeHeader = Rect(knowledgeCard, "Progress heading");
+            Horizontal(knowledgeHeader, 10).childAlignment = TextAnchor.MiddleLeft;
+            Badge(knowledgeHeader, ClassroomSymbol.Trophy, Leaf, Ink, 34);
+            Flex(Label(knowledgeHeader, _heading, T("Tiến độ Bubble", "Bubble progress"), 21, bold: true).transform);
+            _knowledge = Label(knowledgeCard, _body, "", 16);
+            _knowledge.color = Muted;
+            _playMinigame = CardAction(knowledgeCard, "Play Bubble minigame", T("Chơi minigame Bubble", "Play Bubble minigame"),
+                Pale, () => _ = OpenMinigameAsync());
+
+            _catalog = Rect(content, "Practice catalog");
+            Vertical(_catalog, 10);
+            Label(_catalog, _heading, T("Danh sách bài luyện", "Exercises"), 22, bold: true);
+            _exerciseCards = Rect(_catalog, "Exercise cards");
+            Vertical(_exerciseCards, 10);
+            Render();
         }
 
-        private TMP_Text Label(Transform parent, string name, string text, float size)
+        private UnityEngine.UI.Button CardAction(Transform parent, string name, string title, Color color, Action action)
         {
-            var label = Text(parent, _body, text, size, TextAlignmentOptions.MidlineLeft, localize: false);
-            label.name = name; label.richText = false; label.enableAutoSizing = false;
-            label.overflowMode = TextOverflowModes.Overflow;
-            return label;
-        }
-
-        private Button Button(Transform parent, string name, string title, Color color, Action action)
-        {
-            var button = ProfileUi.Action(parent, name, color, action);
-            var text = Text(button.transform, _heading, title, 16, localize: false);
-            text.enableAutoSizing = true; text.fontSizeMin = 12; text.fontSizeMax = 16;
-            Fill(text.rectTransform, 4);
+            var row = Rect(parent, name + " row");
+            Horizontal(row, 0);
+            var button = TextButton(row, _heading, name, title, color, action);
+            Width(button.transform, 224);
             return button;
+        }
+
+        private void SetStatus(string message, bool reveal = false)
+        {
+            _status.text = message;
+            _status.gameObject.SetActive(!string.IsNullOrEmpty(message));
+            if (reveal) _dialog.ScrollToTop();
         }
 
         private void Update()
         {
-            if (_host.rect.size != _size) Layout();
+            Layout();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) _close();
             if (_owner != null && _services.Account?.AccountId != _owner)
             {
                 _request?.Cancel(); _owner = null; _exercises = Array.Empty<PracticeExercise>();
                 _recommendation = null; _state = null; _pendingRequestId = Guid.Empty;
-                _status.text = T("Phiên đăng nhập đã thay đổi. Hãy mở lại bài luyện.", "Your session changed. Reopen practice.");
+                SetStatus(T("Phiên đăng nhập đã thay đổi. Hãy mở lại bài luyện.", "Your session changed. Reopen practice."));
                 Render();
             }
         }
 
-        private void Layout()
-        {
-            _size = _host.rect.size;
-            if (_size.x <= 0 || _size.y <= 0) return;
-            bool compact = _size.x / _size.y < .85f;
-            float scale = Mathf.Min(_size.x / (compact ? 390 : 900), _size.y / 420);
-            var view = _size / scale;
-            Box(_stage, 0, 0, view.x, view.y); _stage.localScale = Vector3.one * scale;
-            float width = Mathf.Min(920, view.x - 20), height = view.y - 20;
-            Box(_panel, (view.x - width) / 2, 10, width, height);
-            Box((RectTransform)_panel.Find("Practice title"), 16, 12, width - 104, 40);
-            Box((RectTransform)_panel.Find("Close practice"), width - 82, 14, 66, 36);
-            float introHeight = compact ? 68 : 44;
-            Box(_intro.rectTransform, 16, 56, width - 32, introHeight);
-            float actionsY = 62 + introHeight;
-            Box((RectTransform)_recommend.transform, 16, actionsY, width - 128, 42);
-            Box((RectTransform)_refresh.transform, width - 100, actionsY, 84, 42);
-            Box(_status.rectTransform, 16, actionsY + 48, width - 32, 58);
-            float listY = actionsY + 111;
-            Box(_viewport, 12, listY, width - 36, Mathf.Max(90, height - listY - 12));
-            Box(_scrollTrack, width - 19, listY, 7, Mathf.Max(90, height - listY - 12));
-            _contentWidth = width - 42;
-            Render();
-        }
+        private void Layout() => _dialog.Resize();
 
         private void Render()
         {
-            if (_contentWidth <= 0) return;
-            foreach (Transform child in _content)
-                if (child.name.StartsWith("Practice card", StringComparison.Ordinal))
-                { child.gameObject.SetActive(false); Destroy(child.gameObject); }
-            float y = 0;
             var selected = AdaptivePractice.Resolve(_recommendation, _exercises);
             bool ready = selected != null;
-            _recommendationText.gameObject.SetActive(ready);
+            _recommendationCard.gameObject.SetActive(ready);
             _playRecommendation.gameObject.SetActive(ready);
             if (ready)
             {
                 bool experimental = _recommendation.Experimental || !_recommendation.QualityValidated || _recommendation.ReasonCode == "experimental_target_correctness";
-                string title = experimental ? T("AI thử nghiệm", "Experimental AI") : T("AI đề xuất", "AI recommendation");
+                _recommendationTitle.text = experimental ? T("AI thử nghiệm", "Experimental AI") : T("AI đề xuất", "AI recommendation");
                 _recommendationText.text = T(
-                    $"{title}: {selected.Title}\nXác suất đúng bước đổi chỗ đầu tiên: {Percent(_recommendation.PredictedCorrectness)}. Mục tiêu chọn bài: 70%.",
-                    $"{title}: {selected.Title}\nChance of a correct first swap: {Percent(_recommendation.PredictedCorrectness)}. Selection target: 70%.");
+                    $"{selected.Title}\nXác suất đúng bước đổi chỗ đầu tiên: {Percent(_recommendation.PredictedCorrectness)}. Mục tiêu chọn bài: 70%.",
+                    $"{selected.Title}\nChance of a correct first swap: {Percent(_recommendation.PredictedCorrectness)}. Selection target: 70%.");
                 if (_recommendation.HistorySkipped > 0)
                     _recommendationText.text += T($"\nĐã dùng {_recommendation.HistoryUsed} lượt; bỏ qua {_recommendation.HistorySkipped} lượt ngoài phạm vi model.",
                         $"\nUsed {_recommendation.HistoryUsed} responses; skipped {_recommendation.HistorySkipped} outside model coverage.");
                 if (!_recommendation.QualityValidated)
                     _recommendationText.text += T("\nChất lượng đề xuất đang được đánh giá; bạn có thể tự chọn bài khác.",
                         "\nRecommendation quality is still being evaluated; you can choose another exercise.");
-                float textHeight = _recommendationText.GetPreferredValues(_recommendationText.text, _contentWidth - 12, 0).y + 18;
-                Box(_recommendationText.rectTransform, 6, y, _contentWidth - 12, textHeight); y += textHeight + 6;
-                Box((RectTransform)_playRecommendation.transform, 6, y, _contentWidth - 12, 42); y += 60;
             }
-            RenderKnowledge(ref y);
-            foreach (var exercise in _exercises.Where(AdaptivePractice.IsPlayable))
-            {
-                var card = Outline(_content, "Practice card " + exercise.Id, Color.white, Plum, 2, radius: 16).rectTransform;
-                string detail = exercise.Title + "\n" + string.Join(", ", exercise.Input);
-                var label = Label(card, "Exercise", detail, 17);
-                label.fontStyle = FontStyles.Normal;
-                var play = Button(card, "Play " + exercise.Id, T("Tự luyện bài này", "Practice this exercise"), Pale,
-                    () => _ = OpenAsync(exercise, null));
-                play.interactable = !_busy;
-                float textHeight = Mathf.Max(50, label.GetPreferredValues(detail, _contentWidth - 32, 0).y + 12);
-                Box(card, 2, y, _contentWidth - 4, textHeight + 64);
-                Box(label.rectTransform, 12, 6, _contentWidth - 32, textHeight);
-                Box((RectTransform)play.transform, 12, textHeight + 10, _contentWidth - 32, 40);
-                y += textHeight + 78;
-            }
-            Box(_content, 0, 0, _contentWidth, Mathf.Max(y + 8, _viewport.rect.height));
-            _scrollTrack.gameObject.SetActive(y + 8 > _viewport.rect.height);
+
             bool signedIn = _owner != null && _services.Account?.AccountId == _owner && _services.Account.IsSignedIn;
-            _recommend.interactable = !_busy && signedIn && _exercises.Any(AdaptivePractice.IsPlayable) && _services.Account.FeatureEnabled("adaptive");
+            RenderKnowledge();
+            RenderExercises();
+            _recommend.interactable = !_busy && signedIn && _exerciseButtons.Count > 0 && _services.Account.FeatureEnabled("adaptive");
             _refresh.interactable = !_busy;
             _playRecommendation.interactable = !_busy && signedIn;
+            _playMinigame.interactable = !_busy && signedIn;
+            foreach (var button in _exerciseButtons) button.interactable = !_busy && signedIn;
         }
 
-        private void RenderKnowledge(ref float y)
+        private void RenderExercises()
+        {
+            if (_renderedExercises == _exercises) return;
+            _renderedExercises = _exercises;
+            RemoveChildren(_exerciseCards);
+            _exerciseButtons.Clear();
+            foreach (var exercise in _exercises.Where(AdaptivePractice.IsPlayable))
+            {
+                var card = Plate(_exerciseCards, "Practice card " + exercise.Id, Color.white, Edge, 16);
+                Vertical(card, 8, 14);
+                Label(card, _heading, exercise.Title, 19, bold: true);
+                var sequence = Plate(card, "Starting sequence", Pale, Tint, 10);
+                Vertical(sequence, 0, 8);
+                Label(sequence, _body, string.Join(",  ", exercise.Input), 17).color = Plum;
+                _exerciseButtons.Add(CardAction(card, "Play " + exercise.Id,
+                    T("Tự luyện bài này", "Practice this exercise"), Pale, () => _ = OpenAsync(exercise, null)));
+            }
+            _catalog.gameObject.SetActive(_exerciseButtons.Count > 0);
+        }
+
+        private void RenderKnowledge()
         {
             var kc = _state?.KnowledgeComponents?.FirstOrDefault(row => row.KcId == "bubble.next_swap.v1");
             string observed = _knowledgeUnavailable || _state == null ? T("Chưa tải được thống kê học tập. Danh sách bài luyện vẫn sử dụng được.",
@@ -214,10 +210,6 @@ namespace AlgoVenture.Features.WorldMap
             if (_state != null && _state.ObservationCount > 0 && _state.ModelObservationCount == 0)
                 _knowledge.text += T("\nAI cần lịch sử minigame Bubble; kết quả bài bổ trợ không thay thế lịch sử này.",
                     "\nAI needs Bubble minigame history; extra-practice results do not replace it.");
-            float knowledgeHeight = Mathf.Max(60, _knowledge.GetPreferredValues(_knowledge.text, _contentWidth - 12, 0).y + 18);
-            Box(_knowledge.rectTransform, 6, y, _contentWidth - 12, knowledgeHeight); y += knowledgeHeight + 8;
-            Box((RectTransform)_playMinigame.transform, 6, y, _contentWidth - 12, 42); y += 58;
-            _playMinigame.interactable = !_busy && _owner != null && _services.Account?.AccountId == _owner && _services.Account.IsSignedIn;
         }
 
         private CancellationToken BeginRequest()
@@ -234,9 +226,9 @@ namespace AlgoVenture.Features.WorldMap
         {
             var account = _services.Account;
             if (account?.IsSignedIn != true)
-            { _status.text = T("Hãy đăng nhập để luyện tập và nhận đề xuất cá nhân.", "Sign in for practice and personal recommendations."); return false; }
+            { SetStatus(T("Hãy đăng nhập để luyện tập và nhận đề xuất cá nhân.", "Sign in for practice and personal recommendations."), reveal: true); return false; }
             if (!account.FeatureEnabled("practice") || account.Settings.Maintenance)
-            { _status.text = T("Bài luyện hiện chưa khả dụng.", "Practice is currently unavailable."); return false; }
+            { SetStatus(T("Bài luyện hiện chưa khả dụng.", "Practice is currently unavailable."), reveal: true); return false; }
             return true;
         }
 
@@ -244,21 +236,19 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_busy || !Available()) return;
             var token = BeginRequest(); _owner = _services.Account.AccountId;
-            _status.text = T("Đang tải bài luyện…", "Loading exercises…"); Render();
+            SetStatus(T("Đang tải bài luyện…", "Loading exercises…")); Render();
             try
             {
                 await _services.Account.RefreshLessonRulesAsync(_services.Progress, token);
                 var exercises = await _services.Account.LoadPracticeExercisesAsync(null, token);
                 if (!Current(token)) return;
                 _exercises = exercises; _recommendation = null;
-                _status.text = _exercises.Any(AdaptivePractice.IsPlayable)
-                    ? T("Bạn có thể tự chọn bài hoặc nhận đề xuất AI.", "Choose an exercise or request an AI recommendation.")
-                    : T("Chưa có bài luyện Bubble phù hợp đang mở.", "No eligible Bubble exercises are available.");
+                SetStatus(_exercises.Any(AdaptivePractice.IsPlayable) ? "" : T("Chưa có bài luyện Bubble phù hợp đang mở.", "No eligible Bubble exercises are available."));
                 await LoadKnowledgeAsync(token);
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _status.text = error.Message; }
-            catch (Exception error) { Debug.LogException(error); if (this) _status.text = T("Chưa tải được bài luyện. Hãy thử lại.", "Could not load exercises. Try again."); }
+            catch (GameServiceException error) { if (this) SetStatus(error.Message, reveal: true); }
+            catch (Exception error) { Debug.LogException(error); if (this) SetStatus(T("Chưa tải được bài luyện. Hãy thử lại.", "Could not load exercises. Try again."), reveal: true); }
             finally { if (this) { _busy = false; Render(); } }
         }
 
@@ -278,7 +268,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_busy || !Available() || !_services.Account.FeatureEnabled("adaptive")) return;
             var token = BeginRequest(); _recommendation = null;
             if (_pendingRequestId == Guid.Empty) _pendingRequestId = Guid.NewGuid();
-            _status.text = T("Đang tìm bài phù hợp…", "Finding a suitable exercise…"); Render();
+            SetStatus(T("Đang tìm bài phù hợp…", "Finding a suitable exercise…")); Render();
             try
             {
                 var result = await _services.Account.RecommendPracticeAsync(_pendingRequestId, null, token);
@@ -287,26 +277,33 @@ namespace AlgoVenture.Features.WorldMap
                 if (result.Status == "ready" && AdaptivePractice.Resolve(result, _exercises) == null)
                     throw new GameServiceException(T("Đề xuất không khớp danh sách bài hiện tại. Hãy tải lại.", "The recommendation does not match this catalog. Refresh the list."));
                 _recommendation = result;
-                _status.text = result.Status switch
+                SetStatus(result.Status switch
                 {
-                    "ready" => T("Đã có bài đề xuất. Bạn vẫn có thể tự chọn bài khác.", "Recommendation ready. You can still choose another exercise."),
+                    "ready" => "",
                     "insufficient_history" => T("Chưa đủ lịch sử minigame. Hãy chơi minigame Bubble rồi thử lại.", "Not enough minigame history. Play the Bubble minigame, then try again."),
                     "model_not_ready" => T("Model chưa hỗ trợ dữ liệu này. Bạn vẫn có thể tự luyện.", "The model is not ready for this data. Manual practice is available."),
                     _ => T("AI tạm thời chưa khả dụng. Hãy thử lại hoặc tự chọn bài.", "AI is temporarily unavailable. Retry or choose an exercise.")
-                };
+                });
                 await LoadKnowledgeAsync(token);
-                _scroll.verticalNormalizedPosition = 1;
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _status.text = error.Message; }
-            catch (Exception error) { Debug.LogException(error); if (this) _status.text = T("Chưa nhận được đề xuất. Hãy thử lại.", "Could not get a recommendation. Try again."); }
-            finally { if (this) { _busy = false; Render(); } }
+            catch (GameServiceException error) { if (this) SetStatus(error.Message, reveal: true); }
+            catch (Exception error) { Debug.LogException(error); if (this) SetStatus(T("Chưa nhận được đề xuất. Hãy thử lại.", "Could not get a recommendation. Try again."), reveal: true); }
+            finally
+            {
+                if (this)
+                {
+                    _busy = false;
+                    Render();
+                    if (Current(token)) _dialog.ScrollToTop();
+                }
+            }
         }
 
         private async Task OpenAsync(PracticeExercise exercise, string recommendationId)
         {
             if (_busy || !AdaptivePractice.IsPlayable(exercise) || !Available()) return;
-            var token = BeginRequest(); _status.text = T("Đang mở bài luyện…", "Opening exercise…"); Render();
+            var token = BeginRequest(); SetStatus(T("Đang mở bài luyện…", "Opening exercise…")); Render();
             try
             {
                 await _services.Account.RefreshLessonRulesAsync(_services.Progress, token);
@@ -321,8 +318,8 @@ namespace AlgoVenture.Features.WorldMap
                 await _open(fresh, recommendationId);
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _status.text = error.Message; }
-            catch (Exception error) { Debug.LogException(error); if (this) _status.text = T("Chưa mở được bài luyện. Hãy thử lại.", "Could not open the exercise. Try again."); }
+            catch (GameServiceException error) { if (this) SetStatus(error.Message, reveal: true); }
+            catch (Exception error) { Debug.LogException(error); if (this) SetStatus(T("Chưa mở được bài luyện. Hãy thử lại.", "Could not open the exercise. Try again."), reveal: true); }
             finally { if (this) { _busy = false; Render(); } }
         }
 
@@ -336,8 +333,8 @@ namespace AlgoVenture.Features.WorldMap
                 if (Current(token)) await _minigame();
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error) { if (this) _status.text = error.Message; }
-            catch (Exception error) { Debug.LogException(error); if (this) _status.text = T("Chưa mở được minigame. Hãy thử lại.", "Could not open the minigame. Try again."); }
+            catch (GameServiceException error) { if (this) SetStatus(error.Message, reveal: true); }
+            catch (Exception error) { Debug.LogException(error); if (this) SetStatus(T("Chưa mở được minigame. Hãy thử lại.", "Could not open the minigame. Try again."), reveal: true); }
             finally { if (this) { _busy = false; Render(); } }
         }
 

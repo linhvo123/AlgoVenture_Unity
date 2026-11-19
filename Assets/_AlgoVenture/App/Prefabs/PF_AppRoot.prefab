@@ -191,6 +191,7 @@ MonoBehaviour:
   uiOpen: {fileID: 8300000, guid: 7d1fbe722e260b74384e092463851b23, type: 3}
   uiClose: {fileID: 8300000, guid: 9ea6966eaf21fe44b9cce69a611c6695, type: 3}
   soundOn: {fileID: 8300000, guid: fa8d1101a43db2b46bb50d639228fef5, type: 3}
+  achievement: {fileID: 8300000, guid: a8a89911152f4b8ca287cc7e2911ecee, type: 3}
   effectsGain: 4
 --- !u!114 &1567762462816842093
 MonoBehaviour:
@@ -206,3 +207,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.App::AlgoVenture.App.AppBootstrap
   config: {fileID: 11400000, guid: 42a6452b7af1cc4489ca861996ad8074, type: 2}
   audioService: {fileID: 8638629316345704602}
+  achievementTheme: {fileID: 11400000, guid: 85465dfcdec9bf942988040c9ad8df31, type: 2}

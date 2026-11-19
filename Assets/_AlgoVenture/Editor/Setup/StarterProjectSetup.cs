@@ -168,13 +168,14 @@ namespace AlgoVenture.Editor
             listener.AddComponent<AudioListener>();
             var sound = root.AddComponent<UiAudioService>();
             Assign(sound, "uiSource", audioSource);
-            string[] fields = { "tap", "islandSelect", "locked", "uiOpen", "uiClose", "soundOn" };
-            string[] cues = { "tap", "island_select", "locked", "ui_open", "ui_close", "sound_on" };
+            string[] fields = { "tap", "islandSelect", "locked", "uiOpen", "uiClose", "soundOn", "achievement" };
+            string[] cues = { "tap", "island_select", "locked", "ui_open", "ui_close", "sound_on", "achievement" };
             for (int i = 0; i < fields.Length; i++)
                 Assign(sound, fields[i], AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Shared/Audio/Clips/Map_SFX_" + cues[i] + ".wav"));
             var bootstrap = root.AddComponent<AppBootstrap>();
             Assign(bootstrap, "config", config);
             Assign(bootstrap, "audioService", sound);
+            Assign(bootstrap, "achievementTheme", _theme);
             return root;
         }
 

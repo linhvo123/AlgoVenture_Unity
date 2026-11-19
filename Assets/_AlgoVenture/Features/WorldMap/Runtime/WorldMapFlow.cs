@@ -554,7 +554,7 @@ namespace AlgoVenture.Features.WorldMap
                 var guest = _services.GuestProgress;
                 long eligible = AchievementCatalog.EligibleMap(finished, total, finishedTopics,
                     guest.GuestProfile.LongestStreak(), guest.IsCompleted);
-                try { guest.RecordLocalAchievements(eligible, configuration); }
+                try { _services.RecordLocalAchievements(eligible); }
                 catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
                 {
                     Debug.LogWarning("Could not save guest achievements (" + error.GetType().Name + ").");
@@ -586,13 +586,6 @@ namespace AlgoVenture.Features.WorldMap
                             }
                 }
             if (labelsChanged && journeyLayout) journeyLayout.RefreshLabels();
-            if (_services.IsSignedIn && lessonPopup && home && !lessonPopup.IsOpen && !_services.HasClassroomReturn &&
-                string.IsNullOrEmpty(_services.MapNotice) && (!_profileScreen || !_profileScreen.gameObject.activeSelf) &&
-                _services.Account?.FeatureEnabled("badges") == true &&
-                _services.Account is IAttemptResults results && results.TakeAchievementNotice() is string notice)
-            {
-                lessonPopup.ShowInformation("Thành tựu mới", notice.Replace("<", "‹"), (RectTransform)home.transform);
-            }
         }
 
         private void SelectTopic(int index)
