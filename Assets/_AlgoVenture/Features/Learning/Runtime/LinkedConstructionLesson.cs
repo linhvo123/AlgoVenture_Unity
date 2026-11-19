@@ -305,7 +305,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
-            _telemetry.End("completed", activeSeconds: _elapsed);
+            _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
             Sound(_wave);
             try
             {

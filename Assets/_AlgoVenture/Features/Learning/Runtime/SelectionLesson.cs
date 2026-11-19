@@ -415,7 +415,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Win()
         {
-            _telemetry.End("completed", activeSeconds: _elapsed);
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
             if (_finished) return;
             _finished = true;
             StartWave();

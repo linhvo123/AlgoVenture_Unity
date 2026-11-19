@@ -844,8 +844,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                     throw new JsonSerializationException("Invalid gameplay log owner or identity.");
                 var acknowledgement = await SendAsync<LogAcknowledgement>("PUT",
                     "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
-                if (acknowledgement.AcknowledgedSequence < gameplay.Log.Events.Count)
-                    throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
+                RequireLogAcknowledgement(acknowledgement, gameplay.Log.Events.Count,
+                    gameplay.Log.Events.LastOrDefault()?.ClientTimeScore);
                 return;
             }
             if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
@@ -878,8 +878,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string bubbleId = attemptId.ToString();
             var ack = await SendAsync<LogAcknowledgement>("PUT", "/me/learning-attempts/" + bubbleId, session, attempt.Log);
             if (!ReferenceEquals(_session, session)) return;
-            if (ack.AcknowledgedSequence < attempt.Log.Events.Count)
-                throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
+            RequireLogAcknowledgement(ack, attempt.Log.Events.Count, attempt.Log.Events[^1].ClientTimeScore);
             if (attempt.Log.GuestTrialId != null) return;
             string outcome = attempt.Log.Events.Last().Kind;
             bool minigame = string.IsNullOrEmpty(attempt.Log.Activity);
@@ -1104,7 +1103,19 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string ClientAttemptId { get; set; }
             public int TimeLimitSeconds { get; set; }
         }
-        private sealed class LogAcknowledgement { public int AcknowledgedSequence { get; set; } }
+        private static void RequireLogAcknowledgement(LogAcknowledgement ack, int sequence, int? clientTimeScore)
+        {
+            if (ack.AcknowledgedSequence < sequence)
+                throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
+            if (clientTimeScore.HasValue && ack.ClientTimeScore != clientTimeScore)
+                throw new GameServiceException("Máy chủ chưa xác nhận điểm thời gian của lượt chơi.");
+        }
+
+        private sealed class LogAcknowledgement
+        {
+            public int AcknowledgedSequence { get; set; }
+            public int? ClientTimeScore { get; set; }
+        }
         private sealed class LessonCompletion
         {
             public string OwnerUserId { get; set; }

@@ -324,7 +324,7 @@ namespace AlgoVenture.Features.Learning
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _clock.fontSize = _portrait ? 13 : 15;
-            _clock.text = $"Còn lại  <b><size={(_portrait ? 18 : 21)}>{seconds / 60:00}:{seconds % 60:00}</size></b>";
+            _ui.UpdateChallengeClock(_clock, seconds, _timeLimit);
         }
     }
 }

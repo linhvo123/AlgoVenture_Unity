@@ -19,7 +19,10 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<string, Sprite> _sprites = new Dictionary<string, Sprite>();
         private readonly TMP_FontAsset _heading;
         private readonly TMP_FontAsset _body;
+        private TMP_Text _scoredClock;
+        private int _timeScore;
         internal RectTransform Stage { get; }
+        internal int? VisibleTimeScore => _scoredClock && _scoredClock.gameObject.activeInHierarchy ? _timeScore : null;
 
         internal BubbleLessonView(RectTransform parent, TMP_FontAsset heading, TMP_FontAsset body, string lesson = "Bubble")
         {
@@ -256,16 +259,22 @@ namespace AlgoVenture.Features.Learning
             const float margin = 8;
             float header = LayoutLessonHeader(title, back, restart, gear);
 
-            float infoY = Mathf.Max(shortScreen ? 68 : 76, header + 4);
-            float marksX = shortScreen ? width / 2 - 140 : width / 2 - 70;
+            float infoY = shortScreen ? header + 4 : Mathf.Max(76, header + 4);
+            float marksX = width / 2 - (levelMarks.Length - 1) * 24 - 22;
             for (int i = 0; i < levelMarks.Length; i++)
-                Box(levelMarks[i].rectTransform, marksX + 48 * i, infoY + 8, 44, 12);
+                Box(levelMarks[i].rectTransform, marksX + 48 * i, infoY + (shortScreen ? 4 : 8), 44, 12);
             clock.fontSize = 16;
-            Box(clock.rectTransform, shortScreen ? width / 2 : 0, infoY + (shortScreen ? 0 : 22),
-                shortScreen ? 140 : width, 28);
+            Box(clock.rectTransform, margin, infoY + (shortScreen ? 17 : 22), width - 2 * margin, 28);
             instruction.fontWeight = emphasizeInstruction ? FontWeight.Bold : FontWeight.Regular;
-            float instructionY = infoY + (shortScreen ? 28 : 52);
+            float instructionY = infoY + (shortScreen ? 43 : 52);
             return LayoutLessonCopy(instruction, margin, instructionY, width - 2 * margin, shortScreen ? 36 : 42);
+        }
+
+        internal void UpdateChallengeClock(TMP_Text clock, int seconds, float limit, string prefix = "", string suffix = "")
+        {
+            _scoredClock = clock;
+            _timeScore = LessonTiming.TimeScore(seconds, limit);
+            clock.text = $"{prefix}Còn lại  <b>{seconds / 60:00}:{seconds % 60:00}</b>  ·  <b>{_timeScore} điểm</b>{suffix}";
         }
 
         internal float LayoutLessonHeader(TMP_Text title, Button back, Button restart, Button settings)

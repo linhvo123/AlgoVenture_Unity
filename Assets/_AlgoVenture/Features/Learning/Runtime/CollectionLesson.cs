@@ -275,7 +275,7 @@ namespace AlgoVenture.Features.Learning
             }
             finally
             {
-                _telemetry.End("completed", activeSeconds: _elapsed);
+                _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
                 if (_syncQueued) _ = _services.Account.SyncAsync();
             }
         }
@@ -475,7 +475,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _state.Mistakes));
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
-            _view.Clock(seconds);
+            _view.Clock(seconds, _timeLimit);
         }
 
         private void Sound(AudioClip clip)

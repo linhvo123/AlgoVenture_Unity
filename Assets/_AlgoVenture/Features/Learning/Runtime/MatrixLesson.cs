@@ -103,7 +103,7 @@ namespace AlgoVenture.Features.Learning
             _elapsed = _demoDelay = _feedbackTime = _teachingTime = 0;
             _previousSteps = 0;
             _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lessonId, 300);
-            _view.SetRemainingTime(_timeLimit);
+            _view.SetRemainingTime(_timeLimit, _timeLimit);
             _demoCursor = 0;
             _speed = 0;
             _round = round;
@@ -334,16 +334,13 @@ namespace AlgoVenture.Features.Learning
             if (_demo && _demoPaused) return;
             if (!_demo && !_round.PhaseComplete && !_view.ResultOpen)
             {
-                _elapsed += delta;
-                if (_round.Algorithm != MatrixAlgorithm.RowTraversal)
+                bool timed = _round.Algorithm != MatrixAlgorithm.RowTraversal;
+                _elapsed = timed ? Mathf.Min(_timeLimit, _elapsed + delta) : _elapsed + delta;
+                _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes), _timeLimit);
+                if (timed && LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
                 {
-                    _elapsed = Mathf.Min(_timeLimit, _elapsed);
-                    _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes));
-                    if (LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
-                    {
-                        Timeout();
-                        return;
-                    }
+                    Timeout();
+                    return;
                 }
             }
             float motionDelta = _demo ? delta * Speeds[_speed] : delta;
@@ -590,7 +587,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_demo || !_round.Finished || _saved) return;
             _saved = true;
-            _telemetry.End("completed", activeSeconds: _elapsed);
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
             try
             {
                 if (_services.Account?.IsSignedIn == true)

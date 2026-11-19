@@ -420,7 +420,12 @@ namespace AlgoVenture.Core
             return result;
         }
 
-        public void RecordLifecycle(string kind, int elapsedMs, string reason = null) => Add(kind, elapsedMs).Reason = reason;
+        public void RecordLifecycle(string kind, int elapsedMs, string reason = null, int? clientTimeScore = null)
+        {
+            var entry = Add(kind, elapsedMs);
+            entry.Reason = reason;
+            if (kind == "completed") entry.ClientTimeScore = clientTimeScore;
+        }
 
         private BubbleAttemptEvent Add(string kind, int elapsedMs)
         {
@@ -475,6 +480,8 @@ namespace AlgoVenture.Core
         public int? TargetIndex { get; set; }
         public string InputMethod { get; set; }
         public string Reason { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int? ClientTimeScore { get; set; }
         public BubbleMoveSnapshot Before { get; set; }
     }
 

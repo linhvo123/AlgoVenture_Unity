@@ -334,7 +334,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.End("completed", activeSeconds: _elapsed);
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
             try
             {
                 var account = _services.Account;
@@ -575,7 +575,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _totalMistakes));
             if (seconds == _seconds) return;
             _seconds = seconds;
-            _view.Clock(seconds);
+            _view.Clock(seconds, _timeLimit);
         }
 
         private void Sound(AudioClip clip)

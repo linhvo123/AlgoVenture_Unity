@@ -6,6 +6,11 @@ namespace AlgoVenture.Features.Learning
     {
         // Cumulative shares of the original limit after each mistake.
         private static readonly int[] PenaltyPercent = { 0, 5, 15, 35, 75, 155 };
+        private const int MaximumTimeScore = 1000;
+
+        internal static int TimeScore(int remainingSeconds, float limit) =>
+            limit > 0 ? (int)Math.Clamp(Math.Floor(MaximumTimeScore * (double)remainingSeconds / limit),
+                0, MaximumTimeScore) : 0;
 
         internal static float Charged(float elapsed, float limit, int mistakes) =>
             elapsed + limit * PenaltyPercent[Math.Min(mistakes, 5)] / 100f;

@@ -64,6 +64,10 @@ namespace AlgoVenture.Features.Learning
             _goal.fontSizeMin = 13;
             _goal.fontSizeMax = 16;
             _status = _ui.Text(stage, "Progress and time", "", 15);
+            _status.enableAutoSizing = true;
+            _status.fontSizeMin = 11;
+            _status.fontSizeMax = 15;
+            _status.textWrappingMode = TextWrappingModes.NoWrap;
             _supply = _ui.Text(stage, "Incoming cards", "", 15);
             _supply.fontWeight = FontWeight.SemiBold;
             _feedback = _ui.Text(stage, "Operation feedback", "", 16, true);
@@ -184,7 +188,8 @@ namespace AlgoVenture.Features.Learning
                     _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
                 }
             }
-            _telemetry.End(won ? "completed" : "timed_out", activeSeconds: _elapsed);
+            if (won) _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
+            else _telemetry.End("timed_out", activeSeconds: _elapsed);
             int stars = LessonTiming.Stars(_elapsed, _limit, _board.Mistakes);
             _result.Show(won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes), won ? stars : 0,
                 won && (_demo || CanAdvance), won ? $"{_board.Score} điểm" : null,
@@ -229,10 +234,15 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderStatus()
         {
-            _status.text = $"{_board.Steps}/{_board.TotalSteps}"
-                + (_demo ? "" : $"  ·  {_seconds / 60:00}:{_seconds % 60:00}");
-            if (_level == 2 && _board.InspectedIndex is int id)
-                _status.text += $"  ·  PEEK: {_board.Values[id]} ({(_board.Values[id] % 2 == 0 ? "chẵn" : "lẻ")})";
+            string progress = $"{_board.Steps}/{_board.TotalSteps}";
+            if (_demo)
+            {
+                _status.text = progress;
+                return;
+            }
+            string detail = _level == 2 && _board.InspectedIndex is int id
+                ? $"  ·  PEEK: {_board.Values[id]} ({(_board.Values[id] % 2 == 0 ? "chẵn" : "lẻ")})" : "";
+            _ui.UpdateChallengeClock(_status, _seconds, _limit, progress + "  ·  ", detail);
         }
 
         private void Layout()
@@ -252,8 +262,8 @@ namespace AlgoVenture.Features.Learning
                 top += 24;
             }
             float goalHeight = _level == 0 ? 32 : width < 560 ? 74 : 46;
-            Box(_goal.rectTransform, left, top, width, goalHeight);
-            Box(_status.rectTransform, left, top + goalHeight, width, 24);
+            Box(_status.rectTransform, left, top, width, 24);
+            Box(_goal.rectTransform, left, top + 24, width, goalHeight);
             top += goalHeight + 34;
 
             var area = new Rect(left, top, width, size.y - 16 - top);

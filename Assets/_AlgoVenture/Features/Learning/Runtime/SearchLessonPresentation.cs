@@ -273,11 +273,10 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes));
             if (seconds == _clockSecond) return;
             _clockSecond = seconds;
-            _clock.text = "Còn lại  <b><size=21>" + Clock(seconds) + "</size></b>";
+            _view.UpdateChallengeClock(_clock, seconds, _timeLimit);
             _clock.color = seconds <= 30 ? Red : Ink;
         }
 
-        private static string Clock(int seconds) => $"{seconds / 60:00}:{seconds % 60:00}";
 
         private void RenderDemo()
         {

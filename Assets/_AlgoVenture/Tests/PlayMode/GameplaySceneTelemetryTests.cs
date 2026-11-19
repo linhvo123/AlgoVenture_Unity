@@ -368,7 +368,8 @@ namespace AlgoVenture.Tests
             var guestTrial = progress.GuestBubbleTrialForRegistration();
             Assert.That(guestTrial.CompletedLevels, Is.EqualTo(7));
             Assert.That(account.GuestBubbleAttempts.Values.All(attempt =>
-                attempt.Log.GuestTrialId == guestTrial.Id && attempt.Log.Events.Last().Kind == "completed"), Is.True);
+                attempt.Log.GuestTrialId == guestTrial.Id && attempt.Log.Events.Last().Kind == "completed"
+                && attempt.Log.Events.Last().ClientTimeScore == 1000), Is.True);
         }
 
         [UnityTest]
@@ -431,6 +432,9 @@ namespace AlgoVenture.Tests
                 var actions = (Button[])Field(controller, "_actions");
                 var cards = (Image[])Field(controller, "_cards");
                 var tray = (Image)Field(controller, "_trayRail");
+                var clock = (TMP_Text)Field(controller, "_status");
+                var result = Field(controller, "_result");
+                var timeScore = (TMP_Text)Field(result, "_timeScore");
 
                 for (int level = 0; level < levels.Length; level++)
                 {
@@ -444,6 +448,7 @@ namespace AlgoVenture.Tests
                     Assert.That(next.gameObject.activeInHierarchy, Is.False);
                     next.onClick.Invoke();
                     Assert.That(Field(controller, "_board"), Is.SameAs(board));
+                    Assert.That(clock.text, Does.Contain("<b>1000 điểm</b>"));
 
                     foreach (var size in new[] { new Vector2(1280, 720), new Vector2(390, 780), new Vector2(390, 420) })
                     {
@@ -472,12 +477,23 @@ namespace AlgoVenture.Tests
                         }
                     }
 
+                    Set(controller, "_elapsed", 1f);
+                    Call(controller, "Update");
+                    Assert.That(clock.text, Does.Contain("<b>996 điểm</b>"));
+                    Set(controller, "_elapsed", 150f);
+                    Call(controller, "Update");
+                    Assert.That(clock.text, Does.Contain("<b>500 điểm</b>"));
                     while (!board.Finished)
                     {
                         int before = board.Steps;
                         Call(controller, "Act", board.Expected);
                         Assert.That(board.Steps, Is.EqualTo(before + 1));
                     }
+                    Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
+                    Assert.That(((TMP_Text)Field(result, "_metric")).text, Does.StartWith("Điểm bài: "));
+                    Set(controller, "_elapsed", 200f);
+                    Call(controller, "Update");
+                    Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
                     Assert.That(next.gameObject.activeInHierarchy, Is.EqualTo(level < 2));
                     if (level < 2) next.onClick.Invoke();
                 }
@@ -511,6 +527,8 @@ namespace AlgoVenture.Tests
                     var board = (CollectionMixedExercise)Field(controller, "_board");
                     Call(controller, "Act", board.Expected == board.Add ? board.Remove : board.Add);
                     Assert.That(board.Steps, Is.Zero);
+                    Set(controller, "_elapsed", 150f);
+                    Call(controller, "Update");
                     while (!board.Finished)
                     {
                         int before = board.Steps;
@@ -524,6 +542,8 @@ namespace AlgoVenture.Tests
                     Assert.That(decisions[0].ClientOutcome, Is.EqualTo("rejected"));
                     Assert.That(decisions.Skip(1).Select(item => item.Action).Distinct().Count(), Is.EqualTo(3));
                     Assert.That(log.Events.Last().Kind, Is.EqualTo("completed"));
+                    Assert.That(log.Events.Last().ClientTimeScore, Is.EqualTo(450));
+                    Assert.That(log.Events.Take(log.Events.Count - 1).All(item => !item.ClientTimeScore.HasValue), Is.True);
                 }
             }
         }

@@ -52,6 +52,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         private readonly BubbleLessonView _ui;
+        internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly TreeLesson _lesson;
         private readonly RectTransform _board, _wires, _nodes, _footer, _settings;
@@ -1350,7 +1351,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Notice(string text) => _notice.text = text;
-        internal void Clock(int seconds) => _clock.text = $"Còn lại  <b><size=130%>{seconds / 60:00}:{seconds % 60:00}</size></b>";
+        internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
         internal void Sync(string text) => _result.Sync = text;
 
         internal void Settings(bool visible)

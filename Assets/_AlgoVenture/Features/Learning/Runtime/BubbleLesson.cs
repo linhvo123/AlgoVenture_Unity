@@ -910,7 +910,8 @@ namespace AlgoVenture.Features.Learning
             _attempt = null;
             _attemptPaused = false;
             if (attempt == null) return false;
-            attempt.RecordLifecycle(kind, kind == "timed_out" && _elapsed >= _timeLimit ? (int)(_timeLimit * 1000) : ElapsedMs, reason);
+            attempt.RecordLifecycle(kind, kind == "timed_out" && _elapsed >= _timeLimit ? (int)(_timeLimit * 1000) : ElapsedMs,
+                reason, kind == "completed" ? _view.VisibleTimeScore : null);
             try
             {
                 SaveAttempt(attempt);
@@ -1188,7 +1189,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _model?.Mistakes ?? 0));
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
-            _clock.text = "Còn lại  <b><size=130%>" + Clock(seconds) + "</size></b>";
+            _view.UpdateChallengeClock(_clock, seconds, _timeLimit);
         }
 
         private void PlaceTile(Image image, float x, float y, float scale = 1)
@@ -1199,6 +1200,5 @@ namespace AlgoVenture.Features.Learning
             rect.localScale = Vector3.one * scale;
             Box(rect, x + _tile * inset, -y + height * inset, _tile, height);
         }
-        private static string Clock(int seconds) => (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
     }
 }

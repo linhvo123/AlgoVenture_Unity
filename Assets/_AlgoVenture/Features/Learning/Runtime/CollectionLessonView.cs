@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
         private static readonly Color32 TimeWarning = new Color32(92, 18, 38, 255);
         private static readonly Color32 TubeFill = new Color32(218, 210, 255, 80);
         private readonly BubbleLessonView _ui;
+        internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly CollectionOperation _lesson;
         private readonly bool _queue;
@@ -491,9 +492,9 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Notice(string text) => _notice.text = text;
-        internal void Clock(int seconds)
+        internal void Clock(int seconds, float limit)
         {
-            _clock.text = $"Còn lại  <b><size=130%>{seconds / 60:00}:{seconds % 60:00}</size></b>";
+            _ui.UpdateChallengeClock(_clock, seconds, limit);
             _clock.color = seconds <= 30 ? TimeWarning : Ink;
         }
 

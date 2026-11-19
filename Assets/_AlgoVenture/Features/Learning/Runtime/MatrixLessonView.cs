@@ -14,6 +14,7 @@ namespace AlgoVenture.Features.Learning
     {
         private const float TileAspect = MatrixTileArt.Aspect;
         private readonly BubbleLessonView _ui;
+        internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
         private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
@@ -33,7 +34,7 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _ghostValue;
         private readonly Sprite _slot;
         private readonly LessonResultView _result;
-        private float _cellSize, _indexSize;
+        private float _cellSize, _indexSize, _clockLimit;
         private int _clockSeconds = -1;
         private string _actionCount = "";
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
@@ -221,8 +222,6 @@ namespace AlgoVenture.Features.Learning
             {
                 var bounds = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
                     _marks, _clock, _prompt, touchControls: true);
-                if (mobile && height < 440)
-                    _clock.rectTransform.sizeDelta = new Vector2(Mathf.Min(220, width / 2 - 8), _clock.rectTransform.rect.height);
                 header = bounds.InstructionBottom;
             }
 
@@ -572,16 +571,16 @@ namespace AlgoVenture.Features.Learning
             CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
         }
 
-        internal void SetRemainingTime(float remaining)
+        internal void SetRemainingTime(float remaining, float limit)
         {
             int seconds = Mathf.CeilToInt(remaining);
-            if (_clockSeconds == seconds) return;
+            if (_clockSeconds == seconds && _clockLimit == limit) return;
             _clockSeconds = seconds;
+            _clockLimit = limit;
             RefreshClock();
         }
 
-        private void RefreshClock() =>
-            _clock.text = $"{_actionCount}Còn lại  <b><size=130%>{_clockSeconds / 60:00}:{_clockSeconds % 60:00}</size></b>";
+        private void RefreshClock() => _ui.UpdateChallengeClock(_clock, _clockSeconds, _clockLimit, _actionCount);
 
         private void SetMarker(Image icon, int cell, float size)
         {

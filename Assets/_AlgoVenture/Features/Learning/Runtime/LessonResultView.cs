@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.Learning
 
         private readonly BubbleLessonView _ui;
         private readonly RectTransform _overlay, _panel;
-        private readonly TextMeshProUGUI _title, _time, _metric, _note, _sync;
+        private readonly TextMeshProUGUI _title, _time, _timeScore, _metric, _note, _sync;
         private readonly Image _fox;
         private readonly Image[] _stars = new Image[3];
         private readonly Button _retry, _next, _algorithm, _map;
@@ -70,6 +70,7 @@ namespace AlgoVenture.Features.Learning
             _title = Text("Tiêu đề kết quả", 28, bold: true);
             _title.alignment = TextAlignmentOptions.Center;
             _time = Text("Thời gian", 16);
+            _timeScore = Text("Điểm thời gian", 20, bold: true);
             _metric = Text("Điểm hoặc độ chính xác", 21, bold: true);
             _note = Text("Thông báo", 15);
             if (fitContent) _note.textWrappingMode = TextWrappingModes.Normal;
@@ -119,16 +120,19 @@ namespace AlgoVenture.Features.Learning
                 {
                     (Label: "Bước hợp lệ", Value: score.ValidMoves.ToString()),
                     (Label: "Lỗi đã xác minh", Value: score.VerifiedErrors.ToString())
-                });
+                }, showTimeScore: true);
         }
 
         private void Render(string title, float elapsed, int stars, bool next, bool completed, string metric,
-            string note, (string Label, string Value)[] statistics)
+            string note, (string Label, string Value)[] statistics, bool showTimeScore = false)
         {
             _title.text = title;
             int seconds = Mathf.FloorToInt(elapsed);
             _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
-            _metric.text = metric ?? "";
+            if (!IsOpen)
+                _timeScore.text = _ui.VisibleTimeScore is int points && (completed || showTimeScore || points == 0)
+                    ? $"Điểm thời gian: {points}" : "";
+            _metric.text = FormatMetric(metric);
             _note.text = note ?? "";
             Sprite expression = stars switch
             {
@@ -192,7 +196,7 @@ namespace AlgoVenture.Features.Learning
             if (_officialResults == null || !IsOpen) return;
             var result = _officialResults.ResultFor(_officialAttempt);
             var score = result?.AttemptScore;
-            _metric.text = score?.Score is int points ? $"{points} điểm" : _ordinaryMetric;
+            _metric.text = score?.Score is int points ? FormatMetric($"{points} điểm") : _ordinaryMetric;
             int stars = score?.Stars ?? 0;
             for (int i = 0; i < _stars.Length; i++) _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
             Sprite expression = stars switch { >= 3 => ThreeStarFox, 2 => TwoStarFox, 1 => OneStarFox, _ => _happy };
@@ -206,6 +210,14 @@ namespace AlgoVenture.Features.Learning
                 _ => "Đang chờ đồng bộ kết quả…"
             };
             Layout();
+        }
+
+        private string FormatMetric(string metric)
+        {
+            const string pointsSuffix = " điểm";
+            if (_timeScore.text.Length > 0 && metric?.EndsWith(pointsSuffix, StringComparison.Ordinal) == true)
+                return $"Điểm bài: {metric[..^pointsSuffix.Length]}";
+            return metric ?? "";
         }
 
         internal void Hide()
@@ -265,6 +277,9 @@ namespace AlgoVenture.Features.Learning
             Box(_fox.rectTransform, edge, bodyTop + 26, compact ? 66 : 86, compact ? 90 : 116);
             Box(_time.rectTransform, detailX, bodyTop, detailWidth, 28);
             float y = bodyTop + 28;
+            _timeScore.gameObject.SetActive(_timeScore.text.Length > 0);
+            if (_timeScore.gameObject.activeSelf)
+                y += LayoutMessage(_timeScore, detailX, y, detailWidth, 28) + 4;
             _metric.gameObject.SetActive(!string.IsNullOrEmpty(_metric.text));
             if (_metric.gameObject.activeSelf)
                 y += LayoutMessage(_metric, detailX, y, detailWidth, 32) + 4;

@@ -105,10 +105,13 @@ namespace AlgoVenture.Tests
                 recorder.Action("scan", 2, null, "rejected");
                 var restored = QueueService(directory, "first");
                 recorder.Action("scan", 0, null, "accepted");
+                recorder.End("completed", activePlayMs: 150_000, clientTimeScore: 500);
                 string file = Directory.GetFiles(directory, "*.gameplay.pending.json").Single();
                 var payload = JObject.Parse(File.ReadAllText(file));
-                Assert.That(payload["log"]["events"].Count(), Is.EqualTo(3));
+                Assert.That(payload["log"]["events"].Count(), Is.EqualTo(4));
                 Assert.That(payload["log"]["events"][1]["clientOutcome"].Value<string>(), Is.EqualTo("rejected"));
+                Assert.That(payload["log"]["events"][2]["clientTimeScore"], Is.Null);
+                Assert.That(payload["log"]["events"][3]["clientTimeScore"].Value<int>(), Is.EqualTo(500));
                 Assert.That(payload.ToString(), Does.Not.Contain("memory-only-test-token"));
                 Assert.That(Directory.GetFiles(directory, "*.tmp"), Is.Empty);
                 Assert.DoesNotThrow(() => restored.QueueGameplayAttempt(recorder.Attempt));

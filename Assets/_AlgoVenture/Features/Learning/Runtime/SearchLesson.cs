@@ -284,7 +284,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.End("completed", activeSeconds: _elapsed);
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
             bool signedIn = _account?.IsSignedIn == true;
             try
             {

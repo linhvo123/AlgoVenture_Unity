@@ -498,10 +498,9 @@ namespace AlgoVenture.Features.Learning
             int remaining = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
             if (_clockSeconds == remaining) return;
             _clockSeconds = remaining;
-            _clock.text = $"Còn lại  <b>{Clock(remaining)}</b>";
+            _view.UpdateChallengeClock(_clock, remaining, TimeLimit);
         }
 
-        private static string Clock(int seconds) => $"{seconds / 60:00}:{seconds % 60:00}";
 
         private void RenderLevels()
         {

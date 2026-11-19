@@ -41,6 +41,8 @@ namespace AlgoVenture.Core
         // Describes the client's feedback, never server verification or AI truth.
         public string ClientOutcome { get; set; }
         public string Reason { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int? ClientTimeScore { get; set; }
         public JToken Details { get; set; }
         public JToken InputSnapshot { get; set; }
     }
@@ -95,16 +97,18 @@ namespace AlgoVenture.Core
             Append(paused ? "pause" : "resume", reason: reason);
         }
 
-        public void End(string kind, string reason = null, int? activePlayMs = null)
+        public void End(string kind, string reason = null, int? activePlayMs = null, int? clientTimeScore = null)
         {
             if (_ended) return;
             if (kind is not ("completed" or "abandoned" or "timed_out")) throw new ArgumentException("Invalid terminal event.");
             _ended = true;
-            Append(kind, reason: reason, details: activePlayMs.HasValue ? new { activePlayMs = activePlayMs.Value } : null);
+            Append(kind, reason: reason, details: activePlayMs.HasValue ? new { activePlayMs = activePlayMs.Value } : null,
+                clientTimeScore: kind == "completed" ? clientTimeScore : null);
         }
 
         private void Append(string kind, string action = null, int? index = null, int? target = null,
-            string outcome = null, string reason = null, object details = null, object inputSnapshot = null, bool persist = true)
+            string outcome = null, string reason = null, object details = null, object inputSnapshot = null,
+            bool persist = true, int? clientTimeScore = null)
         {
             int previous = Attempt.Log.Events.Count == 0 ? 0 : Attempt.Log.Events[^1].ElapsedMs;
             Attempt.Log.Events.Add(new GameplayAttemptEvent
@@ -112,6 +116,7 @@ namespace AlgoVenture.Core
                 EventId = Guid.NewGuid().ToString("D"), Sequence = Attempt.Log.Events.Count + 1,
                 Kind = kind, OccurredAt = _utcNow().ToString("O"), ElapsedMs = Math.Max(previous, _elapsed()),
                 Action = action, Index = index, Target = target, ClientOutcome = outcome, Reason = reason,
+                ClientTimeScore = clientTimeScore,
                 Details = details == null ? null : Snapshot(details),
                 InputSnapshot = inputSnapshot == null ? null : Snapshot(inputSnapshot)
             });

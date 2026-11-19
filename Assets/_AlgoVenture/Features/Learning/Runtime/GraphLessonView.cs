@@ -10,6 +10,7 @@ namespace AlgoVenture.Features.Learning
     {
         private readonly GraphLesson _lesson;
         private readonly BubbleLessonView _ui;
+        internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
         private readonly RectTransform _footer, _settings;
@@ -112,7 +113,7 @@ namespace AlgoVenture.Features.Learning
             Label(_speed).text = speed;
         }
 
-        internal void Clock(int seconds) => _clock.text = $"Còn lại  <b><size=130%>{seconds / 60:00}:{seconds % 60:00}</size></b>";
+        internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
         internal void Notice(string text) => _notice.text = text;
         internal void Sync(string text) => _result.Sync = text;
 

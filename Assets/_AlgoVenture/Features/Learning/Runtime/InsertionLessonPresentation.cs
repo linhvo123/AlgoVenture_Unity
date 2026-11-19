@@ -423,7 +423,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
             if (seconds == _lastSecond) return;
             _lastSecond = seconds;
-            _clock.text = $"Còn lại  <b><size=130%>{Clock(seconds)}</size></b>";
+            _view.UpdateChallengeClock(_clock, seconds, TimeLimit);
         }
 
         private void RenderLevels()
@@ -486,6 +486,5 @@ namespace AlgoVenture.Features.Learning
                 ("Lần thử lại", _mistakes.ToString()));
         }
 
-        private static string Clock(int seconds) => $"{seconds / 60:00}:{seconds % 60:00}";
     }
 }

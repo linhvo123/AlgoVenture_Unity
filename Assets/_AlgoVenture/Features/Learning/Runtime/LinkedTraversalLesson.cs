@@ -136,7 +136,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            if (!_round.Finished || !IsSearch && _waveTime == 0)
+            if (!_round.Finished)
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
@@ -226,7 +226,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
-            _telemetry.End("completed", activeSeconds: _elapsed);
+            _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
             Sound(_finish);
             string route = string.Join(" → ", _round.Values) + " → NULL";
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
