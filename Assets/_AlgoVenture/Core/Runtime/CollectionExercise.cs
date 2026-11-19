@@ -8,6 +8,7 @@ namespace AlgoVenture.Core
     public sealed class CollectionExercise
     {
         private readonly GameplayTrace _trace = new();
+        private readonly bool _singleRead;
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         public CollectionOperation Lesson { get; }
         public int Size { get; }
@@ -21,18 +22,19 @@ namespace AlgoVenture.Core
         public int LastIndex => Count == 0 ? -1 : FirstIndex + Count - 1;
         public int ReadIndex => IsQueue(Lesson) ? FirstIndex : LastIndex;
         public int Steps => Added + Removed + Reads;
-        public int TotalSteps => IsPeek(Lesson) ? Size * 2 - 1 : Size;
+        public int TotalSteps => IsPeek(Lesson) ? (_singleRead ? 1 : Size * 2 - 1) : Size;
         public bool Finished => Steps == TotalSteps;
         public int Score => Math.Max(0, Steps * 100 - Mistakes * 25);
         public CollectionOperation NextDemoOperation => IsPeek(Lesson) && EndWasRead ? Removal : Lesson;
         public bool RejectsRemoval => IsPeek(Lesson) && !EndWasRead;
         private CollectionOperation Removal => IsQueue(Lesson) ? CollectionOperation.Dequeue : CollectionOperation.Pop;
 
-        public CollectionExercise(CollectionOperation lesson, int size)
+        public CollectionExercise(CollectionOperation lesson, int size, bool singleRead = false)
         {
             if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
             Lesson = lesson;
             Size = size;
+            _singleRead = singleRead;
         }
 
         public static string LessonId(CollectionOperation operation) => operation switch
@@ -49,6 +51,20 @@ namespace AlgoVenture.Core
         public static bool IsQueue(CollectionOperation operation) =>
             operation is CollectionOperation.Enqueue or CollectionOperation.Dequeue or CollectionOperation.PeekFront;
 
+        public static CollectionOperation? OperationFor(string lessonId) => lessonId switch
+        {
+            "stack-push" => CollectionOperation.Push,
+            "stack-pop" => CollectionOperation.Pop,
+            "stack-peek" => CollectionOperation.Peek,
+            "queue-enqueue" => CollectionOperation.Enqueue,
+            "queue-dequeue" => CollectionOperation.Dequeue,
+            "queue-peek" => CollectionOperation.PeekFront,
+            _ => null
+        };
+
+        public static string ActionName(CollectionOperation operation) =>
+            IsPeek(operation) ? "peek" : operation.ToString().ToLowerInvariant();
+
         public static bool IsAddition(CollectionOperation operation) =>
             operation is CollectionOperation.Push or CollectionOperation.Enqueue;
 
@@ -63,7 +79,7 @@ namespace AlgoVenture.Core
         public bool ContainsCard(int index) => Count > 0 && index >= FirstIndex && index <= LastIndex;
 
         public bool CanAttempt(CollectionOperation operation) =>
-            !Finished && (operation == Lesson || (IsPeek(Lesson) && operation == Removal));
+            !Finished && (operation == Lesson || (!_singleRead && IsPeek(Lesson) && operation == Removal));
 
         public void Apply(CollectionOperation operation)
         {
@@ -87,8 +103,7 @@ namespace AlgoVenture.Core
                     EndWasRead = true;
                     break;
             }
-            if (Steps > before) _trace.Add(operation == CollectionOperation.PeekFront ? "peek" :
-                operation.ToString().ToLowerInvariant(), index);
+            if (Steps > before) _trace.Add(ActionName(operation), index);
         }
     }
 }

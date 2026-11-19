@@ -53,6 +53,12 @@ namespace AlgoVenture.Editor
             {
                 Transform container=Find(journey,"Branch_"+topic.id);Stretch(container);
                 if(topic.id=="array" && topic.lessons.Any(l=>l.id=="matrix")) EnsureMatrix(container);
+                var mixed = topic.lessons.FirstOrDefault(l => AlgoVenture.Core.CollectionMixedExercise.Supports(l.id));
+                if (mixed != null)
+                {
+                    CloneIfMissing(container, "Lesson_" + mixed.id, "Lesson_" + topic.id + "-peek");
+                    CloneIfMissing(container, "Fork_" + mixed.id, "Fork_" + topic.id + "-peek");
+                }
                 foreach(var data in topic.lessons.GroupBy(l=>l.branch))
                 {
                     Transform groupRoot=Rect(container,"Group_"+data.Key);
@@ -112,20 +118,20 @@ namespace AlgoVenture.Editor
         private static void EnsureMatrix(Transform container)
         {
             // Reuse the authored Map artwork and label styling when upgrading an existing prefab.
-            CloneIfMissing("BranchTitle_Matrix", "BranchTitle_Sort");
+            CloneIfMissing(container, "BranchTitle_Matrix", "BranchTitle_Sort");
             Find(container,"BranchTitle_Matrix").GetComponent<TMP_Text>().text="Matrix";
-            CloneIfMissing("Route_Matrix", "Route_Sort");
+            CloneIfMissing(container, "Route_Matrix", "Route_Sort");
             foreach (string id in AlgoVenture.Core.MatrixExercise.LessonIds)
             {
-                CloneIfMissing("Lesson_" + id, "Lesson_bubble");
-                CloneIfMissing("Fork_" + id, "Fork_bubble");
+                CloneIfMissing(container, "Lesson_" + id, "Lesson_bubble");
+                CloneIfMissing(container, "Fork_" + id, "Fork_bubble");
             }
-            void CloneIfMissing(string name,string source)
-            {
-                if(container.GetComponentsInChildren<Transform>(true).Any(t=>t.name==name))return;
-                var copy=Object.Instantiate(Find(container,source).gameObject,container,false);
-                copy.name=name;
-            }
+        }
+        private static void CloneIfMissing(Transform container, string name, string source)
+        {
+            if (container.GetComponentsInChildren<Transform>(true).Any(t => t.name == name)) return;
+            var copy = Object.Instantiate(Find(container, source).gameObject, container, false);
+            copy.name = name;
         }
         private static MapRouteGraphic Curve(Transform t)
         {

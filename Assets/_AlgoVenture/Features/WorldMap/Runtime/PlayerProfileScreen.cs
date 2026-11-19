@@ -548,7 +548,8 @@ namespace AlgoVenture.Features.WorldMap
 
         private LessonDefinition NextLesson(TopicDefinition topic, bool allowReplay)
         {
-            bool Available(LessonDefinition lesson) => _catalog.CanPlayLesson(_services.Progress, lesson);
+            bool Available(LessonDefinition lesson) =>
+                _services.CanAccessLesson(lesson.id) && _catalog.CanPlayLesson(_services.Progress, lesson);
             return topic.lessons.FirstOrDefault(lesson => Available(lesson) && !_services.Progress.IsCompleted(lesson.id))
                 ?? (allowReplay ? topic.lessons.FirstOrDefault(Available) : null);
         }

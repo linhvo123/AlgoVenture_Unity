@@ -57,10 +57,9 @@ namespace AlgoVenture.Features.Learning
                 _sounds[cue] = Resources.Load<AudioClip>("Bubble/sfx-" + cue);
             Build(services, foxHappy, foxEncouraging, back);
             _title.text = request.Title;
-            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.TimeLimitForLevel = level => services.Progress.LessonTimeLimit(request.LessonId, 300, level);
             _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
-            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevels;
             if (_account != null) _account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -141,7 +140,7 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(_elapsed + delta, TimeLimit);
                 RenderClock();
-                if (_elapsed >= TimeLimit) { Timeout(); return; }
+                if (LessonTiming.Expired(_elapsed, TimeLimit, _mistakes)) { Timeout(); return; }
             }
             if (_motion >= 0)
             {
@@ -349,7 +348,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             if (_saved) return;
             bool signedIn = _account?.IsSignedIn == true;
             try
@@ -385,7 +384,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
-            _telemetry.End("timed_out");
+            _telemetry.End("timed_out", activeSeconds: _elapsed);
             _finished = _timedOut = true;
             _motion = -1;
             _wrong = -1;

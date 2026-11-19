@@ -149,7 +149,8 @@ namespace AlgoVenture.Editor
                         or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId
                         or "linear" or "binary" or "bubble" or "selection" or "insertion" or "merge" or "quick" or "matrix"
                         or "stack-push" or "stack-pop" or "stack-peek"
-                        or "queue-enqueue" or "queue-dequeue" or "queue-peek" || TreeLessonRound.TryGetLesson(l.id, out _)
+                        or "queue-enqueue" or "queue-dequeue" or "queue-peek"
+                        || CollectionMixedExercise.Supports(l.id) || TreeLessonRound.TryGetLesson(l.id, out _)
                         || GraphLessonData.TryGetLesson(l.id, out _) || MatrixExercise.TryGetAlgorithm(l.id, out _) }).ToArray() }).ToArray();
             AssetDatabase.CreateAsset(result, path);
             return result;

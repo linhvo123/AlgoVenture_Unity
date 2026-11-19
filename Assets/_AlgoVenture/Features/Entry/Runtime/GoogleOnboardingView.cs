@@ -17,6 +17,7 @@ namespace AlgoVenture.Features.Entry
         private IAccountGoogleLogin _api;
         private Func<AuthSession, CancellationToken, Task> _signedIn;
         private GoogleOnboardingGrant _grant;
+        private GuestBubbleTrial _guestTrial;
         private TMP_InputField _username, _name, _password, _confirmation, _birthday, _phone, _address;
         private TMP_Text _notice, _submitText;
         private RectTransform _bounds, _card, _content, _noticeBox;
@@ -38,10 +39,12 @@ namespace AlgoVenture.Features.Entry
             return view;
         }
 
-        internal void Open(GoogleOnboardingGrant grant)
+        internal void Open(GoogleOnboardingGrant grant, string guestName, GuestBubbleTrial guestTrial)
         {
             _grant = grant;
+            _guestTrial = guestTrial;
             foreach (var field in Fields()) field.SetTextWithoutNotify("");
+            _name.SetTextWithoutNotify(guestName ?? "");
             SetNotice("");
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
@@ -143,7 +146,8 @@ namespace AlgoVenture.Features.Entry
             {
                 var form = new GoogleProfileForm {
                     Username = _username.text.Trim(), FullName = _name.text.Trim(), Password = _password.text,
-                    DateOfBirth = birthday, Phone = Optional(_phone.text), Address = Optional(_address.text)
+                    DateOfBirth = birthday, Phone = Optional(_phone.text), Address = Optional(_address.text),
+                    GuestTrial = _guestTrial
                 };
                 session = await _api.CompleteGoogleLoginAsync(_grant, form, destroyCancellationToken);
             }

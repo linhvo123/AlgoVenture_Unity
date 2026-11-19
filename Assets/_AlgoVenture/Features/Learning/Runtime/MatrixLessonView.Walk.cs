@@ -22,14 +22,70 @@ namespace AlgoVenture.Features.Learning
         };
 
         private readonly Button[] _frontier = new Button[16];
+        private readonly Image[] _walkLinks = new Image[24];
+        private Button _walkBacktrack;
         private readonly Image[] _visitedTiles = new Image[16], _waitingOutlines = new Image[16], _railLines = new Image[4];
         private readonly TextMeshProUGUI[] _visitedLabels = new TextMeshProUGUI[16];
         private RectTransform _walkRails;
         private TextMeshProUGUI _frontierName, _visitedName;
         private int _railColumns, _visitedCount;
-        private float _railSize, _railLeft, _railTop, _railLabelWidth;
+        private bool _showFrontier;
+        private float _railSize, _railLeft, _railTop, _railLabelWidth, _walkTileSize;
 
         private static string WalkName(int cell) => ((char)('A' + cell)).ToString();
+
+        private void BuildWalkLinks()
+        {
+            for (int i = 0; i < _walkLinks.Length; i++)
+            {
+                var edge = _ui.Art(_board, "Graph link " + i, "fill");
+                edge.sprite = null;
+                edge.raycastTarget = false;
+                edge.color = new Color32(57, 52, 101, 255);
+                edge.gameObject.SetActive(false);
+                _walkLinks[i] = edge;
+            }
+        }
+
+        private void LayoutWalkGraph(MatrixExercise round, float left, float top, float width, float height)
+        {
+            float span = Mathf.Min(width, height);
+            float pitch = span / round.Columns;
+            _walkTileSize = Mathf.Min(pitch * .70f, 96);
+            float inset = (pitch - _walkTileSize) / 2;
+            float x = left + (width - span) / 2 + inset;
+            float y = top + (height - span) / 2 + inset;
+            for (int i = 0; i < round.CellCount; i++)
+            {
+                int slot = round.Graph.Slots[i];
+                Box(RectOf(_cells[i]), x + slot % round.Columns * pitch, y + slot / round.Columns * pitch,
+                    _walkTileSize, _walkTileSize);
+            }
+        }
+
+        private void RenderWalkLinks(MatrixExercise round)
+        {
+            var links = round.Graph?.Links;
+            for (int i = 0; i < _walkLinks.Length; i++)
+            {
+                var line = _walkLinks[i];
+                bool visible = links != null && i < links.Length;
+                line.gameObject.SetActive(visible);
+                if (!visible) continue;
+                var edge = links[i];
+                line.transform.SetAsFirstSibling();
+                MatrixTileArt.PlacePath(line, RectOf(_cells[edge[0]]), RectOf(_cells[edge[1]]), Mathf.Max(2, _walkTileSize * .055f));
+            }
+        }
+
+        private static string WalkInstruction(MatrixExercise round)
+        {
+            if (!round.UsesBranchStack) return "Chọn ô tiếp theo theo BFS. Xét các lối theo thứ tự lên, phải, xuống, trái.";
+            if (round.DepthCurrent < 0) return "Bắt đầu tại A. Đi theo các cạnh tới ô kề chưa duyệt.";
+            string current = WalkName(round.DepthCurrent);
+            return round.RequiresBacktrack ? $"Ô {current} hết lối mới. Quay lui về ô trước." :
+                $"Từ {current}, chọn một ô kề chưa duyệt.";
+        }
 
         private void BuildWalkRails(MatrixLesson lesson, Sprite outline)
         {
@@ -37,6 +93,7 @@ namespace AlgoVenture.Features.Learning
             _frontierName = _ui.Text(_walkRails, "Waiting rail", "", 16, true);
             _visitedName = _ui.Text(_walkRails, "Visited rail", "Đã duyệt", 16, true);
             _frontierName.alignment = _visitedName.alignment = TextAlignmentOptions.MidlineLeft;
+            _walkBacktrack = _ui.Action(_walkRails, "DFS backtrack", "Quay lui", null, lesson.Backtrack);
             for (int i = 0; i < _railLines.Length; i++)
             {
                 _railLines[i] = _ui.Art(_walkRails, "Rail line " + i, "fill");
@@ -56,18 +113,20 @@ namespace AlgoVenture.Features.Learning
             _walkRails.gameObject.SetActive(false);
         }
 
-        private float MeasureWalkRails(float width, bool portrait, bool compact)
+        private float MeasureWalkRails(float width, bool portrait, bool compact, bool showFrontier, bool backtrack)
         {
+            _showFrontier = showFrontier;
             _railColumns = portrait ? 8 : 16;
             _railLabelWidth = portrait ? 66 : 86;
             _railSize = Mathf.Min(compact ? 25 : portrait ? 32 : 42,
                 (width - 24 - _railLabelWidth - (_railColumns - 1) * RailGap) / _railColumns);
-            return 14 + 2 * RailGroupHeight + RailGroupGap;
+            return 14 + RailGroupHeight + VisitedRailOffset + (backtrack ? 50 : 0);
         }
 
         private float RailTileHeight => _railSize * TileAspect;
         private int RailRows => _frontier.Length / _railColumns;
         private float RailGroupHeight => RailRows * (RailTileHeight + RailGap);
+        private float VisitedRailOffset => _showFrontier ? RailGroupHeight + RailGroupGap : 0;
 
         private void LayoutWalkRails(float width, float top, float left)
         {
@@ -79,14 +138,15 @@ namespace AlgoVenture.Features.Learning
             float labelSize = _railColumns == 8 ? 13 : 16;
             _frontierName.fontSize = _visitedName.fontSize = labelSize;
             Box(_frontierName.rectTransform, _railLeft - _railLabelWidth, top, _railLabelWidth - 5, RailTileHeight);
-            Box(_visitedName.rectTransform, _railLeft - _railLabelWidth, top + RailGroupHeight + RailGroupGap,
+            Box(_visitedName.rectTransform, _railLeft - _railLabelWidth, top + VisitedRailOffset,
                 _railLabelWidth - 5, RailTileHeight);
+            Box(RectOf(_walkBacktrack), left + (width - 145) / 2, top + VisitedRailOffset + RailGroupHeight + 5, 145, 40);
         }
 
         private Vector2 RailPoint(int slot, bool visited) => new Vector2(
             _railLeft + slot % _railColumns * (_railSize + RailGap) + _railSize / 2,
             -(_railTop + slot / _railColumns * (RailTileHeight + RailGap) + RailTileHeight / 2
-                + (visited ? RailGroupHeight + RailGroupGap : 0)));
+                + (visited ? VisitedRailOffset : 0)));
 
         private static int FrontierIndex(bool bfs, int count, int slot) => bfs ? slot : count - 1 - slot;
 
@@ -95,12 +155,15 @@ namespace AlgoVenture.Features.Learning
             _walkRails.gameObject.SetActive(round.IsWalk);
             if (!round.IsWalk) return;
             bool bfs = round.Algorithm == MatrixAlgorithm.BreadthFirst;
-            _frontierName.text = bfs ? "Queue" : "Stack";
+            _frontierName.gameObject.SetActive(_showFrontier);
+            _frontierName.text = bfs ? "Hàng đợi" : "Ngăn xếp";
+            _walkBacktrack.gameObject.SetActive(round.UsesBranchStack && !demo && !round.PhaseComplete);
+            _walkBacktrack.interactable = round.RequiresBacktrack && !animating;
             _visitedName.alpha = 1;
             for (int i = 0; i < _frontier.Length; i++)
             {
                 var button = _frontier[i];
-                bool visible = i < round.Frontier.Count;
+                bool visible = _showFrontier && i < round.Frontier.Count;
                 button.gameObject.SetActive(visible);
                 if (!visible) continue;
                 int cell = round.Frontier[FrontierIndex(bfs, round.Frontier.Count, i)];
@@ -108,9 +171,9 @@ namespace AlgoVenture.Features.Learning
                 label.text = WalkName(cell);
                 label.fontSize = _railSize * .52f;
                 button.image.sprite = _ui.Sprite("tile");
-                button.interactable = !demo && !animating && !round.PhaseComplete;
+                button.interactable = !round.UsesBranchStack && !demo && !animating && !round.PhaseComplete;
                 _waitingOutlines[i].gameObject.SetActive(!animating && !round.PhaseComplete &&
-                    (bfs ? i == 0 : round.CanVisitDepthCell(cell)));
+                    (bfs || round.UsesBranchStack ? i == 0 : round.CanVisitDepthCell(cell)));
                 PlaceRailTile(button.image, RailPoint(i, false), _railSize);
             }
             int count = 0;
@@ -136,7 +199,7 @@ namespace AlgoVenture.Features.Learning
             {
                 int firstSlot = row * _railColumns;
                 var line = _railLines[firstLine + row];
-                bool visible = row < RailRows && (row == 0 || count > firstSlot);
+                bool visible = (visited || _showFrontier) && row < RailRows && (row == 0 || count > firstSlot);
                 line.gameObject.SetActive(visible);
                 if (!visible) continue;
 
@@ -147,9 +210,10 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        internal static float WalkMotionDuration(MatrixExercise round, IReadOnlyList<int> before)
+        internal float WalkMotionDuration(MatrixExercise round, IReadOnlyList<int> before)
         {
-            if (round.Algorithm == MatrixAlgorithm.BreadthFirst) return BreadthMotionDuration;
+            if (round.Algorithm == MatrixAlgorithm.BreadthFirst)
+                return _showFrontier ? BreadthMotionDuration : BreadthVisitDuration;
             int arrivals = round.Frontier.Count(cell => !before.Contains(cell));
             return arrivals == 0 ? DepthArrivalDelay :
                 DepthArrivalDelay + ArrivalDuration + (arrivals - 1) * ArrivalStagger;
@@ -157,6 +221,12 @@ namespace AlgoVenture.Features.Learning
 
         internal void AnimateWalk(MatrixExercise round, IReadOnlyList<int> before, int cell, float elapsed)
         {
+            if (!_showFrontier)
+            {
+                AnimateVisitedTile(GridPoint(cell), RectOf(_cells[cell]).rect.width, elapsed / BreadthVisitDuration);
+                return;
+            }
+
             bool bfs = round.Algorithm == MatrixAlgorithm.BreadthFirst;
             float arrivalDelay = bfs ? BreadthArrivalDelay : DepthArrivalDelay;
             float slide = Smooth(elapsed / .28f);
@@ -185,12 +255,15 @@ namespace AlgoVenture.Features.Learning
             SizeWalkRail(waitingCount, false);
 
             int previousCell = PreviousSlot(before, bfs, cell);
-            int index = _visitedCount - 1;
             float visitDuration = bfs ? BreadthVisitDuration : DepthVisitDuration;
-            float visit = elapsed / visitDuration;
-            FlyRailTile(_visitedTiles[index], RailPoint(previousCell, false), RailPoint(index, true),
-                _railSize, _railSize, visit);
-            SizeWalkRail(index + Smooth(visit), true);
+            AnimateVisitedTile(RailPoint(previousCell, false), _railSize, elapsed / visitDuration);
+        }
+
+        private void AnimateVisitedTile(Vector2 from, float fromSize, float progress)
+        {
+            int index = _visitedCount - 1;
+            FlyRailTile(_visitedTiles[index], from, RailPoint(index, true), fromSize, _railSize, progress);
+            SizeWalkRail(index + Smooth(progress), true);
         }
 
         private Vector2 GridPoint(int cell)

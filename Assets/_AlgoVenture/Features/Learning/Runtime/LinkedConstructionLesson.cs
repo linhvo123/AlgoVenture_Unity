@@ -113,6 +113,7 @@ namespace AlgoVenture.Features.Learning
             if (!_loadingChallenge) BeginTelemetry(_round, serverIssued: false);
             _auto = _demoPaused = _timeout = _queued = false;
             _step = 0;
+            _timeLimit = _services.Progress.LessonTimeLimit("linked-list", 300, stage - 1);
             _elapsed = _beat = _celebration = _feedbackFor = 0;
             _clockSeconds = -1;
             _selected = null;
@@ -138,10 +139,12 @@ namespace AlgoVenture.Features.Learning
         {
             try
             {
-                Guid attempt = await _account.IssueLinkedRouteChallengeAsync("linked-list", round.Stage,
+                var challenge = await _account.IssueLessonChallengeAsync("linked-list", round.Stage,
                     _assignmentId, cancellation);
                 if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
-                _attempt = attempt;
+                _attempt = challenge.AttemptId;
+                if (challenge.TimeLimitSeconds > 0) _timeLimit = challenge.TimeLimitSeconds;
+                RenderClock();
                 _loadingChallenge = false;
                 BeginTelemetry(round, serverIssued: true);
                 Render();
@@ -197,12 +200,12 @@ namespace AlgoVenture.Features.Learning
                 _highlight = _wrong = null;
                 Render();
             }
-            if (_elapsed < _timeLimit) return;
+            if (!LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes)) return;
             _timeout = true;
-            _telemetry.End("timed_out");
+            _telemetry.End("timed_out", activeSeconds: _elapsed);
             CancelDrag();
             Sound(_retry);
-            _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+            _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
             Render();
         }
 
@@ -302,7 +305,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             Sound(_wave);
             try
             {
@@ -320,7 +323,7 @@ namespace AlgoVenture.Features.Learning
                 _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
             }
 
-            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
             _result.Show(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!",
                 _elapsed, stars, _round.Stage < 3, note: string.Join(" → ", _round.Values) + " → NULL",
                 statistics: new[] { (_round.Explore ? "Thành phần đã khám phá" : "Thẻ đúng", _round.Found.ToString()),

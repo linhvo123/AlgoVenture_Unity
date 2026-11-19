@@ -194,6 +194,12 @@
           "title": "Peek",
           "branch": "Operations",
           "prerequisites": []
+        },
+        {
+          "id": "stack-mixed",
+          "title": "Stack · Tổng hợp",
+          "branch": "Operations",
+          "prerequisites": ["stack-push", "stack-pop", "stack-peek"]
         }
       ]
     },
@@ -218,6 +224,12 @@
           "title": "Peek",
           "branch": "Operations",
           "prerequisites": []
+        },
+        {
+          "id": "queue-mixed",
+          "title": "Queue · Tổng hợp",
+          "branch": "Operations",
+          "prerequisites": ["queue-enqueue", "queue-dequeue", "queue-peek"]
         }
       ]
     },

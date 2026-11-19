@@ -13,9 +13,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<EmailChallenge> ResendRegistrationAsync(Guid id, CancellationToken cancellation) =>
             ValidateChallenge(await PostVerificationAsync<EmailChallenge>($"/registrations/{id:D}/resend", null, cancellation));
 
-        public async Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation, string username = null)
+        public async Task<Guid?> VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation,
+            string username = null, GuestBubbleTrial guestTrial = null)
         {
-            await PostVerificationAsync<object>("/registrations/verify", new { registrationId = id, otp, fullName, password, username }, cancellation);
+            var result = await PostVerificationAsync<RegistrationReceipt>("/registrations/verify",
+                new { registrationId = id, otp, fullName, password, username, guestTrial }, cancellation);
+            return result?.GuestBubbleTrialId;
         }
 
         public async Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation)
@@ -75,6 +78,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         private sealed class VerificationNotice { public string Message { get; set; } }
+        private sealed class RegistrationReceipt { public Guid? GuestBubbleTrialId { get; set; } }
         private sealed class UsernameResponse { public string Username { get; set; } }
 
         private sealed class CsrfResponse

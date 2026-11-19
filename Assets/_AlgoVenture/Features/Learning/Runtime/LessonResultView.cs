@@ -27,7 +27,6 @@ namespace AlgoVenture.Features.Learning
         private readonly bool _fitContent;
         private readonly List<(TextMeshProUGUI Label, TextMeshProUGUI Value)> _rows = new();
         private int _rowCount;
-        private int[] _starThresholds;
         private bool _completed;
         private GameplayTelemetry _telemetry;
         private IAttemptResults _officialResults;
@@ -36,7 +35,6 @@ namespace AlgoVenture.Features.Learning
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
         internal bool CanAdvanceAlgorithm => IsOpen && _completed && !_next.gameObject.activeSelf;
-        internal void SetStarThresholds(int[] thresholds) => _starThresholds = thresholds;
         internal string Note
         {
             get => _note.text;
@@ -106,12 +104,9 @@ namespace AlgoVenture.Features.Learning
             WatchTelemetryResult(metric?.EndsWith(" điểm", StringComparison.Ordinal) == true);
         }
 
-        internal void ShowScored(string title, float elapsed, int points, int fallbackStars, bool next,
+        internal void ShowScored(string title, float elapsed, int points, int stars, bool next,
             string note = null, params (string Label, string Value)[] statistics)
         {
-            int stars = fallbackStars;
-            if (_starThresholds != null)
-                stars = Array.FindLastIndex(_starThresholds, threshold => points >= threshold) + 1;
             Render(title, elapsed, stars, next, true, $"{points} điểm", note, statistics);
             WatchTelemetryResult(localPoints: true);
         }
@@ -221,6 +216,8 @@ namespace AlgoVenture.Features.Learning
             _overlay.gameObject.SetActive(false);
         }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
+        internal void SetNextLabel(string label) => Label(_next).text = label;
+        internal void SetRetryInteractable(bool enabled) => _retry.interactable = enabled;
 
         internal void SetRecommendation(string message, string primary = null, Action open = null,
             string secondary = null, Action alternate = null)

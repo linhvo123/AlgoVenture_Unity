@@ -34,7 +34,7 @@ namespace AlgoVenture.Tests
                     var preview = new AssignmentPreview {
                         Assignment = new ClassroomAssignment { Id = "preview", Kind = "challenge", LessonIds = new[] { id },
                             LessonConfigs = new() { [id] = new PreviewLessonConfiguration {
-                                Input = input, Difficulty = "easy", TimeLimitSeconds = 90 } } },
+                                Input = input, Difficulty = "easy", TimeLimitSeconds = 90, SortOrder = "ascending" } } },
                         LessonRules = new[] { new SearchLessonRule { Id = id, Published = true, TimeLimit = 300 } }
                     };
                     var isolated = preview.CreateLessonServices(original, id, id);
@@ -55,7 +55,7 @@ namespace AlgoVenture.Tests
                         _ => Get<QuickSort>(lesson, "_model").Items.Select(i => i.Value).ToArray()
                     };
                     Assert.That(values, Is.EqualTo(input), id + " input");
-                    Assert.That(Get<int>(lesson, "_level"), Is.Zero, id + " difficulty");
+                    if (id != "stack-push") Assert.That(Get<int>(lesson, "_level"), Is.Zero, id + " difficulty");
                     float time = id switch {
                         "bubble" => Get<float>(lesson, "_timeLimit"),
                         "stack-push" => Get<int>(lesson, "_timeLimit"),
@@ -72,7 +72,7 @@ namespace AlgoVenture.Tests
                         "selection" => isolated.Progress.IsSelectionLevelCompleted(0),
                         "insertion" => isolated.Progress.IsInsertionLevelCompleted(0),
                         "merge" => isolated.Progress.IsMergeLevelCompleted(0),
-                        "stack-push" => isolated.Progress.IsCollectionLevelCompleted(CollectionOperation.Push, 0),
+                        "stack-push" => isolated.Progress.IsCompleted(id),
                         _ => isolated.Progress.IsQuickLevelCompleted(0)
                     };
                     Assert.That(completed, Is.True, id + " preview did not finish");

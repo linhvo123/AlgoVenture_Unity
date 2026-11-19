@@ -399,6 +399,13 @@ namespace AlgoVenture.Tests
                     log.Stage(model.InputSnapshot());
                     continue;
                 }
+                if (model.RequiresBacktrack)
+                {
+                    int from = model.DepthCurrent;
+                    Assert.That(model.Backtrack(), Is.True);
+                    log.Action("backtrack", from, null, "accepted");
+                    continue;
+                }
                 int cell = model.ExpectedCell;
                 if (model.Phase == MatrixPhase.Place)
                 {

@@ -39,12 +39,14 @@ namespace AlgoVenture.Tests
                 classroomLabel.transform.SetParent(classroom.transform, false);
                 var leaderboard = Button(host, "Leaderboard");
                 var sandbox = Button(host, "Sandbox");
+                var notifications = Button(host, "Notifications");
                 Set(flow, "_services", services);
                 Set(flow, "catalog", catalog);
                 Set(flow, "_initialProgress", progress);
                 Set(flow, "_classroomAction", classroom);
                 Set(flow, "_leaderboardAction", leaderboard);
                 Set(flow, "_sandboxAction", sandbox);
+                Set(flow, "_notificationAction", notifications);
                 var actions = (List<Button>)typeof(WorldMapFlow).GetField("_accountActions", Fields).GetValue(flow);
                 actions.Add(classroom);
                 actions.Add(leaderboard);
@@ -56,7 +58,8 @@ namespace AlgoVenture.Tests
                 Assert.That(account.CanJoinClassrooms, Is.EqualTo(role == "LEARNER"));
                 Assert.That(account.CanPreviewAssignments, Is.EqualTo(role == "INSTRUCTOR"));
                 Assert.That(leaderboard.gameObject.activeSelf, Is.EqualTo(role != null));
-                Assert.That(sandbox.gameObject.activeSelf, Is.True);
+                Assert.That(sandbox.gameObject.activeSelf, Is.EqualTo(role != null));
+                Assert.That(notifications.gameObject.activeSelf, Is.EqualTo(role != null));
             }
             finally
             {

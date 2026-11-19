@@ -70,7 +70,6 @@ namespace AlgoVenture.Features.Learning
             _wave = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
             _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             Build(launch.Title);
-            _result.SetStarThresholds(services.Progress.LessonStarThresholds(launch.LessonId));
             if (_account != null) _account.SyncChanged += RenderSync;
             if (launch.Mode == LearningMode.Demo) StartDemo();
             else StartChallenge(services.Progress.LessonStartingDifficulty(launch.LessonId, _services.Progress.NextSearchLevel(_kind)));
@@ -105,6 +104,8 @@ namespace AlgoVenture.Features.Learning
         {
             _demo = _auto = _timeout = _resultShown = _reportSync = _saveError = false;
             _level = level;
+            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
+                _services.Progress.LessonTimeLimit(Linear ? "linear" : "binary", 300, challenge != null ? 2 : level);
             _round = challenge == null ? SearchRound.Create(_kind, level, UnityEngine.Random.Range) :
                 new SearchRound(_kind, challenge.Input, challenge.Target);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
@@ -154,10 +155,10 @@ namespace AlgoVenture.Features.Learning
             if (_timeout) return;
             _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
             RenderClock();
-            if (_elapsed >= _timeLimit)
+            if (LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
             {
                 _timeout = true;
-                _telemetry.End("timed_out");
+                _telemetry.End("timed_out", activeSeconds: _elapsed);
                 HideGhost();
                 Play(_wrong);
                 ShowResult();
@@ -283,7 +284,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             bool signedIn = _account?.IsSignedIn == true;
             try
             {

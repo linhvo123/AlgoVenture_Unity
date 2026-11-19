@@ -95,12 +95,12 @@ namespace AlgoVenture.Core
             Append(paused ? "pause" : "resume", reason: reason);
         }
 
-        public void End(string kind, string reason = null)
+        public void End(string kind, string reason = null, int? activePlayMs = null)
         {
             if (_ended) return;
             if (kind is not ("completed" or "abandoned" or "timed_out")) throw new ArgumentException("Invalid terminal event.");
             _ended = true;
-            Append(kind, reason: reason);
+            Append(kind, reason: reason, details: activePlayMs.HasValue ? new { activePlayMs = activePlayMs.Value } : null);
         }
 
         private void Append(string kind, string action = null, int? index = null, int? target = null,

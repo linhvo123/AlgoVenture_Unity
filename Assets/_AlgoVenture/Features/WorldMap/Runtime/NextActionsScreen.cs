@@ -1,5 +1,6 @@
 using System;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,7 +17,7 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_Text _message;
 
         internal static NextActionsScreen Create(Transform parent, TMP_FontAsset heading, TMP_FontAsset body,
-            Action close, Action<LessonLaunch> open)
+            Action close, Action<LessonLaunch> open, Action practice)
         {
             var host = Rect(parent, "Thông báo");
             Fill(host);
@@ -31,35 +32,51 @@ namespace AlgoVenture.Features.WorldMap
             var back = Action(view._panel, "Đóng thông báo", Pale, view._close);
             Place((RectTransform)back.transform, .88f, .87f, .98f, .96f);
             Fill(Text(back.transform, body, "×", 24).rectTransform);
+            var practiceButton = Action(view._panel, "Open adaptive practice", Gold, practice);
+            Place((RectTransform)practiceButton.transform, .06f, .74f, .94f, .83f);
+            var practiceLabel = Text(practiceButton.transform, body,
+                GameLanguage.IsEnglish ? "Extra practice · AI" : "Bài luyện bổ trợ · AI", 18, localize: false);
+            practiceLabel.enableAutoSizing = true; practiceLabel.fontSizeMin = 13; practiceLabel.fontSizeMax = 18;
+            Fill(practiceLabel.rectTransform, 4);
             view._cards = Rect(view._panel, "Gợi ý tiếp theo");
-            Place(view._cards, .06f, .14f, .94f, .82f);
+            Place(view._cards, .06f, .14f, .94f, .72f);
             view._message = Text(view._panel, body, "", 16);
             Place(view._message.rectTransform, .06f, .025f, .94f, .13f);
             return view;
         }
 
-        internal void Show(LessonLaunch unlocked, string unlockedBy, BubbleNextAction advice, string bubbleTitle)
+        internal void Show(LessonLaunch continuation, BubbleNextAction advice, string bubbleTitle, bool journeyComplete)
         {
             foreach (Transform child in _cards)
             {
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }
+            if (journeyComplete)
+            {
+                Place(Text(_cards, _body, "Bạn đã hoàn thành hành trình. Bạn có thể chơi lại các màn để cải thiện kết quả.", 20)
+                    .rectTransform, 0f, .57f, 1f, 1f);
+                return;
+            }
             bool hasAdvice = advice?.IsActionable == true;
-            if (unlocked != null)
-                Card(0, "Bài mới đã mở", $"{unlocked.Title} – Dễ\nBạn đã vượt qua {unlockedBy}.",
-                    "Chơi ngay", () => _open(unlocked), null, null);
+            if (continuation != null)
+                Card(0, "Tiếp tục hành trình", continuation.Title,
+                    "Chơi tiếp", () => _open(continuation), null, null);
             if (hasAdvice)
             {
-                var mode = advice.IsDemo ? LearningMode.Demo : LearningMode.Challenge;
-                Card(unlocked == null ? 0 : 1, advice.source == "ai" ? "Gợi ý AI thử nghiệm" : "Gợi ý luyện tiếp",
-                    advice.Summary + "\n" + advice.Advice, advice.ActionLabel,
-                    () => _open(new LessonLaunch("bubble", bubbleTitle, mode, bubbleLevel: advice.TargetLevel)),
-                    advice.IsDemo ? advice.PlayLabel : null,
-                    advice.IsDemo ? () => _open(new LessonLaunch("bubble", bubbleTitle, LearningMode.Challenge,
-                        bubbleLevel: advice.TargetLevel)) : null);
+                bool hasReplay = advice.replay?.IsPlayable == true;
+                var play = hasReplay ? advice.replay.ToLaunch(bubbleTitle)
+                    : new LessonLaunch("bubble", bubbleTitle, LearningMode.Challenge, bubbleLevel: advice.TargetLevel);
+                string playLabel = hasReplay ? "Chơi lại" : advice.PlayLabel;
+                string detail = hasReplay
+                    ? $"Đề Bubble mức {BubbleNextAction.DifficultyName(advice.replay.difficulty)} do AI thử nghiệm chọn."
+                    : advice.Advice;
+                var demo = new LessonLaunch("bubble", bubbleTitle, LearningMode.Demo, bubbleLevel: advice.TargetLevel);
+                Card(continuation == null ? 0 : 1, "Gợi ý ôn Bubble", advice.Summary + "\n" + detail,
+                    playLabel, () => _open(play),
+                    advice.IsDemo ? "Xem demo" : null, advice.IsDemo ? () => _open(demo) : null);
             }
-            if (unlocked == null && !hasAdvice)
+            if (continuation == null && !hasAdvice)
                 Place(Text(_cards, _body, "Chưa có gợi ý mới. Chơi Bubble Sort để nhận gợi ý tiếp theo.", 20).rectTransform,
                     0f, .58f, 1f, .95f);
         }

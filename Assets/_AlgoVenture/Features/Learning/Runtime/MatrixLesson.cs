@@ -45,8 +45,7 @@ namespace AlgoVenture.Features.Learning
         private float _walkTime = -1, _demoTapTime = -1, _completionTime = -1;
         private int[] _waveCells = Array.Empty<int>();
         private int _lastWaveSound = -1;
-        private int _previousSteps, _stageStartMistakes;
-        private float _stageStartedAt;
+        private int _previousSteps;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
         private bool CanAct => _round != null && !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
@@ -90,7 +89,8 @@ namespace AlgoVenture.Features.Learning
         {
             var round = challenge != null
                 ? new MatrixExercise(_algorithm, challenge.Boards)
-                : new MatrixExercise(demo ? MatrixDemo.Seed : UnityEngine.Random.Range(1, int.MaxValue), _algorithm, demo);
+                : demo ? MatrixDemo.NewRound(_algorithm) :
+                    new MatrixExercise(UnityEngine.Random.Range(1, int.MaxValue), _algorithm);
             CancelDrag();
             ClearFlight();
             _walkTime = _demoTapTime = -1;
@@ -99,15 +99,15 @@ namespace AlgoVenture.Features.Learning
             _demo = demo;
             _playing = _demoSequence = _saved = _queued = false;
             _elapsed = _demoDelay = _feedbackTime = 0;
-            _stageStartedAt = 0;
-            _previousSteps = _stageStartMistakes = 0;
+            _previousSteps = 0;
+            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lessonId, 300);
             _view.SetRemainingTime(_timeLimit);
             _demoCursor = 0;
             _speed = 0;
             _round = round;
             _attempt = _telemetry.Begin(_round.Id, 0, 1, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
                 _round.InputSnapshot(), demo, serverIssued: challenge != null);
-            _demoFrames = demo ? MatrixDemo.Create(_algorithm) : Array.Empty<MatrixDemoFrame>();
+            _demoFrames = demo ? MatrixDemo.Create(_algorithm, round.Graph) : Array.Empty<MatrixDemoFrame>();
             _selected = _wrong = _recent = _hover = -1;
             _view.HideResult();
             _view.Sync("");
@@ -129,8 +129,6 @@ namespace AlgoVenture.Features.Learning
             if (!_round.Advance()) return;
             _telemetry.Stage(_round.InputSnapshot());
             _previousSteps += completed;
-            _stageStartMistakes = _round.Mistakes;
-            _stageStartedAt = _elapsed;
             ResetWave();
             _view.HideResult();
             _feedbackTime = 0;
@@ -171,10 +169,23 @@ namespace AlgoVenture.Features.Learning
 
         internal void SelectFrontier(int slot)
         {
-            if (!CanAct || !_round.IsWalk) return;
-            int index = _round.Algorithm == MatrixAlgorithm.DepthFirst
-                ? _round.Frontier.Count - 1 - slot : slot;
+            if (!CanAct || _round.Algorithm != MatrixAlgorithm.DepthFirst || _round.UsesBranchStack) return;
+            int index = _round.Frontier.Count - 1 - slot;
             if (index >= 0 && index < _round.Frontier.Count) SelectCell(_round.Frontier[index]);
+        }
+
+        internal void Backtrack()
+        {
+            if (CanAct) BacktrackBranch();
+        }
+
+        private void BacktrackBranch()
+        {
+            int from = _round.DepthCurrent;
+            if (!_round.Backtrack()) return;
+            _telemetry.Action("backtrack", from, null, true);
+            Feedback(true, _round.DepthCurrent);
+            Render();
         }
 
         private void VisitCell(int cell)
@@ -182,11 +193,11 @@ namespace AlgoVenture.Features.Learning
             var before = _round.Frontier;
             bool correct = _round.Select(cell);
             _telemetry.Action("select", cell, null, correct);
-            if (correct && _round.IsWalk)
+            if (correct && _round.IsWalk && !_round.UsesBranchStack)
             {
                 _walkBefore = before;
                 _walkCell = cell;
-                _walkDuration = MatrixLessonView.WalkMotionDuration(_round, before);
+                _walkDuration = _view.WalkMotionDuration(_round, before);
                 _walkTime = 0;
             }
             else if (correct && _demo)
@@ -323,8 +334,8 @@ namespace AlgoVenture.Features.Learning
                 if (_round.Algorithm != MatrixAlgorithm.RowTraversal)
                 {
                     _elapsed = Mathf.Min(_timeLimit, _elapsed);
-                    _view.SetRemainingTime(_timeLimit - _elapsed);
-                    if (_elapsed >= _timeLimit)
+                    _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes));
+                    if (LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
                     {
                         Timeout();
                         return;
@@ -368,7 +379,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
-            _telemetry.End("timed_out");
+            _telemetry.End("timed_out", activeSeconds: _elapsed);
             CancelDrag();
             ClearFlight();
             _walkBefore = null;
@@ -376,7 +387,7 @@ namespace AlgoVenture.Features.Learning
             _selected = _wrong = _recent = -1;
             _feedbackTime = 0;
             Render();
-            _view.ShowResult("Hết giờ!", _elapsed, 0, _previousSteps + _round.CompletedActions, _round.Mistakes,
+            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, _previousSteps + _round.CompletedActions, _round.Mistakes,
                 "Thử lại để hoàn thành trong thời gian quy định.");
         }
 
@@ -475,6 +486,7 @@ namespace AlgoVenture.Features.Learning
                 int card = MatrixDemo.Card(_round);
                 PlaceCard(card, _round.CardCell(card), _view.CardPosition(card));
             }
+            else if (_round.RequiresBacktrack) BacktrackBranch();
             else VisitCell(_round.ExpectedCell);
         }
 
@@ -486,7 +498,7 @@ namespace AlgoVenture.Features.Learning
             _walkBefore = null;
             _feedbackTime = 0;
             ResetWave();
-            _round = new MatrixExercise(MatrixDemo.Seed, _algorithm, demo: true);
+            _round = new MatrixExercise(MatrixDemo.Seed, _algorithm, demo: true, demoGraph: _round.Graph);
             _recent = _wrong = _selected = -1;
             _demoCursor = cursor;
             _demoSequence = false;
@@ -549,9 +561,9 @@ namespace AlgoVenture.Features.Learning
         {
             bool final = _round.Finished;
             int correct = _round.CompletedActions + (final ? _previousSteps : 0);
-            int mistakes = _round.Mistakes - (final ? 0 : _stageStartMistakes);
-            float elapsed = _elapsed - (final ? 0 : _stageStartedAt);
-            int stars = mistakes == 0 ? 3 : mistakes <= 3 ? 2 : 1;
+            int mistakes = _round.Mistakes;
+            float elapsed = LessonTiming.Charged(_elapsed, _timeLimit, mistakes);
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, mistakes);
             string title = final ? $"Hoàn thành bài {_round.Title}!" : $"Hoàn thành chặng {_round.Stage + 1}!";
             string note = final ? "Bạn đã hoàn thành cả ba chặng. Về bản đồ để chọn bài tiếp theo."
                 : "Bấm Tăng độ khó để sang chặng tiếp theo.";
@@ -562,7 +574,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_demo || !_round.Finished || _saved) return;
             _saved = true;
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             try
             {
                 if (_services.Account?.IsSignedIn == true)

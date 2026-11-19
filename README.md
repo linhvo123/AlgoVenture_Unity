@@ -77,7 +77,41 @@ Admin, Instructor và Learner dùng chung bản đồ, gameplay, Sandbox, hồ s
 
 Instructor có mục **Xem thử bài giao** trên bản đồ: chọn lớp mình phụ trách, rồi chọn minigame hoặc trắc nghiệm (kể cả bản nháp và bài đã đóng, trong lớp chưa lưu trữ). Minigame giữ cấu hình bài giao; năm bài sắp xếp hỗ trợ đầu vào, độ khó và thời gian tùy chỉnh. Lượt xem thử dùng tiến độ tạm trong bộ nhớ, không gửi nhật ký/completion hoặc lưu vào hồ sơ cá nhân. Trắc nghiệm chấm thử theo trọng số ngay trên máy, không tạo bài nộp. Khi trở về bản đồ, tiến độ thật không thay đổi. Đề ngẫu nhiên là một mẫu xem thử, không phải đề đã cấp cho một học viên cụ thể.
 
-Extra practice và Classroom đang được phát triển.
+### Bài luyện Bubble với simpleKT và TC 70%
+
+Sau khi đăng nhập và chơi minigame Bubble, màn kết quả tự nhận gợi ý từ Backend.
+Nút **Chơi lại** mở đúng đề simpleKT chọn khi có lịch sử phù hợp. Mục **Thông báo**
+đọc lại đề đã lưu và đặt **Tiếp tục hành trình** theo tiến độ. Lượt ôn được lưu
+cùng mã đề và mã đề xuất.
+
+Mục **Thông báo → Bài luyện bổ trợ · AI** cho phép chọn thủ công. Màn hình tải
+ngân hàng bài đang mở từ Backend, hiển thị thống kê câu trả lời đầu tiên được
+server chấm, và cho phép **Đề xuất cho tôi** hoặc tự chọn bài. Nút **Chơi bài AI
+chọn** mở đúng đầu vào của bài được đề xuất; nhật ký giữ `exerciseId` và
+`recommendationId` để Backend đối chiếu. Danh sách lấy từ API, không khóa cứng mã
+bài trong Unity.
+
+Model hiện dùng lịch sử **minigame Bubble**. Khi thiếu lịch sử, chọn **Chơi
+minigame Bubble**, chơi và đồng bộ rồi quay lại. Tự luyện bài bổ trợ vẫn ghi kết
+quả nhưng không được tính thay cho lịch sử minigame của model này. Unity không
+tạo dự đoán khi AI lỗi hoặc không hỗ trợ dữ liệu; bài luyện thủ công vẫn mở được.
+
+Xác suất hiển thị là khả năng trả lời đúng ở **bước đổi chỗ đầu tiên**, với mục
+tiêu chọn bài gần 70%. Thống kê tỷ lệ đúng quan sát được và ước
+lượng trên ngân hàng bài được trình bày riêng, không gọi chúng là mức thành thạo.
+Model chưa xác nhận chất lượng giữ nhãn **AI thử nghiệm**.
+
+Kiểm tra logic ở `AdaptivePracticeTests`; kiểm tra màn hình, xử lý thiếu lịch sử,
+retry và việc truyền định danh vào gameplay thật ở `AdaptivePracticeSceneTests`.
+`AdaptivePracticeServerTests` kiểm tra toàn luồng HTTP với model thật, từ tài
+khoản mới chưa có lịch sử đến minigame, đề xuất và nhật ký bài bổ trợ. Test chỉ
+chạy khi tiến trình Unity có biến môi trường
+`ALGOVENTURE_AI_TEST_BACKEND=http://127.0.0.1:18081`; cần Backend tại địa chỉ này
+dùng cơ sở dữ liệu riêng cho kiểm thử, bật tính năng `practice` và `adaptive`,
+kết nối AI và cho phép tạo tài khoản fixture qua `LEGACY_GAME_REGISTRATION_ENABLED=true`
+trên riêng tiến trình test. Test hoàn thành bài được đề xuất và đọc lại số lượt
+trả lời đã lưu. Kết quả đường chơi lại từ màn kết quả và Thông báo được ghi
+vào `.runtime/adaptive-unity/result-replay-e2e.txt`.
 
 **Array → Matrix** gồm năm bài mở Demo hoặc Thử thách theo thứ tự:
 

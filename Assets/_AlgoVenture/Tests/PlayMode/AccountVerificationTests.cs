@@ -1,13 +1,21 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Features.Entry;
+using Newtonsoft.Json.Linq;
+using TMPro;
 using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Persistence;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.Networking;
+using UnityEngine.UI;
 
 namespace AlgoVenture.Tests
 {
@@ -48,6 +56,241 @@ namespace AlgoVenture.Tests
                 timeout.Cancel();
                 if (Directory.Exists(save)) Directory.Delete(save, true);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator GuestBubbleProgressAndLogsOnlyFollowNewRegistration()
+        {
+            string api = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_TEST_API");
+            string mailbox = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_TEST_MAIL");
+            if (string.IsNullOrEmpty(api) || string.IsNullOrEmpty(mailbox))
+                Assert.Ignore("Set the isolated Backend URL and SMTP fixture directory.");
+
+            string save = Path.Combine(Path.GetTempPath(), "av-guest-" + Guid.NewGuid().ToString("N"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            var token = timeout.Token;
+            var account = new GameAccountService(api, save);
+            var guestStore = new JsonProgressStore(Path.Combine(save, "guest-progress.json"));
+            var services = new ApplicationServices(new ProgressService(guestStore), new GuestNavigation(), account, new GuestAudio());
+            var canvas = new GameObject("Guest Bubble verification", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+            canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            const string password = "Guest-Bubble-Test-42!";
+            string oldEmail = "av-old-" + Guid.NewGuid().ToString("N") + "@example.test";
+            string newEmail = "av-new-" + Guid.NewGuid().ToString("N") + "@example.test";
+            bool background = Application.runInBackground;
+            try
+            {
+                Application.runInBackground = true;
+                var oldSignup = SignUpFixture(account, mailbox, oldEmail, password, token);
+                while (!oldSignup.IsCompleted) yield return null;
+                oldSignup.GetAwaiter().GetResult();
+                var oldLogin = SignInFixture(account, services, oldEmail, password, token);
+                while (!oldLogin.IsCompleted) yield return null;
+                AuthSession existing = oldLogin.GetAwaiter().GetResult();
+                // Create independent account progress before the guest trial.
+                services.Progress.CompleteBubbleLevel(0, recordGuestPractice: false);
+                var logout = services.SignOutAsync();
+                while (!logout.IsCompleted) yield return null;
+                logout.GetAwaiter().GetResult();
+
+                var refresh = account.RefreshLessonRulesAsync(services.GuestProgress, token);
+                while (!refresh.IsCompleted) yield return null;
+                refresh.GetAwaiter().GetResult();
+                services.GuestProgress.SetGuestName("Khách Bubble");
+                services.GuestProgress.SetSoundEnabled(false);
+                string fixtureTimes = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_EXPECT_BUBBLE_TIMES");
+                int[] limits = Enumerable.Range(0, 3).Select(level => services.GuestProgress.LessonTimeLimit("bubble", 300, level)).ToArray();
+                if (!string.IsNullOrEmpty(fixtureTimes))
+                    Assert.That(limits, Is.EqualTo(fixtureTimes.Split(',').Select(int.Parse).ToArray()));
+                var screen = Screen(canvas.transform, "Bubble guest");
+                var bubble = AllLessonsServerTests.Open(screen, "bubble", services);
+                yield return null;
+                Assert.That(Field<int>(bubble, "_level"), Is.Zero);
+                Assert.That(Field<float>(bubble, "_timeLimit"), Is.EqualTo(limits[0]));
+                Guid easy = PlayBubble(bubble);
+                Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(1));
+                Field<Button>(Field<object>(bubble, "_result"), "_nextActionPrimary").onClick.Invoke();
+                yield return null;
+                Assert.That(Field<int>(bubble, "_level"), Is.EqualTo(1));
+                Assert.That(Field<float>(bubble, "_timeLimit"), Is.EqualTo(limits[1]));
+                Guid medium = PlayBubble(bubble);
+                Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(2));
+                var trial = new ProgressService(guestStore).GuestBubbleTrialForRegistration();
+                Assert.That(trial.CompletedLevels, Is.EqualTo(3));
+                string archived = Path.Combine(save, "guest-bubble", trial.Id.ToString("D"));
+                Assert.That(Directory.GetFiles(archived, "*.guest-bubble.pending.json").Length, Is.EqualTo(2));
+                UnityEngine.Object.Destroy(screen);
+                yield return null;
+
+                var existingLogin = SignInFixture(account, services, oldEmail, password, token);
+                while (!existingLogin.IsCompleted) yield return null;
+                Assert.That(existingLogin.GetAwaiter().GetResult().UserId, Is.EqualTo(existing.UserId));
+                Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(1));
+                Assert.That(account.RegisteredGuestTrialId, Is.Null);
+                var sync = account.SyncAsync();
+                while (!sync.IsCompleted) yield return null;
+                sync.GetAwaiter().GetResult();
+                yield return CheckLearningLog(api, existing, easy, false);
+                yield return CheckLearningLog(api, existing, medium, false);
+                Assert.That(Directory.GetFiles(archived, "*.guest-bubble.pending.json").Length, Is.EqualTo(2));
+                logout = services.SignOutAsync();
+                while (!logout.IsCompleted) yield return null;
+                logout.GetAwaiter().GetResult();
+                Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(2));
+
+                var loginPanel = (RectTransform)Screen(canvas.transform, "Sign in").transform;
+                string notice = null;
+                var registrationType = typeof(EntryFlow).Assembly.GetType("AlgoVenture.Features.Entry.AccountVerificationView", true);
+                var registration = registrationType.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { loginPanel, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
+                        services, account, (Action<string>)(message => notice = message) });
+                Call(registration, "OpenRegistration");
+                Field<TMP_InputField>(registration, "_email").text = newEmail;
+                Field<Button>(registration, "_submit").onClick.Invoke();
+                var readOtp = ReadOtpAsync(mailbox, newEmail, token);
+                while (!readOtp.IsCompleted || Field<bool>(registration, "_busy"))
+                {
+                    token.ThrowIfCancellationRequested();
+                    yield return null;
+                }
+                Assert.That(Field<TMP_InputField>(registration, "_name").text, Is.EqualTo("Khách Bubble"));
+                Field<TMP_InputField>(registration, "_name").text = "Learner Bubble QA";
+                Field<TMP_InputField>(registration, "_otp").text = readOtp.GetAwaiter().GetResult();
+                Field<TMP_InputField>(registration, "_password").text = password;
+                Field<TMP_InputField>(registration, "_confirmation").text = password;
+                Field<Button>(registration, "_submit").onClick.Invoke();
+                while (Field<bool>(registration, "_busy")) yield return null;
+                Assert.That(notice, Does.Contain("Đã xác thực"), Field<TMP_Text>(registration, "_notice").text);
+
+                var newLogin = SignInFixture(account, services, newEmail, password, token);
+                while (!newLogin.IsCompleted) yield return null;
+                AuthSession learner = newLogin.GetAwaiter().GetResult();
+                Assert.That(learner.DisplayName, Is.EqualTo("Learner Bubble QA"));
+                Assert.That(learner.UserId, Is.Not.EqualTo(existing.UserId));
+                Assert.That(services.Progress.IsBubbleLevelCompleted(0), Is.True);
+                Assert.That(services.Progress.IsBubbleLevelCompleted(1), Is.True);
+                Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(2));
+                Assert.That(account.RegisteredGuestTrialId, Is.EqualTo(trial.Id));
+                while (Directory.Exists(archived) && Directory.GetFiles(archived, "*.guest-bubble.pending.json").Any())
+                {
+                    token.ThrowIfCancellationRequested();
+                    yield return null;
+                }
+                yield return CheckLearningLog(api, learner, easy, true);
+                yield return CheckLearningLog(api, learner, medium, true);
+
+                var challengeScreen = Screen(canvas.transform, "Bubble learner");
+                var hard = AllLessonsServerTests.Open(challengeScreen, "bubble", services);
+                while (Field<bool>(hard, "_waitingForChallenge"))
+                {
+                    token.ThrowIfCancellationRequested();
+                    yield return null;
+                }
+                Assert.That(Field<int>(hard, "_level"), Is.EqualTo(2));
+                Assert.That(Field<float>(hard, "_timeLimit"), Is.EqualTo(limits[2]));
+                Assert.That(Field<BubbleAttempt>(hard, "_attempt").ServerIssuedDifficulty, Is.True);
+                // Each incorrect swap is scored from the original clock and the fifth ends the attempt.
+                var model = Field<BubbleSort>(hard, "_model");
+                var attempt = Field<BubbleAttempt>(hard, "_attempt");
+                for (int error = 1; error <= 5; error++)
+                {
+                    Call(hard, "Move", model.Items[0].Id, model.Pair == 0 ? 2 : 1, "keyboard");
+                    if (error < 5) Call(hard, "UpdateFlight", 2f);
+                }
+                Assert.That(model.Mistakes, Is.EqualTo(5));
+                Assert.That(Field<bool>(hard, "_timedOut"), Is.True);
+                Assert.That(attempt.Log.Events.Last().Kind, Is.EqualTo("timed_out"));
+                Assert.That(attempt.Log.Events.Last().ElapsedMs, Is.LessThan(10000));
+                sync = account.SyncAsync();
+                while (!sync.IsCompleted) yield return null;
+                sync.GetAwaiter().GetResult();
+                yield return CheckLearningLog(api, learner, Guid.Parse(attempt.ClientAttemptId), true, false);
+            }
+            finally
+            {
+                Application.runInBackground = background;
+                UnityEngine.Object.DestroyImmediate(canvas);
+                if (Directory.Exists(save)) Directory.Delete(save, true);
+            }
+        }
+
+        private static Guid PlayBubble(MonoBehaviour lesson)
+        {
+            var model = Field<BubbleSort>(lesson, "_model");
+            var attempt = Field<BubbleAttempt>(lesson, "_attempt");
+            Assert.That(model.Finished, Is.False);
+            while (!model.Finished)
+            {
+                int swaps = model.Swaps;
+                Call(lesson, "Move", model.Items[model.Pair].Id, model.Pair + 1, "mouse");
+                Assert.That(model.Swaps, Is.EqualTo(swaps + 1));
+                Call(lesson, "UpdateFlight", 2f);
+            }
+            Call(lesson, "ShowResult");
+            return Guid.Parse(attempt.ClientAttemptId);
+        }
+
+        private static IEnumerator CheckLearningLog(string api, AuthSession session, Guid id, bool exists, bool imported = true)
+        {
+            using var request = UnityWebRequest.Get($"{api.TrimEnd('/')}/api/game/me/learning-attempts/{id:D}");
+            request.SetRequestHeader("Authorization", "Bearer " + session.AccessToken);
+            request.timeout = 10;
+            yield return request.SendWebRequest();
+            if (!exists)
+            {
+                Assert.That(request.responseCode, Is.EqualTo(404));
+                yield break;
+            }
+            Assert.That(request.responseCode, Is.EqualTo(200), request.downloadHandler.text);
+            var log = JObject.Parse(request.downloadHandler.text);
+            Assert.That(log.Value<string>("status"), Is.EqualTo(imported ? "completed" : "timed_out"));
+            var move = log["events"].First(row => (string)row["event"]["kind"] == "move");
+            Assert.That((string)move["evaluation"]["inputProvenance"], Is.EqualTo(imported ? "guest_import" : "server_challenge"));
+        }
+
+        private static async Task<AuthSession> SignInFixture(GameAccountService account, ApplicationServices services,
+            string email, string password, CancellationToken token)
+        {
+            var session = await account.LoginAsync(email, password, token);
+            await services.SignInAsync(session, token);
+            return session;
+        }
+
+        private static async Task SignUpFixture(GameAccountService account, string mailbox, string email,
+            string password, CancellationToken token)
+        {
+            var challenge = await account.StartRegistrationAsync(email, token);
+            var otp = await ReadOtpAsync(mailbox, email, token);
+            await account.VerifyRegistrationAsync(challenge.RegistrationId, otp, "Existing Bubble QA", password, token);
+        }
+
+        private static GameObject Screen(Transform parent, string name)
+        {
+            var screen = new GameObject(name, typeof(RectTransform));
+            var rect = (RectTransform)screen.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return screen;
+        }
+
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static T Field<T>(object owner, string name) => (T)owner.GetType().GetField(name, Members).GetValue(owner);
+        private static void Call(object owner, string method, params object[] arguments) =>
+            owner.GetType().GetMethod(method, Members).Invoke(owner, arguments);
+
+        private sealed class GuestNavigation : ISceneNavigator
+        {
+            public bool IsLoading => false;
+            public Task NavigateAsync(AppScene scene) => Task.CompletedTask;
+        }
+
+        private sealed class GuestAudio : IAudioService
+        {
+            public bool Enabled { get; set; }
+            public float Volume { get; set; }
+            public void PlayTap() { }
+            public void Play(AudioCue cue) { }
         }
 
         private static async Task VerifyAsync(string api, string mailbox, string save, CancellationToken cancellation)

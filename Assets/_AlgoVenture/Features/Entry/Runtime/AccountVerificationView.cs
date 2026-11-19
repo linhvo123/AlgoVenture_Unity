@@ -60,7 +60,7 @@ namespace AlgoVenture.Features.Entry
         {
             _address = email ?? "";
             _email.text = _address;
-            _name.text = "";
+            _name.text = step == Step.RegistrationEmail ? _services.GuestProgress.GuestName : "";
             _username.text = "";
             _challenge = null;
             _instructions = null;
@@ -197,8 +197,11 @@ namespace AlgoVenture.Features.Entry
                         Show(Step.RegistrationOtp);
                         break;
                     case Step.RegistrationOtp:
-                        await _api.VerifyRegistrationAsync(_challenge.RegistrationId, _otp.text, _name.text.Trim(), _password.text, cancellation,
-                            string.IsNullOrWhiteSpace(_username.text) ? null : _username.text.Trim());
+                        var transferred = await _api.VerifyRegistrationAsync(
+                            _challenge.RegistrationId, _otp.text, _name.text.Trim(), _password.text, cancellation,
+                            string.IsNullOrWhiteSpace(_username.text) ? null : _username.text.Trim(),
+                            _services.GuestProgress.GuestBubbleTrialForRegistration());
+                        _services.ConfirmGuestBubbleTransfer(transferred);
                         Close("Đã xác thực email. Bạn có thể đăng nhập bằng tài khoản vừa tạo.");
                         break;
                     case Step.ResetEmail:

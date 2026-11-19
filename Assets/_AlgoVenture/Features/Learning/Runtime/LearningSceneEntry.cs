@@ -33,6 +33,8 @@ namespace AlgoVenture.Features.Learning
             {
                 try
                 {
+                    if (!services.CanAccessLesson(request))
+                        throw new GameServiceException("Hãy đăng nhập để mở bài này.");
                     if (request.Preview != null)
                     {
                         var previewApi = services.Account as IInstructorPreview;
@@ -106,9 +108,11 @@ namespace AlgoVenture.Features.Learning
         private LessonLaunch FindNextAlgorithm()
         {
             var request = _services?.PendingLesson;
-            if (request == null || request.Mode != LearningMode.Challenge || request.AssignmentId != null ||
+            if (request == null || !_services.IsSignedIn || request.Mode != LearningMode.Challenge || request.AssignmentId != null ||
                 request.PracticeExercise != null || request.Preview != null || _services.AccessRevoked)
                 return null;
+            if (request.LessonId == "bubble" && _services.Progress.IsCompleted("bubble") && _services.ResumeCurriculum != null)
+                return _services.ResumeCurriculum(_services.Progress);
             return _services.FindNextCurriculumLesson?.Invoke(_services.Progress, request.LessonId);
         }
 
@@ -266,16 +270,16 @@ namespace AlgoVenture.Features.Learning
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
-            CollectionOperation? collection = request?.LessonId switch
+            if (CollectionMixedExercise.Supports(request?.LessonId))
             {
-                "stack-push" => CollectionOperation.Push,
-                "stack-pop" => CollectionOperation.Pop,
-                "stack-peek" => CollectionOperation.Peek,
-                "queue-enqueue" => CollectionOperation.Enqueue,
-                "queue-dequeue" => CollectionOperation.Dequeue,
-                "queue-peek" => CollectionOperation.PeekFront,
-                _ => null
-            };
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(content, request.LessonId);
+                BubbleLessonView.Stretch(screen);
+                screen.gameObject.AddComponent<CollectionMixedLesson>().Open(services, request,
+                    bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                return;
+            }
+            CollectionOperation? collection = CollectionExercise.OperationFor(request?.LessonId);
             if (collection.HasValue)
             {
                 if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);

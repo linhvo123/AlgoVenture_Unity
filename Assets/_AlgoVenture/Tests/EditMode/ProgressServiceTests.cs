@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using AlgoVenture.Core;
@@ -17,6 +18,26 @@ namespace AlgoVenture.Tests
                 if (FailSave) throw new IOException("disk unavailable");
                 Data = snapshot.Copy();
             }
+        }
+
+        [Test]
+        public void GuestBubbleTrialCarriesExistingLevelsAndRetiresOnlyAfterAMatchingTransfer()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.SetGuestName("Player");
+            progress.CompleteBubbleLevel(0);
+            progress.CompleteBubbleLevel(1);
+            var trial = progress.GuestBubbleTrialForRegistration();
+            Assert.That(trial.CompletedLevels, Is.EqualTo(3));
+            var reopened = new ProgressService(store);
+            Assert.That(reopened.GuestBubbleTrialForRegistration().Id, Is.EqualTo(trial.Id));
+            reopened.RetireGuestBubbleTrial(Guid.NewGuid());
+            Assert.That(reopened.NextBubbleLevel, Is.EqualTo(2));
+            reopened.RetireGuestBubbleTrial(trial.Id);
+            Assert.That(new ProgressService(store).NextBubbleLevel, Is.Zero);
+            Assert.That(reopened.GuestName, Is.EqualTo("Player"));
+            Assert.That(reopened.StartGuestBubbleTrial(), Is.Not.EqualTo(trial.Id));
         }
 
         [Test]
@@ -87,12 +108,13 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void LessonConfigurationKeepsTheExactTimerIndependentOfDifficulty()
+        public void LessonConfigurationUsesDifficultyOverridesWithTheLessonLimitAsFallback()
         {
             var progress = new ProgressService(new Store());
             progress.ApplyLessonRules(new[] { new SearchLessonRule {
                 Id = "queue-peek", Name = "Queue Lab", Difficulty = "Medium", Published = true, TimeLimit = 137,
-                StarThresholds = new[] { 110, 220, 330 }, HintsAllowed = false
+                StarThresholds = new[] { 110, 220, 330 }, HintsAllowed = false,
+                TimeLimitsByDifficulty = new Dictionary<string, int> { ["medium"] = 211, ["hard"] = 87 }
             } });
             Assert.That(progress.LessonName("queue-peek", "Queue"), Is.EqualTo("Queue Lab"));
             Assert.That(progress.LessonDifficulty("queue-peek", 0), Is.EqualTo(1));
@@ -100,6 +122,9 @@ namespace AlgoVenture.Tests
             Assert.That(progress.LessonStartingDifficulty("queue-peek", 1), Is.EqualTo(1));
             Assert.That(progress.LessonStartingDifficulty("queue-peek", 2), Is.EqualTo(2));
             Assert.That(progress.LessonTimeLimit("queue-peek", 300), Is.EqualTo(137));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 0), Is.EqualTo(137));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(211));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 2), Is.EqualTo(87));
             Assert.That(progress.LessonStarThresholds("queue-peek"), Is.EqualTo(new[] { 110, 220, 330 }));
             Assert.That(progress.LessonHintsAllowed("queue-peek"), Is.False);
         }

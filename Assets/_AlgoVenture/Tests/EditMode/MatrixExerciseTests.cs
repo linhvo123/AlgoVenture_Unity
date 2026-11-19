@@ -99,53 +99,39 @@ namespace AlgoVenture.Tests
         [Test]
         public void DfsBacktracksOnlyAtDeadEndsAndRetainsVisitedCells()
         {
-            var round = new MatrixExercise(10, MatrixAlgorithm.DepthFirst);
-            for (int stage = 0; stage < 3; stage++)
-            {
-                var visited = new HashSet<int>();
-                bool sawBacktrack = false;
-                while (!round.PhaseComplete)
-                {
-                    int cell = round.ExpectedCell;
-                    Assert.That(cell, Is.EqualTo(round.Frontier[round.Frontier.Count - 1]));
-                    if (round.NextReturnsToAncestor)
-                    {
-                        sawBacktrack = true;
-                        Assert.That(round.Neighbors(round.DepthCurrent).All(round.IsDone), Is.True);
-                        Assert.That(round.CurrentDepthPath, Does.Contain(round.ParentOf(cell)));
-                    }
-                    Assert.That(visited.Add(cell), Is.True);
-                    Assert.That(round.Select(cell), Is.True);
-                    Assert.That(round.Frontier.All(waiting => !round.IsDone(waiting)), Is.True);
-                    Assert.That(round.Frontier.Distinct().Count(), Is.EqualTo(round.Frontier.Count));
-                }
-                AssertValidPath(round);
-                Assert.That(round.VisitedCells(), Is.EquivalentTo(visited));
-                if (stage == 0) Assert.That(sawBacktrack, Is.True, "The first maze must demonstrate returning to an older branch.");
-                if (stage < 2) round.Advance();
-            }
+            var round = new MatrixExercise(42, MatrixAlgorithm.DepthFirst, demo: true);
+            foreach (int cell in new[] { 0, 1, 2 }) Assert.That(round.Select(cell), Is.True);
+            Assert.That(round.Backtrack(), Is.False, "There are still unvisited neighbors.");
+            Assert.That(round.Select(3), Is.True);
+            Assert.That(round.Frontier, Is.EqualTo(new[] { 0, 1, 2, 3 }));
+            Assert.That(round.RequiresBacktrack, Is.True);
+            Assert.That(round.Select(4), Is.False, "The learner has not yet returned to C.");
+            Assert.That(round.Backtrack(), Is.True);
+            Assert.That(round.Frontier, Is.EqualTo(new[] { 0, 1, 2 }));
+            Assert.That(round.DepthCurrent, Is.EqualTo(2));
+            Assert.That(round.IsDone(3), Is.True);
+            Assert.That(round.Select(3), Is.False, "Backtracking keeps the visited mark.");
+            foreach (int cell in new[] { 4, 8 }) Assert.That(round.Select(cell), Is.True);
+            Assert.That(round.Finished, Is.True);
+            Assert.That(round.Path, Is.EqualTo(new[] { 0, 1, 2, 4, 8 }));
+            Assert.That(round.IsDone(6), Is.False, "Reaching the goal ends the search.");
         }
 
         [TestCase(1)]
-        [TestCase(4)]
+        [TestCase(5)]
         public void DfsAcceptsEitherUnvisitedNeighborOfStart(int next)
         {
-            var round = new MatrixExercise(10, MatrixAlgorithm.DepthFirst);
+            var round = new MatrixExercise(42, MatrixAlgorithm.DepthFirst, demo: true);
             Assert.That(round.Select(round.Start), Is.True);
-            var before = round.Frontier;
-            int otherBranch = next == 1 ? 4 : 1;
-            int child = next == 1 ? 2 : 8;
             Assert.That(round.Select(next), Is.True);
-            Assert.That(before, Is.EqualTo(new[] { 4, 1 }));
-            Assert.That(round.Frontier, Is.EqualTo(new[] { otherBranch, child }));
+            Assert.That(round.Frontier, Is.EqualTo(new[] { round.Start, next }));
             Assert.That(round.VisitedCells(), Is.EqualTo(new[] { round.Start, next }));
             Assert.That(round.ParentOf(next), Is.EqualTo(round.Start));
             Assert.That(round.RequiredActions, Is.Null);
             Assert.That(round.Mistakes, Is.Zero);
 
-            Assert.That(round.Select(otherBranch), Is.False);
+            Assert.That(round.Select(next == 1 ? 5 : 1), Is.False);
             Assert.That(round.Select(round.Start), Is.False);
-            Assert.That(round.Frontier, Is.EqualTo(new[] { otherBranch, child }));
             while (!round.PhaseComplete) round.StepCorrect();
             AssertValidPath(round);
             Assert.That(round.Path[1], Is.EqualTo(next));
@@ -153,19 +139,34 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void DfsPromotesAnAlreadyWaitingNeighborWithoutDuplicatingIt()
+        public void RandomizedStagesChangeLinksAndRemainSolvable()
         {
-            var round = new MatrixExercise(10, MatrixAlgorithm.DepthFirst);
-            foreach (int cell in new[] { 0, 1, 2, 6, 10, 9, 8 })
-                Assert.That(round.Select(cell), Is.True);
-
-            Assert.That(round.Frontier, Is.EqualTo(new[] { 3, 11, 4 }));
-            Assert.That(round.ParentOf(4), Is.EqualTo(8));
-            Assert.That(round.Select(4), Is.True);
-            Assert.That(round.NextReturnsToAncestor, Is.True);
-            Assert.That(round.Select(11), Is.True);
-            AssertValidPath(round);
-            Assert.That(round.Path, Is.EqualTo(new[] { 0, 1, 2, 6, 10, 11 }));
+            var layouts = new HashSet<string>();
+            var topologies = new HashSet<string>();
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var round = new MatrixExercise(seed, MatrixAlgorithm.DepthFirst);
+                layouts.Add(string.Join(",", round.Graph.Slots));
+                topologies.Add(string.Join(",", round.Graph.Links.Select(edge => $"{edge[0]}-{edge[1]}").OrderBy(edge => edge)));
+                for (int stage = 0; stage < 3; stage++)
+                {
+                    Assert.That(round.Neighbors(round.Start).Contains(round.Goal), Is.False);
+                    Assert.That(round.Rows, Is.EqualTo(round.Columns));
+                    foreach (var edge in round.Graph.Links)
+                    {
+                        int from = round.Graph.Slots[edge[0]], to = round.Graph.Slots[edge[1]];
+                        Assert.That(Math.Abs(from / round.Columns - to / round.Columns) +
+                            Math.Abs(from % round.Columns - to % round.Columns), Is.EqualTo(1));
+                    }
+                    Assert.That(Enumerable.Range(1, round.Goal - 1).Any(cell => round.Neighbors(cell).Count() == 1));
+                    for (int step = 0; step < 2 * round.CellCount && !round.PhaseComplete; step++) round.StepCorrect();
+                    Assert.That(round.PhaseComplete, Is.True);
+                    AssertValidPath(round);
+                    if (stage < 2) Assert.That(round.Advance(), Is.True);
+                }
+            }
+            Assert.That(layouts.Count, Is.GreaterThan(1));
+            Assert.That(topologies.Count, Is.GreaterThan(1));
         }
 
         [Test]
@@ -203,12 +204,11 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void WalkDemoUsesTheSameMazeToShowBacktrackingAndDifferentPathLengths()
+        public void WalkDemoUsesTheSameGraphToShowBacktrackingAndDifferentPathLengths()
         {
             var bfs = new MatrixExercise(42, MatrixAlgorithm.BreadthFirst, demo: true);
             var dfs = new MatrixExercise(42, MatrixAlgorithm.DepthFirst, demo: true);
-            Assert.That(Enumerable.Range(0, bfs.CellCount).Select(bfs.IsWall),
-                Is.EqualTo(Enumerable.Range(0, dfs.CellCount).Select(dfs.IsWall)));
+            Assert.That(bfs.Graph.Links, Is.EqualTo(dfs.Graph.Links));
             bool backtracked = false;
             while (!dfs.Finished)
             {

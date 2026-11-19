@@ -70,7 +70,8 @@ namespace AlgoVenture.Tests
                     bool linked = id.StartsWith("linked-");
                     bool tree = TreeLessonRound.TryGetLesson(id, out _);
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
-                    if (!linked && !tree && !matrix) Invoke(lesson, "StartChallenge", 2);
+                    if (!linked && !tree && !matrix && !CollectionExercise.OperationFor(id).HasValue)
+                        Invoke(lesson, "StartChallenge", 2);
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
                     if (offlineInsertion)
@@ -440,10 +441,13 @@ namespace AlgoVenture.Tests
                 while (!model.PhaseComplete)
                 {
                     int before = model.CompletedActions;
-                    int cell = model.ExpectedCell;
-                    if (model.Phase == MatrixPhase.Place)
-                        Invoke(lesson, "SelectCard", model.ExpectedCard);
-                    Invoke(lesson, "SelectCell", cell);
+                    if (model.RequiresBacktrack) Invoke(lesson, "Backtrack");
+                    else
+                    {
+                        if (model.Phase == MatrixPhase.Place)
+                            Invoke(lesson, "SelectCard", model.ExpectedCard);
+                        Invoke(lesson, "SelectCell", model.ExpectedCell);
+                    }
                     Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
                     Invoke(lesson, "Tick", 4f);
                 }

@@ -14,6 +14,43 @@ namespace AlgoVenture.Tests
     public sealed class GameplayAttemptTests
     {
         [Test]
+        public void GuestBubbleCheckpointStaysOnDiskAndOnlyTheClaimedTrialIsPendingForUpload()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "av-guest-bubble-" + Guid.NewGuid().ToString("N"));
+            string accountDirectory = Path.Combine(root, "account");
+            var trialId = Guid.NewGuid();
+            var attempt = BubbleAttempt.Start(null, 0, new[] { 4, 1, 2, 3, 5 });
+            attempt.Log.GuestTrialId = trialId;
+            var model = BubbleSort.Challenge(attempt.Log.Input);
+            attempt.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", 450);
+            new GameAccountService("http://127.0.0.1:1", root).SaveGuestBubbleAttempt(attempt);
+            string trialDirectory = Path.Combine(root, "guest-bubble", trialId.ToString("D"));
+            string file = Directory.GetFiles(trialDirectory).Single();
+            try
+            {
+                var saved = JsonConvert.DeserializeObject<BubbleAttempt>(File.ReadAllText(file));
+                Assert.That(saved.Log.GuestTrialId, Is.EqualTo(trialId));
+                Assert.That(saved.Log.Events.Single().ElapsedMs, Is.EqualTo(450));
+                var otherLogin = new GameAccountService("http://127.0.0.1:1", root);
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var pending = typeof(GameAccountService).GetMethod("SessionPendingFiles", flags);
+                Assert.That(pending.Invoke(otherLogin, new object[] { accountDirectory }), Is.Empty);
+                var registration = typeof(GameAccountService).GetProperty("RegisteredGuestTrialId");
+                registration.SetValue(otherLogin, (Guid?)Guid.NewGuid());
+                Assert.That(pending.Invoke(otherLogin, new object[] { accountDirectory }), Is.Empty);
+                registration.SetValue(otherLogin, (Guid?)trialId);
+                Assert.That(pending.Invoke(otherLogin, new object[] { accountDirectory }), Is.EqualTo(new[] { file }));
+            }
+            finally
+            {
+                File.Delete(file);
+                Directory.Delete(trialDirectory);
+                Directory.Delete(Path.GetDirectoryName(trialDirectory));
+                Directory.Delete(root);
+            }
+        }
+
+        [Test]
         public void WrongInputsUndoPauseAndTerminationPersistInOriginalOrder()
         {
             var snapshots = new List<string>();

@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Button = UnityEngine.UI.Button;
+using Image = UnityEngine.UI.Image;
+using ScrollRect = UnityEngine.UI.ScrollRect;
 using static AlgoVenture.Features.WorldMap.MapBranchView;
 using static AlgoVenture.UI.ProfileUi;
 
@@ -15,23 +17,25 @@ namespace AlgoVenture.Features.WorldMap
     {
         private sealed class ChallengeRun
         {
-            internal readonly SandboxInput Input;
-            internal readonly IReadOnlyList<SandboxFrame> Frames;
-            internal readonly Attempt[] Attempts = { new(), new() };
+            internal readonly SandboxChallengeDeck Deck;
+            internal readonly IReadOnlyList<SandboxChallengeQuestion> Questions;
+            internal readonly Attempt[] Attempts;
             internal int Index;
 
-            internal ChallengeRun(string algorithm, SandboxInput input)
+            internal ChallengeRun(SandboxChallengeDeck deck)
             {
-                Input = input;
-                Frames = SandboxModel.Create(algorithm, input);
+                Deck = deck;
+                Questions = deck.NextRound();
+                Attempts = new Attempt[Questions.Count];
+                for (int i = 0; i < Attempts.Length; i++) Attempts[i] = new Attempt();
             }
         }
 
         private sealed class Attempt
         {
-            internal string Answer = "";
+            internal string Answer;
             internal bool Submitted, Correct;
-            internal bool Ready => !Submitted && !string.IsNullOrWhiteSpace(Answer);
+            internal bool Ready => !Submitted && Answer != null;
         }
 
         private static readonly Color32 CorrectInk = new(17, 99, 59, 255);
@@ -41,17 +45,20 @@ namespace AlgoVenture.Features.WorldMap
         private ScrollRect _challengeScroll;
         private Button _challengeSubmit;
         private Sprite _challengeSelected, _challengeUnselected;
-        private readonly List<(Button Button, string Choice)> _complexityButtons = new();
+        private readonly List<(Button Button, string Choice)> _answerButtons = new();
 
-        private ChallengeRun GetChallengeRun(string algorithm, SandboxInput input)
+        private ChallengeRun GetChallengeRun(string algorithm)
         {
-            if (_challengeRuns.TryGetValue(algorithm, out var run) && SandboxChallenge.SameInput(run.Input, input)) return run;
-            return _challengeRuns[algorithm] = new ChallengeRun(algorithm, input);
+            if (_challengeRuns.TryGetValue(algorithm, out var run)) return run;
+            return _challengeRuns[algorithm] = new ChallengeRun(new SandboxChallengeDeck(algorithm));
         }
+
+        private static string Topic(SandboxChallengeQuestion question) =>
+            question.Input == null ? "Độ phức tạp" : "Dự đoán kết quả và bước chạy";
 
         private void BuildChallenge(bool showFeedback = false)
         {
-            var run = GetChallengeRun(_algorithm, _inputs[SandboxModel.Info(_algorithm).InputKey]);
+            var run = GetChallengeRun(_algorithm);
             int total = run.Attempts.Length;
             bool finished = run.Index == total;
             var attempt = finished ? null : run.Attempts[run.Index];
@@ -60,7 +67,7 @@ namespace AlgoVenture.Features.WorldMap
             _shownAttempt = attempt;
 
             Clear(_challenge);
-            _complexityButtons.Clear();
+            _answerButtons.Clear();
             _challengeSubmit = null;
             if (!_challengeSelected) _challengeSelected = Resources.Load<Sprite>("Bubble/button");
             if (!_challengeUnselected) _challengeUnselected = Resources.Load<Sprite>("Sandbox/button-secondary");
@@ -75,7 +82,11 @@ namespace AlgoVenture.Features.WorldMap
             {
                 var title = Text(_challenge, _heading, name, width < 410 ? 18 : 24, TextAlignmentOptions.Left);
                 title.textWrappingMode = TextWrappingModes.Normal;
-                Box(title.rectTransform, left + 2, 0, width - 4, header - 5);
+                const float progressWidth = 120;
+                Box(title.rectTransform, left + 2, 0, width - progressWidth - 12, header - 5);
+                var progress = Text(_challenge, _heading, $"Câu {run.Index + 1}/{total}", 16, TextAlignmentOptions.Right);
+                progress.color = Plum;
+                Box(progress.rectTransform, left + width - progressWidth - 2, 0, progressWidth, header - 5);
             }
 
             var viewport = Rect(_challenge, "Challenge viewport");
@@ -108,18 +119,7 @@ namespace AlgoVenture.Features.WorldMap
             float y = BuildChallengeQuestion(content, width, run, attempt);
             Box(content, 0, 0, width, Mathf.Max(viewport.rect.height, y + 8));
             FooterButton(0, "Câu trước", () => MoveChallenge(run, run.Index - 1), false, run.Index > 0);
-            FooterButton(1, attempt.Submitted && !attempt.Correct ? "Thử lại" : "Kiểm tra", () =>
-            {
-                if (attempt.Submitted)
-                {
-                    if (!attempt.Correct)
-                    {
-                        run.Attempts[run.Index] = new Attempt();
-                        BuildChallenge();
-                    }
-                }
-                else SubmitChallenge(run, attempt);
-            }, !attempt.Submitted, attempt.Ready || attempt.Submitted && !attempt.Correct);
+            FooterButton(1, "Kiểm tra", () => SubmitChallenge(run.Questions[run.Index], attempt), !attempt.Submitted, attempt.Ready);
             string next = run.Index + 1 == total ? "Kết quả" : attempt.Submitted ? "Câu tiếp" : "Bỏ qua";
             FooterButton(2, next, () => MoveChallenge(run, run.Index + 1), attempt.Submitted);
 
@@ -142,18 +142,23 @@ namespace AlgoVenture.Features.WorldMap
             AddChallengeText(card.rectTransform, "Kết quả thử thách", _heading, width < 360 ? 23 : 28, inset, inner, ref y);
             var subtitle = AddChallengeText(card.rectTransform, algorithm, _body, 16, inset, inner, ref y);
             subtitle.color = Plum;
+            int correct = 0;
+            foreach (var attempt in run.Attempts)
+                if (attempt.Correct) correct++;
+            AddChallengeText(card.rectTransform, $"Đúng {correct}/{run.Attempts.Length} câu", _heading, 18, inset, inner, ref y);
             y += 6;
 
-            string[] labels = { "Dự đoán đầu ra", "Độ phức tạp thời gian" };
-            for (int i = 0; i < labels.Length; i++)
+            for (int i = 0; i < run.Questions.Count; i++)
             {
                 var attempt = run.Attempts[i];
                 var row = SandboxShape.Surface(card.transform, "Challenge result row", new Color32(237, 231, 249, 255), radius: 12);
                 Box(row.rectTransform, inset, y, inner, rowHeight);
-                var label = Text(row.transform, _heading, labels[i], 16, TextAlignmentOptions.Left);
+                var number = Text(row.transform, _heading, $"{i + 1}.", 15);
+                Box(number.rectTransform, 6, 2, 28, rowHeight - 4);
+                var label = Text(row.transform, _heading, Topic(run.Questions[i]), 15, TextAlignmentOptions.Left);
                 label.textWrappingMode = TextWrappingModes.Normal;
                 float badgeWidth = width < 360 ? 94 : 116;
-                Box(label.rectTransform, 12, 2, inner - badgeWidth - 30, rowHeight - 4);
+                Box(label.rectTransform, 38, 2, inner - badgeWidth - 54, rowHeight - 4);
 
                 string status = !attempt.Submitted ? "Chưa làm" : attempt.Correct ? "Đúng" : "Sai";
                 Color32 fill = !attempt.Submitted ? new(230, 222, 241, 255) :
@@ -171,12 +176,14 @@ namespace AlgoVenture.Features.WorldMap
             float top = Mathf.Max(4, (available - cardHeight) / 2);
             Box(card.rectTransform, 2, top, width - 4, cardHeight);
             Box(content, 0, 0, width, Mathf.Max(available, top + cardHeight + 6));
+            Canvas.ForceUpdateCanvases();
+            _challengeScroll.verticalNormalizedPosition = 1;
 
             float buttonY = Mathf.Min(available + 4, top + cardHeight + 14);
             float buttonWidth = (width - gap - 4) / 2;
-            var restart = ChallengeButton(_challenge, "Làm lại", "Làm lại", () =>
+            var restart = ChallengeButton(_challenge, "Bộ câu mới", "Bộ câu mới", () =>
             {
-                _challengeRuns.Remove(_algorithm);
+                _challengeRuns[_algorithm] = new ChallengeRun(run.Deck);
                 BuildChallenge();
             }, false);
             Box((RectTransform)restart.transform, left + 2, buttonY, buttonWidth, TouchTarget);
@@ -190,48 +197,49 @@ namespace AlgoVenture.Features.WorldMap
             const float inset = 12;
             float bodyWidth = width - 2 * inset;
             var info = SandboxModel.Info(_algorithm);
-            bool predict = run.Index == 0;
-            string prompt = predict ? info.Id == "binary"
-                ? "Dự đoán chỉ số đầu tiên (từ 0) trên mảng đã sắp tăng. Nhập -1 nếu không tìm thấy."
-                : SandboxModel.Question(info.Id)
-                : string.Format(GameLanguage.Text(SandboxChallenge.ComplexityPrompt(info)), GameLanguage.Text(info.Name));
+            var question = run.Questions[run.Index];
             var panel = SandboxShape.Outline(content, "Question card", new Color32(247, 244, 255, 255),
                 new Color32(159, 140, 196, 255), 2, radius: 16).rectTransform;
             float promptY = inset;
-            AddChallengeText(panel, prompt, _heading, width < 420 ? 18 : 21, inset, bodyWidth, ref promptY);
-            if (predict) BuildChallengeInput(panel, run, info, inset, bodyWidth, ref promptY);
+            var topic = AddChallengeText(panel, Topic(question), _heading, 15, inset, bodyWidth, ref promptY);
+            topic.color = Plum;
+            AddChallengeText(panel, question.Prompt, _heading, width < 420 ? 18 : 21, inset, bodyWidth, ref promptY);
+            if (question.Input != null) BuildChallengeInput(panel, question.Input, info, inset, bodyWidth, ref promptY);
             Box(panel, 0, 0, width, promptY + 4);
             float y = promptY + 16;
 
-            if (predict)
+            const float gap = 8;
+            int columns = width < 600 ? 1 : 2;
+            float buttonWidth = (width - (columns - 1) * gap) / columns;
+            float rowHeight = 0;
+            for (int i = 0; i < question.Choices.Count; i++)
             {
-                AddChallengeText(content, "Đáp án của bạn", _heading, 16, 4, width - 8, ref y);
-                var field = Input(content, "Đáp án", attempt.Answer, true);
-                field.interactable = !attempt.Submitted;
-                field.onValueChanged.AddListener(value => { attempt.Answer = value; UpdateChallengeAnswer(attempt); });
-                Box((RectTransform)field.transform, 0, y, Mathf.Min(width, 580), 66);
-                y += 76;
-                AddChallengeText(content, "Dùng dấu phẩy để tách các phần tử.", _body, 14, 4, width - 8, ref y);
-            }
-            else
-            {
-                string[] choices = SandboxChallenge.ComplexityChoices(info);
-                int cols = width < 340 ? 1 : 2;
-                const float gap = 8, row = 56;
-                float buttonWidth = (width - (cols - 1) * gap) / cols;
-                for (int i = 0; i < choices.Length; i++)
+                string choice = question.Choices[i];
+                string caption = $"{(char)('A' + i)}.  {GameLanguage.Text(choice)}";
+                var button = ChallengeButton(content, $"Option {i + 1}", caption, () =>
                 {
-                    string choice = choices[i];
-                    var button = ChallengeButton(content, choice, choice, () =>
-                    {
-                        if (!attempt.Submitted) attempt.Answer = choice;
-                        UpdateChallengeAnswer(attempt);
-                    }, choice == attempt.Answer);
-                    Box((RectTransform)button.transform, i % cols * (buttonWidth + gap),
-                        y + i / cols * row, buttonWidth, TouchTarget);
-                    _complexityButtons.Add((button, choice));
-                }
-                y += Mathf.CeilToInt((float)choices.Length / cols) * row;
+                    if (attempt.Submitted) return;
+                    attempt.Answer = choice;
+                    UpdateChallengeAnswer(attempt);
+                }, choice == attempt.Answer, localize: false);
+
+                var label = Label(button);
+                label.enableAutoSizing = false;
+                label.fontSize = width < 420 ? 15 : 17;
+                label.richText = false;
+                label.alignment = TextAlignmentOptions.Left;
+                Fill(label.rectTransform, 12);
+                float buttonHeight = Mathf.Max(TouchTarget, Mathf.Ceil(label.GetPreferredValues(caption,
+                    buttonWidth - 24, float.PositiveInfinity).y) + 24);
+                rowHeight = Mathf.Max(rowHeight, buttonHeight);
+                _answerButtons.Add((button, choice));
+                int column = i % columns;
+                if (column + 1 < columns && i + 1 < question.Choices.Count) continue;
+                for (int j = 0; j <= column; j++)
+                    Box((RectTransform)_answerButtons[i - column + j].Button.transform,
+                        j * (buttonWidth + gap), y, buttonWidth, rowHeight);
+                y += rowHeight + gap;
+                rowHeight = 0;
             }
 
             if (attempt.Submitted)
@@ -244,15 +252,14 @@ namespace AlgoVenture.Features.WorldMap
                     _heading, 19, inset, bodyWidth, ref feedbackY);
                 verdict.color = tint;
                 AddChallengeText(feedback, "Đáp án đúng", _heading, 16, inset, bodyWidth, ref feedbackY);
-                string answer = predict ? string.Join(", ", run.Frames.Last().Output.Select(GameLanguage.Text)) : info.Complexity;
-                AddChallengeText(feedback, answer, _body, 16, inset, bodyWidth, ref feedbackY, false);
+                AddChallengeText(feedback, question.Answer, _body, 16, inset, bodyWidth, ref feedbackY);
                 Box(feedback, 0, y, width, feedbackY + 4);
                 y += feedbackY + 4;
             }
             return y;
         }
 
-        private void BuildChallengeInput(RectTransform panel, ChallengeRun run, SandboxAlgorithm info, float x, float width, ref float y)
+        private void BuildChallengeInput(RectTransform panel, SandboxInput input, SandboxAlgorithm info, float x, float width, ref float y)
         {
             string labelText = info.InputKey switch
             {
@@ -261,10 +268,9 @@ namespace AlgoVenture.Features.WorldMap
                 _ => "Dữ liệu đầu vào"
             };
             AddChallengeText(panel, labelText, _heading, 16, x, width, ref y);
-            string data = info.Id == "binary" ? string.Join(", ", run.Frames[0].Values) : run.Input.Data;
-            if (!string.IsNullOrEmpty(data))
-                AddChallengeText(panel, data, _body, 16, x, width, ref y, false);
-            foreach (var option in run.Input.Options)
+            if (!string.IsNullOrEmpty(input.Data))
+                AddChallengeText(panel, input.Data, _body, 16, x, width, ref y, false);
+            foreach (var option in input.Options)
             {
                 if (string.IsNullOrWhiteSpace(option.Value)) continue;
                 string label = option.Key switch
@@ -279,21 +285,31 @@ namespace AlgoVenture.Features.WorldMap
                 };
                 AddChallengeText(panel, GameLanguage.Text(label) + "  " + option.Value, _body, 16, x, width, ref y, false);
             }
-            if ((info.Id is "stack" or "queue") && !data.Any(char.IsLetter))
-                AddChallengeText(panel, "Thêm lần lượt các giá trị rồi lấy ra cho đến khi rỗng.", _body, 15, x, width, ref y);
-            if (info.InputKey == "matrix-grid")
-                AddChallengeText(panel, "Dùng . cho ô trống và # cho ô chắn.", _body, 15, x, width, ref y);
+            string rule = info.Id switch
+            {
+                "bubble" => "Quét từ trái sang phải. Thu hẹp đoạn chưa sắp sau mỗi lượt và dừng nếu không có hoán đổi.",
+                "merge" => "Chia đoạn làm hai, nửa trái lấy phần nguyên của một nửa độ dài. Xử lý nửa trái trước, rồi ghép bằng bộ đệm.",
+                "quick" => "Chọn phần tử cuối đoạn làm chốt. Đưa các giá trị nhỏ hơn hoặc bằng chốt sang trái và xử lý nhánh trái trước.",
+                "bst-delete" => "Nếu nút bị xóa có hai con, thay bằng giá trị nhỏ nhất trong cây con bên phải.",
+                "stack-pop" or "queue-dequeue" => "Bắt đầu với dãy đã cho, rồi lấy ra lần lượt đến khi rỗng.",
+                "stack-push" or "queue-enqueue" => "Bắt đầu rỗng và thêm lần lượt các phần tử đã cho.",
+                "bfs" or "dfs" => "Xét các đỉnh kề theo thứ tự chữ cái.",
+                "dijkstra" => "Xét các đỉnh kề theo thứ tự chữ cái. Khi khoảng cách bằng nhau, chốt đỉnh đứng trước theo chữ cái.",
+                "matrix-bfs" or "matrix-dfs" => "Đánh tên ô A, B, C… theo từng hàng từ trái sang phải. A là điểm bắt đầu, ô cuối là đích. Dấu . là ô đi được, # là ô chắn. Xét ô kề theo thứ tự trên, phải, dưới, trái.",
+                _ => null
+            };
+            if (rule != null) AddChallengeText(panel, rule, _body, 15, x, width, ref y);
         }
 
         private void UpdateChallengeAnswer(Attempt attempt)
         {
-            foreach (var (button, choice) in _complexityButtons)
+            foreach (var (button, choice) in _answerButtons)
             {
                 bool selected = choice == attempt.Answer;
                 button.GetComponent<Image>().sprite = selected ? _challengeSelected : _challengeUnselected;
                 button.interactable = !attempt.Submitted;
             }
-            if (_challengeSubmit) _challengeSubmit.interactable = attempt.Ready || attempt.Submitted && !attempt.Correct;
+            if (_challengeSubmit) _challengeSubmit.interactable = attempt.Ready;
         }
 
         private Button ChallengeButton(Transform parent, string name, string label, Action action, bool primary, bool localize = true)
@@ -322,12 +338,11 @@ namespace AlgoVenture.Features.WorldMap
             BuildChallenge();
         }
 
-        private void SubmitChallenge(ChallengeRun run, Attempt attempt)
+        private void SubmitChallenge(SandboxChallengeQuestion question, Attempt attempt)
         {
             if (!attempt.Ready) return;
             attempt.Submitted = true;
-            attempt.Correct = run.Index == 0 ? SandboxModel.Grade(attempt.Answer, run.Frames.Last().Output)
-                : attempt.Answer == SandboxModel.Info(_algorithm).Complexity;
+            attempt.Correct = attempt.Answer == question.Answer;
             Cue(attempt.Correct ? "correct" : "retry");
             BuildChallenge(showFeedback: true);
         }

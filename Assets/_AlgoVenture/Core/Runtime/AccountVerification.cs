@@ -8,7 +8,8 @@ namespace AlgoVenture.Core
     {
         Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation);
         Task<EmailChallenge> ResendRegistrationAsync(Guid id, CancellationToken cancellation);
-        Task VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation, string username = null);
+        Task<Guid?> VerifyRegistrationAsync(Guid id, string otp, string fullName, string password, CancellationToken cancellation,
+            string username = null, GuestBubbleTrial guestTrial = null);
         Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation);
         Task<PasswordResetGrant> VerifyResetCodeAsync(string email, string otp, CancellationToken cancellation);
         Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation);
@@ -53,6 +54,7 @@ namespace AlgoVenture.Core
         public string DateOfBirth { get; set; }
         public string Phone { get; set; }
         public string Address { get; set; }
+        public GuestBubbleTrial GuestTrial { get; set; }
     }
 
     public sealed class EmailChallenge

@@ -166,6 +166,14 @@ MonoBehaviour:
       branch: Operations
       prerequisites: []
       hasPlayableContent: 1
+    - id: stack-mixed
+      title: "Stack \xB7 T\u1ED5ng h\u1EE3p"
+      branch: Operations
+      prerequisites:
+      - stack-push
+      - stack-pop
+      - stack-peek
+      hasPlayableContent: 1
   - id: queue
     title: Queue
     lessons:
@@ -183,6 +191,14 @@ MonoBehaviour:
       title: Peek
       branch: Operations
       prerequisites: []
+      hasPlayableContent: 1
+    - id: queue-mixed
+      title: "Queue \xB7 T\u1ED5ng h\u1EE3p"
+      branch: Operations
+      prerequisites:
+      - queue-enqueue
+      - queue-dequeue
+      - queue-peek
       hasPlayableContent: 1
   - id: tree
     title: Tree

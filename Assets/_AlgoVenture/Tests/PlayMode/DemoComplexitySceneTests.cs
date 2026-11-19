@@ -32,7 +32,8 @@ namespace AlgoVenture.Tests
             var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
                 "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
             var lessons = catalog.topics.SelectMany(topic => topic.lessons)
-                .Where(lesson => lesson.hasPlayableContent)
+                // Mixed collection demos use action buttons instead of playback controls.
+                .Where(lesson => lesson.hasPlayableContent && !CollectionMixedExercise.Supports(lesson.id))
                 .OrderBy(lesson => lesson.id == "linked-list" ? 0 : 1).ToArray();
             Assert.That(lessons[0].id, Is.EqualTo("linked-list"));
             var progress = new ProgressService(new MemoryProgress());
@@ -124,7 +125,7 @@ namespace AlgoVenture.Tests
                 var progress = new ProgressService(new MemoryProgress());
                 progress.SetSoundEnabled(false);
                 var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
-                var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+                var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
                 services.SelectLesson(lesson.id, lesson.title, LearningMode.Demo);
                 yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
@@ -160,6 +161,7 @@ namespace AlgoVenture.Tests
             "linked-traversal" or "linked-search" => "LinkedTraversalLesson",
             "linked-insertion" or "linked-deletion" or "linked-reversal" => "LinkedInsertionLesson",
             "graph-basics" or "bfs" or "dfs" or "dijkstra" => "GraphLesson",
+            "stack-mixed" or "queue-mixed" => "CollectionMixedLesson",
             _ when id.StartsWith("matrix", StringComparison.Ordinal) => "MatrixLesson",
             _ when id.StartsWith("stack-", StringComparison.Ordinal) || id.StartsWith("queue-", StringComparison.Ordinal) => "CollectionLesson",
             _ => "TreeLesson"
@@ -214,6 +216,15 @@ namespace AlgoVenture.Tests
                     Set("_wave", Property("WaveDuration"));
                     Call("RenderDemo");
                     break;
+                case "CollectionMixedLesson":
+                    var board = (CollectionMixedExercise)Get("_board");
+                    Set("_focused", true);
+                    for (int step = 0; step < board.TotalSteps - 1; step++)
+                    {
+                        Call("Act", board.Expected);
+                        Assert.That(board.Steps, Is.EqualTo(step + 1));
+                    }
+                    return () => Call("Act", board.Expected);
                 case "TreeLesson":
                     int moves = Count("_demoSteps");
                     Call("RestoreDemo", moves);
