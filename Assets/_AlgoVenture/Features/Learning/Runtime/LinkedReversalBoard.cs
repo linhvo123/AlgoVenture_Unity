@@ -97,7 +97,8 @@ namespace AlgoVenture.Features.Learning
             {
                 int key = i == 0 ? LeftNull : RightNull;
                 string side = i == 0 ? "NULL bên trái" : "NULL bên phải";
-                var button = _reversalNull[i] = Hit(_ports, side, () => TapReversalDrop(key, false));
+                var button = _reversalNull[i] = Hit(_ports, side, () => TapReversalDrop(key, false),
+                    data => BeginReversalArrowDrag(data, key));
                 _reversalNullArt[i] = Picture(button.transform, "Thẻ NULL", _nullSkins[0]);
                 Stretch(_reversalNullArt[i].rectTransform);
                 _reversalNullText[i] = Text(button.transform, "NULL", "NULL", 23, true);
@@ -120,7 +121,8 @@ namespace AlgoVenture.Features.Learning
                 card.Group = card.Root.gameObject.AddComponent<CanvasGroup>();
                 var body = Hit(card.Root, $"Nút {value}", () => TapReversalDrop(value, false));
                 Stretch(RectOf(body));
-                var input = Socket(_ports, $"Điểm nối vào nút {value}", () => TapReversalDrop(value, false), null);
+                var input = Socket(_ports, $"Điểm nối vào nút {value}", () => TapReversalDrop(value, false),
+                    data => BeginReversalArrowDrag(data, value));
                 var output = Socket(_ports, $"Nối next của {value}", () => Select(Pick.Link, value),
                     data => BeginDrag(data, Pick.Link, value));
                 var wire = Hit(_wireHits, $"Kéo dây của {value}", () => Select(Pick.Link, value),
@@ -136,6 +138,21 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanEdit || _dragging) return;
             if (_pick == Pick.Pointer || !slot && _pick == Pick.Link) ApplyReversalDrop(key);
+        }
+
+        private bool BeginReversalArrowDrag(PointerEventData data, int destination)
+        {
+            if (!CanEdit || _dragging) return false;
+            int? incoming = null;
+            foreach (int source in _reversal.Values)
+            {
+                int target = _reversal.Link(source) ?? (Backwards(_reversal, source) ? LeftNull : RightNull);
+                if (target != destination) continue;
+                // Prefer curr when multiple arrows share the same socket.
+                if (source == _reversal.Current) return BeginDrag(data, Pick.Link, source);
+                incoming ??= source;
+            }
+            return BeginDrag(data, Pick.Link, incoming);
         }
 
         private bool BeginReversalPointerDrag(PointerEventData data, int card)
