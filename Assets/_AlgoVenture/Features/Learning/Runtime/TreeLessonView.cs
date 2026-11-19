@@ -211,10 +211,9 @@ namespace AlgoVenture.Features.Learning
             return disc;
         }
 
-        internal void Configure(string title, int[] thresholds)
+        internal void Configure(string title)
         {
             _title.text = title;
-            _result.SetStarThresholds(thresholds);
         }
 
         internal void Layout(Vector2 available, bool demo, int round)

@@ -59,10 +59,9 @@ namespace AlgoVenture.Features.Learning
             _dropAudio = Resources.Load<AudioClip>("Quick/sfx-drop");
             Build(happy, encouraging, back);
             _title.text = request.Title;
-            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.TimeLimitForLevel = level => services.Progress.LessonTimeLimit(request.LessonId, 300, level);
             _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
-            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             if (_services.Account != null) _services.Account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             if (request.Mode == LearningMode.Demo)
@@ -136,10 +135,10 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
                 RenderClock();
-                if (_elapsed >= TimeLimit)
+                if (LessonTiming.Expired(_elapsed, TimeLimit, _mistakes))
                 {
                     _timeout = true;
-                    _telemetry.End("timed_out");
+                    _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _motion = _errorTime = 0;
                     CancelPointer();
                     RenderTiles();
@@ -421,7 +420,7 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             bool signedIn = _services.Account?.IsSignedIn == true;
             try
             {

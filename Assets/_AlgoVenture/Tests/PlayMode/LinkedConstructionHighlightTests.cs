@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
-using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Scenes;
 using NUnit.Framework;
 using UnityEngine;
@@ -27,7 +26,7 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             services.SelectLesson("linked-list", "Linked List Construction", LearningMode.Challenge);
             yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
             Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);

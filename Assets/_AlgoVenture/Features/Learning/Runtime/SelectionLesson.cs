@@ -62,10 +62,9 @@ namespace AlgoVenture.Features.Learning
 
             Build(foxHappy, foxEncouraging, back);
             _title.text = request.Title;
-            _challenge.DefaultTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _challenge.TimeLimitForLevel = level => services.Progress.LessonTimeLimit(request.LessonId, 300, level);
             _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
-            _result.SetStarThresholds(services.Progress.LessonStarThresholds(request.LessonId));
             _progress.Changed += RenderLevelMarks;
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -169,7 +168,7 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
                 RenderClock();
-                if (_elapsed >= TimeLimit) Timeout();
+                if (LessonTiming.Expired(_elapsed, TimeLimit, _mistakes)) Timeout();
             }
             UpdateFlight(delta);
             if (_wrong >= 0 && _movingA < 0 && (_wrongHighlightTime -= delta) <= 0)
@@ -416,7 +415,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Win()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             if (_finished) return;
             _finished = true;
             StartWave();
@@ -450,7 +449,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Timeout()
         {
-            _telemetry.End("timed_out");
+            _telemetry.End("timed_out", activeSeconds: _elapsed);
             _finished = _timedOut = true;
             _movingA = -1;
             CancelSelection();

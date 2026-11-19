@@ -44,9 +44,7 @@ namespace AlgoVenture.Features.WorldMap
         private ProfileAvatarView _mapAvatar;
         private PlayerProfileScreen _profileScreen;
         private SandboxScreen _sandbox;
-        private ReferenceStage _sandboxStage;
-        private (int Index, ReferenceStage.Placement SignedIn, ReferenceStage.Placement Guest) _sandboxLayout;
-        private bool _guestHeaderPositioned;
+        private ReferenceStage _mapStage;
         private LeaderboardScreen _leaderboard;
         private NextActionsScreen _nextActions;
         private AdaptivePracticeScreen _practiceScreen;
@@ -152,7 +150,7 @@ namespace AlgoVenture.Features.WorldMap
                         if(lessonPopup)lessonPopup.ShowInformation(selected.GetComponentInChildren<TMP_Text>().text,"Tính năng đang được phát triển.",(RectTransform)selected.transform);
                     });
                 }
-            BindGuestHeaderPlacements();
+            if (journeyLayout && journeyLayout.stage) _mapStage = journeyLayout.stage.GetComponent<ReferenceStage>();
             for (int i = 0; i < topicButtons.Length && i < catalog.topics.Length; i++)
             {
                 int index = i;
@@ -163,10 +161,11 @@ namespace AlgoVenture.Features.WorldMap
             }
             Refresh();
             if (journeyLayout) journeyLayout.SetExpanded(-1);
-            if (!string.IsNullOrEmpty(services.MapNotice) && lessonPopup && home)
+            if (!string.IsNullOrEmpty(services.MapNotice))
             {
                 services.TakeClassroomReturn();
-                lessonPopup.ShowInformation("Thông báo", services.MapNotice, (RectTransform)home.transform);
+                if (services.IsSignedIn && lessonPopup && home)
+                    lessonPopup.ShowInformation("Thông báo", services.MapNotice, (RectTransform)home.transform);
                 services.MapNotice = null;
             }
             else if (services.HasClassroomReturn)
@@ -201,7 +200,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void LateUpdate()
         {
-            if (_services == null || !_sandboxStage) return;
+            if (_services == null || !_mapStage) return;
             UpdateBottomNavigation();
             if (!DeviceApplication.isMobilePlatform)
             {
@@ -214,7 +213,7 @@ namespace AlgoVenture.Features.WorldMap
                         _mapSettingsGear.rectTransform.anchoredPosition = _desktopSettingsGearPosition;
                     }
                     journeyLayout.SetMobileHeader(0);
-                    _sandboxStage.enabled = true;
+                    _mapStage.enabled = true;
                     RefreshHeaderActionVisibility();
                 }
                 return;
@@ -245,7 +244,7 @@ namespace AlgoVenture.Features.WorldMap
             _mobileMapArea = area;
             _mobileMapParentSize = parent.rect.size;
             _mobileMapScale = pixelsPerUnit;
-            _sandboxStage.enabled = false;
+            _mapStage.enabled = false;
             RefreshHeaderActionVisibility();
             stage.anchorMin = stage.anchorMax = stage.pivot = Vector2.one * .5f;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, area.center, null, out Vector2 center);
@@ -277,29 +276,9 @@ namespace AlgoVenture.Features.WorldMap
             journeyLayout.SetMobileHeader(headerHeight);
         }
 
-        private void BindGuestHeaderPlacements()
-        {
-            if (!journeyLayout || !journeyLayout.stage || !_mapAvatar || !_sandboxAction) return;
-            var stage = journeyLayout.stage.GetComponent<ReferenceStage>();
-            if (!stage) return;
-
-            var avatarFrame = _mapAvatar.transform.parent;
-            int sandboxIndex = System.Array.FindIndex(stage.placements, placement => placement.target == _sandboxAction.transform);
-            int avatarIndex = System.Array.FindIndex(stage.placements, placement => placement.target == avatarFrame);
-            if (sandboxIndex < 0 || avatarIndex < 0) return;
-
-            var sandbox = stage.placements[sandboxIndex];
-            var avatar = stage.placements[avatarIndex].landscape;
-            var guestSandbox = sandbox;
-            guestSandbox.landscape.position = new Vector2(avatar.xMin - 12 - sandbox.landscape.width,
-                avatar.center.y - sandbox.landscape.height / 2);
-            _sandboxStage = stage;
-            _sandboxLayout = (sandboxIndex, sandbox, guestSandbox);
-        }
-
         private void OpenSandbox()
         {
-            if (_services.Account?.FeatureEnabled("sandbox") == false || _services.Account?.Settings.Maintenance == true ||
+            if (!CanOpenTab(MapTab.Sandbox) ||
                 _services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _sandbox && _sandbox.isActiveAndEnabled) return;
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
@@ -335,7 +314,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void OpenPractice()
         {
-            if (_services.Navigation.IsLoading || _practiceScreen) return;
+            if (!_services.IsSignedIn || _services.Navigation.IsLoading || _practiceScreen) return;
             CloseNotifications();
             _services.Audio.Play(AudioCue.UiOpen);
             _practiceScreen = AdaptivePracticeScreen.Create(NavigationPageParent(), _services, HeadingFont, profile.font,
@@ -352,7 +331,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task OpenPracticeLesson(PracticeExercise exercise, string recommendationId)
         {
-            if (_openingLesson || _services.Navigation.IsLoading || !AdaptivePractice.IsPlayable(exercise)) return;
+            if (!_services.IsSignedIn || _openingLesson || _services.Navigation.IsLoading || !AdaptivePractice.IsPlayable(exercise)) return;
             var lesson = FindLesson(exercise.LessonId);
             if (lesson == null || !catalog.CanPlayLesson(_services.Progress, lesson))
                 throw new GameServiceException("Bài học hiện chưa được mở.");
@@ -367,7 +346,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task OpenPracticeMinigame()
         {
-            if (_openingLesson || _services.Navigation.IsLoading) return;
+            if (!_services.IsSignedIn || _openingLesson || _services.Navigation.IsLoading) return;
             var lesson = FindLesson("bubble");
             if (lesson == null || !catalog.CanPlayLesson(_services.Progress, lesson))
                 throw new GameServiceException("Bài học hiện chưa được mở.");
@@ -382,6 +361,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task OpenNotificationLesson(LessonLaunch launch)
         {
+            if (!_services.IsSignedIn) return;
             var lesson = FindLesson(launch.LessonId);
             if (lesson == null) return;
             try { await OpenLesson(lesson, launch.Mode, launch.BubbleLevel, fromNotification: true, launch.PracticeExercise, launch.RecommendationId); }
@@ -394,6 +374,12 @@ namespace AlgoVenture.Features.WorldMap
 
         private void RefreshNotifications()
         {
+            if (!_services.IsSignedIn)
+            {
+                _notificationCount = 0;
+                CloseNotifications();
+                return;
+            }
             var progress = _services.Progress;
             bool journeyComplete = catalog.IsComplete(progress);
             var continuation = progress.IsCompleted("bubble") ? catalog.Resume(progress) : null;
@@ -470,18 +456,14 @@ namespace AlgoVenture.Features.WorldMap
         private async Task OpenProfileAccount()
         {
             if (_services.Navigation.IsLoading) return;
-            bool signedIn = _services.Account?.IsSignedIn == true;
-            if (signedIn) await _services.SignOutAsync();
-            _services.OpenLoginOnEntry = true;
-            try { await _services.Navigation.NavigateAsync(AppScene.Entry); }
-            catch { _services.OpenLoginOnEntry = false; throw; }
+            if (_services.IsSignedIn) await _services.SignOutAsync();
+            await _services.OpenLoginAsync();
         }
 
         private void RefreshAccountHeader()
         {
             if (_mapAvatar) _mapAvatar.Show(_services.Profile);
             var account = _services.Account;
-            bool signedIn = account?.IsSignedIn == true;
             bool preview = (account as IInstructorPreview)?.CanPreviewAssignments == true;
             RefreshHeaderActionVisibility();
             if (_classroomAction)
@@ -490,18 +472,10 @@ namespace AlgoVenture.Features.WorldMap
                 if (label) label.text = preview ? "Xem thử bài giao" : "Lớp học";
             }
 
-            if (!signedIn && (_nextActions || _practiceScreen)) CloseNotifications();
             RefreshNotifications();
             if (_leaderboard) _leaderboard.RefreshFeatures();
-            if (_sandbox && (account?.FeatureEnabled("sandbox") == false || account?.Settings.Maintenance == true)) _sandbox.Close();
+            if (_sandbox && !CanOpenTab(MapTab.Sandbox)) _sandbox.Close();
             if (_leaderboard && account?.FeatureEnabled("leaderboard") == false) _leaderboard.Close();
-            bool guest = !signedIn;
-            if (_sandboxStage && _guestHeaderPositioned != guest)
-            {
-                _guestHeaderPositioned = guest;
-                _sandboxStage.placements[_sandboxLayout.Index] = guest ? _sandboxLayout.Guest : _sandboxLayout.SignedIn;
-                _sandboxStage.Refresh(force: true);
-            }
         }
 
         private void RefreshProgress()
@@ -552,11 +526,13 @@ namespace AlgoVenture.Features.WorldMap
                                     labelsChanged = true;
                                 }
                                 view.label.richText = false;
-                                view.SetState(_services.Progress.IsCompleted(lesson.id), catalog.CanPlayLesson(_services.Progress, lesson), i + 1, _selectedLesson == lesson.id);
+                                bool accessible = _services.CanAccessLesson(lesson.id);
+                                view.SetState(accessible && _services.Progress.IsCompleted(lesson.id),
+                                    accessible && catalog.CanPlayLesson(_services.Progress, lesson), i + 1, _selectedLesson == lesson.id);
                             }
                 }
             if (labelsChanged && journeyLayout) journeyLayout.RefreshLabels();
-            if (lessonPopup && home && !lessonPopup.IsOpen && !_services.HasClassroomReturn &&
+            if (_services.IsSignedIn && lessonPopup && home && !lessonPopup.IsOpen && !_services.HasClassroomReturn &&
                 string.IsNullOrEmpty(_services.MapNotice) && (!_profileScreen || !_profileScreen.gameObject.activeSelf) &&
                 _services.Account?.FeatureEnabled("badges") == true &&
                 _services.Account is IAttemptResults results && results.TakeAchievementNotice() is string notice)
@@ -586,8 +562,9 @@ namespace AlgoVenture.Features.WorldMap
             var text = new StringBuilder(_services.Account?.Settings.TopicName(topic.id, topic.title) ?? topic.title).AppendLine().AppendLine();
             foreach (LessonDefinition lesson in topic.lessons)
             {
-                string state = _services.Progress.IsCompleted(lesson.id) ? "Đã hoàn thành"
-                    : !lesson.hasPlayableContent ? "Sắp ra mắt"
+                string state = !lesson.hasPlayableContent ? "Sắp ra mắt"
+                    : !_services.CanAccessLesson(lesson.id) ? "Cần đăng nhập"
+                    : _services.Progress.IsCompleted(lesson.id) ? "Đã hoàn thành"
                     : catalog.CanPlayLesson(_services.Progress, lesson) ? "Có thể chơi" : "Chưa mở khóa";
                 text.Append(_services.Progress.LessonName(lesson.id, lesson.title)).Append("  ·  ").AppendLine(state);
             }
@@ -640,6 +617,7 @@ namespace AlgoVenture.Features.WorldMap
             var progress = _services.Progress;
             string name = progress.LessonName(lesson.id, lesson.title);
             if (!lesson.hasPlayableContent) return (name, "Bài học đang được phát triển.", false);
+            if (!_services.CanAccessLesson(lesson.id)) return (name, "Đăng nhập để chơi bài này.", false);
             if (!progress.LessonPublished(lesson.id)) return (name, "Bài học hiện chưa được mở.", false);
             if (!catalog.CanPlayLesson(progress, lesson))
                 return (name, "Hoàn thành bài tiên quyết để mở khóa bài này.", false);
@@ -654,8 +632,23 @@ namespace AlgoVenture.Features.WorldMap
             _selectedLesson = id;
             Refresh();
             var anchor = Array.Find(lessonButtons, button => button.name == "Lesson_" + id);
-            if (lessonPopup && anchor)
+            if (!lessonPopup || !anchor) return;
+            if (lesson.hasPlayableContent && !_services.CanAccessLesson(id))
+                lessonPopup.ShowInformation(state.Name, error ?? state.Status, (RectTransform)anchor.transform,
+                    "Đăng nhập", () => _ = OpenLessonLogin(id));
+            else
                 lessonPopup.ShowLesson(state.Name, error ?? state.Status, state.CanStart, (RectTransform)anchor.transform);
+        }
+
+        private async Task OpenLessonLogin(string id)
+        {
+            if (_services.IsSignedIn) return;
+            try { await _services.OpenLoginAsync(); }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (this) ShowLesson(id, "Chưa mở được trang đăng nhập. Hãy thử lại.");
+            }
         }
 
         private async void StartLesson(LearningMode mode)
@@ -675,6 +668,11 @@ namespace AlgoVenture.Features.WorldMap
             PracticeExercise exercise = null, string recommendationId = null)
         {
             if (_openingLesson || _services.Navigation.IsLoading || !lesson.hasPlayableContent) return;
+            if (!_services.CanAccessLesson(lesson.id))
+            {
+                ShowLesson(lesson.id);
+                return;
+            }
             _openingLesson = true;
             var progress = _services.Progress;
             var account = _services.Account;

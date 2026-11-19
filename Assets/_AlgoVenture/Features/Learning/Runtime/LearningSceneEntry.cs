@@ -33,6 +33,8 @@ namespace AlgoVenture.Features.Learning
             {
                 try
                 {
+                    if (!services.CanAccessLesson(request))
+                        throw new GameServiceException("Hãy đăng nhập để mở bài này.");
                     if (request.Preview != null)
                     {
                         var previewApi = services.Account as IInstructorPreview;
@@ -106,7 +108,7 @@ namespace AlgoVenture.Features.Learning
         private LessonLaunch FindNextAlgorithm()
         {
             var request = _services?.PendingLesson;
-            if (request == null || request.Mode != LearningMode.Challenge || request.AssignmentId != null ||
+            if (request == null || !_services.IsSignedIn || request.Mode != LearningMode.Challenge || request.AssignmentId != null ||
                 request.PracticeExercise != null || request.Preview != null || _services.AccessRevoked)
                 return null;
             if (request.LessonId == "bubble" && _services.Progress.IsCompleted("bubble") && _services.ResumeCurriculum != null)

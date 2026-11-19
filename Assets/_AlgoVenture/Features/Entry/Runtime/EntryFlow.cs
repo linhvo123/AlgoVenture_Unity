@@ -142,7 +142,12 @@ namespace AlgoVenture.Features.Entry
         private void ShowRegister()
         {
             if (_busy || _services.Account?.IsSignedIn == true) return;
-            if (!_verification) { Show("register"); return; }
+            if (!_verification)
+            {
+                register.PrefillName(_services.GuestProgress.GuestName);
+                Show("register");
+                return;
+            }
             ShowLogin();
             _verification.OpenRegistration();
         }
@@ -350,7 +355,8 @@ namespace AlgoVenture.Features.Entry
                 if (result.Onboarding != null)
                 {
                     login.ClearSecrets();
-                    _googleOnboarding.Open(result.Onboarding);
+                    var guest = _services.GuestProgress;
+                    _googleOnboarding.Open(result.Onboarding, guest.GuestName, guest.GuestBubbleTrialForRegistration());
                 }
                 else await FinishLogin(result.Session, login, attempt.Token);
             }
@@ -397,9 +403,14 @@ namespace AlgoVenture.Features.Entry
             try
             {
                 string identifier = view.Email.Trim().ToLowerInvariant();
-                AuthSession session = createAccount
-                    ? await _services.Authentication.RegisterAsync(view.FullName.Trim(), identifier, view.Password, destroyCancellationToken)
-                    : await _services.Authentication.LoginAsync(identifier, view.Password, destroyCancellationToken);
+                AuthSession session;
+                if (!createAccount)
+                    session = await _services.Authentication.LoginAsync(identifier, view.Password, destroyCancellationToken);
+                else if (_services.Authentication is IGuestBubbleTransfers transfers)
+                    session = await transfers.RegisterWithGuestTrialAsync(view.FullName.Trim(), identifier, view.Password,
+                        _services.GuestProgress.GuestBubbleTrialForRegistration(), destroyCancellationToken);
+                else
+                    session = await _services.Authentication.RegisterAsync(view.FullName.Trim(), identifier, view.Password, destroyCancellationToken);
                 await FinishLogin(session, view, destroyCancellationToken);
             }
             catch (OperationCanceledException) { }

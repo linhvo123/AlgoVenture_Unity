@@ -37,7 +37,7 @@ namespace AlgoVenture.Tests
                 var progress = new ProgressService(new MemoryProgress());
                 progress.SetSoundEnabled(false);
                 var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = Scene });
-                var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+                var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
                 services.SelectLesson(lesson.id, lesson.title, LearningMode.Demo);
                 yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();

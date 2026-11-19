@@ -423,7 +423,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
             if (seconds == _lastSecond) return;
             _lastSecond = seconds;
             _clock.text = $"Còn lại  <b><size=130%>{Clock(seconds)}</size></b>";
@@ -462,7 +462,7 @@ namespace AlgoVenture.Features.Learning
             if (_account.FeatureEnabled("badges") && names?.Length > 0)
                 message += "\nThành tựu mới: " + string.Join(", ", Array.ConvertAll(names, item => item.Name));
             _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
-                _elapsed, confirmed?.AttemptScore, accepted, message);
+                LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, accepted, message);
         }
 
 
@@ -471,7 +471,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", _elapsed, 0, false,
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false,
                     note: "Thử lại để hoàn thành trong thời gian quy định.");
                 return;
             }
@@ -480,9 +480,9 @@ namespace AlgoVenture.Features.Learning
                 ShowOfficialResult();
                 return;
             }
-            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
             int points = Mathf.Max(0, _state.Moves * 100 - _mistakes * 25);
-            _result.ShowScored("Xếp xong rồi!", _elapsed, points, stars, _level < 2,
+            _result.ShowScored("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), points, stars, _level < 2,
                 _account?.IsSignedIn == true ? "Điểm luyện tập trên thiết bị." : "Bạn đã sắp xếp xong dãy số!",
                 ("Bước đã thực hiện", _state.Moves.ToString()),
                 ("Lần dịch số", _state.Shifts.ToString()),

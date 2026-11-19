@@ -19,12 +19,14 @@ namespace AlgoVenture.Features.WorldMap
         private RectTransform _anchor;
         private readonly Vector3[] _corners=new Vector3[4];
         private bool _information;
+        private Action _informationAction;
         public bool IsOpen => gameObject.activeSelf;
         public bool IsShowingLesson => IsOpen && !_information;
         private void Awake()
         {
             demo.onClick.AddListener(()=>Requested?.Invoke(LearningMode.Demo));
             challenge.onClick.AddListener(()=>Requested?.Invoke(LearningMode.Challenge));
+            infoClose.onClick.AddListener(() => _informationAction?.Invoke());
         }
         public void ShowLesson(string name,string message,bool canStart,RectTransform anchor)
         {
@@ -50,9 +52,17 @@ namespace AlgoVenture.Features.WorldMap
             demo.interactable=challenge.interactable=canStart;
             demoGroup.alpha=challengeGroup.alpha=canStart?1:.55f;
         }
-        public void ShowInformation(string name,string message,RectTransform anchor)
+        public void ShowInformation(string name, string message, RectTransform anchor,
+            string actionLabel = null, Action action = null)
         {
-            _information=true;title.text=name;status.text=message;_anchor=anchor;Open();
+            _information = true;
+            _informationAction = action;
+            var label = infoClose.GetComponentInChildren<TMP_Text>(true);
+            if (label) label.text = actionLabel ?? "Đóng";
+            title.text = name;
+            status.text = message;
+            _anchor = anchor;
+            Open();
         }
         private void Open()
         {
@@ -95,7 +105,8 @@ namespace AlgoVenture.Features.WorldMap
             MapBranchView.Box(actions,14,actionTop,inner,48);
             MapBranchView.Box((RectTransform)demo.transform,0,0,(inner-10)/2,48);
             MapBranchView.Box((RectTransform)challenge.transform,(inner+10)/2,0,(inner-10)/2,48);
-            MapBranchView.Box((RectTransform)infoClose.transform,width-84,actionTop,70,28);
+            float infoWidth = _informationAction == null ? 70 : 108;
+            MapBranchView.Box((RectTransform)infoClose.transform,width-14-infoWidth,actionTop,infoWidth,28);
             _anchor.GetWorldCorners(_corners);
             Vector3 bottom=parent.InverseTransformPoint(_corners[0]),top=parent.InverseTransformPoint(_corners[2]);
             float left=Mathf.Clamp((bottom.x+top.x)/2-width/2,low.x+12,high.x-12-width);

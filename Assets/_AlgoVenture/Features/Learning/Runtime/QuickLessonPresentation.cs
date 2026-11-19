@@ -496,7 +496,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderClock()
         {
             if (_demo) return;
-            int remaining = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int remaining = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
             if (_clockSeconds == remaining) return;
             _clockSeconds = remaining;
             _clock.text = $"Còn lại  <b>{Clock(remaining)}</b>";
@@ -544,12 +544,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
                 return;
             }
-            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
+            int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
             int points = Mathf.Max(0, (_model.Items.Count + _model.Partitions) * 100 - _mistakes * 25);
-            _result.ShowScored("Xếp xong rồi!", _elapsed, points, stars, _level < 2,
+            _result.ShowScored("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), points, stars, _level < 2,
                 "Bạn đã sắp xếp xong dãy số!",
                 ("Lần phân nhóm", _model.Partitions.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

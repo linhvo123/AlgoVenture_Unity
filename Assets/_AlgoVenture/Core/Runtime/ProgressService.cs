@@ -13,6 +13,7 @@ namespace AlgoVenture.Core
         public List<string> guestPracticeDays = new List<string>();
         public bool soundEnabled = true;
         public int bubbleLevels;
+        public string guestBubbleTrialId;
         public BubbleNextAction bubbleNextAction;
         public bool selectionStarted;
         public int selectionLevels;
@@ -40,6 +41,7 @@ namespace AlgoVenture.Core
             guestPracticeDays = new List<string>(guestPracticeDays ?? new List<string>()),
             soundEnabled = soundEnabled,
             bubbleLevels = bubbleLevels,
+            guestBubbleTrialId = guestBubbleTrialId,
             bubbleNextAction = bubbleNextAction,
             selectionStarted = selectionStarted,
             selectionLevels = selectionLevels,
@@ -205,7 +207,8 @@ namespace AlgoVenture.Core
                 {
                     changed |= !_lessonRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
                         rule.Name != previous.Name || rule.Difficulty != previous.Difficulty ||
-                        rule.TimeLimit != previous.TimeLimit || rule.HintsAllowed != previous.HintsAllowed ||
+                        rule.TimeLimit != previous.TimeLimit || System.Linq.Enumerable.Any(System.Linq.Enumerable.Range(0, 3), level => TimeOverride(rule, level) != TimeOverride(previous, level)) ||
+                        rule.HintsAllowed != previous.HintsAllowed ||
                         !System.Linq.Enumerable.SequenceEqual(rule.StarThresholds ?? Array.Empty<int>(),
                             previous.StarThresholds ?? Array.Empty<int>()) ||
                         !System.Linq.Enumerable.SequenceEqual(rule.Prerequisites ?? Array.Empty<string>(),
@@ -229,8 +232,19 @@ namespace AlgoVenture.Core
         public int LessonStartingDifficulty(string id, int nextLevel) =>
             IsCompleted(id) ? Math.Max(nextLevel, LessonDifficulty(id, nextLevel)) : nextLevel;
 
-        public int LessonTimeLimit(string id, int fallback) =>
-            _lessonRules?.GetValueOrDefault(id)?.TimeLimit is int limit && limit is >= 10 and <= 86400 ? limit : fallback;
+        public int LessonTimeLimit(string id, int fallback, int difficulty = -1)
+        {
+            var rule = _lessonRules?.GetValueOrDefault(id);
+            int? limit = TimeOverride(rule, difficulty) ?? rule?.TimeLimit;
+            return limit is >= 10 and <= 86400 ? limit.Value : fallback;
+        }
+
+        private static int? TimeOverride(SearchLessonRule rule, int difficulty)
+        {
+            string key = difficulty switch { 0 => "easy", 1 => "medium", 2 => "hard", _ => null };
+            return key != null && rule?.TimeLimitsByDifficulty?.TryGetValue(key, out int limit) == true &&
+                limit is >= 10 and <= 86400 ? limit : null;
+        }
 
         public string LessonSortOrder(string id) => _lessonRules?.GetValueOrDefault(id)?.SortOrder ?? "random";
 
@@ -424,6 +438,33 @@ namespace AlgoVenture.Core
             if (SoundEnabled == enabled) return;
             ProgressSnapshot next = _snapshot.Copy();
             next.soundEnabled = enabled;
+            Commit(next);
+        }
+
+        public Guid StartGuestBubbleTrial()
+        {
+            if (Guid.TryParse(_snapshot.guestBubbleTrialId, out var id) && id != Guid.Empty) return id;
+            id = Guid.NewGuid();
+            var next = _snapshot.Copy();
+            next.guestBubbleTrialId = id.ToString("D");
+            Commit(next);
+            return id;
+        }
+
+        public GuestBubbleTrial GuestBubbleTrialForRegistration()
+        {
+            if (_snapshot.bubbleLevels == 0 && string.IsNullOrEmpty(_snapshot.guestBubbleTrialId)) return null;
+            return new GuestBubbleTrial(StartGuestBubbleTrial(), _snapshot.bubbleLevels);
+        }
+
+        public void RetireGuestBubbleTrial(Guid id)
+        {
+            if (!Guid.TryParse(_snapshot.guestBubbleTrialId, out var active) || active != id) return;
+            var next = _snapshot.Copy();
+            next.guestBubbleTrialId = null;
+            next.bubbleLevels = 0;
+            next.bubbleNextAction = null;
+            next.completedLessonIds.Remove("bubble");
             Commit(next);
         }
 

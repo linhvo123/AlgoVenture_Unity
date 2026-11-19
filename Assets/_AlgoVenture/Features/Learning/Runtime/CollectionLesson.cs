@@ -95,7 +95,7 @@ namespace AlgoVenture.Features.Learning
             _audio.Stop();
             _demo = _playing = _motionPaused = _ended = _syncQueued = false;
             _timeLimit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
-                ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit));
+                ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit, 0));
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
             _deck = _preview?.Input != null ? (int[])_preview.Input.Clone() : challenge?.Input ?? CreateDeck(4);
             bool peekOnce = CollectionExercise.IsPeek(_lesson);
@@ -144,15 +144,15 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 RenderClock();
-                if (_elapsed >= _timeLimit)
+                if (LessonTiming.Expired(_elapsed, _timeLimit, _state.Mistakes))
                 {
                     _ended = true;
-                    _telemetry.End("timed_out");
+                    _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _action = null;
                     _audio.Stop();
                     Sound(_errorClip);
                     RenderBoard();
-                    _view.ShowResult(_state, _elapsed, 0, false);
+                    _view.ShowResult(_state, LessonTiming.Used(_elapsed, _timeLimit, _state.Mistakes), 0, false);
                     return;
                 }
             }
@@ -189,7 +189,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     Sound(_finishClip);
                     if (_demo) RenderDemo();
-                    else _view.ShowResult(_state, _elapsed, _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1,
+                    else _view.ShowResult(_state, LessonTiming.Used(_elapsed, _timeLimit, _state.Mistakes), LessonTiming.Stars(_elapsed, _timeLimit, _state.Mistakes),
                         false);
                 }
             }
@@ -275,7 +275,7 @@ namespace AlgoVenture.Features.Learning
             }
             finally
             {
-                _telemetry.End("completed");
+                _telemetry.End("completed", activeSeconds: _elapsed);
                 if (_syncQueued) _ = _services.Account.SyncAsync();
             }
         }
@@ -472,7 +472,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _state.Mistakes));
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _view.Clock(seconds);

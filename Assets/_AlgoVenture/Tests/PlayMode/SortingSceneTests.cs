@@ -39,7 +39,8 @@ namespace AlgoVenture.Tests
             Object.DontDestroyOnLoad(_audioListener);
             var progress = new ProgressService(new MemoryProgress());
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var account = new GameplaySceneTelemetryTests.TestAccount { SortInput = new[] { 7, 2, 6, 1, 3, 5, 4 } };
+            var services = new ApplicationServices(progress, navigation, account, new SilentAudio());
             services.SelectLesson("merge", "Merge Sort", LearningMode.Challenge);
             yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
             var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
@@ -156,7 +157,7 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             services.SelectLesson("insertion", "Insertion Sort", LearningMode.Demo);
             yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
             Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
@@ -230,14 +231,14 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator BubbleResultOffersSelectionAfterProgressUnlocksIt()
+        public IEnumerator SignedInBubbleResultOffersSelectionAfterProgressUnlocksIt()
         {
             _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(_audioListener);
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
             try
             {
@@ -282,7 +283,7 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             services.SelectLesson("selection", "Selection Sort", LearningMode.Demo);
             yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
             Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
@@ -431,7 +432,7 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             services.SelectLesson(lesson, lesson, LearningMode.Demo);
             yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
             Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
@@ -479,7 +480,7 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new UnavailableAuthenticationService(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             services.SelectLesson("selection", "Selection Sort", LearningMode.Challenge);
             yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
             Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);

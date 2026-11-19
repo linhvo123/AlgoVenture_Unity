@@ -89,7 +89,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void UpdateBottomNavigation()
         {
-            if (!DeviceApplication.isMobilePlatform)
+            if (!DeviceApplication.isMobilePlatform || !_services.IsSignedIn)
             {
                 _bottomReservedPixels = 0;
                 if (_bottomNav)
@@ -195,8 +195,8 @@ namespace AlgoVenture.Features.WorldMap
                 MapTab.Leaderboard => account?.IsSignedIn == true && account.LeaderboardEnabled,
                 MapTab.Classroom => account?.IsSignedIn == true &&
                     (account.CanJoinClassrooms || account is IInstructorPreview { CanPreviewAssignments: true }),
-                MapTab.Sandbox => account?.FeatureEnabled("sandbox") != false && account?.Settings.Maintenance != true,
-                MapTab.Notifications => account?.IsSignedIn == true,
+                MapTab.Sandbox => _services.IsSignedIn && account.FeatureEnabled("sandbox") && !account.Settings.Maintenance,
+                MapTab.Notifications => _services.IsSignedIn,
                 _ => true
             };
         }
@@ -204,7 +204,7 @@ namespace AlgoVenture.Features.WorldMap
         private void RefreshHeaderActionVisibility()
         {
             if (_notificationAction) _notificationAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Notifications));
-            if (_sandboxAction) _sandboxAction.gameObject.SetActive(!_mobileMap && _services.Account?.FeatureEnabled("sandbox") != false);
+            if (_sandboxAction) _sandboxAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Sandbox));
             foreach (var action in _accountActions)
                 action.gameObject.SetActive(!_mobileMap && CanOpenTab(action == _leaderboardAction ? MapTab.Leaderboard : MapTab.Classroom));
         }

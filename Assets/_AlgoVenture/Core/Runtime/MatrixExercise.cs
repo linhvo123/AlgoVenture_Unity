@@ -16,6 +16,7 @@ namespace AlgoVenture.Core
         public int[] Targets { get; set; }
         public int[] Holes { get; set; }
         public bool[] Walls { get; set; }
+        public MatrixWalkGraph Graph { get; set; }
     }
 
     /// <summary>Rules shared by challenge gestures and replayable demos.</summary>
@@ -34,6 +35,7 @@ namespace AlgoVenture.Core
         private readonly bool[] _done = new bool[16], _walls = new bool[16];
         private readonly List<int> _order = new List<int>();
         private readonly List<WalkFrame> _frames = new List<WalkFrame>();
+        private int[] _depthBranch = Array.Empty<int>();
         private int[] _depthWaiting = Array.Empty<int>();
         private int[] _path = Array.Empty<int>();
 
@@ -73,9 +75,14 @@ namespace AlgoVenture.Core
         public int CardCount => Phase != MatrixPhase.Place ? 0 : IsTranspose ? CellCount : 3;
         public bool IsTranspose => Algorithm == MatrixAlgorithm.Transpose;
         public bool IsWalk => Algorithm == MatrixAlgorithm.BreadthFirst || Algorithm == MatrixAlgorithm.DepthFirst;
+        public MatrixWalkGraph Graph { get; private set; }
+        public bool UsesBranchStack => IsDepthFirst && Graph != null;
         private bool IsDepthFirst => Algorithm == MatrixAlgorithm.DepthFirst;
         private int DepthTop => _depthWaiting.Length == 0 ? -1 : _depthWaiting[_depthWaiting.Length - 1];
-        public int DepthCurrent => IsDepthFirst && _order.Count > 0 ? _order[_order.Count - 1] : -1;
+        public int DepthCurrent => UsesBranchStack ? (_depthBranch.Length == 0 ? -1 : _depthBranch[^1]) :
+            IsDepthFirst && _order.Count > 0 ? _order[^1] : -1;
+        public bool RequiresBacktrack => UsesBranchStack && !PhaseComplete && _depthBranch.Length > 1 && NextBranchCell < 0;
+        private int NextBranchCell => DepthCurrent < 0 ? Start : Neighbors(DepthCurrent).Where(next => !_done[next]).DefaultIfEmpty(-1).First();
         public int Start => 0;
         public int Goal => CellCount - 1;
         public int CompletedActions { get; private set; }
@@ -83,10 +90,12 @@ namespace AlgoVenture.Core
         public int? RequiredActions => IsDepthFirst ? (PhaseComplete ? CompletedActions : null) : PlannedActions;
         private int PlannedActions => Phase == MatrixPhase.Locate ? 3 : Phase == MatrixPhase.Place ? CardCount : _order.Count;
         public int Mistakes { get; private set; }
-        public bool PhaseComplete => IsDepthFirst ? _done[Goal] || _depthWaiting.Length == 0 : CompletedActions == PlannedActions;
+        public bool PhaseComplete => UsesBranchStack ? _done[Goal] :
+            IsDepthFirst ? _done[Goal] || _depthWaiting.Length == 0 : CompletedActions == PlannedActions;
         public bool Finished => PhaseComplete && (_demo || Stage == 2);
-        public bool NextReturnsToAncestor => !PhaseComplete && DepthCurrent >= 0 && DepthTop >= 0 && _parents[DepthTop] != DepthCurrent;
-        public IReadOnlyList<int> Frontier => IsDepthFirst ? _depthWaiting :
+        public bool NextReturnsToAncestor => UsesBranchStack ? RequiresBacktrack :
+            !PhaseComplete && DepthCurrent >= 0 && DepthTop >= 0 && _parents[DepthTop] != DepthCurrent;
+        public IReadOnlyList<int> Frontier => UsesBranchStack ? _depthBranch : IsDepthFirst ? _depthWaiting :
             IsWalk ? _frames[CompletedActions].Frontier : Array.Empty<int>();
         public IReadOnlyList<int> Path => PhaseComplete ? _path : Array.Empty<int>();
         public IReadOnlyList<int> CurrentDepthPath => DepthCurrent >= 0 ? BuildPath(DepthCurrent) : Array.Empty<int>();
@@ -94,6 +103,7 @@ namespace AlgoVenture.Core
         {
             MatrixPhase.Locate => _targets[CompletedActions],
             MatrixPhase.Place => _holes[ExpectedCard],
+            _ when UsesBranchStack => NextBranchCell,
             _ when IsDepthFirst => DepthTop,
             _ => _order[CompletedActions]
         };
@@ -109,13 +119,16 @@ namespace AlgoVenture.Core
             return index >= 0;
         }
 
-        public MatrixExercise(int seed, MatrixAlgorithm algorithm = MatrixAlgorithm.RowTraversal, bool demo = false)
+        public MatrixExercise(int seed, MatrixAlgorithm algorithm = MatrixAlgorithm.RowTraversal, bool demo = false,
+            MatrixWalkGraph demoGraph = null)
         {
             if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
             Algorithm = algorithm;
             _demo = demo;
             _random = new Random(seed);
-            SetupStage();
+            if (demoGraph != null && (!demo || !IsWalk || !demoGraph.IsValid(9, 3)))
+                throw new ArgumentException("A walk demo requires a connected 3×3 board.", nameof(demoGraph));
+            SetupStage(demoGraph);
         }
 
         public MatrixExercise(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards)
@@ -140,6 +153,9 @@ namespace AlgoVenture.Core
                 !ValidPositions(board.Targets, 3, count)) return false;
             int holes = phase != MatrixPhase.Place ? 0 : algorithm == MatrixAlgorithm.Transpose ? count : 3;
             if (!ValidPositions(board.Holes, holes, count)) return false;
+            if (board.Graph != null && (board.Rows < 3 || board.Rows != board.Columns ||
+                algorithm is not (MatrixAlgorithm.BreadthFirst or MatrixAlgorithm.DepthFirst) ||
+                board.Walls.Any(wall => wall) || !board.Graph.IsValid(count, board.Columns))) return false;
             return algorithm != MatrixAlgorithm.Transpose || board.Holes.Select((cell, card) =>
                 cell == card % board.Rows * board.Columns + card / board.Rows).All(matches => matches);
         }
@@ -158,14 +174,15 @@ namespace AlgoVenture.Core
             InitializeBoard();
         }
 
-        private void SetupStage()
+        private void SetupStage(MatrixWalkGraph demoGraph = null)
         {
             CompletedActions = 0;
             Array.Clear(_done, 0, _done.Length);
             Array.Clear(_walls, 0, _walls.Length);
             _order.Clear();
             _frames.Clear();
-            _depthWaiting = _path = Array.Empty<int>();
+            _depthBranch = _depthWaiting = _path = Array.Empty<int>();
+            Graph = null;
             if (_boards != null)
             {
                 var board = _boards[Stage];
@@ -175,6 +192,7 @@ namespace AlgoVenture.Core
                 Array.Copy(board.Targets, _targets, 3);
                 Array.Copy(board.Holes, _holes, board.Holes.Length);
                 Array.Copy(board.Walls, _walls, CellCount);
+                Graph = board.Graph;
                 _proof.Add(new GameplayAction { Action = "round", Index = Stage });
                 InitializeBoard();
                 return;
@@ -182,12 +200,13 @@ namespace AlgoVenture.Core
             Rows = Algorithm == MatrixAlgorithm.RowTraversal ? (Stage == 2 ? 3 : 2) : Stage == 0 ? 2 : 3;
             Columns = Stage == 2 && Algorithm != MatrixAlgorithm.RowTraversal ? 4 : 3;
             if (IsTranspose) (Rows, Columns) = (Columns, Rows);
-            if (IsWalk) { Rows = Stage == 0 ? 3 : 4; Columns = 4; }
+            if (IsWalk) Rows = Columns = Stage == 0 ? 3 : 4;
             if (_demo)
                 (Rows, Columns) = Algorithm switch
                 {
                     MatrixAlgorithm.RowTraversal => (3, 3),
                     MatrixAlgorithm.Transpose => (4, 2),
+                    MatrixAlgorithm.BreadthFirst or MatrixAlgorithm.DepthFirst => (3, 3),
                     _ => (4, 4)
                 };
             var numbers = new int[99];
@@ -197,7 +216,7 @@ namespace AlgoVenture.Core
             for (int i = 0; i < cells.Length; i++) cells[i] = i;
             Shuffle(cells, _random); Array.Copy(cells, _targets, 3);
             Shuffle(cells, _random); Array.Copy(cells, _holes, Math.Min(cells.Length, _holes.Length));
-            if (IsWalk) LoadLessonWalls();
+            if (IsWalk) Graph = _demo ? demoGraph ?? MatrixWalkGraph.Demo() : MatrixWalkGraph.Create(Rows, Columns, Stage, _random);
             InitializeBoard();
         }
 
@@ -222,25 +241,12 @@ namespace AlgoVenture.Core
             else for (int i = 0; i < CellCount; i++) _order.Add(i);
         }
 
-        private void LoadLessonWalls()
-        {
-            // Identical BFS/DFS mazes enable comparison.
-            string[] maze = _demo ? new[] { "..#.", ".#..", "....", "...." } : Stage switch
-            {
-                0 => new[] { "....", ".#.#", "...." },
-                1 => new[] { "....", ".###", "....", ".#.." },
-                _ => new[] { "....", ".#.#", ".#..", "...." }
-            };
-            for (int r = 0; r < Rows; r++)
-                for (int c = 0; c < Columns; c++) _walls[r * Columns + c] = maze[r][c] == '#';
-        }
-
         private void BuildWalk()
         {
             for (int i = 0; i < CellCount; i++) _parents[i] = -1;
             if (IsDepthFirst)
             {
-                _depthWaiting = new[] { Start };
+                if (!UsesBranchStack) _depthWaiting = new[] { Start };
                 return;
             }
 
@@ -280,12 +286,25 @@ namespace AlgoVenture.Core
 
         // The learner may choose the order of siblings in the newest group.
         // Candidates from shallower branches wait until that group is exhausted.
-        public bool CanVisitDepthCell(int cell) => IsDepthFirst && !PhaseComplete && DepthTop >= 0 &&
-            Array.IndexOf(_depthWaiting, cell) >= 0 && _parents[cell] == _parents[DepthTop];
+        public bool CanVisitDepthCell(int cell)
+        {
+            if (!IsDepthFirst || PhaseComplete || cell < 0 || cell >= CellCount) return false;
+            return UsesBranchStack ? DepthCurrent < 0 ? cell == Start : !_done[cell] && Neighbors(DepthCurrent).Contains(cell) :
+                DepthTop >= 0 && Array.IndexOf(_depthWaiting, cell) >= 0 && _parents[cell] == _parents[DepthTop];
+        }
 
         private bool SelectDepthCell(int cell)
         {
             if (!CanVisitDepthCell(cell)) return false;
+            if (UsesBranchStack)
+            {
+                _parents[cell] = DepthCurrent;
+                _done[cell] = true;
+                _order.Add(cell);
+                _depthBranch = _depthBranch.Append(cell).ToArray();
+                if (cell == Goal) _path = _depthBranch;
+                return true;
+            }
 
             _done[cell] = true;
             _order.Add(cell);
@@ -310,6 +329,11 @@ namespace AlgoVenture.Core
 
         public IEnumerable<int> Neighbors(int cell)
         {
+            if (Graph != null)
+            {
+                foreach (int neighbor in Graph.Neighbors(cell, Columns)) yield return neighbor;
+                yield break;
+            }
             int r = cell / Columns, c = cell % Columns;
             if (r > 0 && !_walls[cell - Columns]) yield return cell - Columns;
             if (c + 1 < Columns && !_walls[cell + 1]) yield return cell + 1;
@@ -348,6 +372,15 @@ namespace AlgoVenture.Core
             _proof?.Add(new GameplayAction { Action = "select", Index = cell });
             return true;
         }
+        public bool Backtrack()
+        {
+            if (!RequiresBacktrack) return false;
+            int cell = DepthCurrent;
+            _depthBranch = _depthBranch[..^1];
+            CompletedActions++;
+            _proof?.Add(new GameplayAction { Action = "backtrack", Index = cell });
+            return true;
+        }
         public bool Place(int card, int cell)
         {
             if (Phase != MatrixPhase.Place || PhaseComplete || card < 0 || card >= CardCount ||
@@ -365,7 +398,8 @@ namespace AlgoVenture.Core
         {
             rows = Rows, columns = Columns, stage = Stage + 1, phase = Phase.ToString().ToLowerInvariant(),
             targets = _targets.ToArray(), holes = _holes.Take(CardCount).ToArray(),
-            walls = _walls.Take(CellCount).ToArray(), values = _values.Take(CellCount).ToArray()
+            walls = _walls.Take(CellCount).ToArray(), values = _values.Take(CellCount).ToArray(),
+            graph = Graph == null ? null : new { slots = Graph.Slots, links = Graph.Links }
         };
 
         public bool Advance()
@@ -376,6 +410,7 @@ namespace AlgoVenture.Core
         public void StepCorrect()
         {
             if (PhaseComplete) Advance();
+            else if (RequiresBacktrack) Backtrack();
             else if (Phase == MatrixPhase.Place) Place(ExpectedCard, ExpectedCell);
             else Select(ExpectedCell);
         }

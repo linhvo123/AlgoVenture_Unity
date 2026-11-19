@@ -424,7 +424,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(TimeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _clock.text = "Còn lại  <b><size=130%>" + Clock(seconds) + "</size></b>";
@@ -443,11 +443,11 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", _elapsed, 0, false, note: "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, note: "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
                 return;
             }
-            int stars = _elapsed <= 120 ? 3 : _elapsed <= 240 ? 2 : 1;
-            _result.ShowScored("Mảng đã được sắp xếp!", _elapsed, _model.Rounds * 250, stars, _level < 2,
+            int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
+            _result.ShowScored("Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), _model.Rounds * 250, stars, _level < 2,
                 "Bạn đã sắp xếp xong dãy số!",
                 ("Lượt sắp xếp", _model.Rounds.ToString()),
                 ("Lần đổi chỗ", _model.Swaps.ToString()),

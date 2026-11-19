@@ -8,7 +8,7 @@ namespace AlgoVenture.Features.Learning
     {
         internal string AssignmentId { get; set; }
         internal int TimeLimit { get; private set; } = 300;
-        internal int DefaultTimeLimit { get; set; } = 300;
+        internal Func<int, int> TimeLimitForLevel { get; set; } = _ => 300;
         internal string DefaultSortOrder { get; set; } = "random";
         internal string SortOrder { get; private set; } = SortDirection.Ascending;
         internal bool ServerIssued { get; private set; }
@@ -17,12 +17,12 @@ namespace AlgoVenture.Features.Learning
         internal void Start(MonoBehaviour owner, IAccountGame account, string lesson, int level,
             Func<int, int[]> localInput, Action<int, int[], Guid> begin)
         {
-            TimeLimit = DefaultTimeLimit;
+            TimeLimit = TimeLimitForLevel(level);
             SortOrder = SortDirection.Resolve(Preview?.SortOrder ?? DefaultSortOrder, UnityEngine.Random.Range(0, 2) == 0);
             if (Preview != null)
             {
                 ServerIssued = false;
-                TimeLimit = Preview.TimeLimitSeconds ?? DefaultTimeLimit;
+                TimeLimit = Preview.TimeLimitSeconds ?? TimeLimitForLevel(Preview.Level);
                 begin(Preview.Level, Preview.Input == null ? localInput(Preview.Level) : (int[])Preview.Input.Clone(), Guid.NewGuid());
                 return;
             }

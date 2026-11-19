@@ -18,7 +18,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed class BubbleLesson : MonoBehaviour
     {
         private string _sortOrder = SortDirection.Ascending;
-        private int _configuredTimeLimit = 300;
+        private string _lessonId;
         private float _timeLimit = 300;
         private string _assignmentId;
         private PreviewLessonConfiguration _preview;
@@ -71,6 +71,7 @@ namespace AlgoVenture.Features.Learning
         private BubbleNextAction _resultAdvice;
         private Task _resultSync;
         private bool UsesNextActions => _assignmentId == null && _practice == null && _preview == null;
+        private bool JourneyComplete => _services.IsSignedIn && _services.IsCurriculumComplete?.Invoke(_services.Progress) == true;
         private float _elapsed, _nextFrame, _indexRevealTime, _demoLiftTime, _flight, _wave;
         private ArrayTileLift _demoLift;
         private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hoveredTile = -1, _dropSlot = -1;
@@ -109,7 +110,7 @@ namespace AlgoVenture.Features.Learning
                 _sounds.Add(cue, Resources.Load<AudioClip>("Bubble/sfx-" + cue));
             Build(back);
             _title.text = request.Title;
-            _configuredTimeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
+            _lessonId = request.LessonId;
             _services.Progress.Changed += RenderLevelMarks;
             _services.Progress.Changed += RenderRecommendation;
             if (_services.Account != null) _services.Account.SyncChanged += RenderAccountResult;
@@ -224,7 +225,7 @@ namespace AlgoVenture.Features.Learning
             _demo = false;
             _level = level;
             _elapsed = 0;
-            _timeLimit = _configuredTimeLimit;
+            _timeLimit = _services.Progress.LessonTimeLimit(_lessonId, 300, _level);
             if (_preview?.TimeLimitSeconds is int previewLimit) _timeLimit = previewLimit;
             _reportAccountWin = false;
             var account = _services.Account;
@@ -286,12 +287,26 @@ namespace AlgoVenture.Features.Learning
             if (UsesNextActions)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
-            if (signedIn)
+            bool trackGuest = !signedIn && UsesNextActions && _services.Authentication is IGuestBubbleTransfers;
+            if (signedIn || trackGuest)
             {
                 _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _level, input);
                 _attempt.ServerIssuedDifficulty = difficultyChallenges != null && challenge != null;
-                _attempt.OwnerUserId = _services.Account.AccountId;
+                if (signedIn) _attempt.OwnerUserId = _services.Account.AccountId;
+                else
+                {
+                    try { _attempt.Log.GuestTrialId = _services.GuestProgress.StartGuestBubbleTrial(); }
+                    catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+                    {
+                        Debug.LogWarning("Could not save guest Bubble trial (" + error.GetType().Name + ").");
+                        _attempt = null;
+                    }
+                }
+            }
+            if (_attempt != null)
+            {
                 _attempt.Log.TimeLimitSeconds = (int)_timeLimit;
+                _attempt.Log.TimingRulesVersion = 1;
                 _attempt.Log.SortOrder = _sortOrder;
                 if (_assignmentId != null)
                 {
@@ -368,7 +383,7 @@ namespace AlgoVenture.Features.Learning
             else if (!_finished && !_model.Finished)
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
-                if (_elapsed >= _timeLimit) Timeout();
+                if (LessonTiming.Expired(_elapsed, _timeLimit, _model.Mistakes)) Timeout();
                 RenderClock();
             }
             if (!_demo || !_motionPaused) UpdateFlight(delta);
@@ -782,6 +797,11 @@ namespace AlgoVenture.Features.Learning
             if (outcome == BubbleMoveResult.Ignored) return;
             CheckpointAttempt();
             bool wrong = outcome == BubbleMoveResult.Incorrect;
+            if (wrong && LessonTiming.Expired(_elapsed, _timeLimit, _model.Mistakes))
+            {
+                Timeout();
+                return;
+            }
             StartFlight(id, other, from, target, wrong);
             RenderTiles();
             Sound(wrong ? "retry" : "bubble-swap");
@@ -838,7 +858,8 @@ namespace AlgoVenture.Features.Learning
             _finished = true;
             ResetWave();
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
-            bool serverWin = (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true) && _attempt != null;
+            bool serverWin = _services.IsSignedIn && (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true)
+                && _attempt != null;
             CaptureResultAction(completed: true);
             _officialResultAttempt = serverWin && Guid.TryParse(_attempt?.ClientAttemptId, out var resultId) ? resultId : Guid.Empty;
             bool queued = EndAttempt("completed");
@@ -890,10 +911,11 @@ namespace AlgoVenture.Features.Learning
             _attempt = null;
             _attemptPaused = false;
             if (attempt == null) return false;
-            attempt.RecordLifecycle(kind, kind == "timed_out" ? (int)(_timeLimit * 1000) : ElapsedMs, reason);
+            attempt.RecordLifecycle(kind, kind == "timed_out" && _elapsed >= _timeLimit ? (int)(_timeLimit * 1000) : ElapsedMs, reason);
             try
             {
-                _services.Account.Queue(attempt);
+                SaveAttempt(attempt);
+                if (attempt.Log.GuestTrialId.HasValue) return true;
                 var sync = _services.Account.SyncAsync();
                 if (UsesNextActions && kind is "completed" or "timed_out")
                 {
@@ -907,6 +929,13 @@ namespace AlgoVenture.Features.Learning
                 Debug.LogWarning("Could not queue Bubble attempt (" + error.GetType().Name + ").");
                 return false;
             }
+        }
+
+        private void SaveAttempt(BubbleAttempt attempt)
+        {
+            if (attempt.Log.GuestTrialId.HasValue && _services.Authentication is IGuestBubbleTransfers guest)
+                guest.SaveGuestBubbleAttempt(attempt);
+            else _services.Account.Queue(attempt);
         }
 
         private void UpdateAttemptPause()
@@ -923,12 +952,12 @@ namespace AlgoVenture.Features.Learning
             if (_attempt?.Log.Events.Count is not > 0) return;
             try
             {
-                _services.Account.Queue(_attempt);
+                SaveAttempt(_attempt);
                 if (_attempt.Log.Events.Count >= 1900)
                 {
                     _finished = true;
                     EndAttempt("abandoned", "restart");
-                    _result.Show("Bắt đầu lượt mới", _elapsed, 0, false,
+                    _result.Show("Bắt đầu lượt mới", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), 0, false,
                         note: "Lượt chơi quá dài. Nhật ký đã được giữ lại. Bấm Chơi lại để tiếp tục.");
                 }
             }
@@ -980,8 +1009,8 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowResult()
         {
-            int stars = _timedOut ? 0 : _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
-            _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", _elapsed, stars,
+            int stars = _timedOut ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _model.Mistakes);
+            _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), stars,
                 !UsesNextActions && !_timedOut && _assignmentId == null && _practice == null && _level < 2,
                 "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
                 ("Bước đã thực hiện", _model.Steps.ToString()),
@@ -995,7 +1024,7 @@ namespace AlgoVenture.Features.Learning
         private void CaptureResultAction(bool completed)
         {
             if (!UsesNextActions) return;
-            _resultAttemptId = _attempt?.ClientAttemptId;
+            _resultAttemptId = _attempt?.Log.GuestTrialId == null ? _attempt?.ClientAttemptId : null;
             if (_resultAttemptId != null) return;
             _resultAdvice = BubbleNextAction.FromGuestResult(_level, completed, (int)_elapsed, _model.Swaps, _model.Mistakes);
             _services.Progress.SetBubbleNextAction(_resultAdvice);
@@ -1003,7 +1032,7 @@ namespace AlgoVenture.Features.Learning
 
         private BubbleNextAction CurrentResultAction()
         {
-            if (!UsesNextActions || _services.IsCurriculumComplete?.Invoke(_services.Progress) == true) return null;
+            if (!UsesNextActions || JourneyComplete) return null;
             var saved = _services.Progress.BubbleNextAction;
             return _resultAttemptId != null && saved?.attemptId == _resultAttemptId ? saved : _resultAdvice;
         }
@@ -1034,7 +1063,7 @@ namespace AlgoVenture.Features.Learning
         private bool WaitingForReplay(BubbleNextAction advice) => advice == null && UsesNextActions &&
             _resultSync is { IsCompleted: false } && _services.Account?.IsSignedIn == true &&
             _services.Account.FeatureEnabled("practice") && _services.Account.FeatureEnabled("adaptive") &&
-            _services.IsCurriculumComplete?.Invoke(_services.Progress) != true;
+            !JourneyComplete;
 
         private async Task RefreshReplayAfterSyncAsync(Task sync)
         {
@@ -1049,7 +1078,13 @@ namespace AlgoVenture.Features.Learning
             var advice = CurrentResultAction();
             bool waiting = WaitingForReplay(advice);
             _result.SetRetryInteractable(!waiting);
-            if (_services.IsCurriculumComplete?.Invoke(_services.Progress) == true)
+            if (!_services.IsSignedIn && _level == 2 && advice?.completed == true)
+            {
+                _result.SetRecommendation("Bạn đã vượt qua Bubble Sort mức Khó. Đăng nhập để mở các bài khác.",
+                    "Đăng nhập", () => _ = OpenGuestLoginAsync());
+                return;
+            }
+            if (JourneyComplete)
             {
                 _result.SetRecommendation("Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả.");
                 return;
@@ -1075,6 +1110,16 @@ namespace AlgoVenture.Features.Learning
                 _result.SetRecommendation(message, advice.ActionLabel, () => StartChallenge(level));
             else
                 _result.SetRecommendation(hasReplay ? message : null);
+        }
+
+        private async Task OpenGuestLoginAsync()
+        {
+            try { await _services.OpenLoginAsync(); }
+            catch (Exception error)
+            {
+                Debug.LogException(error);
+                if (this) _result.Note = "Chưa mở được trang đăng nhập. Hãy thử lại.";
+            }
         }
 
         private void ShowSettings()
@@ -1141,7 +1186,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _model?.Mistakes ?? 0));
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _clock.text = "Còn lại  <b><size=130%>" + Clock(seconds) + "</size></b>";

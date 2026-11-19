@@ -41,9 +41,31 @@ namespace AlgoVenture.Features.Learning
             _ => round.CompletedActions
         };
 
-        internal static MatrixDemoFrame[] Create(MatrixAlgorithm algorithm)
+        internal static MatrixExercise NewRound(MatrixAlgorithm algorithm)
         {
-            var round = new MatrixExercise(Seed, algorithm, demo: true);
+            MatrixWalkGraph example = null;
+            if (algorithm is MatrixAlgorithm.BreadthFirst or MatrixAlgorithm.DepthFirst)
+            {
+                // Choose a board that shows a pop before reaching the goal, ideally with different path lengths.
+                for (int i = 0; i < 32; i++)
+                {
+                    var depth = new MatrixExercise(UnityEngine.Random.Range(1, int.MaxValue), MatrixAlgorithm.DepthFirst);
+                    while (!depth.PhaseComplete) depth.StepCorrect();
+                    if (depth.CompletedActions == depth.VisitedCells().Count()) continue;
+                    example ??= depth.Graph;
+                    var breadth = new MatrixExercise(Seed, MatrixAlgorithm.BreadthFirst, demo: true, demoGraph: depth.Graph);
+                    while (!breadth.Finished) breadth.StepCorrect();
+                    if (depth.Path.Count <= breadth.Path.Count) continue;
+                    example = depth.Graph;
+                    break;
+                }
+            }
+            return new MatrixExercise(Seed, algorithm, demo: true, demoGraph: example);
+        }
+
+        internal static MatrixDemoFrame[] Create(MatrixAlgorithm algorithm, MatrixWalkGraph graph)
+        {
+            var round = new MatrixExercise(Seed, algorithm, demo: true, demoGraph: graph);
             var frames = algorithm switch
             {
                 MatrixAlgorithm.RowTraversal => RowTraversal(round),
@@ -157,7 +179,7 @@ namespace AlgoVenture.Features.Learning
             var frames = new List<MatrixDemoFrame>
             {
                 new(0, MatrixDemoFocus.GridNeighbors,
-                    "Hai ô đi được là hàng xóm khi chung cạnh. BFS bắt đầu ở A và mở rộng theo từng lớp."),
+                    "Hai ô là hàng xóm khi có cạnh nối trực tiếp. BFS bắt đầu ở A và mở rộng theo từng lớp."),
                 new(0, MatrixDemoFocus.WalkStart,
                     "<b>Queue</b> chứa A. Ô được thêm vào cuối hàng và lấy ra từ đầu hàng theo FIFO.")
             };
@@ -193,35 +215,41 @@ namespace AlgoVenture.Features.Learning
             var frames = new List<MatrixDemoFrame>
             {
                 new(0, MatrixDemoFocus.GridNeighbors,
-                    "DFS đi sâu theo một nhánh. Khi nhiều ô kề cùng chờ ở đầu Stack, ta có thể chọn thứ tự xét chúng."),
+                    "DFS đi sâu theo một nhánh. Từ ô hiện tại, chọn một ô kề chưa duyệt để đi tiếp."),
                 new(0, MatrixDemoFocus.WalkStart,
-                    "<b>Stack</b> chứa A. DFS lấy ô ở đỉnh ngăn xếp và ưu tiên những ô kề vừa thêm (LIFO).")
+                    "Bắt đầu ở A. <b>Ngăn xếp</b> giữ nhánh đang đi, với ô hiện tại ở đỉnh.")
             };
 
             while (!round.Finished)
             {
+                if (round.RequiresBacktrack)
+                {
+                    int deadEnd = round.DepthCurrent;
+                    round.Backtrack();
+                    int ancestor = round.DepthCurrent;
+                    frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
+                        $"Bỏ <b>{Name(deadEnd)}</b> khỏi đỉnh ngăn xếp để quay lui về <b>{Name(ancestor)}</b>. {Name(deadEnd)} vẫn được đánh dấu đã duyệt."));
+                    continue;
+                }
                 int cell = round.ExpectedCell;
-                int parent = round.ParentOf(cell);
-                bool backtrack = round.NextReturnsToAncestor;
                 round.StepCorrect();
-                string visit = backtrack ? $"Nhánh trước đã hết ô mới. Duyệt nhánh còn lại của <b>{Name(parent)}</b> qua <b>{Name(cell)}</b>." :
-                    $"Duyệt <b>{Name(cell)}</b> theo nhánh sâu nhất đang chờ trong Stack.";
+                string visit = $"Duyệt <b>{Name(cell)}</b> và đưa ô này lên đỉnh ngăn xếp.";
                 var focus = MatrixDemoFocus.None;
                 string next;
                 if (round.Finished)
                     next = "Đã đến đích. Đường xanh lá đi theo các ô cha.";
-                else if (round.NextReturnsToAncestor)
+                else if (round.RequiresBacktrack)
                 {
                     focus = MatrixDemoFocus.DeadEnd;
-                    next = $"{Name(cell)} là ngõ cụt. Stack vẫn giữ {Name(round.ExpectedCell)} để xét tiếp.";
+                    next = $"{Name(cell)} hết ô kề chưa duyệt. Quay lui một bước.";
                 }
                 else
-                    next = $"Ưu tiên ô kề chưa duyệt <b>{Name(round.ExpectedCell)}</b> để tiếp tục nhánh này.";
+                    next = $"Đi tiếp qua ô kề chưa duyệt <b>{Name(round.ExpectedCell)}</b>.";
 
                 frames.Add(new(round.CompletedActions, focus, $"{visit} {next}"));
             }
 
-            var shortest = new MatrixExercise(Seed, MatrixAlgorithm.BreadthFirst, demo: true);
+            var shortest = new MatrixExercise(Seed, MatrixAlgorithm.BreadthFirst, demo: true, demoGraph: round.Graph);
             while (!shortest.Finished) shortest.StepCorrect();
             frames.Add(new(round.CompletedActions, MatrixDemoFocus.None,
                 $"Đường DFS màu xanh lá dài {round.Path.Count - 1} bước. Đường ngắn nhất BFS màu xanh dương dài {shortest.Path.Count - 1} bước.",

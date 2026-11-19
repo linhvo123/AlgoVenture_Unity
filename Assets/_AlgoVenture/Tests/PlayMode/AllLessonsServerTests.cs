@@ -441,10 +441,13 @@ namespace AlgoVenture.Tests
                 while (!model.PhaseComplete)
                 {
                     int before = model.CompletedActions;
-                    int cell = model.ExpectedCell;
-                    if (model.Phase == MatrixPhase.Place)
-                        Invoke(lesson, "SelectCard", model.ExpectedCard);
-                    Invoke(lesson, "SelectCell", cell);
+                    if (model.RequiresBacktrack) Invoke(lesson, "Backtrack");
+                    else
+                    {
+                        if (model.Phase == MatrixPhase.Place)
+                            Invoke(lesson, "SelectCard", model.ExpectedCard);
+                        Invoke(lesson, "SelectCell", model.ExpectedCell);
+                    }
                     Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
                     Invoke(lesson, "Tick", 4f);
                 }

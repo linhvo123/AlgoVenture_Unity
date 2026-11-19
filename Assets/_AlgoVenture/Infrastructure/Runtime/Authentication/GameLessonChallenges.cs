@@ -22,7 +22,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var issued = await IssueSearchChallengeAsync(lessonId == "linear" ? SearchKind.Linear : SearchKind.Binary,
                     assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target };
+                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target, TimeLimitSeconds = issued.TimeLimitSeconds };
             }
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
             {
@@ -31,24 +31,21 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))
             {
-                var attempt = await IssueGraphChallengeAsync(graph, level, assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = attempt.ToString("D") };
+                return await LoadGraphChallenge(graph, level, assignmentId, cancellation);
             }
             if (lessonId is "linked-list" or "linked-traversal" or "linked-search" or "linked-insertion" or "linked-deletion" or "linked-reversal")
             {
-                var attempt = await IssueLinkedRouteChallengeAsync(lessonId, level, assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = attempt.ToString("D") };
+                return await LoadLinkedRouteChallenge(lessonId, level, assignmentId, cancellation);
             }
             if (lessonId is "tree-dfs" or "tree-bfs")
             {
-                var attempt = await IssueTreeTraversalChallengeAsync(lessonId, assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = attempt.ToString("D") };
+                return await LoadTreeTraversalChallenge(lessonId, assignmentId, cancellation);
             }
             if (lessonId is "tree-basics" or "bst-search" or "bst-insert" or "bst-delete")
             {
                 var issued = await IssueTreeWorkChallengeAsync(lessonId, assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId,
-                    Rounds = issued.Rounds.Select(round => new TreeChallengeRound
+                    TimeLimitSeconds = issued.TimeLimitSeconds, Rounds = issued.Rounds.Select(round => new TreeChallengeRound
                     { Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots }).ToArray() };
             }
             if (MatrixExercise.TryGetAlgorithm(lessonId, out _))

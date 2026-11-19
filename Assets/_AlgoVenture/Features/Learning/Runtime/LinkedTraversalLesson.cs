@@ -84,6 +84,8 @@ namespace AlgoVenture.Features.Learning
             _demo = demo;
             _round = new LinkedTraversal(stage, IsSearch);
             _frames = demo ? DemoComplexity.Append(_round.Demo()) : null;
+            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
+                _progress.LessonTimeLimit(_lessonId, 300, stage - 1);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
                 new { stage, values = _round.Values, target = IsSearch ? (int?)LinkedTraversal.SearchTarget : null },
@@ -129,13 +131,13 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
-                if (_elapsed >= _timeLimit)
+                if (LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
                 {
                     _timedOut = true;
-                    _telemetry.End("timed_out");
+                    _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _turning = _wrong = -1;
                     Sound(_retry);
-                    _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
                     Render();
                     return;
                 }
@@ -215,11 +217,11 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             Sound(_finish);
             string route = string.Join(" → ", _round.Values) + " → NULL";
-            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
-            _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", _elapsed, stars, _round.Stage < 3, metric: route,
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
+            _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, metric: route,
                 note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {LinkedTraversal.SearchTarget}, ở chỉ số {_round.Endpoint}."
                     : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",
                 statistics: new[] { ("Lỗi cần sửa", _round.Mistakes.ToString()) });

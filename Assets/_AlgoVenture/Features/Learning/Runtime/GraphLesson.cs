@@ -97,6 +97,8 @@ namespace AlgoVenture.Features.Learning
             _visitBefore = null;
             _roadEdge = null;
             _level = level;
+            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
+                _services.Progress.LessonTimeLimit(GraphLessonData.LessonId(_lesson), 300, level);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _elapsed = 0;
             _seconds = -1;
@@ -141,11 +143,11 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 Clock();
-                if (_elapsed >= _timeLimit)
+                if (LessonTiming.Expired(_elapsed, _timeLimit, _mistakes))
                 {
                     _activity = Activity.Idle;
                     _ended = _timeout = true;
-                    _telemetry.End("timed_out");
+                    _telemetry.End("timed_out", activeSeconds: _elapsed);
                     ClearWire();
                     Render();
                     Sound(_retryClip);
@@ -334,7 +336,7 @@ namespace AlgoVenture.Features.Learning
 
         private void StartWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             _won = true;
             Animate(Activity.Celebrate);
             Sound(_finishClip);
@@ -385,19 +387,19 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _view.ShowResult("Hết giờ!", _elapsed, 0, false, null, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
+                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false, null, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
                 return;
             }
-            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
             bool next = _assignmentId == null && _level < 2;
             if (IsBasics)
-                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", _elapsed, stars, next, null,
+                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, null,
                     "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
                     ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"));
             else if (IsDijkstra)
             {
                 int score = Mathf.Max(0, 1000 - _mistakes * 25);
-                _view.ShowResult("Đường ngắn nhất!", _elapsed, stars, next, score,
+                _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, score,
                     string.Join(" → ", _dijkstra.FinalPath()), ("Tổng trọng số", _dijkstra.Distance['G'].ToString()),
                     ("Đỉnh đã chốt", _dijkstra.Settled.Count.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
@@ -407,7 +409,7 @@ namespace AlgoVenture.Features.Learning
                 if (!DepthFirst && _level == 2)
                     summary += "\nĐường ít cạnh nhất: " + string.Join(" → ", _traversal.PathFromStart('G'));
                 int visited = _traversal.Visited.Count;
-                _view.ShowResult("Đã duyệt hết đồ thị!", _elapsed, stars, next, visited * 100, summary,
+                _view.ShowResult("Đã duyệt hết đồ thị!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, visited * 100, summary,
                     ("Đỉnh đã duyệt", visited.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
         }
@@ -545,7 +547,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Clock()
         {
-            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _mistakes));
             if (seconds == _seconds) return;
             _seconds = seconds;
             _view.Clock(seconds);

@@ -5,6 +5,26 @@ using System.Threading.Tasks;
 
 namespace AlgoVenture.Core
 {
+    public interface IGuestBubbleTransfers
+    {
+        Guid? RegisteredGuestTrialId { get; }
+        void SaveGuestBubbleAttempt(BubbleAttempt attempt);
+        Task<AuthSession> RegisterWithGuestTrialAsync(string name, string email, string password,
+            GuestBubbleTrial trial, CancellationToken cancellation);
+    }
+
+    public sealed class GuestBubbleTrial
+    {
+        public Guid Id { get; }
+        public int CompletedLevels { get; }
+
+        public GuestBubbleTrial(Guid id, int completedLevels)
+        {
+            Id = id;
+            CompletedLevels = completedLevels;
+        }
+    }
+
     public interface IBubbleDifficultyChallenges
     {
         Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false);
@@ -247,6 +267,7 @@ namespace AlgoVenture.Core
         public string[] Prerequisites { get; set; }
         public int? TimeLimit { get; set; }
         public int[] StarThresholds { get; set; }
+        public System.Collections.Generic.Dictionary<string, int> TimeLimitsByDifficulty { get; set; }
         public bool? HintsAllowed { get; set; }
     }
 
@@ -278,6 +299,7 @@ namespace AlgoVenture.Core
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
         public int Target { get; set; }
+        public int TimeLimitSeconds { get; set; }
     }
 
     public sealed class CollectionChallenge
@@ -292,6 +314,7 @@ namespace AlgoVenture.Core
     {
         public string ClientAttemptId { get; set; }
         public TreeWorkRound[] Rounds { get; set; }
+        public int TimeLimitSeconds { get; set; }
     }
 
     public sealed class TreeWorkRound
@@ -414,6 +437,9 @@ namespace AlgoVenture.Core
 
     public sealed class BubbleAttemptLog
     {
+        public int? TimingRulesVersion { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public Guid? GuestTrialId { get; set; }
         public string SortOrder { get; set; }
         public int SchemaVersion { get; set; } = 1;
         public string EngineVersion { get; set; } = "bubble-v1";

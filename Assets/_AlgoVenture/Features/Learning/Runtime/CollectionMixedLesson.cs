@@ -120,7 +120,7 @@ namespace AlgoVenture.Features.Learning
             });
             if (ChooseDifficulty && _level > requestedLevel) _minimum = _level;
             _limit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
-                ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lesson, 300));
+                ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lesson, 300, _level));
             int[] values = _demo ? new[] { 1, 2, 3, 4 } : _preview?.Input ?? challenge?.Input
                 ?? CollectionLesson.CreateDeck(CollectionMixedExercise.InputSize(_level));
             _board = new CollectionMixedExercise(_queue, _level, values);
@@ -152,7 +152,8 @@ namespace AlgoVenture.Features.Learning
             if (accepted && _level == 2 && !CollectionExercise.IsPeek(operation))
                 _feedback.text = $"{Name(operation)} ✓";
             Render();
-            if (_board.Finished) Finish(true);
+            if (!_demo && LessonTiming.Expired(_elapsed, _limit, _board.Mistakes)) Finish(false);
+            else if (_board.Finished) Finish(true);
         }
 
         private void Finish(bool won)
@@ -173,9 +174,9 @@ namespace AlgoVenture.Features.Learning
                     _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
                 }
             }
-            _telemetry.End(won ? "completed" : "timed_out");
-            int stars = _elapsed <= _limit * .4f ? 3 : _elapsed <= _limit * .8f ? 2 : 1;
-            _result.Show(won ? "Hoàn thành!" : "Hết giờ!", _elapsed, won ? stars : 0,
+            _telemetry.End(won ? "completed" : "timed_out", activeSeconds: _elapsed);
+            int stars = LessonTiming.Stars(_elapsed, _limit, _board.Mistakes);
+            _result.Show(won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes), won ? stars : 0,
                 won && (_demo || ChooseDifficulty && _level < 2), won ? $"{_board.Score} điểm" : null,
                 note: won && _demo ? DemoComplexity.Text(_lesson) : null,
                 statistics: new[] { ("Bước hợp lệ", _board.Steps.ToString()), ("Lần thử sai", _board.Mistakes.ToString()) });
@@ -303,9 +304,9 @@ namespace AlgoVenture.Features.Learning
             if (_settings.gameObject.activeSelf && Keyboard.current?.escapeKey.wasPressedThisFrame == true) ShowSettings(false);
             if (_demo || _ended || Paused) return;
             _elapsed = Mathf.Min(_limit, _elapsed + Time.unscaledDeltaTime);
-            int remaining = Mathf.CeilToInt(_limit - _elapsed);
+            int remaining = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _limit, _board.Mistakes));
             if (_seconds != remaining) { _seconds = remaining; RenderStatus(); }
-            if (_elapsed >= _limit) Finish(false);
+            if (LessonTiming.Expired(_elapsed, _limit, _board.Mistakes)) Finish(false);
         }
 
         private void OnApplicationFocus(bool focused) => _focused = focused;

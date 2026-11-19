@@ -44,7 +44,7 @@ namespace AlgoVenture.Core
                 Id = lessonId, Published = true, Name = rule.Name, Prerequisites = Array.Empty<string>(),
                 Difficulty = config?.Difficulty == "easy" ? "Easy" : config?.Difficulty == "medium" ? "Medium" : "Hard",
                 TimeLimit = config?.TimeLimitSeconds ?? rule.TimeLimit,
-                HintsAllowed = rule.HintsAllowed, StarThresholds = rule.StarThresholds, SortOrder = rule.SortOrder
+                HintsAllowed = rule.HintsAllowed, StarThresholds = rule.StarThresholds, TimeLimitsByDifficulty = rule.TimeLimitsByDifficulty, SortOrder = rule.SortOrder
             } });
             progress.SetSoundEnabled(original.Progress.SoundEnabled);
             var isolated = new ApplicationServices(progress, original.Navigation, new PreviewAuthentication(), original.Audio);

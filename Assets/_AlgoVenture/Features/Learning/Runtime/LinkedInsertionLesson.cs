@@ -103,6 +103,8 @@ namespace AlgoVenture.Features.Learning
                 _round = new LinkedInsertion(stage, IsDeletion);
                 _frames = demo ? LinkedInsertion.Demo(stage, IsDeletion) : null;
             }
+            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
+                _progress.LessonTimeLimit(_lessonId, 300, stage - 1);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             object snapshot = IsReversal
                 ? new { stage, values = _reversal.Values, head = _reversal.Head, links = _reversal.Values.ToDictionary(value => value, value => _reversal.Link(value)) }
@@ -162,15 +164,15 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
                 RenderClock();
-                if (_elapsed >= _timeLimit)
+                if (LessonTiming.Expired(_elapsed, _timeLimit, _mistakes))
                 {
                     _timedOut = true;
-                    _telemetry.End("timed_out");
+                    _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _rejectedEdit = default;
                     _reversalRejected = null;
                     ClearInput();
                     Sound(_wrongSound);
-                    _result.Show("Hết giờ!", _elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
                     Render();
                     return;
                 }
@@ -345,11 +347,11 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowWin()
         {
-            _telemetry.End("completed");
+            _telemetry.End("completed", activeSeconds: _elapsed);
             Sound(_finishSound);
-            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
             var values = IsReversal ? _reversal.Values.Reverse() : _round.Slots;
-            _result.Show(IsReversal ? "Danh sách đã đảo ngược!" : "Hoàn thành!", _elapsed, stars, Stage < 3,
+            _result.Show(IsReversal ? "Danh sách đã đảo ngược!" : "Hoàn thành!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, Stage < 3,
                 metric: string.Join(" → ", values) + " → NULL",
                 note: IsReversal ? "HEAD và các liên kết next đã được cập nhật." : "Danh sách mới có đúng các nút và liên kết.",
                 statistics: new[] { ("Lỗi cần sửa", _mistakes.ToString()) });

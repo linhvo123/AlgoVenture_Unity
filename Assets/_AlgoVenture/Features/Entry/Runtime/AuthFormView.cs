@@ -26,6 +26,7 @@ namespace AlgoVenture.Features.Entry
         public event Action BackRequested;
         public event Action SwitchRequested;
         public string FullName => fullName ? fullName.text : "";
+        internal void PrefillName(string name) { if (fullName) fullName.SetTextWithoutNotify(name ?? ""); }
         public string Email => email.text;
         public string Password => password.text;
         public string Confirmation => confirmation ? confirmation.text : "";

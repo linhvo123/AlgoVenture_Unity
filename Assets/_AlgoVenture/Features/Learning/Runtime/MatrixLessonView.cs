@@ -18,7 +18,7 @@ namespace AlgoVenture.Features.Learning
         private readonly CanvasGroup _input;
         private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
         private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle, _demoPosition;
-        private readonly Image[] _marks = new Image[3], _outlines = new Image[16], _pathLines = new Image[16];
+        private readonly Image[] _marks = new Image[3], _outlines = new Image[16], _pathLines = new Image[32];
         private readonly Button[] _cells = new Button[16], _cards = new Button[16];
         private readonly TextMeshProUGUI[] _rowLabels = new TextMeshProUGUI[4], _columnLabels = new TextMeshProUGUI[4];
         private readonly TextMeshProUGUI[] _sourceRows = new TextMeshProUGUI[4], _sourceColumns = new TextMeshProUGUI[4];
@@ -79,13 +79,14 @@ namespace AlgoVenture.Features.Learning
             _transposeArrow = Rect(_board, "Transpose arrow").gameObject.AddComponent<SortGuideArrow>();
             _transposeArrow.raycastTarget = false;
             _transposeArrow.SetRoute(false, new Vector2(4.5f, 11), new Vector2(18, 11));
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < _pathLines.Length; i++)
             {
                 _pathLines[i] = _ui.Art(_board, "Path edge " + i, "fill");
                 _pathLines[i].sprite = null;
                 _pathLines[i].color = MatrixTileArt.PathColor;
                 _pathLines[i].gameObject.SetActive(false);
             }
+            BuildWalkLinks();
             _rowTitle = _ui.Text(stage, "Row axis", "Hàng", 15);
             _columnTitle = _ui.Text(stage, "Column axis", "Cột", 15);
             _slot = MatrixTileArt.Slot;
@@ -180,7 +181,7 @@ namespace AlgoVenture.Features.Learning
                 width = available.x / scale;
             }
             float height = available.y / scale;
-            bool showLabels = demo || round.Algorithm == MatrixAlgorithm.RowTraversal;
+            bool showLabels = demo || round.Algorithm == MatrixAlgorithm.RowTraversal || round.Graph != null;
             bool compactDemo = demo && !portrait && height < 620;
             bool compactPortraitDemo = demo && portrait && height < 700;
             float narrationHeight = portrait ? 76 : compactDemo ? 52 : 58;
@@ -385,7 +386,8 @@ namespace AlgoVenture.Features.Learning
             float gap = compactWalk || compactTranspose || shortDemo ? 8 : portrait ? 10 : 18;
             if (compactTranspose && portrait) gap = 6;
             float railWidth = sideRails ? width * .68f : width;
-            float railHeight = walk ? MeasureWalkRails(railWidth, portrait, compactWalk) : 0;
+            bool showFrontier = demo || round.Algorithm == MatrixAlgorithm.DepthFirst;
+            float railHeight = walk ? MeasureWalkRails(railWidth, portrait, compactWalk, showFrontier, round.UsesBranchStack && !demo) : 0;
             float reserve = sideRails ? 0 : railHeight;
             float columns = transpose && !portrait ? round.Columns + round.SourceColumns : round.Columns;
             float rows = transpose && portrait ? round.Rows + round.SourceRows : Mathf.Max(round.Rows, transpose ? round.SourceRows : 0);
@@ -462,6 +464,7 @@ namespace AlgoVenture.Features.Learning
                 _outlines[i].rectTransform.offsetMin = Vector2.one * -3;
                 _outlines[i].rectTransform.offsetMax = Vector2.one * 3;
             }
+            if (round.Graph != null) LayoutWalkGraph(round, left, gridTop, gw, gh);
             if (walk)
                 LayoutWalkRails(railWidth, sideRails ? (contentHeight - railHeight) / 2 : gridTop + gh + 14,
                     sideRails ? boardWidth : 0);
@@ -507,11 +510,13 @@ namespace AlgoVenture.Features.Learning
         {
             RestoreTileTapPoses();
             bool rowTraversal = round.Algorithm == MatrixAlgorithm.RowTraversal;
+            bool showDiscovered = demo || round.Algorithm != MatrixAlgorithm.BreadthFirst;
             bool showLabels = rowTraversal || demo && !round.IsWalk;
             bool celebrate = round.PhaseComplete;
             for (int i = 0; i < 3; i++)
                 _marks[i].sprite = _ui.Sprite(i < round.Stage || round.PhaseComplete && i == round.Stage ? "fill" : "level");
-            _prompt.text = demo ? frame.Caption : !rowTraversal || round.PhaseComplete ? "" : round.Phase switch
+            _prompt.text = demo ? frame.Caption : round.PhaseComplete ? "" : round.Graph != null ? WalkInstruction(round) :
+                !rowTraversal ? "" : round.Phase switch
             {
                 MatrixPhase.Locate => "Chọn ô <b>" + round.Address(round.ExpectedCell) + "</b>.",
                 MatrixPhase.Place => "Kéo số vào đúng ô.",
@@ -552,14 +557,14 @@ namespace AlgoVenture.Features.Learning
                 image.rectTransform.localScale = Vector3.one;
                 image.sprite = empty || wall ? _slot : wrong == i ? _ui.Sprite("tile-retry") :
                     !celebrate && (round.IsPath(i) || visited || recent == i) ? MatrixTileArt.Visited :
-                    round.IsDiscovered(i) ? MatrixTileArt.Waiting : MatrixTileArt.Tile;
+                    showDiscovered && round.IsDiscovered(i) ? MatrixTileArt.Waiting : MatrixTileArt.Tile;
                 image.color = wall ? MatrixTileArt.WallColor :
                     demo && round.IsWalk && round.PhaseComplete && !round.IsPath(i) &&
                     !(frame.ComparisonPath?.Contains(i) ?? false) ? new Color(1, 1, 1, .45f) : Color.white;
                 var label = Label(_cells[i]);
                 label.text = wall ? "×" : empty ? "+" : round.IsWalk
                     ? WalkName(i) : round.ValueAt(i).ToString();
-                label.fontSize = Mathf.Clamp(_cellSize * .43f, 20, 64);
+                label.fontSize = round.Graph != null ? Mathf.Max(13, _walkTileSize * .43f) : Mathf.Clamp(_cellSize * .43f, 20, 64);
                 label.color = empty ? DropHighlight : wall ? MatrixTileArt.WallText : Color.black;
                 _cells[i].interactable = !demo && !animating && !round.PhaseComplete && !wall;
                 int layer = demo ? round.DistanceFromStart(i) : -1;
@@ -584,8 +589,10 @@ namespace AlgoVenture.Features.Learning
                 _cards[i].interactable = !demo && !placed;
             }
             RenderWalkRails(round, demo, animating);
-            SetMarker(_startIcon, round.IsWalk ? round.Start : -1);
-            SetMarker(_goalIcon, round.IsWalk ? round.Goal : -1);
+            RenderWalkLinks(round);
+            float markerSize = round.Graph != null ? _walkTileSize : _cellSize;
+            SetMarker(_startIcon, round.IsWalk ? round.Start : -1, markerSize);
+            SetMarker(_goalIcon, round.IsWalk ? round.Goal : -1, markerSize);
             RenderPath(round, demo, frame);
             Transform focus = source >= 0 && !round.IsCardPlaced(source) ? _cards[source].transform : null;
             PlaceHighlight(_focus, focus, 5);
@@ -630,12 +637,12 @@ namespace AlgoVenture.Features.Learning
         private void RefreshClock() =>
             _clock.text = $"{_actionCount}Còn lại  <b><size=130%>{_clockSeconds / 60:00}:{_clockSeconds % 60:00}</size></b>";
 
-        private void SetMarker(Image icon, int cell)
+        private void SetMarker(Image icon, int cell, float size)
         {
             icon.gameObject.SetActive(cell >= 0);
             if (cell < 0) return;
             icon.transform.SetParent(_cells[cell].transform, false);
-            MatrixTileArt.PlaceMarker(icon.rectTransform, _cellSize);
+            MatrixTileArt.PlaceMarker(icon.rectTransform, size);
         }
 
         private void RevealCell(int cell)
@@ -658,7 +665,7 @@ namespace AlgoVenture.Features.Learning
             bool row = round.Algorithm == MatrixAlgorithm.RowTraversal;
             IReadOnlyList<int> order = round.IsWalk ? round.Path :
                 round.Algorithm == MatrixAlgorithm.Spiral || row && demo ? round.VisitedCells().ToArray() : Array.Empty<int>();
-            if (demo && round.Algorithm == MatrixAlgorithm.DepthFirst && !round.PhaseComplete)
+            if ((round.UsesBranchStack || demo && round.Algorithm == MatrixAlgorithm.DepthFirst) && !round.PhaseComplete)
                 order = round.CurrentDepthPath;
             int edge = 0;
             for (int i = 0; i + 1 < order.Count; i++)

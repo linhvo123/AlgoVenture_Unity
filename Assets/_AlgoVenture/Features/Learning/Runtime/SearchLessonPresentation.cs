@@ -286,7 +286,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(_timeLimit - _elapsed);
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes));
             if (seconds == _clockSecond) return;
             _clockSecond = seconds;
             _clock.text = "Còn lại  <b><size=21>" + Clock(seconds) + "</size></b>";
@@ -322,21 +322,21 @@ namespace AlgoVenture.Features.Learning
             RenderSync();
             if (_timeout)
             {
-                _result.Show("Hết giờ!", _elapsed, 0, false, "0 điểm",
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, "0 điểm",
                     "Thử lại để tìm số trong thời gian quy định.");
                 return;
             }
             if (!won)
             {
-                _result.Show("Chưa đạt", _elapsed, 0, false, "0 điểm", null,
+                _result.Show("Chưa đạt", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, "0 điểm", null,
                     ("Số cần tìm", _round.Target.ToString()), ("Lần so sánh", _round.Comparisons.ToString()));
                 return;
             }
             string title = _level == 2 ? "Hoàn thành " + _title.text + "!" :
                 Linear ? "Tìm đúng lá rồi!" : "Tìm đúng số rồi!";
-            int stars = _elapsed <= _timeLimit * .4f ? 3 : _elapsed <= _timeLimit * .8f ? 2 : 1;
+            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
             int score = Linear ? 100 : Mathf.Max(0, (_level + 1) * 100 - _round.Mistakes * 10);
-            _result.ShowScored(title, _elapsed, score, stars, _level < 2, "Bạn đã tìm thấy số cần tìm!",
+            _result.ShowScored(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), score, stars, _level < 2, "Bạn đã tìm thấy số cần tìm!",
                 ("Số đã tìm thấy", _round.Target.ToString()), ("Lần so sánh", _round.Comparisons.ToString()),
                 Linear ? ("Màn hoàn thành", (_level + 1).ToString()) : ("Lần chọn sai", _round.Mistakes.ToString()));
         }
