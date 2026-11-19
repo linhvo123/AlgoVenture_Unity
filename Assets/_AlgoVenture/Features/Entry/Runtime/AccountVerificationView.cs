@@ -348,6 +348,13 @@ namespace AlgoVenture.Features.Entry
             (_submit, _submitText) = AddAction(_content, headingFont, "Submit", Gold, 49, Submit);
             (_back, _backText) = AddAction(_content, headingFont, "Back", Pale, 39,
                 () => Close(null, _backToHome), raised: false);
+            SmoothCardEdges(_card);
+        }
+
+        internal static void SmoothCardEdges(RectTransform card)
+        {
+            foreach (var surface in card.GetComponentsInChildren<MobileUiImage>(true))
+                surface.EnableSmoothSurface();
         }
 
         internal static TMP_Text AddHeadingPlate(Transform parent, TMP_FontAsset font)

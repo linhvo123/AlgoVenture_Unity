@@ -10,6 +10,7 @@ namespace AlgoVenture.UI
     {
         private Sprite _surface;
         private bool _circle;
+        private bool _smoothSurface;
         private float _radius;
         private Sprite _namedSprite;
         private string _control = "";
@@ -43,6 +44,12 @@ namespace AlgoVenture.UI
             SetVerticesDirty();
         }
 
+        public void EnableSmoothSurface()
+        {
+            _smoothSurface = true;
+            SetAllDirty();
+        }
+
         internal void RaisedButton(Color32 face, Color32 border, Color32 depth, Color32 shine)
         {
             _buttonPalette = (face, border, depth, shine);
@@ -61,8 +68,10 @@ namespace AlgoVenture.UI
                 return _control;
             }
         }
-        private bool Smooth => _buttonPalette.HasValue || UnityEngine.Device.Application.isMobilePlatform &&
-            ((_surface && sprite == _surface) || Control is "button" or "button-primary" or "button-hint" or "button-secondary" or
+        private bool IsSurface => _surface && sprite == _surface;
+        private bool Smooth => _buttonPalette.HasValue || (_smoothSurface && IsSurface) ||
+            UnityEngine.Device.Application.isMobilePlatform &&
+            (IsSurface || Control is "button" or "button-primary" or "button-hint" or "button-secondary" or
                 "icon-back" or "icon-settings" or "icon-replay" or "icon-previous" or "icon-next" or "icon-play" or "icon-pause");
 
         public override Texture mainTexture => Smooth ? Texture2D.whiteTexture : base.mainTexture;
@@ -78,7 +87,7 @@ namespace AlgoVenture.UI
                 DrawButton(mesh, rect, feather, palette.Face, palette.Border, palette.Depth, palette.Shine);
                 return;
             }
-            if (_surface && sprite == _surface)
+            if (IsSurface)
             {
                 MobileUiMesh.RoundedRect(mesh, rect, _circle ? Mathf.Min(rect.width, rect.height) / 2 : _radius, color, feather);
                 return;

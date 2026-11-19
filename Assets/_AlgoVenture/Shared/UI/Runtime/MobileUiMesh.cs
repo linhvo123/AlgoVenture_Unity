@@ -10,7 +10,12 @@ namespace AlgoVenture.UI
         public static float PixelSize(RectTransform rect, Canvas canvas)
         {
             var root = canvas ? canvas.rootCanvas : null;
-            var camera = root && root.renderMode != RenderMode.ScreenSpaceOverlay ? root.worldCamera : null;
+            if (root && root.renderMode != RenderMode.WorldSpace)
+            {
+                var canvasUnits = root.transform.InverseTransformVector(rect.TransformVector(Vector3.right));
+                return 1 / Mathf.Max(.01f, canvasUnits.magnitude * root.scaleFactor);
+            }
+            var camera = root ? root.worldCamera : null;
             Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, rect.position);
             Vector2 right = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(Vector3.right));
             return 1 / Mathf.Max(.01f, Vector2.Distance(origin, right));

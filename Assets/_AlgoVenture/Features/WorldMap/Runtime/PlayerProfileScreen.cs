@@ -22,15 +22,13 @@ namespace AlgoVenture.Features.WorldMap
         private Func<LessonDefinition, Task> _continue;
         private Func<Task> _accountAction;
         private Action _backAction;
-        private RectTransform _host, _window, _viewport, _content, _identity, _avatarFrame, _journey, _collection;
-        private ScrollRect _scroll;
+        private RectTransform _host, _window, _content, _identity, _avatarFrame, _journey, _collection;
         private ProfileAvatarView _avatar;
         private Button _back, _settings, _account, _photo, _edit, _next;
         private EditProfileDialog _profileEditor;
         private CanvasGroup _profileControls;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
         private RectTransform _track, _nextCard, _badgeDetailCard;
-        private TMP_Text _earnedDetails;
         private Image _fill;
         private Button[] _topics;
         private Image[] _topicOutlines, _topicMarks, _topicSelections;
@@ -39,6 +37,7 @@ namespace AlgoVenture.Features.WorldMap
         private Material _lockedMedalMaterial;
         private TMP_Text[] _topicNames, _topicCounts;
         private const int BadgeColumns = 4, BadgesPerPage = 8;
+        private const float MobileJourneyTop = 153, JourneyHeight = 250, JourneyGap = 10;
         private int _badgePage;
         private Button _previousBadges, _nextBadges;
         private TMP_Text _badgePageText;
@@ -93,7 +92,6 @@ namespace AlgoVenture.Features.WorldMap
             _lastSize = Vector2.zero;
             Notice("");
             Layout();
-            _scroll.verticalNormalizedPosition = 1;
             Refresh();
             if (_services.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
         }
@@ -128,18 +126,7 @@ namespace AlgoVenture.Features.WorldMap
             _logoutIcon.rectTransform.sizeDelta = Vector2.one * 17;
             _notice = Text(_window, _bodyFont, "", 14);
 
-            _viewport = Rect(_window, "Profile viewport");
-            _viewport.gameObject.AddComponent<RectMask2D>();
-            var viewportTarget = _viewport.gameObject.AddComponent<Image>();
-            viewportTarget.color = Color.clear;
-            viewportTarget.canvasRenderer.cullTransparentMesh = false;
-            _content = Rect(_viewport, "Profile content");
-            _scroll = _viewport.gameObject.AddComponent<ScrollRect>();
-            _scroll.viewport = _viewport;
-            _scroll.content = _content;
-            _scroll.horizontal = false;
-            _scroll.movementType = ScrollRect.MovementType.Clamped;
-            _scroll.scrollSensitivity = 42;
+            _content = Rect(_window, "Profile content");
 
             _identity = Surface(_content, "Identity", new Color32(237, 227, 255, 255), radius: 24).rectTransform;
             var ring = Outline(_identity, "Avatar frame", new Color32(215, 196, 244, 255),
@@ -194,9 +181,7 @@ namespace AlgoVenture.Features.WorldMap
             _badgeDetailCard = Surface(_collection, "Achievement details", Pale).rectTransform;
             _badgeDetail = Text(_badgeDetailCard, _bodyFont, "", 14);
             Fill(_badgeDetail.rectTransform, 6);
-            _earnedDetails = Text(_collection, _bodyFont, "", 14, TextAlignmentOptions.TopLeft, localize: false);
-            _earnedDetails.richText = false;
-            _earnedDetails.textWrappingMode = TextWrappingModes.Normal;
+            _badgeDetailCard.gameObject.SetActive(false);
         }
 
         private void BuildTopics()
@@ -294,8 +279,8 @@ namespace AlgoVenture.Features.WorldMap
             bool compact = _lastSize.x / _lastSize.y < 1.05f;
             float width = compact ? 370 : 1010;
             float scale = compact ? Mathf.Min(1.2f, _lastSize.x / 390, _lastSize.y / 400)
-                : Mathf.Min(1.2f, _lastSize.x / 1060, _lastSize.y / 650);
-            float height = compact ? Mathf.Min(790, _lastSize.y / scale - 24) : 608;
+                : Mathf.Min(1.2f, _lastSize.x / 1060, _lastSize.y / 674);
+            float height = compact ? Mathf.Min(790, _lastSize.y / scale - 24) : 632;
             var shadow = (RectTransform)_window.parent;
             shadow.anchorMin = shadow.anchorMax = shadow.pivot = Vector2.one / 2;
             shadow.sizeDelta = new Vector2(width, height);
@@ -305,27 +290,11 @@ namespace AlgoVenture.Features.WorldMap
             float inset = compact ? 14 : 24;
             float inner = width - inset * 2;
             float bodyTop = compact ? 70 : 82;
-            float bodyHeight = height - bodyTop - 48;
             LayoutHeader(width, inset, 14, LessonIconButton.StandardSize, compact ? 100 : 146,
                 compact ? 18 : 28, compact ? 12 : 15);
-            Box(_viewport, inset, bodyTop, inner, bodyHeight);
+            LayoutContent(compact, inset, bodyTop, inner, height);
             Box(_notice.rectTransform, inset, height - 47, inner, 40);
             _notice.fontSize = compact ? 13 : 15;
-
-            float column = compact ? inner : inner - 306;
-            float achievementHeight = AchievementHeight(column);
-            float collectionTop = compact ? 446 : 254;
-            float badgeAreaHeight = BadgeAreaHeight(compact, column);
-            float collectionHeight = badgeAreaHeight + achievementHeight;
-            float contentHeight = collectionTop + (_collection.gameObject.activeSelf ? collectionHeight : 0);
-            Box(_content, 0, 0, inner, contentHeight);
-            _scroll.vertical = bodyHeight < contentHeight;
-            LayoutIdentity(compact, inner);
-            Box(_journey, compact ? 0 : 306, compact ? 185 : 0, column, 250);
-            Box(_collection, compact ? 0 : 306, collectionTop, column, collectionHeight);
-            Box(_earnedDetails.rectTransform, 0, badgeAreaHeight, column, achievementHeight);
-            LayoutProgress(compact, column);
-            LayoutBadges(compact, column);
         }
 
         private bool LayoutMobile()
@@ -341,17 +310,14 @@ namespace AlgoVenture.Features.WorldMap
             float density = _lastDpi > 0 ? _lastDpi / 160f : 1;
             float width = Mathf.Min((max.x - min.x) / density - 16, 560);
             const float inset = 8, top = 10, hit = LessonIconButton.TouchSize;
-            const float journeyTop = 153, journeyHeight = 250, collectionGap = 10;
             bool accountOnSecondRow = width < 340;
             float bodyTop = top + hit + (accountOnSecondRow ? 52 : 8);
             float inner = width - 2 * inset;
-            float collectionTop = journeyTop + journeyHeight + collectionGap;
-            float badgeAreaHeight = BadgeAreaHeight(true, inner);
-            float achievementHeight = AchievementHeight(inner);
-            float collectionHeight = badgeAreaHeight + achievementHeight;
-            float contentHeight = _collection.gameObject.activeSelf ? collectionTop + collectionHeight : journeyTop + journeyHeight;
-            float bottomInset = string.IsNullOrEmpty(_notice.text) ? 12 : 46;
-            float height = Mathf.Min((max.y - min.y) / density - 18, bodyTop + contentHeight + bottomInset);
+            float height = (max.y - min.y) / density - 18;
+            if (inner <= 0 || height <= bodyTop + NoticeInset) return false;
+            float contentHeight = MobileJourneyTop + JourneyHeight;
+            if (_collection.gameObject.activeSelf) contentHeight += JourneyGap + BadgeAreaHeight(true, inner);
+            height = Mathf.Min(height, bodyTop + contentHeight + NoticeInset);
             var shadow = (RectTransform)_window.parent;
             shadow.anchorMin = shadow.anchorMax = shadow.pivot = Vector2.one / 2;
             shadow.sizeDelta = new Vector2(width, height);
@@ -362,26 +328,35 @@ namespace AlgoVenture.Features.WorldMap
             float accountWidth = Mathf.Clamp(inner * .33f, 92, 154);
             LayoutHeader(width, inset, top, hit, accountWidth, 18, 14, accountOnSecondRow);
 
-            float bodyHeight = Mathf.Max(24, height - bodyTop - bottomInset);
-            Box(_viewport, inset, bodyTop, inner, bodyHeight);
+            LayoutContent(true, inset, bodyTop, inner, height);
             Box(_notice.rectTransform, inset, height - 44, inner, 36);
             _notice.fontSize = 13;
-
-            float scrollPosition = _scroll.verticalNormalizedPosition;
-            Box(_content, 0, 0, inner, contentHeight);
-            _scroll.vertical = bodyHeight < contentHeight;
-            LayoutIdentity(true, inner);
-            Box(_journey, 0, journeyTop, inner, journeyHeight);
-            Box(_collection, 0, collectionTop, inner, collectionHeight);
-            Box(_earnedDetails.rectTransform, 0, badgeAreaHeight, inner, achievementHeight);
-            LayoutProgress(true, inner);
-            LayoutBadges(true, inner);
-            if (!float.IsNaN(scrollPosition)) _scroll.verticalNormalizedPosition = Mathf.Clamp01(scrollPosition);
             return true;
         }
 
-        private float AchievementHeight(float width) => string.IsNullOrEmpty(_earnedDetails.text) ? 0
-            : _earnedDetails.GetPreferredValues(_earnedDetails.text, width, 0).y + 16;
+        private float NoticeInset => string.IsNullOrEmpty(_notice.text) ? 16 : 48;
+
+        private void LayoutContent(bool compact, float inset, float bodyTop, float inner, float windowHeight)
+        {
+            const float desktopColumnX = 306;
+            float columnX = compact ? 0 : desktopColumnX;
+            float column = inner - columnX;
+            float journeyTop = !compact ? 0 : _mobileProfile ? MobileJourneyTop : 185;
+            float collectionTop = !compact ? 254 : journeyTop + JourneyHeight + JourneyGap;
+            float collectionHeight = BadgeAreaHeight(compact, column);
+            float contentHeight = _collection.gameObject.activeSelf ? collectionTop + collectionHeight
+                : compact ? journeyTop + JourneyHeight : 474;
+            float bodyHeight = windowHeight - bodyTop - NoticeInset;
+            float fit = Mathf.Min(1, bodyHeight / contentHeight);
+            Box(_content, inset + inner * (1 - fit) / 2, bodyTop, inner, contentHeight);
+            _content.localScale = Vector3.one * fit;
+
+            LayoutIdentity(compact, inner);
+            Box(_journey, columnX, journeyTop, column, JourneyHeight);
+            Box(_collection, columnX, collectionTop, column, collectionHeight);
+            LayoutProgress(compact, column);
+            LayoutBadges(compact, column);
+        }
 
         private void LayoutIdentity(bool compact, float inner)
         {
@@ -579,16 +554,6 @@ namespace AlgoVenture.Features.WorldMap
                 : accountResults?.Achievements.Any(item => item.Id == badge.Id) == true).ToArray();
             int medalCount = earned.Count(value => value);
             _medalCount.text = $"<size=210%>{medalCount}</size>\nHuy chương đã nhận";
-            string achievementDetails = "";
-            if (accountResults?.RecentResult?.AttemptScore is OfficialAttemptScore latest)
-            {
-                string lessonId = accountResults.RecentResult.LessonId;
-                string lesson = _services.Progress.LessonName(lessonId, lessonId);
-                string result = latest.Score is int points ? $"{points} điểm · {latest.Stars} sao" : $"{latest.Stars} sao";
-                achievementDetails = $"{lesson}: {result}";
-            }
-            bool detailsChanged = _earnedDetails.text != achievementDetails;
-            if (detailsChanged) _earnedDetails.text = achievementDetails;
             _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
             int streak = profile.CurrentStreak(DateTime.Today);
             _streak.text = streak > 0 ? $"{streak} ngày chơi liên tiếp" : "";
@@ -611,7 +576,7 @@ namespace AlgoVenture.Features.WorldMap
                     : needsAccount ? "Đăng nhập để nhận" : "Chưa mở khóa";
                 _badgeDetail.text = $"{badge.Description}  <b>{status}</b>";
             }
-            if (isActiveAndEnabled && (detailsChanged || relayout)) Layout();
+            if (isActiveAndEnabled && relayout) Layout();
             RefreshControls();
         }
 
@@ -712,7 +677,7 @@ namespace AlgoVenture.Features.WorldMap
             bool visibilityChanged = string.IsNullOrEmpty(_notice.text) != string.IsNullOrEmpty(text);
             _notice.text = text;
             _notice.color = error ? new Color32(143, 39, 61, 255) : Ink;
-            if (visibilityChanged && _mobileProfile && isActiveAndEnabled) Layout();
+            if (visibilityChanged && isActiveAndEnabled) Layout();
         }
 
         private void OnDestroy()

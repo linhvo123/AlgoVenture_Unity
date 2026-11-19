@@ -48,6 +48,42 @@ namespace AlgoVenture.Features.Entry
             var title = email.transform.parent.Find("Label")?.GetComponent<TMP_Text>();
             if (title) title.text = label;
             if (email.placeholder is TMP_Text hint) hint.text = label;
+            SmoothLoginArtwork();
+        }
+
+        private void SmoothLoginArtwork()
+        {
+            SmoothArtwork(GetComponent<Image>(), ProfileUi.Lilac, ProfileUi.Ink, 3, 25, 4, 10,
+                new Color32(179, 160, 216, 255));
+            SmoothArtwork(transform.Find("HeadingPlate")?.GetComponent<Image>(), ProfileUi.Gold, ProfileUi.Ink,
+                3, 17, 3, 7, new Color32(181, 139, 38, 255));
+            var fieldFill = new Color32(247, 242, 255, 255);
+            var fieldBorder = new Color32(139, 116, 168, 255);
+            email.targetGraphic = SmoothArtwork(email.image, fieldFill, fieldBorder, 2, 13, 2);
+            password.targetGraphic = SmoothArtwork(password.image, fieldFill, fieldBorder, 2, 13, 2);
+            submit.targetGraphic = SmoothArtwork(submit.image, ProfileUi.Gold, new Color32(32, 35, 38, 255),
+                3, 14, 2, 6, new Color32(232, 165, 27, 255));
+            if (errorBox)
+                SmoothArtwork(errorBox.GetComponent<Image>(), new Color32(255, 237, 240, 255),
+                    new Color32(229, 168, 178, 255), 1, 8);
+            AccountVerificationView.SmoothCardEdges((RectTransform)transform);
+        }
+
+        private static Image SmoothArtwork(Image original, Color fill, Color border, float stroke, float radius,
+            float highlight = 0, float depth = 0, Color depthColor = default)
+        {
+            if (!original || !original.enabled || original is MobileUiImage) return original;
+            var artwork = ProfileUi.Rect(original.transform, "Smooth artwork");
+            ProfileUi.Fill(artwork);
+            artwork.SetAsFirstSibling();
+            if (depth > 0)
+                ProfileUi.Fill(ProfileUi.Outline(artwork, "Depth", depthColor, border, stroke, radius).rectTransform);
+            var face = ProfileUi.Outline(artwork, "Face", fill, border, stroke, radius, highlight: highlight);
+            ProfileUi.Fill(face.rectTransform);
+            face.rectTransform.offsetMin = Vector2.up * depth;
+            face.raycastTarget = original.raycastTarget;
+            original.enabled = false;
+            return face;
         }
 
         internal Button[] AddActions(params (string Label, Action Run, string Icon)[] actions)
@@ -78,6 +114,7 @@ namespace AlgoVenture.Features.Entry
                 }
                 return button;
             });
+            AccountVerificationView.SmoothCardEdges(_extraRow);
             PositionActions(anchor);
             RefreshMessageLayout();
             return _extraActions;

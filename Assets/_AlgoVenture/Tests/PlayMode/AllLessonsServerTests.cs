@@ -256,7 +256,7 @@ namespace AlgoVenture.Tests
                 {
                     Assert.That(freshAccount.Achievements, Has.Some.Property("Id").EqualTo("first"));
                     Assert.That(freshAccount.RecentResult?.ClientAttemptId, Is.EqualTo(scoredAttempt.ToString("D")));
-                    VerifyProfileResults(canvas, freshServices);
+                    VerifyProfileLayout(canvas.transform, freshServices, mobile: false);
                 }
                 var closeFresh = freshServices.SignOutAsync();
                 yield return Wait(() => closeFresh.IsCompleted, "Sign out fresh client", freshAccount);
@@ -272,7 +272,31 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private static void VerifyProfileResults(GameObject canvas, ApplicationServices services)
+        [TestCase(1609, 1000, false)]
+        [TestCase(1280, 720, false)]
+        [TestCase(390, 720, true)]
+        [TestCase(320, 568, true)]
+        public void PlayerProfileFitsWithoutScrolling(int width, int height, bool mobile)
+        {
+            var canvas = new GameObject("Profile layout verification", typeof(RectTransform), typeof(Canvas));
+            canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var stage = new GameObject("Profile stage", typeof(RectTransform)).GetComponent<RectTransform>();
+            stage.SetParent(canvas.transform, false);
+            stage.sizeDelta = new Vector2(width, height);
+            try
+            {
+                Canvas.ForceUpdateCanvases();
+                var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(),
+                    new GameplaySceneTelemetryTests.TestAccount { IsSignedIn = false }, new Audio());
+                VerifyProfileLayout(stage, services, mobile);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(canvas);
+            }
+        }
+
+        private static void VerifyProfileLayout(Transform parent, ApplicationServices services, bool mobile)
         {
             var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
             catalog.topics = new[] { new TopicDefinition {
@@ -286,29 +310,54 @@ namespace AlgoVenture.Tests
             try
             {
                 profile = (MonoBehaviour)type.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
-                    .Invoke(null, new object[] { canvas.transform, services, catalog,
+                    .Invoke(null, new object[] { parent, services, catalog,
                         TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
                         (Func<LessonDefinition, Task>)(_ => Task.CompletedTask),
                         (Func<Task>)(() => Task.CompletedTask), (Action)(() => { }) });
                 Invoke(profile, "Show");
                 Canvas.ForceUpdateCanvases();
-                var details = Get<TMP_Text>(profile, "_earnedDetails");
-                Assert.That(details.text, Does.Contain("Insertion Sort"));
-                Assert.That(details.rectTransform.rect.height, Is.GreaterThan(0), "Desktop profile hides the recent result");
+                Assert.That(profile.GetComponentInChildren<ScrollRect>(true), Is.Null);
+                Assert.That(profile.GetComponentsInChildren<TMP_Text>(true)
+                    .Any(label => label.text.StartsWith("Insertion Sort:", StringComparison.OrdinalIgnoreCase)), Is.False);
 
-                bool mobileLaidOut = (bool)type.GetMethod("LayoutMobile", Fields).Invoke(profile, null);
-                Assert.That(mobileLaidOut, Is.True);
-                float detailHeight = details.rectTransform.rect.height;
-                Assert.That(detailHeight, Is.GreaterThan(0), "Mobile profile hides the recent result");
-                Assert.That(Get<RectTransform>(profile, "_collection").rect.height,
-                    Is.GreaterThan(detailHeight));
-                Assert.That(Get<RectTransform>(profile, "_content").rect.height,
-                    Is.GreaterThanOrEqualTo(Get<RectTransform>(profile, "_collection").rect.height), "Mobile scroll clips the recent result");
+                if (mobile)
+                {
+                    type.GetField("_mobileProfile", Fields).SetValue(profile, true);
+                    Assert.That(type.GetMethod("LayoutMobile", Fields).Invoke(profile, null), Is.True);
+                }
+                var window = Get<RectTransform>(profile, "_window");
+                AssertInside(window, Get<RectTransform>(profile, "_content"));
+
+                Get<Button[]>(profile, "_badges")[0].onClick.Invoke();
+                var details = Get<RectTransform>(profile, "_badgeDetailCard");
+                Assert.That(details.gameObject.activeSelf, Is.True);
+                if (mobile)
+                {
+                    type.GetField("_mobileProfile", Fields).SetValue(profile, true);
+                    type.GetMethod("LayoutMobile", Fields).Invoke(profile, null);
+                }
+                AssertInside(window, details);
+
+                Get<Button>(profile, "_nextBadges").onClick.Invoke();
+                Assert.That(Get<TMP_Text>(profile, "_badgePageText").text, Does.StartWith("2/"));
+                Assert.That(details.gameObject.activeSelf, Is.False);
             }
             finally
             {
                 if (profile) UnityEngine.Object.DestroyImmediate(profile.gameObject);
                 UnityEngine.Object.DestroyImmediate(catalog);
+            }
+        }
+
+        private static void AssertInside(RectTransform window, RectTransform content)
+        {
+            var corners = new Vector3[4];
+            content.GetWorldCorners(corners);
+            foreach (var corner in corners)
+            {
+                Vector3 point = window.InverseTransformPoint(corner);
+                Assert.That(point.x, Is.InRange(window.rect.xMin - .01f, window.rect.xMax + .01f));
+                Assert.That(point.y, Is.InRange(window.rect.yMin - .01f, window.rect.yMax + .01f));
             }
         }
 

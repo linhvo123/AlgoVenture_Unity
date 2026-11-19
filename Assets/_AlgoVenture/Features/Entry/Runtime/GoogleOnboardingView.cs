@@ -98,6 +98,8 @@ namespace AlgoVenture.Features.Entry
             var (back, backText) = AddAction(_content, headingFont, "Back to sign in", Pale, 39, Close, raised: false);
             _back = back;
             backText.text = "Về đăng nhập";
+
+            SmoothCardEdges(_card);
         }
 
         private static RectTransform AddRow(Transform parent, string name)
