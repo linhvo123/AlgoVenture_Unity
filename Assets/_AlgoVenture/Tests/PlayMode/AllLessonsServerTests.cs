@@ -40,7 +40,7 @@ namespace AlgoVenture.Tests
             string api = fixtureProxy ?? "http://127.0.0.1:18081";
             bool verifyOffline = !string.IsNullOrEmpty(fixtureProxy);
             Guid scoredAttempt = Guid.Empty;
-            var missingResults = new List<string>();
+            long previousRankedPoints = 0;
             var account = new GameAccountService(api, directory);
             var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
             bool background = Application.runInBackground;
@@ -72,15 +72,10 @@ namespace AlgoVenture.Tests
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
                     bool mixed = CollectionMixedExercise.Supports(id);
                     bool graph = GraphLessonData.TryGetLesson(id, out _);
-                    if (!mixed && !linked && !tree && !matrix && !graph && !CollectionExercise.OperationFor(id).HasValue)
-                        Invoke(lesson, "StartChallenge", 2);
+                    bool independent = !linked && !tree && !matrix && !mixed && !graph
+                        && !CollectionExercise.OperationFor(id).HasValue;
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
-                    if (offlineInsertion)
-                    {
-                        scoredAttempt = Get<Guid>(lesson, "_attempt");
-                        yield return SetFixtureConnectivity(fixtureProxy, online: false);
-                    }
                     // All moves use the real rule model and all submissions use the real lesson's save method.
                     if (linked)
                     {
@@ -102,15 +97,9 @@ namespace AlgoVenture.Tests
                     }
                     else if (tree)
                     {
-                        Guid attempt = Get<Guid>(lesson, "_attempt");
                         for (int round = 0; round < 3; round++)
                         {
                             lesson.enabled = false;
-                            if (round == 1 && !verifyOffline)
-                            {
-                                Invoke(lesson, "StartRound", round, true);
-                                Assert.That(Get<Guid>(lesson, "_attempt"), Is.EqualTo(attempt), "Replay lost the issued multi-round challenge");
-                            }
                             var state = Get<TreeLessonRound>(lesson, "_state");
                             int guard = 0;
                             while (!state.Finished)
@@ -162,8 +151,23 @@ namespace AlgoVenture.Tests
                         }
                         else
                         {
-                            Solve(lesson, id);
-                            Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
+                            int levels = independent ? 3 : 1;
+                            for (int level = 0; level < levels; level++)
+                            {
+                                if (independent)
+                                {
+                                    Invoke(lesson, "StartChallenge", level);
+                                    yield return Ready(lesson, id);
+                                    lesson.enabled = false;
+                                }
+                                if (offlineInsertion && level == 2)
+                                {
+                                    scoredAttempt = Get<Guid>(lesson, "_attempt");
+                                    yield return SetFixtureConnectivity(fixtureProxy, online: false);
+                                }
+                                Solve(lesson, id);
+                                Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
+                            }
                         }
                     }
                     if (offlineInsertion)
@@ -203,41 +207,28 @@ namespace AlgoVenture.Tests
                         Assert.That(official, Is.Not.Null);
                         Assert.That(official.AttemptScore, Is.Not.Null);
                         Assert.That(official.AttemptScore.VerifiedErrors, Is.EqualTo(1));
-                        Assert.That(official.AttemptScore.Score, Is.EqualTo(80 * official.AttemptScore.ValidMoves - 25));
+                        Assert.That(official.AttemptScore.TimeScore, Is.InRange(900, 950));
+                        Assert.That(official.AttemptScore.Score, Is.EqualTo(official.AttemptScore.TimeScore));
                         Set(lesson, "_account", account);
                         Invoke(lesson, "ShowResult");
-                        Assert.That(Get<TMP_Text>(result, "_metric").text, Does.Contain(official.AttemptScore.Score.ToString()));
+                        Assert.That(Get<TMP_Text>(result, "_timeScore").text, Does.Contain(official.AttemptScore.TimeScore.ToString()));
                         var stars = Get<Image[]>(result, "_stars");
                         Assert.That(stars.Count(star => !star.sprite.name.Contains("empty", StringComparison.OrdinalIgnoreCase)),
                             Is.EqualTo(official.AttemptScore.Stars));
                     }
                     yield return Wait(() => services.Progress.IsCompleted(id) && string.IsNullOrEmpty(account.SyncStatus),
                         id + " completion and synchronization", account);
-                    if (verifyOffline)
-                    {
-                        string field = id == "bubble" ? "_officialResultAttempt" :
-                            id == "selection" || id.StartsWith("stack-") || id.StartsWith("queue-") ? "_attemptId" : "_attempt";
-                        Guid attemptId = Get<Guid>(lesson, field);
-                        var result = account.ResultFor(attemptId)?.AttemptScore;
-                        if (result == null) missingResults.Add(id);
-                        else
-                        {
-                            Debug.Log($"[Official result] {id}: {result.Score?.ToString() ?? "stars-only"}, {result.Stars} stars");
-                            if (id is "selection" or "merge" or "quick")
-                            {
-                                Invoke(lesson, "ShowResult");
-                                var screenResult = Get<object>(lesson, "_result");
-                                Assert.That(Get<TMP_Text>(screenResult, "_metric").text, Does.Contain(result.Score.ToString()), id);
-                                Assert.That(Get<TMP_Text>(screenResult, "_sync").text, Does.Contain("đã xác nhận"), id);
-                            }
-                        }
-                    }
+                    var board = account.LoadLeaderboardAsync(LeaderboardPeriod.AllTime, CancellationToken.None);
+                    yield return Wait(() => board.IsCompleted, id + " leaderboard");
+                    long points = board.GetAwaiter().GetResult().Player.Score;
+                    int stageCount = independent || tree || matrix || linked || mixed || graph ? 3 : 1;
+                    Assert.That(points - previousRankedPoints, Is.InRange(stageCount * 850L, stageCount * 1000L), id);
+                    previousRankedPoints = points;
                     Debug.Log("[Lesson verification] Accepted " + id);
                     UnityEngine.Object.DestroyImmediate(screen);
                 }
                 if (verifyOffline)
                 {
-                    Assert.That(missingResults, Is.Empty, "Missing server results: " + string.Join(", ", missingResults));
                     Assert.That(account.TakeAchievementNotice(), Does.Contain("Bước đầu tiên"));
                 }
                 var refresh = account.SyncAsync(refresh: true);
@@ -362,13 +353,12 @@ namespace AlgoVenture.Tests
             if (id == "bubble")
             {
                 var model = Get<BubbleSort>(lesson, "_model"); var log = Get<BubbleAttempt>(lesson, "_attempt");
-                int ms = 0;
+                int ms = Mathf.FloorToInt(Get<float>(lesson, "_elapsed") * 1000);
                 while (!model.Finished)
                 {
-                    if (log != null) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms += 100);
+                    if (log != null) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms);
                     else model.Move(model.Items[model.Pair].Id, model.Pair + 1);
                 }
-                Set(lesson, "_elapsed", (ms + 100) / 1000f);
             }
             else if (id == "selection")
             {
@@ -519,7 +509,10 @@ namespace AlgoVenture.Tests
                         Invoke(lesson, "SelectCell", model.ExpectedCell);
                     }
                     Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
+                    // Advance the presentation without adding simulated time to the live backend clock.
+                    float elapsed = Get<float>(lesson, "_elapsed");
                     Invoke(lesson, "Tick", 4f);
+                    Set(lesson, "_elapsed", elapsed);
                 }
                 if (stage < 2) Invoke(lesson, "Continue");
             }

@@ -318,8 +318,7 @@ namespace AlgoVenture.Features.Learning
             string title = _level == 2 ? "Hoàn thành " + _title.text + "!" :
                 Linear ? "Tìm đúng lá rồi!" : "Tìm đúng số rồi!";
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
-            int score = Linear ? 100 : Mathf.Max(0, (_level + 1) * 100 - _round.Mistakes * 10);
-            _result.ShowScored(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), score, stars, _level < 2, "Bạn đã tìm thấy số cần tìm!",
+            _result.Show(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _level < 2, null, "Bạn đã tìm thấy số cần tìm!",
                 ("Số đã tìm thấy", _round.Target.ToString()), ("Lần so sánh", _round.Comparisons.ToString()),
                 Linear ? ("Màn hoàn thành", (_level + 1).ToString()) : ("Lần chọn sai", _round.Mistakes.ToString()));
         }

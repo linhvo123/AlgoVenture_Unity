@@ -222,6 +222,7 @@ namespace AlgoVenture.Core
 
     public sealed class LessonChallenge
     {
+        public bool? FlexibleWithinLevel { get; set; }
         public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }

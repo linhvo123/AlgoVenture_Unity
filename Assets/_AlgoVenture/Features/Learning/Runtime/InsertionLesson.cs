@@ -349,6 +349,7 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
+            RenderClock();
             _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
             if (_saved) return;
             bool signedIn = _account?.IsSignedIn == true;

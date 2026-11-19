@@ -131,28 +131,32 @@ namespace AlgoVenture.Tests
         [TestCase(0, 3)]
         [TestCase(1, 5)]
         [TestCase(2, 7)]
-        public void BfsAcceptsAnyUnvisitedNodeInTheCurrentLevel(int round, int size)
+        public void BfsAcceptsOnlyTheNodeAtTheHeadOfTheQueue(int round, int size)
         {
             var state = TreeLessonRound.Create(TreeLessonKind.Bfs, round, false, new Random(8));
-            var visited = new List<int>();
-            var levels = Enumerable.Range(0, size).GroupBy(BinaryTreeSlots.Depth);
-            foreach (var level in levels)
-            foreach (int slot in level.Reverse())
+            var waiting = new Queue<int>();
+            waiting.Enqueue(0);
+            for (int slot = 0; slot < size; slot++)
             {
-                var eligible = level.Except(visited).ToArray();
-                Assert.That(state.VisitFrontier, Is.EqualTo(eligible));
-                foreach (int deeper in state.Nodes.Keys.Where(node => BinaryTreeSlots.Depth(node) > level.Key))
-                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, deeper)), Is.False);
+                Assert.That(state.Pending, Is.EqualTo(waiting));
+                Assert.That(state.Expected.Slot, Is.EqualTo(waiting.Peek()));
+                foreach (int other in state.Nodes.Keys.Where(node => node != slot))
+                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, other)), Is.False, $"Slot {other} before {slot}");
+                Assert.That(state.Pending, Is.EqualTo(waiting));
+                Assert.That(state.Output, Has.Count.EqualTo(slot));
                 var move = new TreeMove(TreeMoveKind.Visit, slot);
                 var pendingAfter = state.PendingAfterVisit(move);
-                Assert.That(state.VisitFrontier, Is.EqualTo(eligible), "Preview must leave the active level unchanged.");
+                Assert.That(state.VisitFrontier, Is.EqualTo(waiting), "Preview must leave the queue unchanged.");
+                Assert.That(waiting.Dequeue(), Is.EqualTo(slot));
+                foreach (int child in new[] { BinaryTreeSlots.Left(slot), BinaryTreeSlots.Right(slot) })
+                    if (child < size) waiting.Enqueue(child);
+                Assert.That(pendingAfter, Is.EqualTo(waiting));
                 Assert.That(state.TryApply(move), Is.True);
                 Assert.That(state.TryApply(move), Is.False);
-                Assert.That(state.Pending, Is.EqualTo(pendingAfter));
-                visited.Add(slot);
+                Assert.That(state.Pending, Is.EqualTo(waiting));
             }
             Assert.That(state.Finished, Is.True);
-            Assert.That(state.Output, Is.EqualTo(visited.Select(slot => state.Nodes[slot])));
+            Assert.That(state.Output, Is.EqualTo(Enumerable.Range(0, size).Select(slot => state.Nodes[slot])));
         }
 
         [Test]

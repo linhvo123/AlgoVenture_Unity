@@ -279,7 +279,7 @@ namespace AlgoVenture.Tests
             var models = Enumerable.Range(0, 3).Select(round => TreeLessonRound.Create(kind, round, false, new System.Random(42 + round))).ToArray();
             var model = models[_startRound];
             object snapshot;
-            if (traversal) snapshot = new { breadthFirst = kind == TreeLessonKind.Bfs, flexibleWithinLevel = kind == TreeLessonKind.Bfs,
+            if (traversal) snapshot = new { breadthFirst = kind == TreeLessonKind.Bfs, flexibleWithinLevel = false,
                 sizes = kind == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 }, roundIndex = _startRound, nodes = model.Nodes };
             else snapshot = new { rounds = models.Select(state => new TreeWorkRound {
                 Nodes = kind == TreeLessonKind.Basics ? (Dictionary<int, int>)Private(state, "_reference") : new Dictionary<int, int>(state.Nodes),

@@ -418,7 +418,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             var challenge = await SendAsync<LessonChallenge>("POST", "/me/tree-traversal-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400)
+                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false))
                 throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
             for (int round = 0; round < challenge.Rounds.Length; round++)
             {

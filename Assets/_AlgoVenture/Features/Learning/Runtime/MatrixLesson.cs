@@ -194,6 +194,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Action("backtrack", from, null, true);
             Feedback(true, _round.DepthCurrent);
             Render();
+            SaveCompletion();
         }
 
         private void VisitCell(int cell)
@@ -339,10 +340,9 @@ namespace AlgoVenture.Features.Learning
             if (_demo && _demoPaused) return;
             if (!_demo && !_round.PhaseComplete && !_view.ResultOpen)
             {
-                bool timed = _round.Algorithm != MatrixAlgorithm.RowTraversal;
-                _elapsed = timed ? Mathf.Min(_timeLimit, _elapsed + delta) : _elapsed + delta;
+                _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, StageMistakes), _timeLimit);
-                if (timed && LessonTiming.Expired(_elapsed, _timeLimit, StageMistakes))
+                if (LessonTiming.Expired(_elapsed, _timeLimit, StageMistakes))
                 {
                     Timeout();
                     return;
@@ -590,9 +590,14 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveCompletion()
         {
-            if (_demo || !_round.Finished || _saved) return;
-            _saved = true;
+            if (_demo || !_round.PhaseComplete || _saved) return;
             _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, StageMistakes), _timeLimit);
+            if (!_round.Finished)
+            {
+                _telemetry.CompleteStage(_previousElapsed + _elapsed, _view.VisibleTimeScore);
+                return;
+            }
+            _saved = true;
             _telemetry.Complete(_previousElapsed + _elapsed, _view.VisibleTimeScore);
             try
             {

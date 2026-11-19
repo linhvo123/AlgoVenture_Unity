@@ -513,7 +513,7 @@ namespace AlgoVenture.Tests
                     Call(controller, "Update");
                     Assert.That(callout.gameObject.activeSelf, Is.False);
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
-                    Assert.That(((TMP_Text)Field(result, "_metric")).text, Does.StartWith("Điểm bài: "));
+                    Assert.That(((TMP_Text)Field(result, "_metric")).text, Is.Empty);
                     Set(controller, "_elapsed", 200f);
                     Call(controller, "Update");
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
@@ -750,23 +750,45 @@ namespace AlgoVenture.Tests
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
                     .Single(component => component.GetType().Name == "TreeLesson");
                 var rounds = account.LastIssued.Rounds;
+                bool bfs = lesson == "tree-bfs";
                 Set(controller, "_focused", true);
                 for (int round = 0; round < rounds.Length; round++)
                 {
                     var state = (TreeLessonRound)Field(controller, "_state");
                     Assert.That(state.Nodes, Is.EqualTo(rounds[round].Nodes), lesson);
+                    if (bfs)
+                    {
+                        var view = Field(controller, "_view");
+                        Assert.That(((TMP_Text)Field(view, "_pendingName")).text, Is.EqualTo("Hàng đợi · Front"));
+                        Assert.That(state.Pending, Is.EqualTo(new[] { 0 }));
+                    }
                     while (!state.Finished)
                     {
                         int before = state.Lit.Count;
                         Call(controller, "Attempt", state.Expected, null);
                         Call(controller, "Land");
                         Assert.That(state.Lit.Count, Is.EqualTo(before + 1), lesson);
+                        if (bfs && before == 0)
+                        {
+                            Assert.That(state.Pending, Is.EqualTo(new[] { 1, 2 }));
+                            Call(controller, "Node", 2);
+                            Call(controller, "Land");
+                            Assert.That(state.Lit, Is.EqualTo(new[] { 0 }));
+                            Assert.That(state.Pending, Is.EqualTo(new[] { 1, 2 }));
+                        }
                     }
                     if (round < rounds.Length - 1) Call(controller, "Advance");
                 }
                 var log = account.Attempts.Values.Single().Log;
                 Assert.That(log.Events.Last().Kind, Is.EqualTo("completed"));
                 Assert.That(log.Events.Count(e => e.Kind == "stage"), Is.EqualTo(2));
+                if (bfs)
+                {
+                    Assert.That(log.InputSnapshot["flexibleWithinLevel"].ToObject<bool>(), Is.False);
+                    var rejected = log.Events.Where(e => e.Action == "visit" && e.ClientOutcome == "rejected").ToArray();
+                    Assert.That(rejected.Select(e => e.Index), Is.EqualTo(new[] { 2, 2, 2 }));
+                    Assert.That(rejected.Select(e => e.Target), Is.EqualTo(new[] { 0, 1, 2 }));
+                }
             }
         }
 
@@ -799,7 +821,6 @@ namespace AlgoVenture.Tests
                         if (tree)
                         {
                             Set(controller, "_mistakes", 2);
-                            Set(controller, "_totalMistakes", stage * 2);
                             var model = (TreeLessonRound)Field(controller, "_state");
                             while (!model.Finished) Assert.That(model.TryApply(model.Expected), Is.True, lesson);
                             Call(controller, "Advance");

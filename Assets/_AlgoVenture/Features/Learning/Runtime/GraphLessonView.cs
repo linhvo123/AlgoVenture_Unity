@@ -125,11 +125,10 @@ namespace AlgoVenture.Features.Learning
 
         internal void SetTitle(string title) => _title.text = title;
 
-        internal void ShowResult(string title, float elapsed, int stars, bool next, int? score, string note,
+        internal void ShowResult(string title, float elapsed, int stars, bool next, string note,
             params (string Label, string Value)[] stats)
         {
-            if (score is int points) _result.ShowScored(title, elapsed, points, stars, next, note, stats);
-            else _result.Show(title, elapsed, stars, next, note: note, statistics: stats);
+            _result.Show(title, elapsed, stars, next, note: note, statistics: stats);
             StageInput();
         }
 

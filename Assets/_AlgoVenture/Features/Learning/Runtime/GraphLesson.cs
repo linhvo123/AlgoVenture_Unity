@@ -388,19 +388,18 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false, null, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
+                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
             bool next = _assignmentId == null && _level < 2;
             if (IsBasics)
-                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, null,
+                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next,
                     "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
                     ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"));
             else if (IsDijkstra)
             {
-                int score = Mathf.Max(0, 1000 - _mistakes * 25);
-                _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, score,
+                _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next,
                     string.Join(" → ", _dijkstra.FinalPath()), ("Tổng trọng số", _dijkstra.Distance['G'].ToString()),
                     ("Đỉnh đã chốt", _dijkstra.Settled.Count.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
@@ -410,7 +409,7 @@ namespace AlgoVenture.Features.Learning
                 if (!DepthFirst && _level == 2)
                     summary += "\nĐường ít cạnh nhất: " + string.Join(" → ", _traversal.PathFromStart('G'));
                 int visited = _traversal.Visited.Count;
-                _view.ShowResult("Đã duyệt hết đồ thị!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, visited * 100, summary,
+                _view.ShowResult("Đã duyệt hết đồ thị!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, summary,
                     ("Đỉnh đã duyệt", visited.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
         }

@@ -57,6 +57,13 @@ namespace AlgoVenture.Features.Learning
         }
         internal void Stage(object snapshot, float activeSeconds) =>
             Try(() => _recorder?.Stage(snapshot, Mathf.FloorToInt(activeSeconds * 1000)));
+        internal void CompleteStage(float activeSeconds, int? clientTimeScore)
+        {
+            if (_recorder == null || _recorder.Ended) return;
+            Try(() => _recorder.CompleteStage(Mathf.FloorToInt(activeSeconds * 1000), clientTimeScore));
+            _ = _account.SyncAsync();
+        }
+
         internal void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true)
         {
             if (expectOfficialResult && _recorder?.Ended == false) _completedAttempt = _issuedAttempt;

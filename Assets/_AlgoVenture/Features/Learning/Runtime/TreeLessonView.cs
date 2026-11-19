@@ -357,7 +357,7 @@ namespace AlgoVenture.Features.Learning
             if (!_demo) DrawComparison(round, round.Cursor);
 
             string pendingLabel = _demo ? round.PendingName.Split('·')[0].Trim() :
-                _lesson.Kind == TreeLessonKind.Bfs ? "Cùng tầng" : "Stack";
+                _lesson.Kind == TreeLessonKind.Bfs ? "Hàng đợi · Front" : "Stack";
             DrawRail(_pending, _pendingName, _pendingLine, pendingLabel,
                 round.Pending.Select(slot => round.Nodes[slot]), _railY - _railStep, traversal);
             DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output, _railY, traversal);
@@ -1373,12 +1373,12 @@ namespace AlgoVenture.Features.Learning
             Label(_speed).text = speed;
         }
 
-        internal void ShowResult(string title, float elapsed, int score, int mistakes, int stars, bool next, int round, int visited, string note)
+        internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round, int visited, string note)
         {
             if (stars == 0) _result.Show(title, elapsed, 0, false, note: note);
-            else if (_lesson.Traversal) _result.ShowScored(title, elapsed, score, stars, next, note,
+            else if (_lesson.Traversal) _result.Show(title, elapsed, stars, next, null, note,
                 ("Nút đã duyệt", visited.ToString()), ("Lần khám phá lại", mistakes.ToString()));
-            else _result.ShowScored(title, elapsed, score, stars, next, note,
+            else _result.Show(title, elapsed, stars, next, null, note,
                 ("Chặng hoàn thành", round.ToString()), ("Lần thử sai", mistakes.ToString()));
             StageInput();
         }

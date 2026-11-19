@@ -580,12 +580,11 @@ namespace AlgoVenture.Features.WorldMap
             int medalCount = earned.Count(value => value);
             _medalCount.text = $"<size=210%>{medalCount}</size>\nHuy chương đã nhận";
             string achievementDetails = "";
-            if (accountResults?.RecentResult?.AttemptScore is OfficialAttemptScore latest)
+            if (accountResults?.RecentResult?.AttemptScore is { TimeScore: int points } latest)
             {
                 string lessonId = accountResults.RecentResult.LessonId;
                 string lesson = _services.Progress.LessonName(lessonId, lessonId);
-                string result = latest.Score is int points ? $"{points} điểm · {latest.Stars} sao" : $"{latest.Stars} sao";
-                achievementDetails = $"{lesson}: {result}";
+                achievementDetails = $"{lesson}: {points} điểm · {latest.Stars} sao";
             }
             bool detailsChanged = _earnedDetails.text != achievementDetails;
             if (detailsChanged) _earnedDetails.text = achievementDetails;

@@ -546,9 +546,8 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
-            int points = Mathf.Max(0, (_model.Items.Count + _model.Partitions) * 100 - _mistakes * 25);
-            _result.ShowScored("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), points, stars, _level < 2,
-                "Bạn đã sắp xếp xong dãy số!",
+            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, _level < 2,
+                null, "Bạn đã sắp xếp xong dãy số!",
                 ("Lần phân nhóm", _model.Partitions.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));
         }

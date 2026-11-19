@@ -13,6 +13,7 @@ namespace AlgoVenture.Core
         public int ValidMoves { get; set; }
         public int VerifiedErrors { get; set; }
         public int? Score { get; set; }
+        public int? TimeScore { get; set; }
         public int Stars { get; set; }
     }
 
