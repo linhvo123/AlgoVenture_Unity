@@ -46,18 +46,21 @@ namespace AlgoVenture.Core
             return streak;
         }
 
-        public bool HasThreeDayStreak()
+        public bool HasThreeDayStreak() => LongestStreak() >= 3;
+
+        public int LongestStreak()
         {
             int streak = 0;
+            int longest = 0;
             DateTime? previous = null;
             foreach (string day in PracticeDays)
             {
                 var current = DateTime.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
                 streak = previous.HasValue && (current - previous.Value).Days == 1 ? streak + 1 : 1;
-                if (streak == 3) return true;
+                longest = Math.Max(longest, streak);
                 previous = current;
             }
-            return false;
+            return longest;
         }
 
         internal static string DayKey(DateTime value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

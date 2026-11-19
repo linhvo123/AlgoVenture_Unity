@@ -40,7 +40,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _attemptResults.Clear();
             _achievementNotices.Clear();
             RecentResult = null;
-            Achievements = achievements ?? Array.Empty<EarnedAchievement>();
+            Achievements = AchievementCatalog.FromServer(achievements);
             _uploadingAttempt = _retryAttempt = Guid.Empty;
         }
 
@@ -53,8 +53,10 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (!File.Exists(marker) || !Guid.TryParse(File.ReadAllText(marker), out var id)) return null;
                 var result = await SendAsync<ServerAttemptResult>("GET",
                     "/me/completions/" + id.ToString("D"), session, null, cancellation);
-                return result?.Status == "CONFIRMED" && Guid.TryParse(result.ClientAttemptId, out var returned)
-                    && id == returned ? result : null;
+                if (result?.Status != "CONFIRMED" || !Guid.TryParse(result.ClientAttemptId, out var returned) || id != returned)
+                    return null;
+                result.NewAchievements = AchievementCatalog.FromServer(result.NewAchievements);
+                return result;
             }
             catch (GameServiceException)
             {
@@ -73,7 +75,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             var result = new ServerAttemptResult
             {
                 ClientAttemptId = id.ToString("D"), LessonId = lesson, Status = "CONFIRMED",
-                AttemptScore = score, NewAchievements = state.NewAchievements ?? Array.Empty<EarnedAchievement>()
+                AttemptScore = score, NewAchievements = AchievementCatalog.FromServer(state.NewAchievements)
             };
             bool earned = result.NewAchievements.Length != 0;
             if (lesson == "insertion" || (earned && RecentResult?.AttemptScore == null))
