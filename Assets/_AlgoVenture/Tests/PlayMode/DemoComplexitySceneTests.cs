@@ -217,14 +217,9 @@ namespace AlgoVenture.Tests
                     Call("RenderDemo");
                     break;
                 case "CollectionMixedLesson":
-                    var board = (CollectionMixedExercise)Get("_board");
                     Set("_focused", true);
-                    for (int step = 0; step < board.TotalSteps - 1; step++)
-                    {
-                        Call("Act", board.Expected);
-                        Assert.That(board.Steps, Is.EqualTo(step + 1));
-                    }
-                    return () => Call("Act", board.Expected);
+                    for (int step = 1; step < ((Array)Property("DemoMoves")).Length; step++) Call("StepDemo", 1);
+                    return () => Call("StepDemo", 1);
                 case "TreeLesson":
                     int moves = Count("_demoSteps");
                     Call("RestoreDemo", moves);

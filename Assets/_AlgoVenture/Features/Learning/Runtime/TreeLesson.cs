@@ -36,7 +36,7 @@ namespace AlgoVenture.Features.Learning
         private bool _accepted, _demo, _autoplay, _motionPaused, _demoAnimating, _ended, _timeout, _syncQueued;
         private bool _focused = true, _background, _dragging, _dragSupply;
         private int _dragItem, _pointer;
-        private float _elapsed, _motion, _demoTime, _demoWait, _wave = -1;
+        private float _elapsed, _previousElapsed, _motion, _demoTime, _demoWait, _wave = -1;
         private Vector2 _lastSize;
         private float _lastCanvasScale;
         private string _feedback;
@@ -108,12 +108,14 @@ namespace AlgoVenture.Features.Learning
             _round = round;
             if (_demo || _challenge?.Rounds == null) _seed = UnityEngine.Random.Range(0, int.MaxValue);
             _state = NewState();
+            _previousElapsed = resetClock ? 0 : _previousElapsed + _elapsed;
+            _elapsed = 0;
             if (_attempt != Guid.Empty)
             {
                 if (resetClock) BeginTelemetry();
                 else
                 {
-                    _telemetry.Stage(TelemetrySnapshot());
+                    _telemetry.Stage(TelemetrySnapshot(), _previousElapsed);
                     if (!Traversal) _telemetry.Action("round", _round, null, true);
                 }
             }
@@ -127,11 +129,7 @@ namespace AlgoVenture.Features.Learning
             _wave = -1;
             _demoTime = _demoWait = 0;
             _seconds = -1;
-            if (resetClock)
-            {
-                _elapsed = 0;
-                _totalMistakes = 0;
-            }
+            if (resetClock) _totalMistakes = 0;
             _demoSteps = _demo ? TreeDemoStep.Build(_lesson, NewState()) : null;
             CancelDrag();
             _view.Sync("");
@@ -163,10 +161,10 @@ namespace AlgoVenture.Features.Learning
             {
                 _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
                 Clock();
-                if (LessonTiming.Expired(_elapsed, _timeLimit, _totalMistakes))
+                if (LessonTiming.Expired(_elapsed, _timeLimit, _mistakes))
                 {
                     _ended = _timeout = true;
-                    _telemetry.End("timed_out", activeSeconds: _elapsed);
+                    _telemetry.End("timed_out", activeSeconds: _previousElapsed + _elapsed);
                     _move = null;
                     _transfer = null;
                     CancelDrag();
@@ -336,7 +334,8 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+            Clock();
+            _telemetry.Complete(_previousElapsed + _elapsed, _view.VisibleTimeScore);
             try
             {
                 var account = _services.Account;
@@ -367,7 +366,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowResult()
         {
-            int stars = _timeout ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _totalMistakes);
+            int stars = _timeout ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
             int score = Traversal ? _state.Output.Count * 100 : Mathf.Max(0, (_timeout ? 0 : 1000) - _mistakes * 25);
             string title = _timeout ? "Hết giờ!" : Traversal && !FinalRound ? $"Hoàn thành {_state.Title.Split('·')[0].Trim()}!" :
                 FinalRound && (IsBasics || Traversal) ? $"Hoàn thành {(_lesson == TreeLessonKind.Bfs ? "Tree BFS" : IsBasics ? "Tree Basics" : "Tree DFS")}!" :
@@ -375,7 +374,7 @@ namespace AlgoVenture.Features.Learning
             string note = _timeout ? "Đã hết thời gian làm bài. Bạn nhận 0 sao." :
                 Traversal ? string.Join(" → ", _state.Output) : _lesson == TreeLessonKind.Delete ? "Cây vẫn giữ đúng quy tắc BST." :
                 IsBasics ? "Bạn đã hoàn thành màn này!" : "Bạn đã hoàn thành thao tác BST!";
-            _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _totalMistakes), score, _totalMistakes,
+            _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _mistakes), score, _totalMistakes,
                 stars, !_timeout && !FinalRound, _round + 1, _state.Output.Count, note);
         }
 
@@ -574,7 +573,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Clock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _totalMistakes));
+            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _mistakes));
             if (seconds == _seconds) return;
             _seconds = seconds;
             _view.Clock(seconds, _timeLimit);

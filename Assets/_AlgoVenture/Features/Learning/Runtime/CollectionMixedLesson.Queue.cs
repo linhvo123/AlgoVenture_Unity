@@ -28,16 +28,17 @@ namespace AlgoVenture.Features.Learning
             float padding = compact ? 17 : 26;
             float tubePadding = shortScreen ? 16 : 24;
             _queueGap = compact ? 5 : 10;
-            int capacity = _level + 4;
+            int capacity = _board.Capacity;
             float tileWidth = (area.width - 2 * padding - (capacity - 1) * _queueGap) / capacity;
-            float chrome = QueueLabelHeight + tubePadding + sectionGap + TrayChromeHeight + buttonHeight;
+            float feedbackHeight = _demo ? 30 : 0;
+            float chrome = QueueLabelHeight + tubePadding + sectionGap + TrayChromeHeight + buttonHeight + feedbackHeight;
             float tileHeight = (area.height - chrome) / 1.75f;
             _queueTile = Mathf.Max(8, Mathf.Min(78, tileWidth, tileHeight));
 
             float tubeWidth = capacity * _queueTile + (capacity - 1) * _queueGap + 2 * padding;
             float tubeHeight = _queueTile + tubePadding;
             float trayWidth = Mathf.Min(area.width, 504);
-            float trayTile = TrayTile(trayWidth, _queueTile * .75f);
+            float trayTile = TrayTile(trayWidth, _queueTile * .75f, capacity);
             float contentHeight = chrome + _queueTile + trayTile;
             float contentTop = area.y + Mathf.Max(0, (area.height - contentHeight) / 2);
             _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + QueueLabelHeight, tubeWidth, tubeHeight);
@@ -45,8 +46,9 @@ namespace AlgoVenture.Features.Learning
             _queueFront.fontSize = _queueRear.fontSize = compact ? 13 : 15;
 
             float left = area.center.x - trayWidth / 2;
-            float actionTop = LayoutTray(left, _queueBounds.yMax + sectionGap, trayWidth, trayTile);
+            float actionTop = LayoutTray(left, _queueBounds.yMax + sectionGap, trayWidth, trayTile, capacity);
             LayoutActions(left, actionTop, trayWidth, buttonHeight);
+            if (_demo) Box(_feedback.rectTransform, left, actionTop + buttonHeight + 6, trayWidth, feedbackHeight);
         }
 
         private void LayoutQueueCards()

@@ -346,6 +346,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             bool mixed = CollectionMixedExercise.Supports(lesson);
             string requested = CollectionMixedExercise.Difficulty(mixed ? level : 0);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
+            if (mixed) query += "&ordering=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
@@ -356,6 +357,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             int issuedLevel = challenge.Difficulty == "hard" ? 2 : challenge.Difficulty == "medium" ? 1 : 0;
             bool validInput = mixed
                 ? (assigned || issuedLevel >= level) && CollectionMixedExercise.ValidInput(challenge.Input, issuedLevel)
+                    && challenge.SortOrder is SortDirection.Ascending or SortDirection.Descending
+                    && !CollectionMixedExercise.InOrder(lesson == "queue-mixed", challenge.SortOrder, challenge.Input)
                 : challenge.Difficulty == "easy" && (assigned && lesson.StartsWith("stack-", StringComparison.Ordinal)
                     ? challenge.Input.Length is >= 2 and <= 8 && challenge.Input.All(value => value is >= -99 and <= 99)
                     : CollectionMixedExercise.ValidInput(challenge.Input, 0));

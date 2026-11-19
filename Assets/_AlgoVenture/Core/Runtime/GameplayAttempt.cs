@@ -88,7 +88,11 @@ namespace AlgoVenture.Core
             Append("action", action, index, target, outcome, details: details);
         }
 
-        public void Stage(object snapshot) { if (!_ended) Append("stage", inputSnapshot: snapshot); }
+        public void Stage(object snapshot, int? activePlayMs = null)
+        {
+            if (!_ended) Append("stage", inputSnapshot: snapshot,
+                details: activePlayMs.HasValue ? new { activePlayMs = activePlayMs.Value } : null);
+        }
 
         public void Pause(bool paused, string reason = null)
         {

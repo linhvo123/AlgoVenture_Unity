@@ -28,7 +28,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
             {
                 var issued = await IssueCollectionChallengeAsync(lessonId, level, assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds };
+                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
+                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
             }
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))
             {

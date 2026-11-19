@@ -55,7 +55,8 @@ namespace AlgoVenture.Features.Learning
             Try(() => _recorder?.Action(action, index, target, outcome, details));
             CheckLimit();
         }
-        internal void Stage(object snapshot) => Try(() => _recorder?.Stage(snapshot));
+        internal void Stage(object snapshot, float activeSeconds) =>
+            Try(() => _recorder?.Stage(snapshot, Mathf.FloorToInt(activeSeconds * 1000)));
         internal void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true)
         {
             if (expectOfficialResult && _recorder?.Ended == false) _completedAttempt = _issuedAttempt;
