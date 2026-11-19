@@ -21,6 +21,84 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void GuestMedalsUseCurrentAvailabilityAndKeepPersistedAwards()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.RecordLocalAchievements(AchievementCatalog.AllFlags, new GameSettings());
+            Assert.That(progress.LocalAchievementFlags, Is.Zero);
+
+            var settings = new GameSettings { AchievementAvailability = new() { ["first"] = true, ["region"] = false } };
+            progress.RecordLocalAchievements(AchievementCatalog.First | AchievementCatalog.Region, settings);
+            Assert.That(progress.LocalAchievementFlags, Is.EqualTo(AchievementCatalog.First));
+
+            progress = new ProgressService(store);
+            settings.AchievementAvailability["first"] = false;
+            settings.AchievementAvailability["region"] = true;
+            progress.RecordLocalAchievements(AchievementCatalog.Region, settings);
+            Assert.That(progress.LocalAchievementFlags, Is.EqualTo(AchievementCatalog.First | AchievementCatalog.Region));
+        }
+
+        [Test]
+        public void LocalMilestonesRequireFullSandboxRoundAndPersistBothHighBits()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            var settings = new GameSettings { AchievementAvailability = new()
+            {
+                ["sandbox-first"] = true, ["sandbox-perfect"] = false
+            } };
+            long SandboxFlag(string id)
+            {
+                for (int i = 0; i < AchievementCatalog.Definitions.Count; i++)
+                    if (AchievementCatalog.Definitions[i].Id == id) return 1L << i;
+                throw new ArgumentException(id);
+            }
+
+            Assert.That(AchievementCatalog.EligibleSandbox(10, 9, 9), Is.Zero);
+            long first = SandboxFlag("sandbox-first"), perfect = SandboxFlag("sandbox-perfect");
+            Assert.That(AchievementCatalog.EligibleSandbox(10, 10, 0), Is.EqualTo(first));
+            progress.RecordLocalAchievements(AchievementCatalog.EligibleSandbox(10, 10, 10), settings);
+            Assert.That(new ProgressService(store).LocalAchievementFlags, Is.EqualTo(first));
+            settings.AchievementAvailability["sandbox-perfect"] = true;
+            progress.RecordLocalAchievements(AchievementCatalog.EligibleSandbox(10, 10, 10), settings);
+            Assert.That(new ProgressService(store).LocalAchievementFlags, Is.EqualTo(first | perfect));
+        }
+
+        [Test]
+        public void GuestMapMilestonesUseDistinctTopicCompletionAndHistoricalStreak()
+        {
+            var profile = new PlayerProfile("Player", "fox", avatarImage: null, practiceDays: new[]
+            {
+                "2026-01-01", "2026-01-02", "2026-01-02", "2026-01-03", "2026-01-09"
+            });
+            Assert.That(profile.LongestStreak(), Is.EqualTo(3));
+
+            long flags = AchievementCatalog.EligibleMap(5, 36, new[] { "stack" }, profile.LongestStreak(),
+                id => id is "linear" or "binary");
+            var ids = new List<string>();
+            for (int i = 0; i < AchievementCatalog.Definitions.Count; i++)
+                if ((flags & (1L << i)) != 0) ids.Add(AchievementCatalog.Definitions[i].Id);
+            Assert.That(ids, Is.EquivalentTo(new[] { "first", "region", "streak", "lessons-5", "topic-stack", "search-master", "streak-2" }));
+        }
+
+
+        [Test]
+        public void GameAcceptsOnlyFixedAchievementIdsAndUsesLocalMedalDefinitions()
+        {
+            var awards = AchievementCatalog.FromServer(new[]
+            {
+                new EarnedAchievement { Id = "custom-achievement", Name = "Custom award" },
+                new EarnedAchievement { Id = "first", Name = "Edited title", Icon = "all" },
+                new EarnedAchievement { Id = "first" }
+            });
+            Assert.That(awards, Has.Length.EqualTo(1));
+            Assert.That(awards[0].Name, Is.EqualTo("Bước đầu tiên"));
+            Assert.That(awards[0].Icon, Is.EqualTo("first"));
+        }
+
+
+        [Test]
         public void GuestBubbleTrialCarriesExistingLevelsAndRetiresOnlyAfterAMatchingTransfer()
         {
             var store = new Store();

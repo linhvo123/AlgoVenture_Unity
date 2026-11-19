@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
 using TMPro;
@@ -335,6 +336,16 @@ namespace AlgoVenture.Features.WorldMap
         private void MoveChallenge(ChallengeRun run, int index)
         {
             run.Index = Mathf.Clamp(index, 0, run.Attempts.Length);
+            if (run.Index == run.Attempts.Length)
+            {
+                long eligible = AchievementCatalog.EligibleSandbox(run.Attempts.Length,
+                    run.Attempts.Count(attempt => attempt.Submitted), run.Attempts.Count(attempt => attempt.Correct));
+                try { _services.Progress.RecordLocalAchievements(eligible, _services.Account?.Settings); }
+                catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("Could not save Sandbox achievements (" + error.GetType().Name + ").");
+                }
+            }
             BuildChallenge();
         }
 

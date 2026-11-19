@@ -657,6 +657,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 Settings = cached.Settings;
                 Settings.TopicNames ??= new Dictionary<string, string>();
+                Settings.AchievementAvailability ??= new Dictionary<string, bool>();
                 _features = cached.Features;
             }
         }
@@ -697,9 +698,11 @@ namespace AlgoVenture.Infrastructure.Authentication
                 .ToDictionary(flag => flag.Id, flag => flag.Enabled, StringComparer.Ordinal);
             var configuration = await settings;
             configuration.TopicNames ??= new Dictionary<string, string>();
+            configuration.AchievementAvailability ??= new Dictionary<string, bool>();
             bool changed = Settings.PlatformName != configuration.PlatformName ||
                 Settings.Maintenance != configuration.Maintenance ||
                 !Settings.TopicNames.OrderBy(pair => pair.Key).SequenceEqual(configuration.TopicNames.OrderBy(pair => pair.Key)) ||
+                !Settings.AchievementAvailability.OrderBy(pair => pair.Key).SequenceEqual(configuration.AchievementAvailability.OrderBy(pair => pair.Key)) ||
                 next.Count != _features.Count ||
                 next.Any(flag => !_features.TryGetValue(flag.Key, out bool enabled) || enabled != flag.Value);
             _features = next;
@@ -738,8 +741,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
             SendClassroomAsync<LearnerClassroom[]>(ClassroomSession(), "GET", "/classes", null, cancellation);
 
-        public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) =>
-            SendClassroomAsync<LearnerClassroom>(ClassroomSession(), "POST", "/classes/join", new { code }, cancellation);
+        public async Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation)
+        {
+            var classroom = await SendClassroomAsync<LearnerClassroom>(ClassroomSession(), "POST", "/classes/join", new { code }, cancellation);
+            _ = SyncAsync(refresh: true);
+            return classroom;
+        }
 
         public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) =>
             SendClassroomAsync<object>(ClassroomSession(), "DELETE", ClassroomPath(classroomId), null, cancellation);
@@ -789,6 +796,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 QuizPath(quizId) + "/attempts", submission, cancellation);
             if (!ValidQuizResult(result, quizId))
                 throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            _ = SyncAsync(refresh: true);
             return result;
         }
 
@@ -963,9 +971,10 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 ApplyState(_progress, state);
                 if (state.LeaderboardEnabled.HasValue) SetLeaderboardEnabled(state.LeaderboardEnabled.Value);
-                bool awardsChanged = state.Achievements != null &&
-                    !Achievements.Select(item => item.Id).SequenceEqual(state.Achievements.Select(item => item.Id));
-                if (state.Achievements != null) Achievements = state.Achievements;
+                var awards = state.Achievements == null ? null : AchievementCatalog.FromServer(state.Achievements);
+                bool awardsChanged = awards != null &&
+                    !Achievements.Select(item => item.Id).SequenceEqual(awards.Select(item => item.Id));
+                if (awards != null) Achievements = awards;
                 SetProfile(state.Profile);
                 if (awardsChanged) SyncChanged?.Invoke();
                 return state;

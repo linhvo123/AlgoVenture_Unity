@@ -15,14 +15,6 @@ namespace AlgoVenture.Features.WorldMap
     internal sealed class PlayerProfileScreen : MonoBehaviour
     {
         private static readonly string[] TopicArt = { "array", "linked", "stack", "queue", "tree", "graph" };
-        private static readonly string[] BadgeArt = { "first", "region", "streak", "all" };
-        private static readonly string[] BadgeNames = { "Bước đầu tiên", "Người chinh phục", "Bền bỉ", "Nhà khám phá" };
-        private static readonly string[] BadgeDescriptions =
-        {
-            "Vượt thử thách đầu tiên.", "Hoàn thành tất cả bài học trong một chủ đề.",
-            "Hoàn thành thử thách trong 3 ngày liên tiếp.", "Hoàn thành toàn bộ bài học trên bản đồ."
-        };
-
         private ApplicationServices _services;
         private ProgressService _progress;
         private CurriculumCatalog _catalog;
@@ -45,10 +37,14 @@ namespace AlgoVenture.Features.WorldMap
         private RawImage _nextTopicIcon, _logoutIcon;
         private Material _lockedMedalMaterial;
         private TMP_Text[] _topicNames, _topicCounts;
-        private readonly Button[] _badges = new Button[4];
-        private readonly RawImage[] _medals = new RawImage[4], _badgeStates = new RawImage[4];
-        private readonly Image[] _badgeMarkers = new Image[4];
-        private readonly TMP_Text[] _badgeNames = new TMP_Text[4];
+        private const int BadgeColumns = 4, BadgesPerPage = 8;
+        private int _badgePage;
+        private Button _previousBadges, _nextBadges;
+        private TMP_Text _badgePageText;
+        private readonly Button[] _badges = new Button[AchievementCatalog.Definitions.Count];
+        private readonly RawImage[] _medals = new RawImage[AchievementCatalog.Definitions.Count], _badgeStates = new RawImage[AchievementCatalog.Definitions.Count];
+        private readonly Image[] _badgeMarkers = new Image[AchievementCatalog.Definitions.Count];
+        private readonly TMP_Text[] _badgeNames = new TMP_Text[AchievementCatalog.Definitions.Count];
         private LessonDefinition _nextLesson;
         private int _selectedTopic, _selectedBadge = -1;
         private Vector2 _lastSize;
@@ -92,6 +88,7 @@ namespace AlgoVenture.Features.WorldMap
             _selectedTopic = Array.FindIndex(_catalog.topics, topic => NextLesson(topic, allowReplay: false) != null);
             _selectedTopic = Mathf.Max(0, _selectedTopic);
             _selectedBadge = -1;
+            _badgePage = 0;
             _lastSize = Vector2.zero;
             Notice("");
             Layout();
@@ -231,21 +228,24 @@ namespace AlgoVenture.Features.WorldMap
         private void BuildBadges()
         {
             _lockedMedalMaterial = new Material(Resources.Load<Shader>("Profile/MedalGrayscale"));
+            _previousBadges = LabelButton(_collection, "Previous achievements", "‹", Pale, () => MoveBadgePage(-1));
+            _nextBadges = LabelButton(_collection, "Next achievements", "›", Pale, () => MoveBadgePage(1));
+            _badgePageText = Text(_collection, _heading, "", 13);
             for (int i = 0; i < _badges.Length; i++)
             {
                 int index = i;
-                var button = _badges[i] = Action(_collection, BadgeNames[i], Color.clear, () =>
+                var button = _badges[i] = Action(_collection, AchievementCatalog.Definitions[i].Name, Color.clear, () =>
                 {
                     _services.Audio.PlayTap();
                     _selectedBadge = _selectedBadge == index ? -1 : index;
                     Refresh();
                 }, visible: false);
-                _medals[i] = Art(button.transform, "Medal", "medal-" + BadgeArt[i] + "-v2");
+                _medals[i] = Art(button.transform, "Medal", "medal-" + AchievementCatalog.Definitions[i].Id + "-v2");
                 _badgeMarkers[i] = Outline(button.transform, "State badge", Lilac,
                     new Color32(128, 99, 147, 255), 1.5f, circle: true);
                 _badgeStates[i] = Art(_badgeMarkers[i].transform, "Badge status", "lock");
                 Fill(_badgeStates[i].rectTransform, 4);
-                _badgeNames[i] = Text(button.transform, _heading, BadgeNames[i], 14);
+                _badgeNames[i] = Text(button.transform, _heading, AchievementCatalog.Definitions[i].Name, 14);
             }
         }
 
@@ -305,13 +305,16 @@ namespace AlgoVenture.Features.WorldMap
 
             float column = compact ? inner : inner - 306;
             float achievementHeight = AchievementHeight(column);
-            float contentHeight = (compact ? 666 : 474) + achievementHeight;
+            float collectionTop = compact ? 446 : 254;
+            float badgeAreaHeight = BadgeAreaHeight(compact, column);
+            float collectionHeight = badgeAreaHeight + achievementHeight;
+            float contentHeight = collectionTop + (_collection.gameObject.activeSelf ? collectionHeight : 0);
             Box(_content, 0, 0, inner, contentHeight);
             _scroll.vertical = bodyHeight < contentHeight;
             LayoutIdentity(compact, inner);
             Box(_journey, compact ? 0 : 306, compact ? 185 : 0, column, 250);
-            Box(_collection, compact ? 0 : 306, compact ? 446 : 254, column, 220 + achievementHeight);
-            Box(_earnedDetails.rectTransform, 0, 220, column, achievementHeight);
+            Box(_collection, compact ? 0 : 306, collectionTop, column, collectionHeight);
+            Box(_earnedDetails.rectTransform, 0, badgeAreaHeight, column, achievementHeight);
             LayoutProgress(compact, column);
             LayoutBadges(compact, column);
         }
@@ -332,7 +335,7 @@ namespace AlgoVenture.Features.WorldMap
             const float bodyTop = 68, journeyTop = 153, journeyHeight = 250, collectionGap = 10;
             float inner = width - 2 * inset;
             float collectionTop = journeyTop + journeyHeight + collectionGap;
-            float badgeAreaHeight = _badgeDetailCard.gameObject.activeSelf ? 188 : 136;
+            float badgeAreaHeight = BadgeAreaHeight(true, inner);
             float achievementHeight = AchievementHeight(inner);
             float collectionHeight = badgeAreaHeight + achievementHeight;
             float contentHeight = _collection.gameObject.activeSelf ? collectionTop + collectionHeight : journeyTop + journeyHeight;
@@ -367,7 +370,7 @@ namespace AlgoVenture.Features.WorldMap
             LayoutIdentity(true, inner);
             Box(_journey, 0, journeyTop, inner, journeyHeight);
             Box(_collection, 0, collectionTop, inner, collectionHeight);
-            Box(_earnedDetails.rectTransform, 0, badgeAreaHeight + 8, inner, Mathf.Max(0, achievementHeight - 8));
+            Box(_earnedDetails.rectTransform, 0, badgeAreaHeight, inner, achievementHeight);
             LayoutProgress(true, inner);
             LayoutBadges(true, inner);
             if (!float.IsNaN(scrollPosition)) _scroll.verticalNormalizedPosition = Mathf.Clamp01(scrollPosition);
@@ -446,22 +449,54 @@ namespace AlgoVenture.Features.WorldMap
             Box((RectTransform)_next.transform, width - actionWidth - 10, _mobileProfile ? 11 : 13, actionWidth, _mobileProfile ? 50 : 46);
         }
 
+        private int BadgePageCount => (_badges.Length + BadgesPerPage - 1) / BadgesPerPage;
+
+        private static float BadgeSize(bool compact, float width) => Mathf.Max(20, Mathf.Min(compact ? 58 : 74, width / BadgeColumns - 12));
+
+        private float BadgeAreaHeight(bool compact, float width) =>
+            48 + (BadgesPerPage / BadgeColumns) * (BadgeSize(compact, width) + 36) +
+            (_badgeDetailCard.gameObject.activeSelf ? 64 : 8);
+
+        private void MoveBadgePage(int direction)
+        {
+            _badgePage = Mathf.Clamp(_badgePage + direction, 0, BadgePageCount - 1);
+            _selectedBadge = -1;
+            Refresh();
+            Layout();
+        }
+
         private void LayoutBadges(bool compact, float width)
         {
-            Box(_badgeTitle.rectTransform, 0, 0, width, 32);
-            float cell = width / _badges.Length;
-            float size = compact ? 64 : 96;
+            const float navWidth = 120, arrowWidth = 36;
+            _badgeTitle.fontSize = compact ? 17 : 22;
+            Box(_badgeTitle.rectTransform, 0, 0, width - navWidth, 42);
+            Box((RectTransform)_previousBadges.transform, width - navWidth, 0, arrowWidth, 42);
+            Box((RectTransform)_nextBadges.transform, width - arrowWidth, 0, arrowWidth, 42);
+            Box(_badgePageText.rectTransform, width - navWidth + arrowWidth, 0, navWidth - 2 * arrowWidth, 42);
+            _previousBadges.interactable = _badgePage > 0;
+            _nextBadges.interactable = _badgePage + 1 < BadgePageCount;
+            _badgePageText.text = $"{_badgePage + 1}/{BadgePageCount}";
+
+            float cell = width / BadgeColumns, size = BadgeSize(compact, width);
+            int start = _badgePage * BadgesPerPage;
             for (int i = 0; i < _badges.Length; i++)
             {
-                Box((RectTransform)_badges[i].transform, i * cell + 2, 38, cell - 4, size + 34);
+                int slot = i - start;
+                bool visible = slot >= 0 && slot < BadgesPerPage;
+                _badges[i].gameObject.SetActive(visible);
+                if (!visible) continue;
+                Box((RectTransform)_badges[i].transform, (slot % BadgeColumns) * cell + 2,
+                    48 + (slot / BadgeColumns) * (size + 36), cell - 4, size + 32);
                 Box(_medals[i].rectTransform, (cell - 4 - size) / 2, 0, size, size);
                 Box(_badgeMarkers[i].rectTransform, (cell - 4 + size) / 2 - 21, size - 22, 22, 22);
-                Box(_badgeNames[i].rectTransform, 1, size + 1, cell - 6, 31);
-                _badgeNames[i].fontSize = compact ? 11 : 14;
+                Box(_badgeNames[i].rectTransform, 1, size + 1, cell - 6, 30);
+                _badgeNames[i].fontSize = compact ? 10 : 13;
+                _badgeNames[i].textWrappingMode = TextWrappingModes.Normal;
             }
-            Box(_badgeDetailCard, 0, size + 73, width, 51);
+            Box(_badgeDetailCard, 0, BadgeAreaHeight(compact, width) - 60, width, 56);
             _badgeDetail.fontSize = compact ? 12 : 14;
         }
+
 
         private void Refresh()
         {
@@ -511,21 +546,20 @@ namespace AlgoVenture.Features.WorldMap
             _collection.gameObject.SetActive(showBadges);
             _medalCount.gameObject.SetActive(showBadges);
             var accountResults = signedIn ? _services.Account as IAttemptResults : null;
-            bool[] earned = accountResults == null
-                ? new[] { finished > 0, conquered > 0, profile.HasThreeDayStreak(), total > 0 && finished == total }
-                : BadgeArt.Select(id => accountResults.Achievements.Any(item => item.Id == id)).ToArray();
-            int medalCount = accountResults?.Achievements.Count ?? earned.Count(value => value);
+            long localFlags = _services.Progress.LocalAchievementFlags;
+            bool[] earned = AchievementCatalog.Definitions.Select((badge, i) => !signedIn || badge.Metric == AchievementMetric.Sandbox
+                ? (localFlags & (1L << i)) != 0
+                : accountResults?.Achievements.Any(item => item.Id == badge.Id) == true).ToArray();
+            int medalCount = earned.Count(value => value);
             _medalCount.text = $"<size=210%>{medalCount}</size>\nHuy chương đã nhận";
-            var details = accountResults?.Achievements.Where(item => !BadgeArt.Contains(item.Id))
-                .Select(item => $"{item.Name} — {item.Description}").ToList() ?? new List<string>();
+            string achievementDetails = "";
             if (accountResults?.RecentResult?.AttemptScore is OfficialAttemptScore latest)
             {
                 string lessonId = accountResults.RecentResult.LessonId;
                 string lesson = _services.Progress.LessonName(lessonId, lessonId);
                 string result = latest.Score is int points ? $"{points} điểm · {latest.Stars} sao" : $"{latest.Stars} sao";
-                details.Insert(0, $"{lesson}: {result}");
+                achievementDetails = $"{lesson}: {result}";
             }
-            string achievementDetails = string.Join("\n", details);
             bool detailsChanged = _earnedDetails.text != achievementDetails;
             if (detailsChanged) _earnedDetails.text = achievementDetails;
             _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
@@ -541,8 +575,16 @@ namespace AlgoVenture.Features.WorldMap
             }
             _badgeDetailCard.gameObject.SetActive(showBadgeDetail);
             if (showBadgeDetail)
-                _badgeDetail.text = $"{BadgeDescriptions[_selectedBadge]}  <b>{(earned[_selectedBadge] ? "Đã nhận" : "Chưa mở khóa")}</b>";
-            if (isActiveAndEnabled && (detailsChanged || (_mobileProfile && relayout))) Layout();
+            {
+                var badge = AchievementCatalog.Definitions[_selectedBadge];
+                var availability = _services.Account?.Settings?.AchievementAvailability;
+                bool disabled = availability != null && availability.TryGetValue(badge.Id, out bool enabled) && !enabled;
+                bool needsAccount = !signedIn && badge.Metric is AchievementMetric.Account or AchievementMetric.Server;
+                string status = earned[_selectedBadge] ? "Đã nhận" : disabled ? "Tạm ngưng trao"
+                    : needsAccount ? "Đăng nhập để nhận" : "Chưa mở khóa";
+                _badgeDetail.text = $"{badge.Description}  <b>{status}</b>";
+            }
+            if (isActiveAndEnabled && (detailsChanged || relayout)) Layout();
             RefreshControls();
         }
 

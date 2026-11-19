@@ -493,7 +493,8 @@ namespace AlgoVenture.Features.WorldMap
             RefreshAccountHeader();
             var configuration = _services.Account?.Settings;
             bool labelsChanged = false;
-            int total = 0;
+            var finishedTopics = new HashSet<string>(StringComparer.Ordinal);
+            int total = 0, finished = 0;
             for (int i = 0; i < catalog.topics.Length; i++)
             {
                 var topic = catalog.topics[i];
@@ -504,7 +505,20 @@ namespace AlgoVenture.Features.WorldMap
                     if (_services.Progress.IsCompleted(lesson.id)) completed++;
                 int count = catalog.topics[i].lessons.Length;
                 total += count;
+                finished += completed;
+                if (count > 0 && completed == count) finishedTopics.Add(topic.id);
                 if (topicCounts != null && i < topicCounts.Length && topicCounts[i]) topicCounts[i].text = $"{completed}/{count}";
+            }
+            if (!_services.IsSignedIn)
+            {
+                var guest = _services.GuestProgress;
+                long eligible = AchievementCatalog.EligibleMap(finished, total, finishedTopics,
+                    guest.GuestProfile.LongestStreak(), guest.IsCompleted);
+                try { guest.RecordLocalAchievements(eligible, configuration); }
+                catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("Could not save guest achievements (" + error.GetType().Name + ").");
+                }
             }
             string syncStatus = _services.Account?.SyncStatus;
             profile.text = string.IsNullOrEmpty(syncStatus)

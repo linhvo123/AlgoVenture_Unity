@@ -155,6 +155,8 @@ namespace AlgoVenture.Core
         public string PlatformName { get; set; } = "AlgoVenture";
         public bool Maintenance { get; set; }
         public Dictionary<string, string> TopicNames { get; set; } = new();
+        public Dictionary<string, bool> AchievementAvailability { get; set; } = new();
+        public bool CanEarnAchievement(string id) => AchievementAvailability?.GetValueOrDefault(id) == true;
         public string TopicName(string id, string fallback) => TopicNames?.GetValueOrDefault(id) ?? fallback;
     }
 

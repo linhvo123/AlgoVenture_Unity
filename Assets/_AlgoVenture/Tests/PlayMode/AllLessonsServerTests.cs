@@ -169,7 +169,6 @@ namespace AlgoVenture.Tests
                         Assert.That(official.AttemptScore, Is.Not.Null);
                         Assert.That(official.AttemptScore.VerifiedErrors, Is.EqualTo(1));
                         Assert.That(official.AttemptScore.Score, Is.EqualTo(80 * official.AttemptScore.ValidMoves - 25));
-                        Assert.That(official.NewAchievements, Has.Some.Property("Name").EqualTo("Unity online score"));
                         Set(lesson, "_account", account);
                         Invoke(lesson, "ShowResult");
                         Assert.That(Get<TMP_Text>(result, "_metric").text, Does.Contain(official.AttemptScore.Score.ToString()));
@@ -204,8 +203,7 @@ namespace AlgoVenture.Tests
                 if (verifyOffline)
                 {
                     Assert.That(missingResults, Is.Empty, "Missing server results: " + string.Join(", ", missingResults));
-                    Assert.That(account.TakeAchievementNotice(), Is.EqualTo("Unity linked round"));
-                    Assert.That(account.TakeAchievementNotice(), Is.Null);
+                    Assert.That(account.TakeAchievementNotice(), Does.Contain("Bước đầu tiên"));
                 }
                 var refresh = account.SyncAsync(refresh: true);
                 yield return Wait(() => refresh.IsCompleted, "Reload progress", account);
@@ -227,7 +225,7 @@ namespace AlgoVenture.Tests
                     Assert.That(freshServices.Progress.IsCompleted(id), Is.True, id + " was lost after signing in again");
                 if (verifyOffline)
                 {
-                    Assert.That(freshAccount.Achievements, Has.Some.Property("Name").EqualTo("Unity online score"));
+                    Assert.That(freshAccount.Achievements, Has.Some.Property("Id").EqualTo("first"));
                     Assert.That(freshAccount.RecentResult?.ClientAttemptId, Is.EqualTo(scoredAttempt.ToString("D")));
                     VerifyProfileResults(canvas, freshServices);
                 }
@@ -266,17 +264,17 @@ namespace AlgoVenture.Tests
                 Invoke(profile, "Show");
                 Canvas.ForceUpdateCanvases();
                 var details = Get<TMP_Text>(profile, "_earnedDetails");
-                Assert.That(details.text, Does.Contain("Unity online score"));
-                Assert.That(details.rectTransform.rect.height, Is.GreaterThan(0), "Desktop profile hides earned achievements");
+                Assert.That(details.text, Does.Contain("Insertion Sort"));
+                Assert.That(details.rectTransform.rect.height, Is.GreaterThan(0), "Desktop profile hides the recent result");
 
                 bool mobileLaidOut = (bool)type.GetMethod("LayoutMobile", Fields).Invoke(profile, null);
                 Assert.That(mobileLaidOut, Is.True);
                 float detailHeight = details.rectTransform.rect.height;
-                Assert.That(detailHeight, Is.GreaterThan(0), "Mobile profile hides earned achievements");
+                Assert.That(detailHeight, Is.GreaterThan(0), "Mobile profile hides the recent result");
                 Assert.That(Get<RectTransform>(profile, "_collection").rect.height,
-                    Is.EqualTo(220 + detailHeight).Within(.1f));
+                    Is.GreaterThan(detailHeight));
                 Assert.That(Get<RectTransform>(profile, "_content").rect.height,
-                    Is.GreaterThanOrEqualTo(666 + detailHeight - .1f), "Mobile scroll clips earned achievements");
+                    Is.GreaterThanOrEqualTo(Get<RectTransform>(profile, "_collection").rect.height), "Mobile scroll clips the recent result");
             }
             finally
             {

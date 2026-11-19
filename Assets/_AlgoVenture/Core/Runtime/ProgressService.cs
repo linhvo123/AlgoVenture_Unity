@@ -11,6 +11,7 @@ namespace AlgoVenture.Core
         public string guestName = "";
         public string guestAvatarImage = "";
         public List<string> guestPracticeDays = new List<string>();
+        public long guestAchievementFlags; // Keep the save key used by the original four badges.
         public bool soundEnabled = true;
         public int bubbleLevels;
         public string guestBubbleTrialId;
@@ -39,6 +40,7 @@ namespace AlgoVenture.Core
             guestName = guestName,
             guestAvatarImage = guestAvatarImage ?? "",
             guestPracticeDays = new List<string>(guestPracticeDays ?? new List<string>()),
+            guestAchievementFlags = guestAchievementFlags,
             soundEnabled = soundEnabled,
             bubbleLevels = bubbleLevels,
             guestBubbleTrialId = guestBubbleTrialId,
@@ -74,7 +76,8 @@ namespace AlgoVenture.Core
                 linkedDeletionStages is < 0 or > 7 || linkedReversalStages is < 0 or > 7 || stackLevels < 0 || stackLevels > 63 ||
                 queueLevels < 0 || queueLevels > 63 || graphLevels < 0 || graphLevels > 511)
                 throw new FormatException("Invalid progress data.");
-            if (!PlayerProfile.IsValidAvatar(guestAvatarImage) ||
+            if ((guestAchievementFlags & ~AchievementCatalog.AllFlags) != 0 ||
+                !PlayerProfile.IsValidAvatar(guestAvatarImage) ||
                 (guestPracticeDays != null && !guestPracticeDays.TrueForAll(PlayerProfile.IsPracticeDay)))
                 throw new FormatException("Invalid guest profile.");
             var unique = new HashSet<string>(StringComparer.Ordinal);
@@ -98,6 +101,22 @@ namespace AlgoVenture.Core
         public PlayerProfile GuestProfile => new PlayerProfile(
             _snapshot.guestName, "fox", _snapshot.guestAvatarImage, _snapshot.guestPracticeDays);
         public bool SoundEnabled => _snapshot.soundEnabled;
+        public long LocalAchievementFlags => _snapshot.guestAchievementFlags;
+
+        public void RecordLocalAchievements(long eligible, GameSettings settings)
+        {
+            long updated = LocalAchievementFlags;
+            for (int i = 0; i < AchievementCatalog.Definitions.Count; i++)
+            {
+                long flag = 1L << i;
+                if ((eligible & flag) != 0 && settings?.CanEarnAchievement(AchievementCatalog.Definitions[i].Id) == true)
+                    updated |= flag;
+            }
+            if (updated == LocalAchievementFlags) return;
+            var next = _snapshot.Copy();
+            next.guestAchievementFlags = updated;
+            Commit(next, notify: false);
+        }
         public int CompletedCount => _snapshot.completedLessonIds.Count;
         public int NextBubbleLevel => !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2;
         public BubbleNextAction BubbleNextAction => _snapshot.bubbleNextAction;
@@ -610,12 +629,12 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        private void Commit(ProgressSnapshot next)
+        private void Commit(ProgressSnapshot next, bool notify = true)
         {
             next.Validate();
             _store.Save(next.Copy()); // Persist first: a disk failure must not commit an in-memory win.
             _snapshot = next;
-            Changed?.Invoke();
+            if (notify) Changed?.Invoke();
         }
     }
 }
