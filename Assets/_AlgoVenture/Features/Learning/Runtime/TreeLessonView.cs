@@ -244,10 +244,10 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                bool bst = _lesson.Kind is TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete;
-                if (bst) _notice.textWrappingMode = TextWrappingModes.Normal;
+                bool emphasizeRule = !_lesson.IsBasics;
+                if (emphasizeRule) _notice.textWrappingMode = TextWrappingModes.Normal;
                 (_headerBottom, _hudBottom) = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart,
-                    _gear, _levels, _clock, _notice, emphasizeInstruction: bst, touchControls: true);
+                    _gear, _levels, _clock, _notice, emphasizeInstruction: emphasizeRule, touchControls: true);
             }
             for (int i = 0; i < _levels.Length; i++)
             {

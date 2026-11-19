@@ -60,12 +60,18 @@ namespace AlgoVenture.Tests
             }
         }
 
-        [TestCase(0, new[] { 0, 1, 3, 4, 2, 5, 6 })]
-        [TestCase(1, new[] { 3, 1, 4, 0, 5, 2, 6 })]
-        [TestCase(2, new[] { 3, 4, 1, 5, 6, 2, 0 })]
-        public void DfsRecordsTheCorrectOrderAndNeverDuplicatesOutput(int round, int[] order)
+        [TestCase("preorder", new[] { 0, 1, 3, 2, 6, 13 })]
+        [TestCase("inorder", new[] { 3, 1, 0, 2, 13, 6 })]
+        [TestCase("postorder", new[] { 3, 1, 13, 6, 2, 0 })]
+        public void EveryDfsRuleCanBeUsedAtAnyStage(string rule, int[] order)
         {
-            var state = TreeLessonRound.Create(TreeLessonKind.Dfs, round, false, new Random(5));
+            for (int round = 0; round < 3; round++)
+                AssertDfsRound(TreeLessonRound.FromChallenge(TreeLessonKind.Dfs, round, TraversalPlan(rule)), order);
+        }
+
+        private static void AssertDfsRound(TreeLessonRound state, int[] order)
+        {
+            Assert.That(state.Instruction, Does.Contain(state.Title.Split('·')[0].Trim()));
             Assert.That(state.Pending, Is.Empty);
             foreach (int slot in order)
             {
@@ -128,35 +134,59 @@ namespace AlgoVenture.Tests
             }
         }
 
-        [TestCase(0, 3)]
-        [TestCase(1, 5)]
-        [TestCase(2, 7)]
-        public void BfsAcceptsOnlyTheNodeAtTheHeadOfTheQueue(int round, int size)
+        [TestCase("left-first", new[] { 0, 1, 2, 3, 6, 13 })]
+        [TestCase("right-first", new[] { 0, 2, 1, 6, 3, 13 })]
+        public void BfsAcceptsOnlyTheNodeAtTheHeadOfTheQueue(string rule, int[] order)
         {
-            var state = TreeLessonRound.Create(TreeLessonKind.Bfs, round, false, new Random(8));
-            var waiting = new Queue<int>();
-            waiting.Enqueue(0);
-            for (int slot = 0; slot < size; slot++)
+            bool rightFirst = rule == "right-first";
+            for (int round = 0; round < 3; round++)
             {
-                Assert.That(state.Pending, Is.EqualTo(waiting));
-                Assert.That(state.Expected.Slot, Is.EqualTo(waiting.Peek()));
-                foreach (int other in state.Nodes.Keys.Where(node => node != slot))
-                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, other)), Is.False, $"Slot {other} before {slot}");
-                Assert.That(state.Pending, Is.EqualTo(waiting));
-                Assert.That(state.Output, Has.Count.EqualTo(slot));
-                var move = new TreeMove(TreeMoveKind.Visit, slot);
-                var pendingAfter = state.PendingAfterVisit(move);
-                Assert.That(state.VisitFrontier, Is.EqualTo(waiting), "Preview must leave the queue unchanged.");
-                Assert.That(waiting.Dequeue(), Is.EqualTo(slot));
-                foreach (int child in new[] { BinaryTreeSlots.Left(slot), BinaryTreeSlots.Right(slot) })
-                    if (child < size) waiting.Enqueue(child);
-                Assert.That(pendingAfter, Is.EqualTo(waiting));
-                Assert.That(state.TryApply(move), Is.True);
-                Assert.That(state.TryApply(move), Is.False);
-                Assert.That(state.Pending, Is.EqualTo(waiting));
+                var state = TreeLessonRound.FromChallenge(TreeLessonKind.Bfs, round, TraversalPlan(rule));
+                Assert.That(state.Instruction, Does.Contain(rightFirst ? "con phải" : "con trái"));
+                var queue = new Queue<int>();
+                queue.Enqueue(0);
+                foreach (int slot in order)
+                {
+                    Assert.That(state.Pending, Is.EqualTo(queue));
+                    Assert.That(state.Expected.Slot, Is.EqualTo(queue.Peek()));
+                    foreach (int other in state.Nodes.Keys.Where(node => node != slot))
+                        Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, other)), Is.False);
+                    Assert.That(state.Pending, Is.EqualTo(queue));
+                    var move = new TreeMove(TreeMoveKind.Visit, slot);
+                    var pendingAfter = state.PendingAfterVisit(move);
+                    Assert.That(queue.Dequeue(), Is.EqualTo(slot));
+                    int first = rightFirst ? BinaryTreeSlots.Right(slot) : BinaryTreeSlots.Left(slot);
+                    int second = rightFirst ? BinaryTreeSlots.Left(slot) : BinaryTreeSlots.Right(slot);
+                    if (state.Nodes.ContainsKey(first)) queue.Enqueue(first);
+                    if (state.Nodes.ContainsKey(second)) queue.Enqueue(second);
+                    Assert.That(pendingAfter, Is.EqualTo(queue));
+                    Assert.That(state.TryApply(move), Is.True);
+                    Assert.That(state.TryApply(move), Is.False);
+                    Assert.That(state.Pending, Is.EqualTo(queue));
+                }
+                Assert.That(state.Finished, Is.True);
+                Assert.That(state.Output, Is.EqualTo(order.Select(slot => state.Nodes[slot])));
             }
-            Assert.That(state.Finished, Is.True);
-            Assert.That(state.Output, Is.EqualTo(Enumerable.Range(0, size).Select(slot => state.Nodes[slot])));
+        }
+
+        private static TreeChallengeRound TraversalPlan(string rule) => new()
+        {
+            Nodes = new Dictionary<int, int> { [0] = 40, [1] = 20, [2] = 60, [3] = 10, [6] = 80, [13] = 70 },
+            Order = rule
+        };
+
+        [Test]
+        public void TraversalCourseValidationAllowsRepeatedRulesAndRejectsOrphanSlots()
+        {
+            var plan = Enumerable.Range(0, 3).Select(round => new TreeChallengeRound
+            {
+                Nodes = Enumerable.Range(0, 5 + round * 3).ToDictionary(slot => slot, slot => slot + 10),
+                Order = "postorder"
+            }).ToArray();
+            Assert.That(TreeLessonRound.ValidTraversalChallenge(false, plan), Is.True);
+            plan[1].Nodes.Remove(3);
+            plan[1].Nodes[14] = 50;
+            Assert.That(TreeLessonRound.ValidTraversalChallenge(false, plan), Is.False);
         }
 
         [Test]

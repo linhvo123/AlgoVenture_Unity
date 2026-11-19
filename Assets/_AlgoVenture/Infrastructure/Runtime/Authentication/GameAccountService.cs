@@ -413,22 +413,15 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true";
+            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true&randomRules=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<LessonChallenge>("POST", "/me/tree-traversal-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
                 attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 ||
-                (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false))
+                (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false) ||
+                !TreeLessonRound.ValidTraversalChallenge(lesson == "tree-bfs", challenge.Rounds))
                 throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
-            for (int round = 0; round < challenge.Rounds.Length; round++)
-            {
-                int count = lesson == "tree-bfs" ? 3 + round * 2 : 7;
-                var nodes = challenge.Rounds[round]?.Nodes;
-                if (nodes?.Count != count || nodes.Keys.Any(slot => slot < 0 || slot >= count) ||
-                    nodes.Values.Any(value => value is < 1 or > 99) || nodes.Values.Distinct().Count() != count)
-                    throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
-            }
             return challenge;
         }
 

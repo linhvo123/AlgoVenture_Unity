@@ -78,7 +78,7 @@ namespace AlgoVenture.Features.Learning
 
         private object TelemetrySnapshot() => Traversal
             ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = false,
-                sizes = _lesson == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 },
+                sizes = _challenge?.Rounds?.Select(round => round.Nodes.Count).ToArray(),
                 roundIndex = _round, nodes = _state.Nodes, rounds = _challenge?.Rounds }
             : new { rounds = _challenge?.Rounds, roundIndex = _round, currentRound = new { nodes = _state.Nodes, tasks = IsBasics ? Array.Empty<int>() : _state.Supply, layoutSlots = _state.LayoutSlots.ToArray() } };
 
@@ -286,8 +286,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round });
             _transfer = Traversal && _accepted ? new TreeLessonView.TraversalTransfer(_state, move, dropPoint.HasValue) : null;
             _route = move.Kind == TreeMoveKind.Visit ? BinaryTreeSlots.Route(Math.Max(0, _state.Cursor), move.Slot) : Array.Empty<int>();
-            _feedback = !_accepted && _lesson == TreeLessonKind.Bfs && move.Kind == TreeMoveKind.Visit
-                ? "Hãy chọn nút ở đầu hàng đợi." : null;
+            _feedback = null;
             if (IsBasics && _accepted && move.Kind == TreeMoveKind.Remove)
             {
                 Land();

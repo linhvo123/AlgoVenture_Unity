@@ -91,6 +91,9 @@ namespace AlgoVenture.Core
 
         protected abstract void Apply(TreeMove move);
 
+        public static bool ValidTraversalChallenge(bool breadthFirst, IReadOnlyList<TreeChallengeRound> rounds) =>
+            TreeTraversalRound.ValidChallenge(breadthFirst, rounds);
+
         public static bool TryGetLesson(string id, out TreeLessonKind kind)
         {
             kind = id switch
