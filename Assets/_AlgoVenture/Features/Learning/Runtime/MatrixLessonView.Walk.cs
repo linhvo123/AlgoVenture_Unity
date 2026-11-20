@@ -14,6 +14,7 @@ namespace AlgoVenture.Features.Learning
         private const float BreadthArrivalDelay = .16f, BreadthVisitDuration = .56f, BreadthMotionDuration = .86f;
         private const float DepthVisitDuration = .44f, DepthArrivalDelay = DepthVisitDuration + .04f;
         private const float ArrivalDuration = .46f, ArrivalStagger = .07f;
+        private const float BranchVisitDelay = .12f, BranchBacktrackDuration = .46f;
         private static readonly Color32[] BreadthLayers =
         {
             new Color32(255, 240, 131, 255), new Color32(55, 110, 209, 255),
@@ -24,6 +25,9 @@ namespace AlgoVenture.Features.Learning
         private readonly Button[] _frontier = new Button[16];
         private readonly Image[] _walkLinks = new Image[24];
         private Button _walkBacktrack;
+        private Image _poppedTile;
+        private TextMeshProUGUI _poppedLabel;
+        private CanvasGroup _poppedOpacity;
         private readonly Image[] _visitedTiles = new Image[16], _waitingOutlines = new Image[16], _railLines = new Image[4];
         private readonly TextMeshProUGUI[] _visitedLabels = new TextMeshProUGUI[16];
         private RectTransform _walkRails;
@@ -110,6 +114,12 @@ namespace AlgoVenture.Features.Learning
                 _visitedLabels[i] = _ui.Text(_visitedTiles[i].transform, "Value", "", 16, true);
                 Stretch(_visitedLabels[i].rectTransform);
             }
+            _poppedTile = _ui.Art(_walkRails, "Popped stack tile", "tile");
+            _poppedLabel = _ui.Text(_poppedTile.transform, "Value", "", 16, true);
+            Stretch(_poppedLabel.rectTransform);
+            _poppedOpacity = _poppedTile.gameObject.AddComponent<CanvasGroup>();
+            _poppedOpacity.blocksRaycasts = false;
+            _poppedTile.gameObject.SetActive(false);
             _walkRails.gameObject.SetActive(false);
         }
 
@@ -152,6 +162,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderWalkRails(MatrixExercise round, bool demo, bool animating)
         {
+            _poppedTile.gameObject.SetActive(false);
             _walkRails.gameObject.SetActive(round.IsWalk);
             if (!round.IsWalk) return;
             bool bfs = round.Algorithm == MatrixAlgorithm.BreadthFirst;
@@ -210,8 +221,10 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        internal float WalkMotionDuration(MatrixExercise round, IReadOnlyList<int> before)
+        internal float WalkMotionDuration(MatrixExercise round, IReadOnlyList<int> before, bool backtracking)
         {
+            if (round.UsesBranchStack)
+                return backtracking ? BranchBacktrackDuration : BranchVisitDelay + DepthVisitDuration;
             if (round.Algorithm == MatrixAlgorithm.BreadthFirst)
                 return _showFrontier ? BreadthMotionDuration : BreadthVisitDuration;
             int arrivals = round.Frontier.Count(cell => !before.Contains(cell));
@@ -219,8 +232,13 @@ namespace AlgoVenture.Features.Learning
                 DepthArrivalDelay + ArrivalDuration + (arrivals - 1) * ArrivalStagger;
         }
 
-        internal void AnimateWalk(MatrixExercise round, IReadOnlyList<int> before, int cell, float elapsed)
+        internal void AnimateWalk(MatrixExercise round, IReadOnlyList<int> before, int cell, float elapsed, bool backtracking)
         {
+            if (round.UsesBranchStack)
+            {
+                AnimateBranchStack(round, before, cell, elapsed, backtracking);
+                return;
+            }
             if (!_showFrontier)
             {
                 AnimateVisitedTile(GridPoint(cell), RectOf(_cells[cell]).rect.width, elapsed / BreadthVisitDuration);
@@ -257,6 +275,39 @@ namespace AlgoVenture.Features.Learning
             int previousCell = PreviousSlot(before, bfs, cell);
             float visitDuration = bfs ? BreadthVisitDuration : DepthVisitDuration;
             AnimateVisitedTile(RailPoint(previousCell, false), _railSize, elapsed / visitDuration);
+        }
+
+        private void AnimateBranchStack(MatrixExercise round, IReadOnlyList<int> before, int cell, float elapsed, bool backtracking)
+        {
+            float slide = Smooth(elapsed / .28f);
+            Vector2 grid = GridPoint(cell);
+            float gridSize = RectOf(_cells[cell]).rect.width;
+            for (int i = 0; i < round.Frontier.Count; i++)
+            {
+                int waiting = round.Frontier[FrontierIndex(false, round.Frontier.Count, i)];
+                int previous = PreviousSlot(before, false, waiting);
+                var tile = _frontier[i].image;
+                Vector2 destination = RailPoint(i, false);
+                if (previous >= 0)
+                    PlaceRailTile(tile, Vector2.Lerp(RailPoint(previous, false), destination, slide), _railSize);
+                else
+                    FlyRailTile(tile, grid, destination, gridSize, _railSize, elapsed / ArrivalDuration);
+            }
+            SizeWalkRail(Mathf.Lerp(before.Count, round.Frontier.Count, slide), false);
+
+            if (backtracking)
+            {
+                float progress = Mathf.Clamp01(elapsed / BranchBacktrackDuration);
+                _poppedLabel.text = WalkName(cell);
+                _poppedLabel.fontSize = _railSize * .52f;
+                _poppedOpacity.alpha = 1 - Smooth(Mathf.InverseLerp(.45f, 1, progress));
+                _poppedTile.gameObject.SetActive(true);
+                FlyRailTile(_poppedTile, RailPoint(0, false), grid, _railSize, gridSize, progress);
+            }
+            else
+            {
+                AnimateVisitedTile(grid, gridSize, (elapsed - BranchVisitDelay) / DepthVisitDuration);
+            }
         }
 
         private void AnimateVisitedTile(Vector2 from, float fromSize, float progress)

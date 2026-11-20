@@ -21,6 +21,20 @@ namespace AlgoVenture.Tests
             Assert.That(frames.Last().Items.Select(item => item.Value), Is.EqualTo(new[] { 2, 3, 5, 6, 8 }));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EitherDragDirectionSwapsTheMinimumAndRecordsTheSameSelection(bool reverse)
+        {
+            var sort = new SelectionSort(new[] { 1, 4, 3, 2 });
+            Assert.That(sort.Place(1, 2), Is.EqualTo(SelectionPlacement.WrongMinimum));
+            Assert.That(sort.Swaps, Is.Zero);
+            Assert.That(sort.Place(reverse ? 1 : 3, reverse ? 3 : 1), Is.EqualTo(SelectionPlacement.Correct));
+            Assert.That(sort.Items.Select(item => item.Value), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+            var action = sort.CopyActions().Single();
+            Assert.That(action.Action, Is.EqualTo("select"));
+            Assert.That(action.Index, Is.EqualTo(3));
+        }
+
         [Test]
         public void EqualValuesKeepTheCurrentCandidateAndTheRoundCanFinishWithoutASwap()
         {

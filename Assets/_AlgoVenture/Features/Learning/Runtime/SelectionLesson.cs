@@ -342,10 +342,15 @@ namespace AlgoVenture.Features.Learning
         {
             int from = _model.IndexOf(id);
             int other = _items[target].Id;
+            int firstUnsorted = _model.SettledCount;
             SelectionPlacement result = _model.Place(id, target);
-            if (result != SelectionPlacement.Ignored) _telemetry.Action("select", id, target, result == SelectionPlacement.Correct, new { target, drag });
             if (result == SelectionPlacement.Ignored) return;
             bool correct = result == SelectionPlacement.Correct;
+            // Replay records the chosen card and its destination, independent of drag direction.
+            bool reversed = correct && from == firstUnsorted;
+            int selected = reversed ? other : id;
+            int destination = reversed ? from : target;
+            _telemetry.Action("select", selected, destination, correct, new { target = destination, drag });
             if (correct)
             {
                 _selected = _wrong = -1;

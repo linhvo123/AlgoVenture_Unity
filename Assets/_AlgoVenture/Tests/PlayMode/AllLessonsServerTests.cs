@@ -369,9 +369,15 @@ namespace AlgoVenture.Tests
                     Assert.That(type.GetMethod("LayoutMobile", Fields).Invoke(profile, null), Is.True);
                 }
                 var window = Get<RectTransform>(profile, "_window");
-                AssertInside(window, Get<RectTransform>(profile, "_content"));
+                var content = Get<RectTransform>(profile, "_content");
+                AssertInside(window, content);
+                var contentScale = content.localScale;
+                var contentPosition = content.anchoredPosition;
+                var windowSize = window.rect.size;
+                var windowPosition = window.position;
 
-                Get<Button[]>(profile, "_badges")[0].onClick.Invoke();
+                var badgeButton = Get<Button[]>(profile, "_badges")[0];
+                badgeButton.onClick.Invoke();
                 var details = Get<RectTransform>(profile, "_badgeDetailCard");
                 Assert.That(details.gameObject.activeSelf, Is.True);
                 if (mobile)
@@ -380,7 +386,15 @@ namespace AlgoVenture.Tests
                     type.GetMethod("LayoutMobile", Fields).Invoke(profile, null);
                 }
                 AssertInside(window, details);
+                Assert.That(content.localScale, Is.EqualTo(contentScale));
+                Assert.That(content.anchoredPosition, Is.EqualTo(contentPosition));
+                Assert.That(window.rect.size, Is.EqualTo(windowSize));
+                Assert.That(window.position, Is.EqualTo(windowPosition));
 
+                badgeButton.onClick.Invoke();
+                Assert.That(details.gameObject.activeSelf, Is.False);
+                Assert.That(content.localScale, Is.EqualTo(contentScale));
+                Assert.That(content.anchoredPosition, Is.EqualTo(contentPosition));
                 Get<Button>(profile, "_nextBadges").onClick.Invoke();
                 Assert.That(Get<TMP_Text>(profile, "_badgePageText").text, Does.StartWith("2/"));
                 Assert.That(details.gameObject.activeSelf, Is.False);

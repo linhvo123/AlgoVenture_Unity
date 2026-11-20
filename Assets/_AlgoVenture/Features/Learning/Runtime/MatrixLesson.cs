@@ -44,6 +44,7 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<int> _walkBefore;
         private int _walkCell, _demoTapCell;
         private float _walkDuration;
+        private bool _walkBacktracking;
         private float _walkTime = -1, _demoTapTime = -1, _completionTime = -1;
         private int[] _waveCells = Array.Empty<int>();
         private int _lastWaveSound = -1;
@@ -194,7 +195,9 @@ namespace AlgoVenture.Features.Learning
         private void BacktrackBranch()
         {
             int from = _round.DepthCurrent;
+            var before = _round.Frontier;
             if (!_round.Backtrack()) return;
+            StartWalkMotion(before, from, backtracking: true);
             _telemetry.Action("backtrack", from, null, true);
             Feedback(true, _round.DepthCurrent);
             Render();
@@ -206,13 +209,8 @@ namespace AlgoVenture.Features.Learning
             var before = _round.Frontier;
             bool correct = _round.Select(cell);
             _telemetry.Action("select", cell, null, correct);
-            if (correct && _round.IsWalk && !_round.UsesBranchStack)
-            {
-                _walkBefore = before;
-                _walkCell = cell;
-                _walkDuration = _view.WalkMotionDuration(_round, before);
-                _walkTime = 0;
-            }
+            if (correct && _round.IsWalk)
+                StartWalkMotion(before, cell);
             else if (correct && _demo)
             {
                 _demoTapCell = cell;
@@ -221,6 +219,15 @@ namespace AlgoVenture.Features.Learning
             Feedback(correct, cell);
             Render();
             SaveCompletion();
+        }
+
+        private void StartWalkMotion(IReadOnlyList<int> before, int cell, bool backtracking = false)
+        {
+            _walkBefore = before;
+            _walkCell = cell;
+            _walkBacktracking = backtracking;
+            _walkDuration = _view.WalkMotionDuration(_round, before, backtracking);
+            _walkTime = 0;
         }
 
         private void Feedback(bool correct, int cell)
@@ -363,7 +370,7 @@ namespace AlgoVenture.Features.Learning
                     _walkBefore = null;
                     Render();
                 }
-                else _view.AnimateWalk(_round, _walkBefore, _walkCell, _walkTime);
+                else _view.AnimateWalk(_round, _walkBefore, _walkCell, _walkTime, _walkBacktracking);
             }
             if (_demoTapTime >= 0)
             {
@@ -638,7 +645,7 @@ namespace AlgoVenture.Features.Learning
                 Animating || _demoSequence || WavePending, _landingCell, _demo ? DemoFrame : default);
             if (_flyingCard >= 0) _view.HideCard(_flyingCard);
             else if (_dragging && _selected >= 0) _view.HideCard(_selected);
-            if (_walkTime >= 0) _view.AnimateWalk(_round, _walkBefore, _walkCell, _walkTime);
+            if (_walkTime >= 0) _view.AnimateWalk(_round, _walkBefore, _walkCell, _walkTime, _walkBacktracking);
             _view.DemoTap(_demoTapTime >= 0 ? _demoTapCell : -1, _demoTapTime / DemoTapDuration);
             if (_completionTime >= 0) _view.Wave(_waveCells, _completionTime);
             _view.UpdateTileTaps(0);

@@ -156,7 +156,7 @@ namespace AlgoVenture.Features.Entry
         private void FinishVerification(string notice)
         {
             ShowLogin();
-            if (!string.IsNullOrEmpty(notice)) login.ShowMessage(notice);
+            if (!string.IsNullOrEmpty(notice)) login.ShowSuccess(notice);
         }
 
         private void RefreshAccountActions()
@@ -387,7 +387,7 @@ namespace AlgoVenture.Features.Entry
             catch (OperationCanceledException) { }
             catch (Exception)
             {
-                if (this) login.ShowMessage("Đã tạo tài khoản. Hãy đăng nhập lại để mở game.");
+                if (this) login.ShowSuccess("Đã tạo tài khoản. Hãy đăng nhập lại để mở game.");
             }
             finally { if (this) _busy = false; }
         }

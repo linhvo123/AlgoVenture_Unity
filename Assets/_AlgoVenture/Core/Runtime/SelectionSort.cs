@@ -73,11 +73,13 @@ namespace AlgoVenture.Core
             if (Finished || from < 0 || target < 0 || target >= _items.Length || from == target)
                 return SelectionPlacement.Ignored;
             if (from < SettledCount) return SelectionPlacement.FixedSource;
+            if (from == SettledCount && target > SettledCount)
+                (from, target) = (target, from);
             for (int i = SettledCount; i < _items.Length; i++)
                 if (SortDirection.Compare(_items[i].Value, _items[from].Value, Order) < 0) return SelectionPlacement.WrongMinimum;
             if (target < SettledCount) return SelectionPlacement.FixedTarget;
             if (target != SettledCount) return SelectionPlacement.WrongTarget;
-            _trace.Add("select", id);
+            _trace.Add("select", _items[from].Id);
             Exchange(from, target);
             SkipSortedPrefix(target + 1);
             return SelectionPlacement.Correct;

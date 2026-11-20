@@ -433,9 +433,8 @@ namespace AlgoVenture.Features.WorldMap
 
         private static float BadgeSize(bool compact, float width) => Mathf.Max(20, Mathf.Min(compact ? 58 : 74, width / BadgeColumns - 12));
 
-        private float BadgeAreaHeight(bool compact, float width) =>
-            48 + (BadgesPerPage / BadgeColumns) * (BadgeSize(compact, width) + 36) +
-            (_badgeDetailCard.gameObject.activeSelf ? 64 : 8);
+        private static float BadgeAreaHeight(bool compact, float width) =>
+            48 + (BadgesPerPage / BadgeColumns) * (BadgeSize(compact, width) + 36) + 64;
 
         private void MoveBadgePage(int direction)
         {
@@ -543,8 +542,7 @@ namespace AlgoVenture.Features.WorldMap
 
             bool showBadges = _services.Account?.FeatureEnabled("badges") != false;
             bool showBadgeDetail = _selectedBadge >= 0;
-            bool relayout = _collection.gameObject.activeSelf != showBadges ||
-                _badgeDetailCard.gameObject.activeSelf != showBadgeDetail;
+            bool relayout = _collection.gameObject.activeSelf != showBadges;
             _collection.gameObject.SetActive(showBadges);
             _medalCount.gameObject.SetActive(showBadges);
             var accountResults = signedIn ? _services.Account as IAttemptResults : null;

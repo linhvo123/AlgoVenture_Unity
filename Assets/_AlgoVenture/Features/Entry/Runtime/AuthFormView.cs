@@ -31,6 +31,10 @@ namespace AlgoVenture.Features.Entry
         public string Password => password.text;
         public string Confirmation => confirmation ? confirmation.text : "";
         private string _normalLabel;
+        private Color _errorTextColor;
+        private Image _noticeBorder;
+        private Image _noticeFill;
+        private bool _successMessage;
         private UnityEngine.UI.LayoutElement _panelLayout;
         private RectTransform _submitRect;
         private RectTransform _switchRect;
@@ -63,9 +67,15 @@ namespace AlgoVenture.Features.Entry
             password.targetGraphic = SmoothArtwork(password.image, fieldFill, fieldBorder, 2, 13, 2);
             submit.targetGraphic = SmoothArtwork(submit.image, ProfileUi.Gold, new Color32(32, 35, 38, 255),
                 3, 14, 2, 6, new Color32(232, 165, 27, 255));
-            if (errorBox)
-                SmoothArtwork(errorBox.GetComponent<Image>(), new Color32(255, 237, 240, 255),
-                    new Color32(229, 168, 178, 255), 1, 8);
+            if (errorBox && errorBox.TryGetComponent<Image>(out var originalNotice))
+            {
+                _noticeBorder = ProfileUi.Surface(errorBox, "Notice border", new Color32(229, 168, 178, 255), radius: 8);
+                ProfileUi.Fill(_noticeBorder.rectTransform);
+                _noticeBorder.transform.SetAsFirstSibling();
+                _noticeFill = ProfileUi.Surface(_noticeBorder.transform, "Notice fill", new Color32(255, 237, 240, 255), radius: 7);
+                ProfileUi.Fill(_noticeFill.rectTransform, 1);
+                originalNotice.enabled = false;
+            }
             AccountVerificationView.SmoothCardEdges((RectTransform)transform);
         }
 
@@ -128,6 +138,7 @@ namespace AlgoVenture.Features.Entry
         private void Awake()
         {
             _normalLabel = submitLabel.text;
+            _errorTextColor = message.color;
             if (confirmation && transform.Find("Notice/NoticeText")?.GetComponent<TMP_Text>() is { } passwordHint)
                 passwordHint.text = "Ít nhất 6 ký tự, tối đa 72 byte UTF-8. Cần chữ hoa, chữ thường, chữ số và ký tự đặc biệt.";
             if (formStage && errorBox && TryGetComponent(out _panelLayout))
@@ -169,13 +180,28 @@ namespace AlgoVenture.Features.Entry
             fields[next].ActivateInputField();
         }
 
-        public void ShowMessage(string text)
+        public void ShowMessage(string text) => ShowMessage(text, success: false);
+
+        internal void ShowSuccess(string text) => ShowMessage(text, success: true);
+
+        private void ShowMessage(string text, bool success)
         {
             string next = text ?? "";
-            if (message.text == next) return;
+            if (message.text == next && _successMessage == success) return;
+            _successMessage = success;
             message.text = next;
+            message.color = success ? (Color)new Color32(27, 89, 52, 255) : _errorTextColor;
+            if (_noticeBorder)
+            {
+                _noticeBorder.color = success ? new Color32(137, 195, 156, 255) : new Color32(229, 168, 178, 255);
+                _noticeFill.color = success ? new Color32(230, 248, 235, 255) : new Color32(255, 237, 240, 255);
+            }
             RefreshMessageLayout();
         }
+
+        private void OnEnable() => GameLanguage.Changed += RefreshMessageLayout;
+
+        private void OnDisable() => GameLanguage.Changed -= RefreshMessageLayout;
 
         private void LateUpdate()
         {
