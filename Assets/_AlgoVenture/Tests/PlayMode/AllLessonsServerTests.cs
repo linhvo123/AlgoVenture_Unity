@@ -264,10 +264,6 @@ namespace AlgoVenture.Tests
                     Debug.Log("[Lesson verification] Accepted " + id);
                     UnityEngine.Object.DestroyImmediate(screen);
                 }
-                if (verifyOffline)
-                {
-                    Assert.That(account.TakeAchievementNotice(), Does.Contain("Bước đầu tiên"));
-                }
                 var refresh = account.SyncAsync(refresh: true);
                 yield return Wait(() => refresh.IsCompleted, "Reload progress", account);
                 refresh.GetAwaiter().GetResult();

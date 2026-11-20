@@ -396,11 +396,11 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson);
-            if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<TreeWorkChallenge>("POST", "/me/tree-work-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                attempt == Guid.Empty || Array.Exists(challenge.Rounds, round => round?.Nodes == null ||
+                attempt == Guid.Empty || !ValidStageTimeLimits(challenge.StageTimeLimits) || Array.Exists(challenge.Rounds, round => round?.Nodes == null ||
                     round.Tasks == null || round.LayoutSlots == null))
                 throw new GameServiceException("Đề cây trả về không hợp lệ.");
             return challenge;
@@ -414,16 +414,19 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true&randomRules=true";
-            if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<LessonChallenge>("POST", "/me/tree-traversal-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits) ||
                 (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false) ||
                 !TreeLessonRound.ValidTraversalChallenge(lesson == "tree-bfs", challenge.Rounds))
                 throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
             return challenge;
         }
+
+        private static bool ValidStageTimeLimits(int[] limits) => limits == null ||
+            limits.Length == 3 && Array.TrueForAll(limits, limit => limit is >= 10 and <= 86400);
 
         public async Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
             (await LoadGraphChallenge(lesson, level, assignmentId, cancellation)).AttemptId;

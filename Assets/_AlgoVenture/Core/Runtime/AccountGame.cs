@@ -231,9 +231,12 @@ namespace AlgoVenture.Core
         public int Target { get; set; }
         public string Difficulty { get; set; }
         public int TimeLimitSeconds { get; set; }
+        public int[] StageTimeLimits { get; set; }
         public TreeChallengeRound[] Rounds { get; set; }
         public MatrixChallengeBoard[] Boards { get; set; }
         public Guid AttemptId => Guid.Parse(ClientAttemptId);
+
+        public int TimeLimitForStage(int stage) => StageTimeLimits == null ? TimeLimitSeconds : StageTimeLimits[stage];
     }
 
     public sealed class TreeChallengeRound
@@ -323,6 +326,7 @@ namespace AlgoVenture.Core
         public string ClientAttemptId { get; set; }
         public TreeWorkRound[] Rounds { get; set; }
         public int TimeLimitSeconds { get; set; }
+        public int[] StageTimeLimits { get; set; }
     }
 
     public sealed class TreeWorkRound

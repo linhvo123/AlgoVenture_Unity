@@ -47,7 +47,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var issued = await IssueTreeWorkChallengeAsync(lessonId, assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId,
-                    TimeLimitSeconds = issued.TimeLimitSeconds, Rounds = issued.Rounds.Select(round => new TreeChallengeRound
+                    TimeLimitSeconds = issued.TimeLimitSeconds, StageTimeLimits = issued.StageTimeLimits,
+                    Rounds = issued.Rounds.Select(round => new TreeChallengeRound
                     { Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots }).ToArray() };
             }
             if (MatrixExercise.TryGetAlgorithm(lessonId, out _))
@@ -55,12 +56,12 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
                 if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
                 string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
-                if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
+                query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
                 var challenge = await SendAsync<LessonChallenge>("POST", "/me/matrix-challenges" + query,
                     session, null, cancellation);
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 if (challenge?.Boards?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                    attempt == Guid.Empty)
+                    attempt == Guid.Empty || !ValidStageTimeLimits(challenge.StageTimeLimits))
                     throw new GameServiceException("Đề Matrix trả về không hợp lệ.");
                 return challenge;
             }

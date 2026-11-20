@@ -12,7 +12,6 @@ namespace AlgoVenture.Infrastructure.Authentication
         private const string LastResultFile = "last-result.v1";
         private readonly Dictionary<Guid, ServerAttemptResult> _attemptResults = new();
         private Guid _uploadingAttempt, _retryAttempt;
-        private readonly Queue<string> _achievementNotices = new();
         private readonly HashSet<string> _knownAchievementIds = new(StringComparer.Ordinal);
         public event Action<string> AchievementEarned;
 
@@ -35,12 +34,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             return _retryAttempt == attemptId ? AttemptSyncState.RetryRequired : AttemptSyncState.LocalPending;
         }
 
-        public string TakeAchievementNotice() => _achievementNotices.TryDequeue(out var notice) ? notice : null;
-
         private void ResetResults(EarnedAchievement[] achievements = null)
         {
             _attemptResults.Clear();
-            _achievementNotices.Clear();
             RecentResult = null;
             Achievements = AchievementCatalog.FromServer(achievements);
             _knownAchievementIds.Clear();
@@ -103,8 +99,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
                 RecentResult = result;
             }
-            if (lesson != "insertion" && earned && !_attemptResults.ContainsKey(id))
-                _achievementNotices.Enqueue(string.Join(", ", Array.ConvertAll(result.NewAchievements, item => item.Name)));
             _attemptResults[id] = result;
             if (_retryAttempt == id) _retryAttempt = Guid.Empty;
             SyncChanged?.Invoke();

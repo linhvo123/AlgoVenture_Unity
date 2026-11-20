@@ -155,6 +155,5 @@ namespace AlgoVenture.Core
         ServerAttemptResult RecentResult { get; }
         ServerAttemptResult ResultFor(Guid attemptId);
         AttemptSyncState SyncStateFor(Guid attemptId);
-        string TakeAchievementNotice();
     }
 }

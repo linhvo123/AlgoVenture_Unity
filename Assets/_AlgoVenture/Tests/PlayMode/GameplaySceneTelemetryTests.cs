@@ -806,7 +806,13 @@ namespace AlgoVenture.Tests
             foreach (string lesson in Lessons.Concat(new[] { "stack-mixed", "queue-mixed" }))
             {
                 yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
-                var account = new TestAccount { IssuedTimeLimits = new[] { 60, 45, 30 } };
+                bool tree = TreeLessonRound.TryGetLesson(lesson, out _);
+                bool matrix = MatrixExercise.TryGetAlgorithm(lesson, out _);
+                var account = new TestAccount
+                {
+                    IssuedTimeLimits = new[] { 60, 45, 30 },
+                    IssuedStageTimeLimits = tree || matrix ? new[] { 60, 45, 60 } : null
+                };
                 var progress = new ProgressService(new MemoryProgress());
                 progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Easy", TimeLimit = 60 } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
@@ -818,8 +824,6 @@ namespace AlgoVenture.Tests
                     .Single(component => component.GetType().Name == (CollectionMixedExercise.Supports(lesson) ? "CollectionMixedLesson" : Controller(lesson)));
                 Set(controller, "_elapsed", 40f);
 
-                bool tree = TreeLessonRound.TryGetLesson(lesson, out _);
-                bool matrix = MatrixExercise.TryGetAlgorithm(lesson, out _);
                 if (tree || matrix)
                 {
                     for (int stage = 1; stage <= 2; stage++)
@@ -840,7 +844,7 @@ namespace AlgoVenture.Tests
                             Call(controller, "AdvanceStage");
                             Assert.That(Field(controller, "_previousMistakes"), Is.EqualTo(stage * 2), lesson);
                         }
-                        AssertFullClock(controller, 60, lesson);
+                        AssertFullClock(controller, account.IssuedStageTimeLimits[stage], lesson);
                         var boundary = account.Attempts.Values.Single().Log.Events.Last(item => item.Kind == "stage");
                         Assert.That(boundary.Details["activePlayMs"].ToObject<int>(), Is.EqualTo(40000 * stage), lesson);
                         Set(controller, "_elapsed", 40f);
@@ -869,15 +873,9 @@ namespace AlgoVenture.Tests
         {
             var listener = _listener = new GameObject("Telemetry test audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(listener);
-            TestAccount previous = null;
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
             foreach (string lesson in Lessons)
             {
-                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
-                if (previous != null)
-                {
-                    if (previous.Bubble != null) Assert.That(previous.Bubble.Log.Events.Last().Kind, Is.EqualTo("abandoned"));
-                    else Assert.That(previous.Attempts.Values.Last().Log.Events.Last().Kind, Is.EqualTo("abandoned"));
-                }
                 var account = new TestAccount();
                 var progress = new ProgressService(new MemoryProgress());
                 // A returning player can start directly on Hard and receive a server-issued challenge.
@@ -890,6 +888,9 @@ namespace AlgoVenture.Tests
                 yield return null;
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == Controller(lesson));
                 ExerciseInput(controller, lesson);
+                // A single Peek completes the challenge after its animation. Keep it pending during scene unload.
+                if (CollectionExercise.OperationFor(lesson) is CollectionOperation operation && CollectionExercise.IsPeek(operation))
+                    controller.enabled = false;
                 yield return null;
                 if (lesson == "bubble")
                 {
@@ -909,10 +910,11 @@ namespace AlgoVenture.Tests
                     Assert.That(attempt.Log.Difficulty, Is.EqualTo(easy ? "easy" : "hard"), lesson);
                     if (matrix) Assert.That(attempt.ClientAttemptId, Is.EqualTo(attempt.Log.ServerChallengeId), lesson);
                 }
-                previous = account;
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                string terminal = account.Bubble?.Log.Events.Last().Kind
+                    ?? account.Attempts.Values.Single().Log.Events.Last().Kind;
+                Assert.That(terminal, Is.EqualTo("abandoned"), lesson);
             }
-            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
-            Assert.That(previous.Attempts.Values.Single().Log.Events.Last().Kind, Is.EqualTo("abandoned"));
             Object.Destroy(listener);
             yield return null;
             LogAssert.NoUnexpectedReceived();
@@ -999,6 +1001,7 @@ namespace AlgoVenture.Tests
             public LessonChallenge LastIssued { get; private set; }
             public int CollectionTimeLimit { get; set; } = 300;
             public int[] IssuedTimeLimits { get; set; }
+            public int[] IssuedStageTimeLimits { get; set; }
             public string CompletedAssignment { get; private set; }
             public Dictionary<string, GameplayAttempt> Attempts { get; } = new();
             public BubbleAttempt Bubble { get; private set; }
@@ -1143,6 +1146,7 @@ namespace AlgoVenture.Tests
                     }).ToArray();
                 }
                 if (IssuedTimeLimits != null) challenge.TimeLimitSeconds = IssuedTimeLimits[lesson.StartsWith("linked-") ? level - 1 : level];
+                if (assignmentId == null) challenge.StageTimeLimits = IssuedStageTimeLimits;
                 return LastIssued = challenge;
             }
             public Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,

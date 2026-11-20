@@ -94,7 +94,8 @@ namespace AlgoVenture.Features.Learning
                 LessonChallengeLoader.Run(this, _services.Account, _id, 0, _assignmentId, true, challenge =>
                 {
                     _challenge = challenge;
-                    _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_id, 300);
+                    _timeLimit = challenge?.TimeLimitSeconds > 0
+                        ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_id, 300);
                     _attempt = challenge?.AttemptId ?? Guid.NewGuid();
                     Array.Clear(_roundProof, 0, _roundProof.Length);
                     BeginRound(round, resetClock);
@@ -106,6 +107,7 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _round = round;
+            if (!_demo && _challenge?.StageTimeLimits != null) _timeLimit = _challenge.TimeLimitForStage(round);
             if (_demo || _challenge?.Rounds == null) _seed = UnityEngine.Random.Range(0, int.MaxValue);
             _state = NewState();
             _previousElapsed = resetClock ? 0 : _previousElapsed + _elapsed;

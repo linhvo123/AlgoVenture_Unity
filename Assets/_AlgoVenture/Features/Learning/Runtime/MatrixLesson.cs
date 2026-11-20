@@ -15,6 +15,7 @@ namespace AlgoVenture.Features.Learning
         private ApplicationServices _services;
         private MatrixLessonView _view;
         private MatrixExercise _round;
+        private int[] _stageTimeLimits;
         private MatrixAlgorithm _algorithm;
         private MatrixDemoFrame[] _demoFrames = Array.Empty<MatrixDemoFrame>();
         private AudioSource _audio;
@@ -103,7 +104,9 @@ namespace AlgoVenture.Features.Learning
             _playing = _demoPaused = _demoSequence = _saved = _queued = false;
             _elapsed = _previousElapsed = _demoDelay = _feedbackTime = _teachingTime = 0;
             _previousSteps = _previousMistakes = 0;
-            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lessonId, 300);
+            _stageTimeLimits = challenge?.StageTimeLimits;
+            int issuedLimit = challenge?.TimeLimitForStage(0) ?? 0;
+            _timeLimit = issuedLimit > 0 ? issuedLimit : _services.Progress.LessonTimeLimit(_lessonId, 300);
             _view.SetRemainingTime(_timeLimit, _timeLimit);
             _demoCursor = 0;
             _speed = 0;
@@ -134,6 +137,7 @@ namespace AlgoVenture.Features.Learning
             _previousElapsed += _elapsed;
             _elapsed = 0;
             _previousMistakes = _round.Mistakes;
+            if (_stageTimeLimits != null) _timeLimit = _stageTimeLimits[_round.Stage];
             _view.SetRemainingTime(_timeLimit, _timeLimit);
             _telemetry.Stage(_round.InputSnapshot(), _previousElapsed);
             _previousSteps += completed;
