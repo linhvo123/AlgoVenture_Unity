@@ -1,6 +1,6 @@
 # Redis — tích hợp Unity
 
-Cập nhật 20/11/2026, source main b3f8a13 trước khi xuất bản origin/dev. Pull fast-forward, giữ gameplay và API client mới nhất; không có conflict source Unity.
+Cập nhật 20/11/2026. Đã hợp nhất bản Redis từ dev vào main bằng fast-forward, không có conflict source Unity. Source nền là main b3f8a13; gameplay, API client và test giữ nguyên bản dev đã nghiệm thu, chỉ cập nhật trạng thái trong báo cáo này.
 
 ## Luồng
 
@@ -34,4 +34,4 @@ Fixture live lần đầu chạy quá sớm khi seed chưa commit nên leaderboa
 
 Fixture chỉ dùng DB PostgreSQL riêng, không đụng .env/DB gốc. Các file ProjectSettings/font/packages do Editor tự sinh không đưa vào commit Redis.
 
-Báo cáo đầy đủ và cấu hình Redis ở [Backend redis.md](https://github.com/nhatminh1008/AlgoVenture_Backend/blob/dev/redis.md). Các client phải dùng cùng phiên bản API Backend trên origin/dev; Redis mặc định tắt cho tới khi Backend cấu hình dịch vụ phù hợp.
+Báo cáo đầy đủ và cấu hình Redis ở [Backend redis.md](https://github.com/nhatminh1008/AlgoVenture_Backend/blob/main/redis.md). Các client phải dùng cùng phiên bản API Backend trên origin/main; Redis mặc định tắt cho tới khi Backend cấu hình dịch vụ phù hợp.
