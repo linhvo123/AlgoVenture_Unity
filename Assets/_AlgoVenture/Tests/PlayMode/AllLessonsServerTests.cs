@@ -200,7 +200,7 @@ namespace AlgoVenture.Tests
                                 if (offlineInsertion && level == 2)
                                 {
                                     scoredAttempt = Get<Guid>(lesson, "_attempt");
-                                    yield return SetFixtureConnectivity(fixtureProxy, online: false);
+                                    yield return SetFixtureNetworkMode(fixtureProxy, "offline");
                                 }
                                 Solve(lesson, id);
                                 Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
@@ -216,10 +216,12 @@ namespace AlgoVenture.Tests
                         Assert.That(Get<TMP_Text>(result, "_metric").text, Is.Empty, "Unconfirmed score was displayed");
                         Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".completion.pending.json",
                             SearchOption.AllDirectories), Has.Length.EqualTo(1));
+                        Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".gameplay.pending.json",
+                            SearchOption.AllDirectories), Has.Length.EqualTo(1));
                         var disconnect = services.SignOutAsync();
                         yield return Wait(() => disconnect.IsCompleted, "Close original account while offline");
                         disconnect.GetAwaiter().GetResult();
-                        yield return SetFixtureConnectivity(fixtureProxy, online: true);
+                        yield return SetFixtureNetworkMode(fixtureProxy, "online");
 
                         var otherAccount = new GameAccountService(api, directory);
                         var other = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), otherAccount, new Audio());
@@ -231,11 +233,19 @@ namespace AlgoVenture.Tests
                         yield return Wait(() => otherClose.IsCompleted, "Close the other account");
                         otherClose.GetAwaiter().GetResult();
 
+                        yield return SetFixtureNetworkMode(fixtureProxy, "completion-unavailable");
                         account = new GameAccountService(api, directory);
                         services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
                         var reconnect = LogIn(services, account, email, password);
                         yield return Wait(() => reconnect.IsCompleted, "Reopen the original account");
                         reconnect.GetAwaiter().GetResult();
+                        yield return Wait(() => account.SyncStateFor(scoredAttempt) == AttemptSyncState.RetryRequired,
+                            "Completion temporarily unavailable after log upload", account);
+                        Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".gameplay.pending.json",
+                            SearchOption.AllDirectories), Is.Empty);
+                        Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".completion.pending.json",
+                            SearchOption.AllDirectories), Has.Length.EqualTo(1));
+                        yield return SetFixtureNetworkMode(fixtureProxy, "online");
                         var flush = account.SyncAsync();
                         yield return Wait(() => flush.IsCompleted, "Replay stored attempt", account);
                         flush.GetAwaiter().GetResult();
@@ -246,6 +256,9 @@ namespace AlgoVenture.Tests
                         Assert.That(official.AttemptScore.VerifiedErrors, Is.EqualTo(1));
                         Assert.That(official.AttemptScore.TimeScore, Is.InRange(900, 950));
                         Assert.That(official.AttemptScore.Score, Is.EqualTo(official.AttemptScore.TimeScore));
+                        Assert.That(services.Progress.IsCompleted("insertion"), Is.True);
+                        Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".*.pending.json",
+                            SearchOption.AllDirectories), Is.Empty);
                         Set(lesson, "_account", account);
                         Invoke(lesson, "ShowResult");
                         Assert.That(Get<TMP_Text>(result, "_timeScore").text, Does.Contain(official.AttemptScore.TimeScore.ToString()));
@@ -766,9 +779,9 @@ namespace AlgoVenture.Tests
             method.Invoke(telemetry, new object[] { action, index, target, true, null });
         }
 
-        private static IEnumerator SetFixtureConnectivity(string proxy, bool online)
+        private static IEnumerator SetFixtureNetworkMode(string proxy, string mode)
         {
-            using var message = UnityWebRequest.Put(proxy + "/_fixture/network", online ? "online" : "offline");
+            using var message = UnityWebRequest.Put(proxy + "/_fixture/network", mode);
             yield return message.SendWebRequest();
             Assert.That(message.result, Is.EqualTo(UnityWebRequest.Result.Success), message.error);
         }

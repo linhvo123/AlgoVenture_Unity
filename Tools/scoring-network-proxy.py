@@ -6,6 +6,7 @@ from threading import Event
 
 backend = ("127.0.0.1", 18081)
 offline = Event()
+completion_unavailable = Event()
 
 
 class FixtureProxy(BaseHTTPRequestHandler):
@@ -16,13 +17,18 @@ class FixtureProxy(BaseHTTPRequestHandler):
                 offline.set()
             elif body == b"online":
                 offline.clear()
+                completion_unavailable.clear()
+            elif body == b"completion-unavailable":
+                offline.clear()
+                completion_unavailable.set()
             else:
                 self.send_error(400)
                 return
             self.send_response(204)
             self.end_headers()
             return
-        if offline.is_set():
+        if offline.is_set() or (completion_unavailable.is_set()
+                                and self.command == "POST" and self.path == "/api/game/me/completions"):
             self.respond(503, {"Content-Type": "application/json"}, b'{"message":"QA network unavailable"}')
             return
         connection = HTTPConnection(*backend, timeout=15)
