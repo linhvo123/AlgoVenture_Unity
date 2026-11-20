@@ -124,3 +124,6 @@ vào `.runtime/adaptive-unity/result-replay-e2e.txt`.
 Mỗi bài có ba chặng, hướng dẫn ngắn và dùng chung asset Matrix. BFS/DFS dùng cùng các mê cung và xét ô kề theo thứ tự trên → phải → dưới → trái. Demo có lùi/tiến, phát/dừng và tốc độ, không ghi hoàn thành. Thử thách lưu riêng từng bài sau cả ba chặng, qua tiến độ khách hoặc hàng đợi tài khoản chờ máy chủ xác nhận. ID `matrix` được giữ để bảo toàn tiến độ cũ. Nhánh map cong từ Sort sang phải, đi xuống và có năm nút xen kẽ trên desktop; màn hình hẹp cuộn dọc. Backend cần khởi động lại để nạp danh mục và đăng ký bốn bài mới.
 
 Giữ định hướng gameplay/tiến trình học của AlgoVenture. Chỉ thêm SDK hoặc hệ thống monetization khi có yêu cầu sản phẩm cụ thể.
+
+## Redis integration
+See [redis.md](redis.md) for the Backend projection flow and opt-in Play Mode contract test. Unity uses Backend HTTP APIs; it never connects directly to Redis.
