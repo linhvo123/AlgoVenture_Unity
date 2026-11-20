@@ -25,6 +25,54 @@ namespace AlgoVenture.Tests
         public void Setup() => new LinkedConstructionServerTests().Setup();
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
 
+        internal static void AssertVerticalTraversal(RectTransform content, string context, GraphBoard layersFrom = null)
+        {
+            var rects = content.GetComponentsInChildren<RectTransform>();
+            var board = rects.Single(rect => rect.name == "Graph board");
+            var memory = rects.Single(rect => rect.name == "Memory label");
+            var nodes = rects.Where(rect => rect.name.Length == 8 &&
+                rect.name.StartsWith("Vertex ", StringComparison.Ordinal)).ToArray();
+            var start = nodes.Single(node => node.name == "Vertex A");
+            Assert.That(nodes.Length, Is.GreaterThan(1), context);
+            var boardBounds = new Vector3[4];
+            var nodeBounds = new Vector3[4];
+            board.GetWorldCorners(boardBounds);
+            foreach (var node in nodes)
+            {
+                if (node != start) Assert.That(node.position.y, Is.LessThan(start.position.y), context + " / " + node.name);
+                node.GetWorldCorners(nodeBounds);
+                Assert.That(nodeBounds[0].x, Is.GreaterThanOrEqualTo(boardBounds[0].x - .1f), context);
+                Assert.That(nodeBounds[0].y, Is.GreaterThanOrEqualTo(boardBounds[0].y - .1f), context);
+                Assert.That(nodeBounds[2].x, Is.LessThanOrEqualTo(boardBounds[2].x + .1f), context);
+                Assert.That(nodeBounds[2].y, Is.LessThanOrEqualTo(boardBounds[2].y + .1f), context);
+            }
+            Assert.That(memory.position.y, Is.LessThan(boardBounds[0].y), context);
+
+            if (layersFrom == null) return;
+            var distances = new Dictionary<char, int> { ['A'] = 0 };
+            var queue = new Queue<char>();
+            queue.Enqueue('A');
+            while (queue.Count > 0)
+            {
+                char from = queue.Dequeue();
+                foreach (var edge in layersFrom.From(from))
+                {
+                    char to = edge.Other(from);
+                    if (!distances.TryAdd(to, distances[from] + 1)) continue;
+                    queue.Enqueue(to);
+                }
+            }
+            var rows = nodes.GroupBy(node => distances[node.name[^1]]).OrderBy(group => group.Key).ToArray();
+            float lastRow = float.PositiveInfinity;
+            foreach (var row in rows)
+            {
+                float y = row.First().position.y;
+                Assert.That(y, Is.LessThan(lastRow), context);
+                foreach (var node in row) Assert.That(node.position.y, Is.EqualTo(y).Within(.1f), context);
+                lastRow = y;
+            }
+        }
+
 #if UNITY_EDITOR
         [Test]
         public void AllDemoFootersMatchLinkedListAndBoardsStayUpright()
@@ -82,6 +130,9 @@ namespace AlgoVenture.Tests
                             Assert.That(bounds[2].x, Is.LessThanOrEqualTo(viewport.position.x + size.x / 2), context);
                             Assert.That(bounds[0].y, Is.GreaterThanOrEqualTo(viewport.position.y - size.y / 2), context);
                             Assert.That(controls.Length, Is.EqualTo(4), context);
+                            if (lesson.id is "bfs" or "dfs")
+                                AssertVerticalTraversal(content, context,
+                                    GraphDemo.Create(lesson.id == "bfs" ? GraphLessonKind.Bfs : GraphLessonKind.Dfs)[0].Board);
                             if (lesson.id == "selection")
                             {
                                 var board = visibleRects.Single(rect => rect.name == "Selection board");

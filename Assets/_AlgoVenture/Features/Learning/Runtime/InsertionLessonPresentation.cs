@@ -478,9 +478,8 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
-            int points = Mathf.Max(0, _state.Moves * 100 - _mistakes * 25);
-            _result.ShowScored("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), points, stars, _level < 2,
-                _account?.IsSignedIn == true ? "Điểm luyện tập trên thiết bị." : "Bạn đã sắp xếp xong dãy số!",
+            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, _level < 2,
+                null, "Bạn đã sắp xếp xong dãy số!",
                 ("Bước đã thực hiện", _state.Moves.ToString()),
                 ("Lần dịch số", _state.Shifts.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

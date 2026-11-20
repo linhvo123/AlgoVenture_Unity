@@ -81,13 +81,17 @@ namespace AlgoVenture.Core
     {
         public GraphBoard Board { get; }
         public bool DepthFirst { get; }
+        public bool ManualDiscovery { get; }
+        public bool ManualDepthFirst => DepthFirst && ManualDiscovery;
+        public bool HasUnvisitedNeighbor => Current != '\0' &&
+            Board.From(Current).Any(edge => !_visited.Contains(edge.Other(Current)));
         private readonly List<char> _waiting = new() { 'A' }, _visited = new();
         private readonly Dictionary<char, char> _parent = new();
-        private readonly Queue<char> _discovering = new();
+        private readonly List<char> _discovering = new();
+        private readonly GameplayTrace _trace = new();
         public IReadOnlyList<char> Waiting => _waiting;
         public IReadOnlyList<char> Visited => _visited;
-        public GameplayAction[] CopyActions() => _visited.Select(id => new GameplayAction
-            { Action = "visit", Index = id - 'A' }).ToArray();
+        public GameplayAction[] CopyActions() => _trace.CopyActions();
         public int Operations { get; private set; }
         public char Current { get; private set; }
         public char Next => _waiting.Count == 0 ? '\0' : DepthFirst ? _waiting[_waiting.Count - 1] : _waiting[0];
@@ -108,6 +112,7 @@ namespace AlgoVenture.Core
         {
             if (Current == '\0' || Current == target) return Array.Empty<char>();
             if (!DepthFirst) return new[] { ParentOf(target), target };
+            if (ManualDepthFirst) return new[] { Current, target };
             var tail = new List<char>();
             for (char at = target; at != '\0'; at = ParentOf(at)) tail.Add(at);
             var route = new List<char>();
@@ -122,17 +127,21 @@ namespace AlgoVenture.Core
             return Array.Empty<char>();
         }
 
-        public GraphTraversalExercise(GraphBoard board, bool depthFirst)
+        public GraphTraversalExercise(GraphBoard board, bool depthFirst, bool manualDiscovery = false)
         {
             Board = board;
             DepthFirst = depthFirst;
+            ManualDiscovery = manualDiscovery;
+            if (ManualDepthFirst) _waiting.Clear();
         }
 
         public bool BeginVisit(char id)
         {
+            if (ManualDepthFirst) return VisitDepthFirst(id);
             if (Finished || HasDiscovery || id == '\0' || id != Next) return false;
             _waiting.RemoveAt(DepthFirst ? _waiting.Count - 1 : 0);
             _visited.Add(id);
+            _trace.Add("visit", id - 'A');
             Current = id;
             Operations++;
             var neighbors = new List<char>();
@@ -150,16 +159,49 @@ namespace AlgoVenture.Core
             }
             else
                 foreach (char next in neighbors.Where(next => !_waiting.Contains(next)))
-                    _discovering.Enqueue(next);
+                    _discovering.Add(next);
+            return true;
+        }
+
+        private bool VisitDepthFirst(char id)
+        {
+            if (Finished || _visited.Contains(id)) return false;
+            if (Current == '\0' ? id != 'A' : !Board.From(Current).Any(edge => edge.Other(Current) == id))
+                return false;
+
+            if (Current != '\0') _parent[id] = Current;
+            _waiting.Add(id);
+            _visited.Add(id);
+            Current = id;
+            Operations++;
+            _trace.Add("visit", id - 'A');
+            return true;
+        }
+
+        public bool TryBacktrack()
+        {
+            if (!ManualDepthFirst || Finished || _waiting.Count < 2 || HasUnvisitedNeighbor) return false;
+            _trace.Add("backtrack", Current - 'A');
+            _waiting.RemoveAt(_waiting.Count - 1);
+            Current = _waiting[_waiting.Count - 1];
+            Operations++;
             return true;
         }
 
         public char DiscoverNext()
         {
             if (!HasDiscovery) return '\0';
-            char next = _discovering.Dequeue();
-            AddWaiting(next);
+            char next = _discovering[0];
+            TryDiscover(next);
             return next;
+        }
+
+        public bool TryDiscover(char id)
+        {
+            if (!_discovering.Remove(id)) return false;
+            AddWaiting(id);
+            if (ManualDiscovery) _trace.Add("enqueue", id - 'A');
+            return true;
         }
 
         private void AddWaiting(char next)

@@ -24,12 +24,13 @@ namespace AlgoVenture.Features.Learning
         internal static bool Expired(float elapsed, float limit, int mistakes) =>
             Charged(elapsed, limit, mistakes) >= limit;
 
+        internal static int StarsForScore(int score) =>
+            score >= 800 ? 3 : score >= 500 ? 2 : 1;
+
         internal static int Stars(float elapsed, float limit, int mistakes)
         {
-            float used = Charged(elapsed, limit, mistakes);
-            if (used >= limit) return 0;
-            if (used <= limit / 5f) return 3;
-            return used <= limit / 2f ? 2 : 1;
+            if (Expired(elapsed, limit, mistakes)) return 0;
+            return StarsForScore(TimeScore((int)Math.Ceiling(Remaining(elapsed, limit, mistakes)), limit));
         }
     }
 }

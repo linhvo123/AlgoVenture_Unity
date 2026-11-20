@@ -26,7 +26,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _stepSound, _retrySound, _winSound;
         private Guid _attempt;
-        private int _round, _seed, _mistakes, _totalMistakes, _demoPosition, _speed, _seconds, _selectedNode = -1;
+        private int _round, _seed, _mistakes, _demoPosition, _speed, _seconds, _selectedNode = -1;
         private IReadOnlyList<TreeDemoStep> _demoSteps;
         private int? _selectedItem;
         private TreeMove? _move;
@@ -77,8 +77,8 @@ namespace AlgoVenture.Features.Learning
             : TreeLessonRound.Create(_lesson, _round, _demo, new System.Random(_seed));
 
         private object TelemetrySnapshot() => Traversal
-            ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = _lesson == TreeLessonKind.Bfs,
-                sizes = _lesson == TreeLessonKind.Bfs ? new[] { 3, 5, 7 } : new[] { 7, 7, 7 },
+            ? new { breadthFirst = _lesson == TreeLessonKind.Bfs, flexibleWithinLevel = false,
+                sizes = _challenge?.Rounds?.Select(round => round.Nodes.Count).ToArray(),
                 roundIndex = _round, nodes = _state.Nodes, rounds = _challenge?.Rounds }
             : new { rounds = _challenge?.Rounds, roundIndex = _round, currentRound = new { nodes = _state.Nodes, tasks = IsBasics ? Array.Empty<int>() : _state.Supply, layoutSlots = _state.LayoutSlots.ToArray() } };
 
@@ -129,7 +129,6 @@ namespace AlgoVenture.Features.Learning
             _wave = -1;
             _demoTime = _demoWait = 0;
             _seconds = -1;
-            if (resetClock) _totalMistakes = 0;
             _demoSteps = _demo ? TreeDemoStep.Build(_lesson, NewState()) : null;
             CancelDrag();
             _view.Sync("");
@@ -192,18 +191,24 @@ namespace AlgoVenture.Features.Learning
         internal void Node(int slot)
         {
             if (!CanAct || _dragging) return;
-            if (_selectedItem.HasValue && _state.Expected.Kind != TreeMoveKind.Visit)
+            var next = _state.Expected.Kind;
+            if (_selectedItem.HasValue && next != TreeMoveKind.Visit)
             {
                 Attempt(Placement(slot, _selectedItem.Value));
                 return;
             }
             if (!_state.Nodes.ContainsKey(slot))
             {
+                if (next == TreeMoveKind.Visit) return;
                 if (_selectedNode >= 0) Attempt(new TreeMove(TreeMoveKind.Replace, slot, _selectedNode));
-                else { _feedback = "Chọn thẻ hoặc nút trước khi đặt."; Render(); }
+                else if (next != TreeMoveKind.Replace)
+                {
+                    _feedback = "Chọn thẻ hoặc nút trước khi đặt.";
+                    Render();
+                }
                 return;
             }
-            if (_state.Expected.Kind == TreeMoveKind.Visit)
+            if (next == TreeMoveKind.Visit)
                 Attempt(new TreeMove(TreeMoveKind.Visit, slot));
             else
             {
@@ -318,7 +323,6 @@ namespace AlgoVenture.Features.Learning
             else
             {
                 _mistakes++;
-                _totalMistakes++;
                 Sound(_retrySound);
             }
             if (_state.Finished)
@@ -327,6 +331,11 @@ namespace AlgoVenture.Features.Learning
                 _ended = true;
                 _wave = 0;
                 if (FinalRound) SaveWin();
+                else
+                {
+                    Clock();
+                    _telemetry.CompleteStage(_previousElapsed + _elapsed, _view.VisibleTimeScore);
+                }
                 Sound(_winSound);
             }
             Render();
@@ -367,14 +376,13 @@ namespace AlgoVenture.Features.Learning
         private void ShowResult()
         {
             int stars = _timeout ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
-            int score = Traversal ? _state.Output.Count * 100 : Mathf.Max(0, (_timeout ? 0 : 1000) - _mistakes * 25);
             string title = _timeout ? "Hết giờ!" : Traversal && !FinalRound ? $"Hoàn thành {_state.Title.Split('·')[0].Trim()}!" :
                 FinalRound && (IsBasics || Traversal) ? $"Hoàn thành {(_lesson == TreeLessonKind.Bfs ? "Tree BFS" : IsBasics ? "Tree Basics" : "Tree DFS")}!" :
                 $"Hoàn thành màn {_round + 1}!";
             string note = _timeout ? "Đã hết thời gian làm bài. Bạn nhận 0 sao." :
                 Traversal ? string.Join(" → ", _state.Output) : _lesson == TreeLessonKind.Delete ? "Cây vẫn giữ đúng quy tắc BST." :
                 IsBasics ? "Bạn đã hoàn thành màn này!" : "Bạn đã hoàn thành thao tác BST!";
-            _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _mistakes), score, _totalMistakes,
+            _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _mistakes), _mistakes,
                 stars, !_timeout && !FinalRound, _round + 1, _state.Output.Count, note);
         }
 

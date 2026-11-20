@@ -94,6 +94,11 @@ namespace AlgoVenture.Core
                 details: activePlayMs.HasValue ? new { activePlayMs = activePlayMs.Value } : null);
         }
 
+        public void CompleteStage(int activePlayMs, int? clientTimeScore)
+        {
+            if (!_ended) Append("stage_completed", details: new { activePlayMs }, clientTimeScore: clientTimeScore);
+        }
+
         public void Pause(bool paused, string reason = null)
         {
             if (_ended || paused == _paused) return;

@@ -222,6 +222,7 @@ namespace AlgoVenture.Core
 
     public sealed class LessonChallenge
     {
+        public bool? FlexibleWithinLevel { get; set; }
         public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
@@ -240,6 +241,7 @@ namespace AlgoVenture.Core
         public System.Collections.Generic.Dictionary<int, int> Nodes { get; set; }
         public int[] Tasks { get; set; }
         public int[] LayoutSlots { get; set; }
+        public string Order { get; set; }
     }
 
     public sealed class LeaderboardResult

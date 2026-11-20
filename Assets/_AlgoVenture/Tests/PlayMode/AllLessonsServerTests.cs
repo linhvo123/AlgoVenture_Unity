@@ -37,10 +37,10 @@ namespace AlgoVenture.Tests
         {
             string directory = Path.Combine(Path.GetTempPath(), "av-all-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             string fixtureProxy = Environment.GetEnvironmentVariable("ALGOVENTURE_SCORING_PROXY");
-            string api = fixtureProxy ?? "http://127.0.0.1:18081";
+            string api = fixtureProxy ?? Environment.GetEnvironmentVariable("ALGOVENTURE_TEST_API") ?? "http://127.0.0.1:18081";
             bool verifyOffline = !string.IsNullOrEmpty(fixtureProxy);
             Guid scoredAttempt = Guid.Empty;
-            var missingResults = new List<string>();
+            long previousRankedPoints = 0;
             var account = new GameAccountService(api, directory);
             var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
             bool background = Application.runInBackground;
@@ -72,15 +72,10 @@ namespace AlgoVenture.Tests
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
                     bool mixed = CollectionMixedExercise.Supports(id);
                     bool graph = GraphLessonData.TryGetLesson(id, out _);
-                    if (!mixed && !linked && !tree && !matrix && !graph && !CollectionExercise.OperationFor(id).HasValue)
-                        Invoke(lesson, "StartChallenge", 2);
+                    bool independent = !linked && !tree && !matrix && !mixed && !graph
+                        && !CollectionExercise.OperationFor(id).HasValue;
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
-                    if (offlineInsertion)
-                    {
-                        scoredAttempt = Get<Guid>(lesson, "_attempt");
-                        yield return SetFixtureConnectivity(fixtureProxy, online: false);
-                    }
                     // All moves use the real rule model and all submissions use the real lesson's save method.
                     if (linked)
                     {
@@ -102,22 +97,42 @@ namespace AlgoVenture.Tests
                     }
                     else if (tree)
                     {
-                        Guid attempt = Get<Guid>(lesson, "_attempt");
                         for (int round = 0; round < 3; round++)
                         {
                             lesson.enabled = false;
-                            if (round == 1 && !verifyOffline)
-                            {
-                                Invoke(lesson, "StartRound", round, true);
-                                Assert.That(Get<Guid>(lesson, "_attempt"), Is.EqualTo(attempt), "Replay lost the issued multi-round challenge");
-                            }
                             var state = Get<TreeLessonRound>(lesson, "_state");
+                            bool bst = id.StartsWith("bst-");
+                            var view = Get<object>(lesson, "_view");
+                            var comparison = Get<RectTransform>(view, "_comparisonCard");
+                            if (bst)
+                            {
+                                Assert.That(state.Nodes.Count, Is.InRange(5 + 3 * round, 7 + 3 * round), id);
+                                AssertTreeNodeLabels(view, _ => "?");
+                                Assert.That(comparison.gameObject.activeSelf, Is.False, id);
+                            }
                             int guard = 0;
                             while (!state.Finished)
                             {
                                 Assert.That(++guard, Is.LessThan(120), id);
-                                Invoke(lesson, "Attempt", state.Expected, null);
-                                if (Get<TreeMove?>(lesson, "_move").HasValue) Invoke(lesson, "Land");
+                                var move = state.Expected;
+                                if (id == "bst-delete") PlayBstDeletionMove(lesson, view, state, move);
+                                else Invoke(lesson, "Attempt", move, null);
+                                if (Get<TreeMove?>(lesson, "_move").HasValue)
+                                {
+                                    if (bst)
+                                    {
+                                        Set(lesson, "_motion", .7f);
+                                        Invoke(lesson, "RenderMotion");
+                                        Assert.That(comparison.gameObject.activeSelf, Is.False, id);
+                                    }
+                                    Invoke(lesson, "Land");
+                                    if (bst)
+                                    {
+                                        Assert.That(comparison.gameObject.activeSelf, Is.False, id);
+                                        if (guard == 1) AssertTreeNodeLabels(view, slot =>
+                                            slot == move.Slot ? state.Nodes[slot].ToString() : "?");
+                                    }
+                                }
                             }
                             if (round < 2) Invoke(lesson, "Advance");
                         }
@@ -155,15 +170,41 @@ namespace AlgoVenture.Tests
                                     lesson.enabled = false;
                                 }
                                 Assert.That(Get<int>(lesson, "_level"), Is.EqualTo(level), id);
-                                Solve(lesson, id);
-                                Invoke(lesson, "StartWin");
+                                if (id is "bfs" or "dfs")
+                                    DemoComplexitySceneTests.AssertVerticalTraversal((RectTransform)lesson.transform, id,
+                                        level == 0 ? Get<GraphTraversalExercise>(lesson, "_traversal").Board : null);
+                                if (id == "graph-basics") SolveRoads(lesson, overBudgetDraft: true);
+                                else if (id == "bfs" && level > 0) PlayManualBfs(lesson);
+                                else if (id == "dfs" && level > 0) PlayManualDfs(lesson);
+                                else
+                                {
+                                    Solve(lesson, id);
+                                    if (id == "dijkstra" && level == 2)
+                                        Assert.That(Get<DijkstraExercise>(lesson, "_dijkstra").FinalPath().Length, Is.GreaterThanOrEqualTo(3));
+                                    Invoke(lesson, "StartWin");
+                                }
                                 Invoke(lesson, "SaveWin");
                             }
                         }
                         else
                         {
-                            Solve(lesson, id);
-                            Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
+                            int levels = independent ? 3 : 1;
+                            for (int level = 0; level < levels; level++)
+                            {
+                                if (independent)
+                                {
+                                    Invoke(lesson, "StartChallenge", level);
+                                    yield return Ready(lesson, id);
+                                    lesson.enabled = false;
+                                }
+                                if (offlineInsertion && level == 2)
+                                {
+                                    scoredAttempt = Get<Guid>(lesson, "_attempt");
+                                    yield return SetFixtureConnectivity(fixtureProxy, online: false);
+                                }
+                                Solve(lesson, id);
+                                Invoke(lesson, id == "selection" ? "Win" : id == "bubble" ? "Finish" : "SaveWin");
+                            }
                         }
                     }
                     if (offlineInsertion)
@@ -203,41 +244,28 @@ namespace AlgoVenture.Tests
                         Assert.That(official, Is.Not.Null);
                         Assert.That(official.AttemptScore, Is.Not.Null);
                         Assert.That(official.AttemptScore.VerifiedErrors, Is.EqualTo(1));
-                        Assert.That(official.AttemptScore.Score, Is.EqualTo(80 * official.AttemptScore.ValidMoves - 25));
+                        Assert.That(official.AttemptScore.TimeScore, Is.InRange(900, 950));
+                        Assert.That(official.AttemptScore.Score, Is.EqualTo(official.AttemptScore.TimeScore));
                         Set(lesson, "_account", account);
                         Invoke(lesson, "ShowResult");
-                        Assert.That(Get<TMP_Text>(result, "_metric").text, Does.Contain(official.AttemptScore.Score.ToString()));
+                        Assert.That(Get<TMP_Text>(result, "_timeScore").text, Does.Contain(official.AttemptScore.TimeScore.ToString()));
                         var stars = Get<Image[]>(result, "_stars");
                         Assert.That(stars.Count(star => !star.sprite.name.Contains("empty", StringComparison.OrdinalIgnoreCase)),
                             Is.EqualTo(official.AttemptScore.Stars));
                     }
                     yield return Wait(() => services.Progress.IsCompleted(id) && string.IsNullOrEmpty(account.SyncStatus),
                         id + " completion and synchronization", account);
-                    if (verifyOffline)
-                    {
-                        string field = id == "bubble" ? "_officialResultAttempt" :
-                            id == "selection" || id.StartsWith("stack-") || id.StartsWith("queue-") ? "_attemptId" : "_attempt";
-                        Guid attemptId = Get<Guid>(lesson, field);
-                        var result = account.ResultFor(attemptId)?.AttemptScore;
-                        if (result == null) missingResults.Add(id);
-                        else
-                        {
-                            Debug.Log($"[Official result] {id}: {result.Score?.ToString() ?? "stars-only"}, {result.Stars} stars");
-                            if (id is "selection" or "merge" or "quick")
-                            {
-                                Invoke(lesson, "ShowResult");
-                                var screenResult = Get<object>(lesson, "_result");
-                                Assert.That(Get<TMP_Text>(screenResult, "_metric").text, Does.Contain(result.Score.ToString()), id);
-                                Assert.That(Get<TMP_Text>(screenResult, "_sync").text, Does.Contain("đã xác nhận"), id);
-                            }
-                        }
-                    }
+                    var board = account.LoadLeaderboardAsync(LeaderboardPeriod.AllTime, CancellationToken.None);
+                    yield return Wait(() => board.IsCompleted, id + " leaderboard");
+                    long points = board.GetAwaiter().GetResult().Player.Score;
+                    int stageCount = independent || tree || matrix || linked || mixed || graph ? 3 : 1;
+                    Assert.That(points - previousRankedPoints, Is.InRange(stageCount * 850L, stageCount * 1000L), id);
+                    previousRankedPoints = points;
                     Debug.Log("[Lesson verification] Accepted " + id);
                     UnityEngine.Object.DestroyImmediate(screen);
                 }
                 if (verifyOffline)
                 {
-                    Assert.That(missingResults, Is.Empty, "Missing server results: " + string.Join(", ", missingResults));
                     Assert.That(account.TakeAchievementNotice(), Does.Contain("Bước đầu tiên"));
                 }
                 var refresh = account.SyncAsync(refresh: true);
@@ -411,13 +439,12 @@ namespace AlgoVenture.Tests
             if (id == "bubble")
             {
                 var model = Get<BubbleSort>(lesson, "_model"); var log = Get<BubbleAttempt>(lesson, "_attempt");
-                int ms = 0;
+                int ms = Mathf.FloorToInt(Get<float>(lesson, "_elapsed") * 1000);
                 while (!model.Finished)
                 {
-                    if (log != null) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms += 100);
+                    if (log != null) log.Move(model, model.Items[model.Pair].Id, model.Pair + 1, "mouse", ms);
                     else model.Move(model.Items[model.Pair].Id, model.Pair + 1);
                 }
-                Set(lesson, "_elapsed", (ms + 100) / 1000f);
             }
             else if (id == "selection")
             {
@@ -493,21 +520,7 @@ namespace AlgoVenture.Tests
                 while (!model.Finished) model.Apply(model.NextDemoOperation);
                 RecordProof(lesson, model.CopyActions());
             }
-            else if (id == "graph-basics")
-            {
-                var model = Get<GraphRoadMission>(lesson, "_roads");
-                while (!model.Finished)
-                {
-                    var reached = model.Reachable();
-                    var next = reached.SelectMany(from => model.Board.Vertices
-                        .Where(to => !reached.Contains(to.Id)).Select(to => (From: from, To: to.Id, Cost: model.RoadCost(from, to.Id))))
-                        .Where(edge => edge.Cost > 0).OrderBy(edge => edge.Cost).First();
-                    Assert.That(model.Connect(next.From, next.To), Is.True);
-                    Assert.That(model.Cost, Is.LessThanOrEqualTo(model.Budget));
-                }
-                Assert.That(model.Finished, Is.True);
-                RecordProof(lesson, model.CopyActions());
-            }
+            else if (id == "graph-basics") SolveRoads(lesson, overBudgetDraft: false);
             else if (id is "bfs" or "dfs")
             {
                 var model = Get<GraphTraversalExercise>(lesson, "_traversal");
@@ -524,6 +537,124 @@ namespace AlgoVenture.Tests
                 }
                 RecordProof(lesson, model.CopyActions());
             }
+        }
+
+        private static void PlayManualBfs(MonoBehaviour lesson)
+        {
+            var state = Get<GraphTraversalExercise>(lesson, "_traversal");
+            Assert.That(state.ManualDiscovery, Is.True);
+            var view = Get<object>(lesson, "_view");
+            var initial = new Dictionary<char, Vector2>(Get<Dictionary<char, Vector2>>(view, "_points"));
+            int actions = 0;
+            while (!state.Finished)
+            {
+                Assert.That(++actions, Is.LessThan(15));
+                char next = state.HasDiscovery
+                    ? state.Board.From(state.Current).Select(edge => edge.Other(state.Current))
+                        .Where(vertex => !state.Visited.Contains(vertex) && !state.Waiting.Contains(vertex)).Max()
+                    : state.Next;
+                Invoke(lesson, "Vertex", next);
+                FinishTraversalAnimation(lesson);
+            }
+            Assert.That(Get<bool>(lesson, "_won"), Is.True);
+            Assert.That(state.CopyActions().Count(step => step.Action == "enqueue"), Is.EqualTo(state.Board.Vertices.Count - 1));
+            Assert.That(Get<Dictionary<char, Vector2>>(view, "_points"), Is.EquivalentTo(initial));
+        }
+
+        private static void PlayManualDfs(MonoBehaviour lesson)
+        {
+            var state = Get<GraphTraversalExercise>(lesson, "_traversal");
+            Assert.That(state.ManualDepthFirst, Is.True);
+            var view = Get<object>(lesson, "_view");
+            var button = Get<Button>(view, "_backtrack");
+            var initial = new Dictionary<char, Vector2>(Get<Dictionary<char, Vector2>>(view, "_points"));
+            Assert.That(button.gameObject.activeInHierarchy, Is.True);
+            Assert.That(button.interactable, Is.False);
+            Invoke(lesson, "Vertex", 'A');
+            FinishTraversalAnimation(lesson);
+
+            int actions = 0, backtracks = 0;
+            while (!state.Finished)
+            {
+                Assert.That(++actions, Is.LessThan(14));
+                var neighbors = state.Board.From(state.Current).Select(edge => edge.Other(state.Current))
+                    .Where(vertex => !state.Visited.Contains(vertex)).ToArray();
+                if (neighbors.Length > 0) Invoke(lesson, "Vertex", neighbors.Max());
+                else
+                {
+                    int stackSize = state.Waiting.Count;
+                    var visited = state.Visited.ToArray();
+                    Assert.That(button.interactable, Is.True);
+                    button.onClick.Invoke();
+                    Assert.That(state.Waiting.Count, Is.EqualTo(stackSize - 1));
+                    Assert.That(state.Visited, Is.EqualTo(visited));
+                    backtracks++;
+                }
+                FinishTraversalAnimation(lesson);
+            }
+            Assert.That(backtracks, Is.GreaterThan(0));
+            Assert.That(Get<bool>(lesson, "_won"), Is.True);
+            Assert.That(state.CopyActions().Count(step => step.Action == "backtrack"), Is.EqualTo(backtracks));
+            Assert.That(Get<Dictionary<char, Vector2>>(view, "_points"), Is.EquivalentTo(initial));
+        }
+
+        private static void FinishTraversalAnimation(MonoBehaviour lesson)
+        {
+            Set(lesson, "_motion", 10f);
+            Invoke(lesson, "Update");
+        }
+
+        private static void SolveRoads(MonoBehaviour lesson, bool overBudgetDraft)
+        {
+            var model = Get<GraphRoadMission>(lesson, "_roads");
+            var vertices = model.Board.Vertices.Select(vertex => vertex.Id).ToArray();
+            var roads = (from fromVertex in vertices from toVertex in vertices
+                         where fromVertex < toVertex
+                         let cost = model.RoadCost(fromVertex, toVertex)
+                         where cost > 0
+                         select (From: fromVertex, To: toVertex, Cost: cost)).ToArray();
+            var reached = new HashSet<char> { 'A' };
+            var solution = new List<(char From, char To, int Cost)>();
+            while (reached.Count < vertices.Length)
+            {
+                var edge = roads.Where(road => reached.Contains(road.From) != reached.Contains(road.To))
+                    .OrderBy(road => road.Cost).First();
+                solution.Add(edge);
+                reached.Add(edge.From);
+                reached.Add(edge.To);
+            }
+
+            if (!overBudgetDraft)
+            {
+                foreach (var edge in solution) Assert.That(model.Connect(edge.From, edge.To), Is.True);
+                Assert.That(model.Finished, Is.True);
+                RecordProof(lesson, model.CopyActions());
+                return;
+            }
+
+            void Build((char From, char To, int Cost) edge)
+            {
+                Invoke(lesson, "Vertex", edge.From);
+                Invoke(lesson, "Vertex", edge.To);
+            }
+
+            // Keep a vertex isolated until the draft is already over budget.
+            var extras = roads.Except(solution).ToArray();
+            char isolated = vertices.OrderBy(vertex => extras.Count(edge => edge.From == vertex || edge.To == vertex)).First();
+            var detours = extras.Where(edge => edge.From != isolated && edge.To != isolated).ToArray();
+            foreach (var edge in detours) Build(edge);
+            Assert.That(model.Cost, Is.GreaterThan(model.Budget));
+            foreach (var edge in solution) Build(edge);
+            Assert.That(model.Reachable().Count, Is.EqualTo(vertices.Length));
+            Assert.That(model.Finished, Is.False);
+
+            foreach (var edge in detours)
+            {
+                Invoke(lesson, "Edge", string.Concat(edge.From, edge.To));
+                if (model.Finished) break;
+            }
+            Assert.That(model.Finished, Is.True);
+            Assert.That(model.Cost, Is.LessThanOrEqualTo(model.Budget));
         }
 
         internal static void SolveMixed(MonoBehaviour lesson)
@@ -568,7 +699,10 @@ namespace AlgoVenture.Tests
                         Invoke(lesson, "SelectCell", model.ExpectedCell);
                     }
                     Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
+                    // Advance the presentation without adding simulated time to the live backend clock.
+                    float elapsed = Get<float>(lesson, "_elapsed");
                     Invoke(lesson, "Tick", 4f);
+                    Set(lesson, "_elapsed", elapsed);
                 }
                 if (stage < 2) Invoke(lesson, "Continue");
             }
@@ -662,6 +796,52 @@ namespace AlgoVenture.Tests
             Assert.That(session.Role, Is.EqualTo("LEARNER"));
             await services.SignInAsync(session, CancellationToken.None);
         }
+        private static void PlayBstDeletionMove(MonoBehaviour lesson, object view, TreeLessonRound state, TreeMove move)
+        {
+            int hole = state.OpenSlots.DefaultIfEmpty(-1).Single();
+            if (hole >= 0)
+            {
+                bool placing = move.Kind == TreeMoveKind.Replace;
+                var button = lesson.GetComponentsInChildren<Button>().Single(node => node.name == "Node " + hole);
+                var notice = Get<TMP_Text>(view, "_notice");
+                string expected = placing ? "Đặt nút thay thế vào ô trống." : "Tìm nút thay thế.";
+                Assert.That(notice.text, Is.EqualTo(expected));
+                Assert.That(button.interactable, Is.EqualTo(placing));
+                Assert.That(button.transform.Find("Value").GetComponent<TMP_Text>().text, Is.EqualTo(placing ? "+" : ""));
+                Invoke(lesson, "Node", hole);
+                Assert.That(Get<TreeMove?>(lesson, "_move"), Is.Null);
+                Assert.That(notice.text, Is.EqualTo(expected));
+            }
+
+            switch (move.Kind)
+            {
+                case TreeMoveKind.Visit:
+                    Invoke(lesson, "Node", move.Slot);
+                    break;
+                case TreeMoveKind.Remove:
+                    Invoke(lesson, "Node", move.Slot);
+                    Invoke(lesson, "RemoveSelected");
+                    break;
+                case TreeMoveKind.Replace:
+                    Invoke(lesson, "Node", move.Item);
+                    Invoke(lesson, "Node", move.Slot);
+                    break;
+            }
+            Assert.That(Get<TreeMove?>(lesson, "_move"), Is.EqualTo(move));
+        }
+
+        private static void AssertTreeNodeLabels(object view, Func<int, string> expected)
+        {
+            var nodes = ((IEnumerable)Get<object>(view, "_nodePool")).Cast<object>()
+                .Where(node => Get<Graphic>(node, "Face").gameObject.activeSelf).ToArray();
+            Assert.That(nodes, Is.Not.Empty);
+            foreach (var node in nodes)
+            {
+                int slot = Get<int>(Get<object>(node, "Drag"), "Item");
+                Assert.That(Get<TMP_Text>(node, "Number").text, Is.EqualTo(expected(slot)), "Node " + slot);
+            }
+        }
+
         private static T Get<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
         private static void Set(object value, string name, object field) => value.GetType().GetField(name, Fields).SetValue(value, field);
         private static void Invoke(object value, string method, params object[] args) => value.GetType().GetMethods(Fields)

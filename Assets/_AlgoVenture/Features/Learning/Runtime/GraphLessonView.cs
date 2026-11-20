@@ -97,7 +97,7 @@ namespace AlgoVenture.Features.Learning
             else
                 header = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
                     _levels, _clock, _notice, touchControls: true).InstructionBottom;
-            LayoutBoard(demo, narrow, shortScreen, header, captionBottom);
+            LayoutBoard(demo, narrow, shortScreen, header, captionBottom, level);
         }
 
         internal void Demo(int step, int count, int operations, bool playing, bool finished, string speed)
@@ -125,11 +125,10 @@ namespace AlgoVenture.Features.Learning
 
         internal void SetTitle(string title) => _title.text = title;
 
-        internal void ShowResult(string title, float elapsed, int stars, bool next, int? score, string note,
+        internal void ShowResult(string title, float elapsed, int stars, bool next, string note,
             params (string Label, string Value)[] stats)
         {
-            if (score is int points) _result.ShowScored(title, elapsed, points, stars, next, note, stats);
-            else _result.Show(title, elapsed, stars, next, note: note, statistics: stats);
+            _result.Show(title, elapsed, stars, next, note: note, statistics: stats);
             StageInput();
         }
 

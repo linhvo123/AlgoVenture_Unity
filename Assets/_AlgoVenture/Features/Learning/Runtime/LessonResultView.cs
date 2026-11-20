@@ -31,7 +31,6 @@ namespace AlgoVenture.Features.Learning
         private GameplayTelemetry _telemetry;
         private IAttemptResults _officialResults;
         private Guid _officialAttempt;
-        private string _ordinaryMetric;
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
         internal bool CanAdvanceAlgorithm => IsOpen && _completed && !_next.gameObject.activeSelf;
@@ -102,49 +101,34 @@ namespace AlgoVenture.Features.Learning
             params (string Label, string Value)[] statistics)
         {
             Render(title, elapsed, stars, next, stars > 0, metric, note, statistics);
-            WatchTelemetryResult(metric?.EndsWith(" điểm", StringComparison.Ordinal) == true);
-        }
-
-        internal void ShowScored(string title, float elapsed, int points, int stars, bool next,
-            string note = null, params (string Label, string Value)[] statistics)
-        {
-            Render(title, elapsed, stars, next, true, $"{points} điểm", note, statistics);
-            WatchTelemetryResult(localPoints: true);
+            WatchTelemetryResult();
         }
 
         internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, bool completed, string note)
         {
             _note.richText = false;
-            Render(title, elapsed, score?.Stars ?? 0, false, completed,
-                score?.Score is int points ? $"{points} điểm" : null, note, score == null ? Array.Empty<(string, string)>() : new[]
+            int? points = score?.TimeScore ?? _ui.VisibleTimeScore;
+            Render(title, elapsed, points is int value ? LessonTiming.StarsForScore(value) : 0,
+                false, completed, null, note, score == null ? Array.Empty<(string, string)>() : new[]
                 {
                     (Label: "Bước hợp lệ", Value: score.ValidMoves.ToString()),
                     (Label: "Lỗi đã xác minh", Value: score.VerifiedErrors.ToString())
-                }, showTimeScore: true);
+                }, points);
         }
 
         private void Render(string title, float elapsed, int stars, bool next, bool completed, string metric,
-            string note, (string Label, string Value)[] statistics, bool showTimeScore = false)
+            string note, (string Label, string Value)[] statistics, int? officialTimeScore = null)
         {
             _title.text = title;
             int seconds = Mathf.FloorToInt(elapsed);
             _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
-            if (!IsOpen)
-                _timeScore.text = _ui.VisibleTimeScore is int points && (completed || showTimeScore || points == 0)
-                    ? $"Điểm thời gian: {points}" : "";
-            _metric.text = FormatMetric(metric);
+            int? points = officialTimeScore ?? _ui.VisibleTimeScore;
+            _timeScore.text = points is int shownPoints && (completed || officialTimeScore.HasValue || shownPoints == 0)
+                ? $"Điểm thời gian: {shownPoints}" : "";
+            if (completed && points is int timeScore) stars = LessonTiming.StarsForScore(timeScore);
+            _metric.text = metric?.EndsWith(" điểm", StringComparison.Ordinal) == true ? "" : metric ?? "";
             _note.text = note ?? "";
-            Sprite expression = stars switch
-            {
-                >= 3 => ThreeStarFox,
-                2 => TwoStarFox,
-                1 => OneStarFox,
-                _ => completed ? _happy : _encouraging
-            };
-            _fox.sprite = expression ? expression : _happy;
-            _fox.enabled = _fox.sprite;
-            for (int i = 0; i < _stars.Length; i++)
-                _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
+            DrawStars(stars, completed);
 
             _rowCount = statistics.Length;
             while (_rows.Count < _rowCount)
@@ -173,21 +157,35 @@ namespace AlgoVenture.Features.Learning
             Layout();
         }
 
-        private void WatchTelemetryResult(bool localPoints)
+        private void DrawStars(int stars, bool completed)
+        {
+            Sprite expression = stars switch
+            {
+                >= 3 => ThreeStarFox,
+                2 => TwoStarFox,
+                1 => OneStarFox,
+                _ => completed ? _happy : _encouraging
+            };
+            _fox.sprite = expression ? expression : _happy;
+            _fox.enabled = _fox.sprite;
+            for (int i = 0; i < _stars.Length; i++)
+                _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
+        }
+
+        private void WatchTelemetryResult()
         {
             var telemetry = _ui.Stage.GetComponentInParent<GameplayTelemetry>();
             if (!telemetry || telemetry.CompletedAttempt == Guid.Empty) return;
             _telemetry = telemetry;
-            WatchOfficialResult(telemetry.Account, telemetry.CompletedAttempt, localPoints);
+            WatchOfficialResult(telemetry.Account, telemetry.CompletedAttempt);
             telemetry.WatchResult(RefreshOfficialResult);
         }
 
-        internal void WatchOfficialResult(IAccountGame account, Guid id, bool localPoints = false)
+        internal void WatchOfficialResult(IAccountGame account, Guid id)
         {
             if (id == Guid.Empty || account is not IAttemptResults results) return;
             _officialResults = results;
             _officialAttempt = id;
-            _ordinaryMetric = localPoints ? "" : _metric.text;
             RefreshOfficialResult();
         }
 
@@ -196,11 +194,11 @@ namespace AlgoVenture.Features.Learning
             if (_officialResults == null || !IsOpen) return;
             var result = _officialResults.ResultFor(_officialAttempt);
             var score = result?.AttemptScore;
-            _metric.text = score?.Score is int points ? FormatMetric($"{points} điểm") : _ordinaryMetric;
-            int stars = score?.Stars ?? 0;
-            for (int i = 0; i < _stars.Length; i++) _stars[i].sprite = _ui.Sprite(i < stars ? "icon-star" : "icon-star-empty");
-            Sprite expression = stars switch { >= 3 => ThreeStarFox, 2 => TwoStarFox, 1 => OneStarFox, _ => _happy };
-            _fox.sprite = expression ? expression : _happy;
+            if (score?.TimeScore is int points)
+            {
+                _timeScore.text = $"Điểm thời gian: {points}";
+                DrawStars(score.Stars, completed: true);
+            }
             _sync.text = _officialResults.SyncStateFor(_officialAttempt) switch
             {
                 AttemptSyncState.Confirmed => score != null ? "Máy chủ đã xác nhận." : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
@@ -210,14 +208,6 @@ namespace AlgoVenture.Features.Learning
                 _ => "Đang chờ đồng bộ kết quả…"
             };
             Layout();
-        }
-
-        private string FormatMetric(string metric)
-        {
-            const string pointsSuffix = " điểm";
-            if (_timeScore.text.Length > 0 && metric?.EndsWith(pointsSuffix, StringComparison.Ordinal) == true)
-                return $"Điểm bài: {metric[..^pointsSuffix.Length]}";
-            return metric ?? "";
         }
 
         internal void Hide()

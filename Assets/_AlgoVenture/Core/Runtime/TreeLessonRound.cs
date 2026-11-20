@@ -47,9 +47,8 @@ namespace AlgoVenture.Core
         public abstract string Instruction { get; }
         public virtual string Objective => Title;
         public virtual int? ComparisonValue => null;
+        public virtual bool IsValueRevealed(int slot) => true;
         public abstract TreeMove Expected { get; }
-        public virtual bool ConcealValues => false;
-        public virtual bool IsValueRevealed(int slot) => !ConcealValues || Lit.Contains(slot);
 
         protected TreeLessonRound(Dictionary<int, int> nodes) => Board = nodes;
 
@@ -85,11 +84,14 @@ namespace AlgoVenture.Core
         {
             TreeLessonKind.Basics => new TreeBasicsRound(round, plan),
             TreeLessonKind.Dfs or TreeLessonKind.Bfs => new TreeTraversalRound(lesson == TreeLessonKind.Bfs, round, plan),
-            TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete => new BstLessonRound(lesson, round, plan),
+            TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete => new BstLessonRound(lesson, plan),
             _ => throw new ArgumentOutOfRangeException(nameof(lesson))
         };
 
         protected abstract void Apply(TreeMove move);
+
+        public static bool ValidTraversalChallenge(bool breadthFirst, IReadOnlyList<TreeChallengeRound> rounds) =>
+            TreeTraversalRound.ValidChallenge(breadthFirst, rounds);
 
         public static bool TryGetLesson(string id, out TreeLessonKind kind)
         {
@@ -115,7 +117,7 @@ namespace AlgoVenture.Core
             var nodes = new Dictionary<int, int>(plan.Nodes);
             return lesson == TreeLessonKind.Basics
                 ? new TreeBasicsRound(round, false, nodes)
-                : new BstLessonRound(lesson, round, false, (nodes, plan.Tasks, plan.LayoutSlots));
+                : new BstLessonRound(lesson, false, (nodes, plan.Tasks, plan.LayoutSlots));
         }
 
         public static TreeLessonRound Create(TreeLessonKind lesson, int round, bool demo, Random random)

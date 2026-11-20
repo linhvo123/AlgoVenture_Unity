@@ -244,10 +244,10 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                bool bst = _lesson.Kind is TreeLessonKind.Search or TreeLessonKind.Insert or TreeLessonKind.Delete;
-                if (bst) _notice.textWrappingMode = TextWrappingModes.Normal;
+                bool emphasizeRule = !_lesson.IsBasics;
+                if (emphasizeRule) _notice.textWrappingMode = TextWrappingModes.Normal;
                 (_headerBottom, _hudBottom) = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart,
-                    _gear, _levels, _clock, _notice, emphasizeInstruction: bst, touchControls: true);
+                    _gear, _levels, _clock, _notice, emphasizeInstruction: emphasizeRule, touchControls: true);
             }
             for (int i = 0; i < _levels.Length; i++)
             {
@@ -304,6 +304,7 @@ namespace AlgoVenture.Features.Learning
 
             bool deletion = _lesson.Kind == TreeLessonKind.Delete;
             bool showBin = deletion && !round.Finished;
+            bool findingReplacement = !_demo && showBin && open.Count > 0 && round.Expected.Kind == TreeMoveKind.Visit;
             float bin = _shortScreen ? CompactDeletionTraySize : _narrow ? 54 : 69;
             float binX = SideDeletionTray ? _width - bin / 2 - 16 :
                 _demo ? Mathf.Min(_width - bin / 2 - 12, _width / 2 + 220) : _width / 2;
@@ -331,7 +332,7 @@ namespace AlgoVenture.Features.Learning
                 var node = GetNode(i);
                 node.Face.name = "Node " + slot;
                 node.Drag.Item = slot;
-                node.Button.interactable = interactive;
+                node.Button.interactable = interactive && (exists || !findingReplacement);
                 node.Face.Paint(slot == selectedNode ? new Color32(255, 170, 69, 255) :
                     !exists ? Empty : round.Lit.Contains(slot) ? Mint : Gold);
                 node.Face.rectTransform.localScale = Vector3.one;
@@ -339,7 +340,7 @@ namespace AlgoVenture.Features.Learning
                 At(node.Face.rectTransform, _points[slot], _nodeSize);
                 node.Face.raycastPadding = UnityEngine.Device.Application.isMobilePlatform
                     ? Vector4.one * ((_nodeSize - NodeTouchSize(slot)) / 2) : Vector4.zero;
-                node.Number.text = NodeText(round, slot);
+                node.Number.text = !exists && findingReplacement ? string.Empty : NodeText(round, slot);
                 node.Number.fontSize = _nodeSize * (_demo && _lesson.Traversal ? .32f : .36f);
                 bool role = DfsDemo && !CompactTraversalDemo && slot < 3;
                 bool emptyRoot = _lesson.IsBasics && slot == 0 && !exists && !_demo;
@@ -354,10 +355,9 @@ namespace AlgoVenture.Features.Learning
             _hand.gameObject.SetActive(false);
             _cueArrow.gameObject.SetActive(false);
             _comparisonCard.gameObject.SetActive(false);
-            if (!_demo) DrawComparison(round, round.Cursor);
 
             string pendingLabel = _demo ? round.PendingName.Split('·')[0].Trim() :
-                _lesson.Kind == TreeLessonKind.Bfs ? "Cùng tầng" : "Stack";
+                _lesson.Kind == TreeLessonKind.Bfs ? "Hàng đợi · Front" : "Stack";
             DrawRail(_pending, _pendingName, _pendingLine, pendingLabel,
                 round.Pending.Select(slot => round.Nodes[slot]), _railY - _railStep, traversal);
             DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output, _railY, traversal);
@@ -979,8 +979,11 @@ namespace AlgoVenture.Features.Learning
         internal bool OverTray(Vector2 point) => _tray.gameObject.activeSelf &&
             (point - TrayPoint).sqrMagnitude <= Mathf.Pow(RectOf(_tray).rect.width / 2 + 10, 2);
 
-        private static string NodeText(TreeLessonRound round, int slot) => !round.Nodes.TryGetValue(slot, out int value)
-            ? "+" : round.IsValueRevealed(slot) ? value.ToString() : "?";
+        private static string NodeText(TreeLessonRound round, int slot)
+        {
+            if (!round.Nodes.TryGetValue(slot, out int value)) return "+";
+            return round.IsValueRevealed(slot) ? value.ToString() : "?";
+        }
 
         internal void DragToken(TreeLessonRound round, int item, bool supply, Vector2 point)
         {
@@ -1173,7 +1176,7 @@ namespace AlgoVenture.Features.Learning
                 float travel = round.PendingName.Length > 0 && accepted ? Mathf.Clamp01(progress / .48f) : eased;
                 Vector2 point = RoutePoint(route, travel);
                 PlaceRing(point, accepted ? Gold : Red);
-                if (accepted && progress >= .48f) DrawComparison(round, move.Slot);
+                if (_demo && accepted && progress >= .48f) DrawComparison(round, move.Slot);
                 return;
             }
 
@@ -1224,8 +1227,7 @@ namespace AlgoVenture.Features.Learning
             if (!_points.TryGetValue(slot, out var node)) return;
             if (cue == null)
             {
-                if (round.ComparisonValue is not int target || !round.Nodes.TryGetValue(slot, out int value) ||
-                    ((_lesson.Kind is TreeLessonKind.Insert or TreeLessonKind.Delete) && !round.IsValueRevealed(slot))) return;
+                if (round.ComparisonValue is not int target || !round.Nodes.TryGetValue(slot, out int value)) return;
                 cue = $"{target} {(target == value ? "=" : target < value ? "<" : ">")} {value}";
             }
             _comparison.fontSize = _narrow || _shortScreen ? 14 : 18;
@@ -1373,12 +1375,12 @@ namespace AlgoVenture.Features.Learning
             Label(_speed).text = speed;
         }
 
-        internal void ShowResult(string title, float elapsed, int score, int mistakes, int stars, bool next, int round, int visited, string note)
+        internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round, int visited, string note)
         {
             if (stars == 0) _result.Show(title, elapsed, 0, false, note: note);
-            else if (_lesson.Traversal) _result.ShowScored(title, elapsed, score, stars, next, note,
+            else if (_lesson.Traversal) _result.Show(title, elapsed, stars, next, null, note,
                 ("Nút đã duyệt", visited.ToString()), ("Lần khám phá lại", mistakes.ToString()));
-            else _result.ShowScored(title, elapsed, score, stars, next, note,
+            else _result.Show(title, elapsed, stars, next, null, note,
                 ("Chặng hoàn thành", round.ToString()), ("Lần thử sai", mistakes.ToString()));
             StageInput();
         }

@@ -11,50 +11,48 @@ namespace AlgoVenture.Core
 
         private readonly TreeLessonKind _lesson;
         private readonly bool _demo;
-        private readonly int _round;
         private readonly int[] _targets, _layout;
-        private readonly HashSet<int> _revealedValues;
+        private readonly HashSet<int> _revealedValues = new();
         private int _task, _pathIndex, _hole = -1, _successor, _replacement;
         private bool _replaceWithSuccessor;
         private Phase _phase;
 
         internal BstLessonRound(TreeLessonKind lesson, int round, bool demo, Random random)
-            : this(lesson, round, demo, Plan(lesson, round, demo, random)) { }
+            : this(lesson, demo, Plan(lesson, round, demo, random)) { }
 
-        internal BstLessonRound(TreeLessonKind lesson, int round, TreeChallengeRound plan)
-            : this(lesson, round, false, (new Dictionary<int, int>(plan.Nodes),
+        internal BstLessonRound(TreeLessonKind lesson, TreeChallengeRound plan)
+            : this(lesson, false, (new Dictionary<int, int>(plan.Nodes),
                 (int[])plan.Tasks.Clone(), (int[])plan.LayoutSlots.Clone())) { }
 
-        internal BstLessonRound(TreeLessonKind lesson, int round, bool demo,
+        internal BstLessonRound(TreeLessonKind lesson, bool demo,
             (Dictionary<int, int> Nodes, int[] Targets, int[] Layout) plan) : base(plan.Nodes)
         {
             _lesson = lesson;
-            _round = round;
             _demo = demo;
             _targets = plan.Targets;
             _layout = plan.Layout;
-            if (!demo && (lesson is TreeLessonKind.Insert or TreeLessonKind.Delete)) _revealedValues = new HashSet<int>();
         }
 
         private int Target => _targets[_task];
-        private int DeletionCase => _demo ? 2 : _round;
-        public override bool ConcealValues => !_demo;
-        public override bool IsValueRevealed(int slot) => _revealedValues == null ? base.IsValueRevealed(slot) :
-            Board.TryGetValue(slot, out int value) && _revealedValues.Contains(value);
         public override string Title => _lesson switch
         {
-            TreeLessonKind.Search => "Tìm " + Target,
-            TreeLessonKind.Insert => "Thêm " + Target,
-            _ => DeletionCase switch { 0 => "Xóa nút lá", 1 => "Xóa nút có một con", _ => "Xóa nút có hai con" }
+            TreeLessonKind.Search => $"Tìm {Target}",
+            TreeLessonKind.Insert => $"Thêm {Target}",
+            _ => $"Xóa {Target}"
         };
-        public override string Objective => _lesson switch
+        public override string Objective => _phase switch
         {
-            TreeLessonKind.Delete => $"Xóa {Target} · {(DeletionCase == 0 ? "Nút lá" : DeletionCase == 1 ? "Nút có một con" : "Nút có hai con")}",
+            Phase.Successor => "Tìm nút thay thế.",
+            Phase.Replace => "Đặt nút thay thế vào ô trống.",
             _ => Title
         };
-        public override int? ComparisonValue => _phase == Phase.Search ? Target : null;
 
-        public override string Instruction => _phase switch
+        public override bool IsValueRevealed(int slot) =>
+            Board.TryGetValue(slot, out int value) && (_demo || _revealedValues.Contains(value));
+
+        public override int? ComparisonValue => _demo && _phase == Phase.Search ? Target : null;
+
+        public override string Instruction => !_demo ? Objective : _phase switch
         {
             Phase.Search => Cursor < 0 ? $"Bắt đầu từ gốc để xét {Target}." :
                 $"So sánh {Target} với {Board[Cursor]} để chọn nhánh. Nhỏ đi trái, lớn đi phải.",
@@ -96,7 +94,7 @@ namespace AlgoVenture.Core
                     break;
                 case TreeMoveKind.Place:
                     Board.Add(move.Slot, move.Item);
-                    _revealedValues?.Add(move.Item);
+                    _revealedValues.Add(move.Item);
                     if (_demo) Path.Add(move.Slot);
                     Cursor = move.Slot;
                     if (_task == _targets.Length - 1) Finish();
@@ -122,7 +120,7 @@ namespace AlgoVenture.Core
         {
             Cursor = slot;
             Path.Add(slot);
-            _revealedValues?.Add(Board[slot]);
+            _revealedValues.Add(Board[slot]);
             if (_phase == Phase.Successor)
             {
                 if (Board.ContainsKey(Left(slot))) _successor = Left(slot);
@@ -164,8 +162,7 @@ namespace AlgoVenture.Core
 
         private void Replace(int source)
         {
-            // A revealed value stays visible when the node moves to a different slot.
-            _revealedValues?.Add(Board[source]);
+            _revealedValues.Add(Board[source]);
             if (!_replaceWithSuccessor)
             {
                 Promote(Board, source, _hole);
@@ -202,35 +199,56 @@ namespace AlgoVenture.Core
                 return (sample, new[] { 50 }, sample.Keys.ToArray());
             }
 
-            int[] shape, extra = Array.Empty<int>();
-            int targetSlot = -1;
-            if (lesson == TreeLessonKind.Search)
+            const int maxSlot = 30;
+            int count = random.Next(5 + 3 * round, 8 + 3 * round);
+            var shape = new List<int> { 0, 1, 2 };
+            var open = new List<int> { 3, 4, 5, 6 };
+
+            int Grow()
             {
-                shape = Enumerable.Range(0, 7).Concat(new[] { 7, 8, 11, 12, 15, 16, 23, 24 }.Take(round * 4)).ToArray();
-                var deepest = shape.Where(slot => Depth(slot) == round + 2).ToArray();
-                targetSlot = deepest[random.Next(deepest.Length)];
-            }
-            else if (lesson == TreeLessonKind.Insert)
-            {
-                shape = Enumerable.Range(0, 3 + round * 4).ToArray();
-                extra = round switch { 0 => new[] { 3 }, 1 => new[] { 7, 12 }, _ => new[] { 11, 14, 21 } };
-            }
-            else
-            {
-                shape = Enumerable.Range(0, 7).Concat(round switch
+                int index = random.Next(open.Count);
+                int slot = open[index];
+                open.RemoveAt(index);
+                shape.Add(slot);
+                if (Left(slot) <= maxSlot)
                 {
-                    0 => Array.Empty<int>(),
-                    1 => new[] { 9 },
-                    _ => new[] { 7, 8, 9, 10, 20 }
-                }).ToArray();
-                targetSlot = new[] { 3, 4, 1 }[round];
+                    open.Add(Left(slot));
+                    open.Add(Right(slot));
+                }
+                return slot;
             }
 
-            var values = Randomized(shape.Concat(extra), random);
-            var tasks = lesson == TreeLessonKind.Insert ? extra.Select(slot => values[slot]).ToArray() : new[] { values[targetSlot] };
-            var layout = shape.Concat(extra.SelectMany(slot => new[] { Left(Parent(slot)), Right(Parent(slot)) })).Distinct().ToArray();
-            foreach (int slot in extra) values.Remove(slot);
-            return (values, tasks, layout);
+            if (lesson == TreeLessonKind.Delete && round == 1)
+            {
+                // Keep the sibling empty so this round always has a one-child node to delete.
+                int child = Grow();
+                open.Remove(child % 2 == 1 ? child + 1 : child - 1);
+            }
+            while (shape.Count < count) Grow();
+
+            var layout = new HashSet<int>(shape);
+            if (lesson == TreeLessonKind.Insert)
+            {
+                var inserted = new int[round + 1];
+                for (int i = 0; i < inserted.Length; i++)
+                {
+                    int slot = inserted[i] = Grow();
+                    int parent = Parent(slot);
+                    layout.Add(Left(parent));
+                    layout.Add(Right(parent));
+                }
+                var initial = Randomized(shape, random);
+                var tasks = inserted.Select(slot => initial[slot]).ToArray();
+                foreach (int slot in inserted) initial.Remove(slot);
+                return (initial, tasks, layout.OrderBy(slot => slot).ToArray());
+            }
+
+            var values = Randomized(shape, random);
+            var candidates = shape.Where(slot => lesson == TreeLessonKind.Delete
+                ? (values.ContainsKey(Left(slot)) ? 1 : 0) + (values.ContainsKey(Right(slot)) ? 1 : 0) == round
+                : Depth(slot) >= 2).ToArray();
+            int targetSlot = candidates[random.Next(candidates.Length)];
+            return (values, new[] { values[targetSlot] }, layout.OrderBy(slot => slot).ToArray());
         }
     }
 }

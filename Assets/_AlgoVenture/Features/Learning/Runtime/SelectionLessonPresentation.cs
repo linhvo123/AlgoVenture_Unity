@@ -442,8 +442,8 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
-            _result.ShowScored("Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), _model.Rounds * 250, stars, _level < 2,
-                "Bạn đã sắp xếp xong dãy số!",
+            _result.Show("Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, _level < 2,
+                null, "Bạn đã sắp xếp xong dãy số!",
                 ("Lượt sắp xếp", _model.Rounds.ToString()),
                 ("Lần đổi chỗ", _model.Swaps.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

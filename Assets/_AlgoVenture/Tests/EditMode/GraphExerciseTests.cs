@@ -74,6 +74,70 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void ManualBfsLetsThePlayerChooseNeighborsBeforeTakingTheNextFront()
+        {
+            var board = GraphLessonData.Challenge(GraphLessonKind.Bfs, 0);
+            var run = new GraphTraversalExercise(board, depthFirst: false, manualDiscovery: true);
+            Assert.That(run.TryDiscover('B'), Is.False);
+            Assert.That(run.BeginVisit('A'), Is.True);
+            Assert.That(run.Waiting, Is.Empty);
+            Assert.That(run.TryDiscover('D'), Is.False);
+            Assert.That(run.TryDiscover('C'), Is.True);
+            Assert.That(run.TryDiscover('C'), Is.False);
+            Assert.That(run.BeginVisit('C'), Is.False);
+            Assert.That(run.TryDiscover('B'), Is.True);
+            Assert.That(run.Waiting, Is.EqualTo(new[] { 'C', 'B' }));
+            Assert.That(run.BeginVisit('B'), Is.False);
+            Assert.That(run.BeginVisit('C'), Is.True);
+            Assert.That(run.BeginVisit('B'), Is.True);
+            Assert.That(run.TryDiscover('D'), Is.True);
+            Assert.That(run.BeginVisit('D'), Is.True);
+            Assert.That(run.Finished, Is.True);
+            Assert.That(run.CopyActions().Select(step => (step.Action, step.Index)), Is.EqualTo(new[]
+            {
+                ("visit", 0), ("enqueue", 2), ("enqueue", 1), ("visit", 2),
+                ("visit", 1), ("enqueue", 3), ("visit", 3)
+            }));
+        }
+
+        [Test]
+        public void ManualDfsKeepsTheActivePathAndAllowsBacktrackingOnlyAtADeadEnd()
+        {
+            var board = GraphLessonData.Challenge(GraphLessonKind.Bfs, 0);
+            var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true);
+            Assert.That(run.Waiting, Is.Empty);
+            Assert.That(run.BeginVisit('C'), Is.False);
+            Assert.That(run.BeginVisit('A'), Is.True);
+            Assert.That(run.BeginVisit('D'), Is.False);
+            Assert.That(run.BeginVisit('B'), Is.True);
+            Assert.That(run.Waiting, Is.EqualTo(new[] { 'A', 'B' }));
+            Assert.That(run.TryBacktrack(), Is.False);
+            Assert.That(run.BeginVisit('D'), Is.True);
+            Assert.That(run.BeginVisit('C'), Is.False);
+            Assert.That(run.TryBacktrack(), Is.True);
+            Assert.That(run.Current, Is.EqualTo('B'));
+            Assert.That(run.TryBacktrack(), Is.True);
+            Assert.That(run.Waiting, Is.EqualTo(new[] { 'A' }));
+            Assert.That(run.Visited, Is.EqualTo(new[] { 'A', 'B', 'D' }));
+            Assert.That(run.BeginVisit('B'), Is.False);
+            Assert.That(run.BeginVisit('C'), Is.True);
+            Assert.That(run.Finished, Is.True);
+            Assert.That(run.TryBacktrack(), Is.False);
+            Assert.That(run.CopyActions().Select(step => (step.Action, step.Index)), Is.EqualTo(new[]
+            {
+                ("visit", 0), ("visit", 1), ("visit", 3), ("backtrack", 3), ("backtrack", 1), ("visit", 2)
+            }));
+
+            var rightFirst = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true);
+            Assert.That(rightFirst.BeginVisit('A'), Is.True);
+            Assert.That(rightFirst.BeginVisit('C'), Is.True);
+            Assert.That(rightFirst.TryBacktrack(), Is.True);
+            Assert.That(rightFirst.BeginVisit('B'), Is.True);
+            Assert.That(rightFirst.BeginVisit('D'), Is.True);
+            Assert.That(rightFirst.Finished, Is.True);
+        }
+
+        [Test]
         public void DfsReprioritizesAWaitingNeighborAndCanBacktrack()
         {
             var hard = new GraphTraversalExercise(GraphLessonData.Challenge(GraphLessonKind.Dfs, 2), true);
