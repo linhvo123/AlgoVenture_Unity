@@ -70,7 +70,8 @@ namespace AlgoVenture.Core
         public override IEnumerable<int> OpenSlots => _phase switch
         {
             Phase.Insert when _demo => new[] { Expected.Slot },
-            Phase.Insert => new[] { Left(Cursor), Right(Cursor) }.Where(slot => !Board.ContainsKey(slot)),
+            Phase.Search or Phase.Insert when !_demo && _lesson == TreeLessonKind.Insert && Cursor >= 0 =>
+                new[] { Left(Cursor), Right(Cursor) }.Where(slot => !Board.ContainsKey(slot)),
             Phase.Successor or Phase.Replace => new[] { _hole },
             _ => Array.Empty<int>()
         };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -69,6 +70,7 @@ namespace AlgoVenture.Features.Learning
             _view.Configure(request.Title);
 
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
+            GameLanguage.Changed += RefreshDemoLanguage;
             StartRound(0, resetClock: true);
         }
 
@@ -194,14 +196,15 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanAct || _dragging) return;
             var next = _state.Expected.Kind;
-            if (_selectedItem.HasValue && next != TreeMoveKind.Visit)
+            bool openInsertSlot = _lesson == TreeLessonKind.Insert && _state.OpenSlots.Contains(slot);
+            if (_selectedItem.HasValue && (next != TreeMoveKind.Visit || openInsertSlot))
             {
                 Attempt(Placement(slot, _selectedItem.Value));
                 return;
             }
             if (!_state.Nodes.ContainsKey(slot))
             {
-                if (next == TreeMoveKind.Visit) return;
+                if (next == TreeMoveKind.Visit && !openInsertSlot) return;
                 if (_selectedNode >= 0) Attempt(new TreeMove(TreeMoveKind.Replace, slot, _selectedNode));
                 else if (next != TreeMoveKind.Replace)
                 {
@@ -542,6 +545,11 @@ namespace AlgoVenture.Features.Learning
             };
         }
 
+        private void RefreshDemoLanguage()
+        {
+            if (_demo && _state != null) Layout();
+        }
+
         private void Layout()
         {
             _lastSize = ((RectTransform)transform).rect.size;
@@ -560,10 +568,10 @@ namespace AlgoVenture.Features.Learning
             int? selection = _selectedItem;
             if (_demo && _demoPosition > 0 && !AtComplexity && _demoSteps[_demoPosition - 1] is { Cue: TreeDemoCue.Pick, To: < 0 } cue)
                 selection = cue.Move.Item;
-            _view.Render(_state, selection, _selectedNode, CanInteract, removable);
             string prompt = Traversal || IsBasics ? _state.Instruction : _state.Objective;
             string text = _demo ? DemoNarration() : _feedback ?? prompt;
             _view.Notice(text);
+            _view.Render(_state, selection, _selectedNode, CanInteract, removable);
             if (_demo)
             {
                 RenderDemoCue();
@@ -614,6 +622,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            GameLanguage.Changed -= RefreshDemoLanguage;
             if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
         }
     }

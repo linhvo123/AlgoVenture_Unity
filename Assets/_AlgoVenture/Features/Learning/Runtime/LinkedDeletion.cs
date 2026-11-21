@@ -117,11 +117,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (OverBin(_dragPoint))
                 Discard(_selection, _dragPoint);
-            else
-            {
-                ClearInput();
-                Reject();
-            }
+            else CancelDrop();
         }
 
         private void Discard(int value, Vector2 start)

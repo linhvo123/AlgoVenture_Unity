@@ -167,11 +167,7 @@ namespace AlgoVenture.Features.Learning
         {
             int? target = _pick == Pick.Pointer ? PointerDropAt() : ReversalDropAt(_wireDropBoxes);
             if (target is int key) ApplyReversalDrop(key);
-            else
-            {
-                ClearInput();
-                Render();
-            }
+            else CancelDrop();
         }
 
         private int? PointerDropAt()

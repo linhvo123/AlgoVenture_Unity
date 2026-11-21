@@ -13,19 +13,28 @@ namespace AlgoVenture.Tests
         {
             var plan = new TreeWorkRound
             {
-                Nodes = new Dictionary<int, int> { [0] = 40, [1] = 20, [2] = 60 },
-                Tasks = new[] { 15 },
-                LayoutSlots = new[] { 0, 1, 2, 3, 4 }
+                Nodes = new Dictionary<int, int> { [0] = 40, [1] = 20, [2] = 60, [4] = 30 },
+                Tasks = new[] { 35 },
+                LayoutSlots = new[] { 0, 1, 2, 4, 9, 10 }
             };
             var round = TreeLessonRound.CreateIssued(TreeLessonKind.Insert, 0, plan);
             Assert.That(round.Nodes, Is.EquivalentTo(plan.Nodes));
+            Assert.That(round.OpenSlots, Is.Empty);
             Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 0)), Is.True);
+            Assert.That(round.OpenSlots, Is.Empty);
             Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 2)), Is.False);
             Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 1)), Is.True);
-            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Place, 3, 15)), Is.True);
+            Assert.That(round.OpenSlots, Is.EqualTo(new[] { 3 }));
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Place, 3, 35)), Is.False);
+            Assert.That(round.Nodes, Is.EquivalentTo(plan.Nodes));
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Visit, 4)), Is.True);
+            Assert.That(round.OpenSlots, Is.EqualTo(new[] { 9, 10 }));
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Place, 9, 35)), Is.False);
+            Assert.That(round.TryApply(new TreeMove(TreeMoveKind.Place, 10, 35)), Is.True);
             Assert.That(round.Finished, Is.True);
-            Assert.That(round.Nodes[3], Is.EqualTo(15));
-            Assert.That(plan.Nodes.ContainsKey(3), Is.False);
+            Assert.That(round.OpenSlots, Is.Empty);
+            Assert.That(round.Nodes[10], Is.EqualTo(35));
+            Assert.That(plan.Nodes.ContainsKey(10), Is.False);
         }
 
         [TestCase(TreeLessonKind.Basics)]

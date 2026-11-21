@@ -361,7 +361,7 @@ namespace AlgoVenture.Features.Learning
             if (_drag != id || _pointerId != input.pointerId) return;
             var point = Pointer(input);
             _shownPositions[id] = point + _grab;
-            _over = DropLane(point) ?? DropLane(_shownPositions[id] + new Vector2(_tile, _tileHeight) / 2);
+            _over = DropLane(point);
             QuickLane? preview = _over is QuickLane lane && lane != QuickLane.Source &&
                 _model.Location(id) != lane && _model.Group(lane).Count > 0 ? lane : null;
             if (preview != _previewLane)

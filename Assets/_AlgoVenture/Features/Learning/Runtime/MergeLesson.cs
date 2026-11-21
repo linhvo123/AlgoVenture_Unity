@@ -358,7 +358,7 @@ namespace AlgoVenture.Features.Learning
             var point = Pointer(input.position, input.pressEventCamera);
             var position = point + _grab;
             Box(_ghost.rectTransform, position.x, position.y, _tile, _tileHeight);
-            _over = DropTarget(id, point, position + new Vector2(_tile, _tileHeight) / 2);
+            _over = DropTarget(id, point);
             RenderHighlights();
         }
 
@@ -366,8 +366,9 @@ namespace AlgoVenture.Features.Learning
         {
             if (_drag != id || _pointerId != input.pointerId) return;
             if (!CanMove) { CancelPointer(); return; }
-            var point = Pointer(input.position, input.pressEventCamera);
-            Place(id, DropTarget(id, point, point + _grab + new Vector2(_tile, _tileHeight) / 2));
+            Drag(id, input);
+            if (_over.Group >= 0) Place(id, _over);
+            else CancelPointer();
         }
 
         private Vector2 Pointer(Vector2 screen, Camera camera)

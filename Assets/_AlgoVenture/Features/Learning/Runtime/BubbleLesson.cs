@@ -732,10 +732,7 @@ namespace AlgoVenture.Features.Learning
             if (_drag != id || !CanMove) return;
             Vector2 point = Pointer(input);
             PlaceTile(_ghost, point.x - _tile / 2, point.y + _tile * 104 / 192);
-            int slot = Target(point);
-            bool overTile = slot >= 0 && (_wrappedBoard || (point.y <= 0 && point.y >= -_board.rect.height &&
-                Mathf.Abs(point.x - slot * _pitch - _tile / 2) <= _tile / 2));
-            int dropSlot = overTile ? slot : -1;
+            int dropSlot = Target(point);
             if (dropSlot == _dropSlot) return;
             _dropSlot = dropSlot;
             RenderTileHighlights();
@@ -747,6 +744,7 @@ namespace AlgoVenture.Features.Learning
             int target = Target(Pointer(input));
             CancelDrag();
             RenderTiles();
+            if (target < 0) return;
             string method = input is ExtendedPointerEventData extended
                 ? extended.pointerType == UIPointerType.Touch ? "touch" : extended.device is Pen ? "pen" : "mouse"
                 : "mouse";
@@ -766,19 +764,14 @@ namespace AlgoVenture.Features.Learning
 
         private int Target(Vector2 point)
         {
-            if (_wrappedBoard)
+            float tileHeight = _tile * 104 / 96;
+            for (int i = 0; i < _items.Count; i++)
             {
-                float tileHeight = _tile * 104 / 96;
-                for (int i = 0; i < _items.Count; i++)
-                {
-                    Vector2 slot = SlotPosition(i);
-                    if (point.x >= slot.x && point.x <= slot.x + _tile &&
-                        point.y <= slot.y && point.y >= slot.y - tileHeight) return i;
-                }
-                return -1;
+                Vector2 slot = SlotPosition(i);
+                if (point.x >= slot.x && point.x <= slot.x + _tile &&
+                    point.y <= slot.y && point.y >= slot.y - tileHeight) return i;
             }
-            if (point.x < 0 || point.x > _boardWidth || point.y > 60 || point.y < -_board.rect.height - 60) return -1;
-            return Mathf.Clamp(Mathf.RoundToInt((point.x - _tile / 2) / _pitch), 0, _items.Count - 1);
+            return -1;
         }
 
         private void CancelDrag()

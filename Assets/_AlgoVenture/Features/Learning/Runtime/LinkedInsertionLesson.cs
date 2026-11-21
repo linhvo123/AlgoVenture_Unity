@@ -268,7 +268,8 @@ namespace AlgoVenture.Features.Learning
             if (!CanEdit) return;
             ClearInput();
             var edit = _round.Connect(source, value);
-            _telemetry.Action("connect", source, value ?? 0, edit.Changed, new { reason = edit.Error });
+            if (edit.Changed || edit.Error != null)
+                _telemetry.Action("connect", source, value ?? 0, edit.Changed, new { reason = edit.Error });
             if (edit.Error != null)
             {
                 _rejectedEdit = edit;
@@ -307,8 +308,12 @@ namespace AlgoVenture.Features.Learning
         private void MoveDrag(PointerEventData data)
         {
             if (!_dragging || _dragPointer != data.pointerId) return;
-            if (!CanEdit) { ClearInput(); return; }
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_board, data.position, data.pressEventCamera, out Vector2 local)) return;
+            if (!CanEdit || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                _board, data.position, data.pressEventCamera, out Vector2 local))
+            {
+                CancelDrop();
+                return;
+            }
             _dragPoint = new Vector2(local.x - _board.rect.xMin, _board.rect.yMax - local.y);
             _hoverGap = !IsDeletion && _pick == Pick.Node ? FindGap(_dragPoint) : -1;
             RenderBoard(0);
@@ -325,16 +330,17 @@ namespace AlgoVenture.Features.Learning
             {
                 if (IsDeletion) DropIntoBin();
                 else if (_hoverGap >= 0) Place(_selection, _hoverGap, _dragPoint);
-                else { _telemetry.Action("place", _selection, -1, false, new { reason = "outside-drop-zone" }); ClearInput(); Reject(); }
+                else CancelDrop();
             }
             else if (FindLinkTarget(_dragPoint, out var value))
                 Connect(_selection, value);
-            else
-            {
-                _telemetry.Action("connect", _selection, null, false, new { reason = "outside-drop-zone" });
-                ClearInput();
-                Reject();
-            }
+            else CancelDrop();
+        }
+
+        private void CancelDrop()
+        {
+            ClearInput();
+            Render();
         }
 
         private void ClearInput()

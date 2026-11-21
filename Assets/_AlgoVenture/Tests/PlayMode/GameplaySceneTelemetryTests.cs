@@ -21,9 +21,35 @@ using Object = UnityEngine.Object;
 
 namespace AlgoVenture.Tests
 {
-    public sealed class GameplaySceneTelemetryTests
+    public sealed class GameplaySceneTelemetryTests : IPrebuildSetup, IPostBuildCleanup
     {
+        private const string StartSceneKey = "GameplaySceneTelemetryTests.StartScene";
+        private const string NoSavedStartScene = "<unset>";
         private GameObject _listener;
+
+        public void Setup()
+        {
+#if UNITY_EDITOR
+            if (UnityEditor.SessionState.GetString(StartSceneKey, NoSavedStartScene) != NoSavedStartScene) return;
+            var previous = UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene;
+            UnityEditor.SessionState.SetString(StartSceneKey, UnityEditor.AssetDatabase.GetAssetPath(previous));
+            // Run the test runner's scene before the project's normal Bootstrap.
+            UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene =
+                UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.SceneAsset>(SceneManager.GetActiveScene().path);
+#endif
+        }
+
+        public void Cleanup()
+        {
+#if UNITY_EDITOR
+            string previous = UnityEditor.SessionState.GetString(StartSceneKey, NoSavedStartScene);
+            if (previous == NoSavedStartScene) return;
+            UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene =
+                UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.SceneAsset>(previous);
+            UnityEditor.SessionState.EraseString(StartSceneKey);
+#endif
+        }
+
         [UnityTearDown]
         public IEnumerator TearDown()
         {
@@ -82,6 +108,174 @@ namespace AlgoVenture.Tests
                 Assert.That(log.InputSnapshot["target"].ToObject<int>(), Is.EqualTo(target));
                 Assert.That(log.Events.Last().Action, Is.EqualTo("claim"));
                 Assert.That(log.Events.Last().Index, Is.EqualTo(endpoint));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LinkedListDragOutsideCancelsAndOnlyWrongTargetsCostPoints()
+        {
+            _listener = new GameObject("Linked List drag audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (string id in new[] { LinkedInsertion.LessonId, LinkedInsertion.DeletionLessonId, LinkedReversal.LessonId })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var progress = new ProgressService(new MemoryProgress());
+                var account = new TestAccount();
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(id, id, LearningMode.Challenge);
+                Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+                yield return null;
+
+                var lesson = Object.FindAnyObjectByType<LinkedInsertionLesson>();
+                Call(lesson, "OnApplicationFocus", true);
+                Canvas.ForceUpdateCanvases();
+                var model = (LinkedInsertion)Field(lesson, "_round");
+                var reversal = (LinkedReversal)Field(lesson, "_reversal");
+                int first = model?.Slots[0] ?? reversal.Values[0];
+                var log = account.Attempts.Values.Single().Log;
+                var board = (RectTransform)Field(lesson, "_board");
+                Vector2 emptySpace = RectTransformUtility.WorldToScreenPoint(null,
+                    board.TransformPoint(new Vector2(board.rect.xMin + 4, board.rect.yMax - 4)));
+                Button Named(string name) => lesson.GetComponentsInChildren<Button>(true).Single(button => button.name == name);
+                Vector2 Center(Button button)
+                {
+                    var rect = (RectTransform)button.transform;
+                    return RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+                }
+                void Drag(string source, string destination = null)
+                {
+                    var button = Named(source);
+                    Assert.That(button.gameObject.activeInHierarchy, Is.True, id + " / " + source);
+                    var pointer = new PointerEventData(EventSystem.current)
+                    {
+                        button = PointerEventData.InputButton.Left,
+                        position = Center(button)
+                    };
+                    ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.beginDragHandler);
+                    Assert.That(Field(lesson, "_dragging"), Is.True);
+                    pointer.position = destination == null ? emptySpace : Center(Named(destination));
+                    ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.endDragHandler);
+                    Assert.That(Field(lesson, "_dragging"), Is.False);
+                }
+
+                if (id == LinkedInsertion.LessonId) Drag($"Nút mới {model.Supply[0]}");
+                else if (id == LinkedInsertion.DeletionLessonId) Drag($"Nút {first}");
+                else Drag("Di chuyển curr");
+                Drag($"Nối next của {first}");
+                if (model != null)
+                    Drag($"Nối next của {first}", model.Destination(first) is int next ? $"Nút {next}" : "Nối tới NULL");
+                Assert.That(Field(lesson, "_mistakes"), Is.Zero, id);
+                Assert.That(log.Events.Where(item => item.Kind == "action"), Is.Empty, id);
+
+                if (id == LinkedInsertion.LessonId)
+                {
+                    Assert.That(model.Slots, Has.No.Member(model.Supply[0]));
+                    Drag($"Nút mới {model.Supply[0]}", "Chèn vào vị trí 0");
+                    Assert.That(model.Slots[0], Is.EqualTo(model.Supply[0]));
+                    Drag($"Nối next của {first}", $"Nút {first}");
+                }
+                else if (id == LinkedInsertion.DeletionLessonId)
+                {
+                    Assert.That(model.Slots, Has.Member(first));
+                    int other = model.Slots.First(value => !model.RemovalTargets.Contains(value));
+                    Drag($"Nút {other}", "Ô chứa nút đã xóa");
+                    Assert.That(model.Slots, Has.Member(other));
+                }
+                else
+                {
+                    Assert.That(Field(lesson, "_reversal"), Is.SameAs(reversal));
+                    continue;
+                }
+
+                Assert.That(Field(lesson, "_mistakes"), Is.EqualTo(1), id);
+                var rejected = log.Events.Single(item => item.Kind == "action" && item.ClientOutcome == "rejected");
+                Assert.That(rejected.Action, Is.EqualTo(id == LinkedInsertion.LessonId ? "connect" : "discard"));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SortingAndTreeOnlyProcessDropsOnTargets()
+        {
+            foreach (string id in new[] { "bubble", "merge", "quick", "tree-dfs", "tree-bfs" })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var account = new TestAccount();
+                var progress = new ProgressService(new MemoryProgress());
+                progress.SetSoundEnabled(false);
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(id, id, LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                var lesson = entry.GetComponentsInChildren<MonoBehaviour>(true)
+                    .Single(component => component.GetType().Name == Controller(id));
+                Call(lesson, "OnApplicationFocus", true);
+                Canvas.ForceUpdateCanvases();
+
+                RectTransform source, receiver;
+                Vector2 drop, empty;
+                bool tree = id.StartsWith("tree-");
+                if (tree)
+                {
+                    var view = Field(lesson, "_view");
+                    var state = (TreeLessonRound)Field(lesson, "_state");
+                    int wrong = state.Nodes.Keys.First(slot => slot != state.Expected.Slot);
+                    source = (RectTransform)lesson.GetComponentsInChildren<Button>()
+                        .Single(button => button.name == "Node " + wrong).transform;
+                    receiver = ((Image)Field(view, "_outputLine")).rectTransform;
+                    float top = receiver.rect.yMax + (float)Field(view, "_railSize") * .42f;
+                    drop = new Vector2(receiver.rect.center.x, top);
+                    empty = new Vector2(receiver.rect.xMin - 30, top);
+                }
+                else
+                {
+                    var tiles = (Image[])Field(lesson, "_tiles");
+                    source = tiles[0].rectTransform;
+                    receiver = id switch
+                    {
+                        "bubble" => tiles[2].rectTransform,
+                        "merge" => (RectTransform)lesson.GetComponentsInChildren<Button>()
+                            .Single(button => button.name == "Slot 0" &&
+                                button.transform.parent.name == "Group " + ((MergeSort)Field(lesson, "_model")).Root.Right.Id).transform,
+                        _ => (RectTransform)((Button[])Field(lesson, "_receivers"))[(int)QuickLane.Equal].transform
+                    };
+                    drop = receiver.rect.center;
+                    empty = new Vector2(drop.x, receiver.rect.yMax + 6);
+                }
+
+                void Drag(Vector2 destination)
+                {
+                    var start = RectTransformUtility.WorldToScreenPoint(null,
+                        source.TransformPoint(new Vector2(source.rect.center.x, source.rect.yMax - 2)));
+                    var pointer = new PointerEventData(EventSystem.current)
+                    {
+                        button = PointerEventData.InputButton.Left, pressPosition = start, position = start
+                    };
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.beginDragHandler);
+                    Assert.That(tree ? (bool)Field(lesson, "_dragging") : (int)Field(lesson, "_drag") == 0,
+                        Is.True, id + " did not start a drag");
+                    pointer.position = RectTransformUtility.WorldToScreenPoint(null, receiver.TransformPoint(destination));
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.endDragHandler);
+                }
+
+                Drag(empty);
+                if (id == "bubble")
+                {
+                    var bubble = ((BubbleAttempt)Field(lesson, "_attempt")).Log;
+                    var model = (BubbleSort)Field(lesson, "_model");
+                    Assert.That(bubble.Events.Where(item => item.Kind == "move"), Is.Empty, id);
+                    Assert.That(model.Mistakes, Is.Zero);
+                    Drag(drop);
+                    Assert.That(bubble.Events.Count(item => item.Kind == "move"), Is.EqualTo(1));
+                    Assert.That(model.Mistakes, Is.EqualTo(1));
+                    continue;
+                }
+                var log = account.Attempts.Values.Single().Log;
+                Assert.That(log.Events.Where(item => item.Kind == "action"), Is.Empty, id);
+                if (id == "quick") yield return new WaitForSecondsRealtime(.25f);
+                Drag(drop);
+                Assert.That(log.Events.Single(item => item.Kind == "action").ClientOutcome,
+                    Is.EqualTo(id == "quick" ? "accepted" : "rejected"), id);
             }
         }
 
@@ -512,6 +706,9 @@ namespace AlgoVenture.Tests
                     Set(controller, "_calloutElapsed", .72f);
                     Call(controller, "Update");
                     Assert.That(callout.gameObject.activeSelf, Is.False);
+                    Assert.That(timeScore.gameObject.activeInHierarchy, Is.False);
+                    Call(controller, "AnimateChallengeFeedback", 1f);
+                    Call(controller, "AnimateChallengeFeedback", 2f);
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
                     Assert.That(((TMP_Text)Field(result, "_metric")).text, Is.Empty);
                     Set(controller, "_elapsed", 200f);
@@ -592,6 +789,9 @@ namespace AlgoVenture.Tests
                 var cards = (Image[])Field(controller, "_cards");
                 var numbers = (TMP_Text[])Field(controller, "_numbers");
                 var trayNumbers = (TMP_Text[])Field(controller, "_trayNumbers");
+                var result = Field(controller, "_result");
+                var overlay = (RectTransform)Field(result, "_overlay");
+                var movingCard = (Image)Field(controller, "_movingCard");
                 string direction = order == SortDirection.Ascending ? "từ nhỏ đến lớn" : "từ lớn đến nhỏ";
                 var goal = (TMP_Text)Field(controller, "_goal");
                 Assert.That(goal.text, Does.Contain($"Xếp đủ {count} thẻ " + direction));
@@ -603,9 +803,27 @@ namespace AlgoVenture.Tests
                 int end = board.EndIndex;
                 Call(controller, "Act", board.Remove);
                 Assert.That(board.Tray, Is.EqualTo(new[] { end }));
+                Assert.That(movingCard.gameObject.activeSelf, Is.True);
+                Assert.That(tray[0].enabled, Is.False);
+                Call(controller, "AnimateChallengeFeedback", 1f);
+                Assert.That(movingCard.gameObject.activeSelf, Is.False);
+                Assert.That(tray[0].enabled, Is.True);
 
                 int[] remaining = board.Cards.ToArray();
+                float rest = BoundsOf(tray[0].rectTransform).y;
+                var pointer = new PointerEventData(EventSystem.current);
+                ExecuteEvents.Execute(tray[0].gameObject, pointer, ExecuteEvents.pointerEnterHandler);
+                Call(controller, "LayoutHighlights");
+                var hoverCorners = (Image)Field(controller, "_hoverCorners");
+                Assert.That(hoverCorners.gameObject.activeSelf, Is.True);
+                Assert.That(hoverCorners.transform.parent, Is.EqualTo(tray[0].transform));
+                ExecuteEvents.Execute(tray[0].gameObject, pointer, ExecuteEvents.pointerExitHandler);
                 tray[0].GetComponent<Button>().onClick.Invoke();
+                Call(controller, "AnimateChallengeFeedback", .12f);
+                Call(controller, "LayoutHighlights");
+                Assert.That(BoundsOf(tray[0].rectTransform).y, Is.LessThan(rest));
+                Assert.That(((Image)Field(controller, "_selectionCorners")).transform.parent, Is.EqualTo(tray[0].transform));
+                Assert.That(hoverCorners.gameObject.activeSelf, Is.False);
                 Assert.That(board.Cards, Is.EqualTo(remaining));
                 Call(controller, "Act", board.Add);
                 Assert.That(board.Cards, Is.EqualTo(remaining.Append(end)));
@@ -641,6 +859,19 @@ namespace AlgoVenture.Tests
                 Assert.That(board.Mistakes, Is.Zero);
                 Assert.That(board.Tray, Is.Empty);
                 Assert.That((bool)Field(controller, "_won"), Is.True);
+                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                Call(controller, "AnimateChallengeFeedback", 1f);
+                Call(controller, "AnimateChallengeFeedback", .05f);
+                var green = Resources.Load<Sprite>("Bubble/tile-correct");
+                Assert.That(cards[0].sprite, Is.EqualTo(green));
+                Assert.That(cards[1].sprite, Is.Not.EqualTo(green));
+                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                Call(controller, "AnimateChallengeFeedback", .13f);
+                Assert.That(cards[1].sprite, Is.EqualTo(green));
+                Assert.That(cards[2].sprite, Is.Not.EqualTo(green));
+                Call(controller, "AnimateChallengeFeedback", 2f);
+                Assert.That(cards.Take(count).All(card => card.sprite == green), Is.True);
+                Assert.That(overlay.gameObject.activeSelf, Is.True);
             }
         }
 

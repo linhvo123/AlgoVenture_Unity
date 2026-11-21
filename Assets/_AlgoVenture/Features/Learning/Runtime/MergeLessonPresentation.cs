@@ -571,12 +571,10 @@ namespace AlgoVenture.Features.Learning
             Box(_dropLine.rectTransform, p.x + _over.Slot * _pitch, p.y + _tileHeight + 7, _tile, 4);
         }
 
-        private (int Group, int Slot) DropTarget(int id, Vector2 pointer, Vector2 center)
+        private (int Group, int Slot) DropTarget(int id, Vector2 pointer)
         {
             var owner = _model.Owner(id);
             int depth = owner.Depth == _model.Depth ? owner.Depth + 1 : owner.Depth - 1;
-            var result = (-1, -1);
-            float best = float.MaxValue;
             foreach (var group in _model.Groups)
             {
                 var view = _groups[group.Id];
@@ -586,16 +584,9 @@ namespace AlgoVenture.Features.Learning
                 {
                     var rect = new Rect(origin.x + i * _pitch, origin.y, _tile, _tileHeight + 12);
                     if (rect.Contains(pointer)) return (group.Id, i);
-                    var nearest = new Vector2(Mathf.Clamp(center.x, rect.xMin, rect.xMax),
-                        Mathf.Clamp(center.y, rect.yMin, rect.yMax));
-                    if ((nearest - center).sqrMagnitude > 20 * 20) continue;
-                    float distance = (rect.center - center).sqrMagnitude;
-                    if (distance >= best) continue;
-                    best = distance;
-                    result = (group.Id, i);
                 }
             }
-            return result;
+            return (-1, -1);
         }
 
         private void RenderDemoControls()
