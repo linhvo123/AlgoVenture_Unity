@@ -54,7 +54,7 @@ namespace AlgoVenture.Tests
                 int steps = 0;
                 while (!state.Finished)
                 {
-                    Assert.That(++steps, Is.LessThan(40));
+                    Assert.That(++steps, Is.LessThanOrEqualTo(state.ManualTraversal ? state.Nodes.Count * 3 - 1 : 39));
                     var move = state.Expected;
                     var before = state.Nodes.OrderBy(node => node.Key).ToArray();
                     Assert.That(state.TryApply(new TreeMove(move.Kind, -42, move.Item)), Is.False);
@@ -81,21 +81,29 @@ namespace AlgoVenture.Tests
         private static void AssertDfsRound(TreeLessonRound state, int[] order)
         {
             Assert.That(state.Instruction, Does.Contain(state.Title.Split('·')[0].Trim()));
-            Assert.That(state.Pending, Is.Empty);
+            if (state.ManualTraversal) Assert.That(state.Pending, Is.EqualTo(new[] { 0 }));
+            else Assert.That(state.Pending, Is.Empty);
             foreach (int slot in order)
             {
+                while (state.Expected.Kind != TreeMoveKind.Visit)
+                {
+                    var step = state.Expected;
+                    Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, step.Slot)), Is.False);
+                    Assert.That(state.TryApply(step), Is.True);
+                }
                 int count = state.Output.Count;
                 foreach (int other in state.Nodes.Keys.Where(node => node != slot))
                     Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, other)), Is.False, $"Slot {other} before {slot}");
                 Assert.That(state.Output.Count, Is.EqualTo(count));
-                Assert.That(state.VisitFrontier.Last(), Is.EqualTo(slot));
+                int entry = state.VisitFrontier.Last();
+                Assert.That(entry < 0 ? ~entry : entry, Is.EqualTo(slot));
                 var move = new TreeMove(TreeMoveKind.Visit, slot);
                 var next = state.PendingAfterVisit(move);
                 Assert.That(state.TryApply(move), Is.True);
                 Assert.That(state.Pending, Is.EqualTo(next));
                 Assert.That(state.Output.Last(), Is.EqualTo(state.Nodes[slot]));
                 Assert.That(state.Pending.Distinct().Count(), Is.EqualTo(state.Pending.Count));
-                if (!state.Finished) Assert.That(state.Pending.Last(), Is.EqualTo(state.Expected.Slot));
+                if (!state.Finished && !state.ManualTraversal) Assert.That(state.Pending.Last(), Is.EqualTo(state.Expected.Slot));
             }
             Assert.That(state.Output, Is.EqualTo(order.Select(slot => state.Nodes[slot])));
         }
@@ -178,16 +186,52 @@ namespace AlgoVenture.Tests
                     Assert.That(queue.Dequeue(), Is.EqualTo(slot));
                     int first = rightFirst ? BinaryTreeSlots.Right(slot) : BinaryTreeSlots.Left(slot);
                     int second = rightFirst ? BinaryTreeSlots.Left(slot) : BinaryTreeSlots.Right(slot);
-                    if (state.Nodes.ContainsKey(first)) queue.Enqueue(first);
-                    if (state.Nodes.ContainsKey(second)) queue.Enqueue(second);
+                    var children = new[] { first, second }.Where(state.Nodes.ContainsKey).ToArray();
+                    if (!state.ManualTraversal)
+                        foreach (int child in children) queue.Enqueue(child);
                     Assert.That(pendingAfter, Is.EqualTo(queue));
                     Assert.That(state.TryApply(move), Is.True);
                     Assert.That(state.TryApply(move), Is.False);
                     Assert.That(state.Pending, Is.EqualTo(queue));
+                    if (!state.ManualTraversal) continue;
+                    Assert.That(state.ChildrenToAdd, Is.EqualTo(children));
+                    foreach (int child in children)
+                    {
+                        var add = new TreeMove(TreeMoveKind.AddChild, child);
+                        Assert.That(state.TryApply(new TreeMove(TreeMoveKind.Visit, child)), Is.False);
+                        Assert.That(state.TryApply(new TreeMove(TreeMoveKind.AddChild, child == first ? second : first)), Is.False);
+                        Assert.That(state.Pending, Is.EqualTo(queue));
+                        Assert.That(state.TryApply(add), Is.True);
+                        Assert.That(state.TryApply(add), Is.False);
+                        queue.Enqueue(child);
+                        Assert.That(state.Pending, Is.EqualTo(queue));
+                    }
                 }
                 Assert.That(state.Finished, Is.True);
                 Assert.That(state.Output, Is.EqualTo(order.Select(slot => state.Nodes[slot])));
             }
+        }
+
+        [TestCase("preorder", new[] { 2 }, new[] { 2, 1 })]
+        [TestCase("inorder", new[] { 2, ~0 }, new[] { 2, ~0, 1 })]
+        [TestCase("postorder", new[] { ~0, 2 }, new[] { ~0, 2, 1 })]
+        public void ManualDfsPushesOneChildAtATimeInStackOrder(string rule, int[] afterRight, int[] afterLeft)
+        {
+            var state = TreeLessonRound.FromChallenge(TreeLessonKind.Dfs, 2, TraversalPlan(rule));
+            Assert.That(state.TryApply(state.Expected), Is.True);
+            Assert.That(state.ChildrenToAdd, Is.EqualTo(new[] { 2, 1 }));
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.AddChild, 1)), Is.False);
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.AddChild, 2)), Is.True);
+            Assert.That(state.Pending, Is.EqualTo(afterRight));
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.AddChild, 2)), Is.False);
+            Assert.That(state.TryApply(new TreeMove(TreeMoveKind.AddChild, 1)), Is.True);
+            Assert.That(state.Pending, Is.EqualTo(afterLeft));
+            Assert.That(state.Expected.Slot, Is.EqualTo(1));
+            while (!state.Finished) Assert.That(state.TryApply(state.Expected), Is.True);
+            var proof = state.CopyActions(2);
+            Assert.That(proof.Select(action => action.Action), Is.All.EqualTo("visit"));
+            Assert.That(proof.Select(action => action.Target), Is.All.EqualTo(2));
+            Assert.That(proof.Select(action => action.Index), Is.EqualTo(state.Lit));
         }
 
         private static TreeChallengeRound TraversalPlan(string rule) => new()

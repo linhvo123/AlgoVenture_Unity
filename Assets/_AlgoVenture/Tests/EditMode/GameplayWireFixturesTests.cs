@@ -290,13 +290,23 @@ namespace AlgoVenture.Tests
                 if (!traversal) log.Action("round", _startRound, null, "accepted");
                 var correct = model.Expected;
                 var wrong = new TreeMove(correct.Kind, 99, correct.Item);
-                string action = correct.Kind switch { TreeMoveKind.Visit => "visit", TreeMoveKind.Place => kind == TreeLessonKind.Basics ? "node" : "insert", TreeMoveKind.Label => "label", TreeMoveKind.Remove => "remove", _ => "replace" };
+                string action = TreeAction(kind, correct.Kind);
                 int? target = traversal ? _startRound : correct.Kind is TreeMoveKind.Place or TreeMoveKind.Label ? correct.Item : (int?)null;
                 log.Action(action, wrong.Slot, target, Outcome(model.TryApply(wrong)));
                 log.Action(action, correct.Slot, target, Outcome(model.TryApply(correct)));
                 if (_full) FinishTrees(models, kind, log, _startRound);
             }, difficulty: 2);
         }
+
+        private static string TreeAction(TreeLessonKind lesson, TreeMoveKind move) => move switch
+        {
+            TreeMoveKind.Visit => "visit",
+            TreeMoveKind.Place => lesson == TreeLessonKind.Basics ? "node" : "insert",
+            TreeMoveKind.Label => "label",
+            TreeMoveKind.Remove => "remove",
+            TreeMoveKind.Expand or TreeMoveKind.AddChild => "inspect",
+            _ => "replace"
+        };
 
         private static void FinishSelection(SelectionSort model, GameplayAttemptRecorder log)
         {
@@ -439,8 +449,7 @@ namespace AlgoVenture.Tests
                 while (!model.Finished)
                 {
                     var move = model.Expected;
-                    string action = move.Kind switch { TreeMoveKind.Visit => "visit", TreeMoveKind.Place => kind == TreeLessonKind.Basics ? "node" : "insert",
-                        TreeMoveKind.Label => "label", TreeMoveKind.Remove => "remove", _ => "replace" };
+                    string action = TreeAction(kind, move.Kind);
                     int index = move.Kind == TreeMoveKind.Replace ? move.Item : move.Slot;
                     int? target = traversal ? round : move.Kind == TreeMoveKind.Replace ? move.Slot : move.Kind is TreeMoveKind.Place or TreeMoveKind.Label ? move.Item : (int?)null;
                     Assert.That(model.TryApply(move), Is.True);

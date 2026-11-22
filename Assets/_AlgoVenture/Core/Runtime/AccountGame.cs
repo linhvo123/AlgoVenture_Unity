@@ -222,7 +222,10 @@ namespace AlgoVenture.Core
 
     public sealed class LessonChallenge
     {
+        public const int ManualTreeActionVersion = 1;
+
         public bool? FlexibleWithinLevel { get; set; }
+        public int TreeActionVersion { get; set; }
         public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }

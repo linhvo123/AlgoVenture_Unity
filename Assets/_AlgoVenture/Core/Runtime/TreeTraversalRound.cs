@@ -11,6 +11,8 @@ namespace AlgoVenture.Core
         private static readonly string[] DepthOrders = { "preorder", "inorder", "postorder" };
         private static readonly string[] BreadthOrders = { "left-first", "right-first" };
         private readonly List<(int Slot, int[] Pending)> _visits = new();
+        private readonly List<int> _pending = new();
+        private readonly List<int> _children = new(2);
         private readonly bool _bfs;
         private readonly bool _showInitialQueue;
         private readonly string _order;
@@ -34,7 +36,9 @@ namespace AlgoVenture.Core
             _showInitialQueue = bfs && !demo;
             _order = plan.Order ?? (bfs ? BreadthOrders[0] : DepthOrders[round]);
             Cursor = 0;
-            if (bfs || _order == "preorder") BuildFrontier();
+            ManualTraversal = !demo && round > 0;
+            if (ManualTraversal) _pending.Add(0);
+            else if (bfs || _order == "preorder") BuildFrontier();
             else Walk(0, new List<int>());
         }
 
@@ -97,11 +101,61 @@ namespace AlgoVenture.Core
             _ => "BFS · Đưa con trái vào trước · Lấy nút đầu hàng (FIFO)"
         };
 
-        public override IReadOnlyList<int> Pending => _step == 0 && !_showInitialQueue ? Array.Empty<int>() : VisitFrontier;
-        public override IReadOnlyList<int> VisitFrontier => FrontierAt(_step);
-        public override IReadOnlyList<int> PendingAfterVisit(TreeMove move) => FrontierAt(_step + 1);
+        public override bool ManualTraversal { get; }
+        public override IReadOnlyList<int> ChildrenToAdd => _children;
+        public override IReadOnlyList<int> Pending => !ManualTraversal && _step == 0 && !_showInitialQueue ? Array.Empty<int>() : VisitFrontier;
+        public override IReadOnlyList<int> VisitFrontier => ManualTraversal ? _pending : FrontierAt(_step);
+        public override IReadOnlyList<int> PendingAfterVisit(TreeMove move) => !ManualTraversal
+            ? FrontierAt(_step + 1)
+            : _bfs ? _pending.Skip(1).ToArray() : _pending.Take(_pending.Count - 1).ToArray();
         public override TreeMove Expected => Finished ? default :
-            new TreeMove(TreeMoveKind.Visit, _visits[_step].Slot);
+            ManualTraversal ? ManualMove() : new TreeMove(TreeMoveKind.Visit, _visits[_step].Slot);
+
+        private bool DeferredDfs => !_bfs && _order != "preorder";
+        private int TakeIndex => _bfs ? 0 : _pending.Count - 1;
+
+        private TreeMove ManualMove()
+        {
+            if (_children.Count > 0) return new TreeMove(TreeMoveKind.AddChild, _children[0]);
+            int entry = _pending[TakeIndex];
+            // A complemented slot is a deferred visit in the DFS stack.
+            if (entry < 0) return new TreeMove(TreeMoveKind.Visit, ~entry);
+            return new TreeMove(DeferredDfs ? TreeMoveKind.Expand : TreeMoveKind.Visit, entry);
+        }
+
+        private void ApplyManual(TreeMove move)
+        {
+            if (move.Kind == TreeMoveKind.AddChild)
+            {
+                _pending.Add(move.Slot);
+                _children.RemoveAt(0);
+                if (_order == "inorder" && move.Slot == Right(Cursor)) _pending.Add(~Cursor);
+                return;
+            }
+
+            int entry = _pending[TakeIndex];
+            _pending.RemoveAt(TakeIndex);
+            Cursor = move.Slot;
+            if (entry >= 0)
+            {
+                int left = Left(Cursor), right = Right(Cursor);
+                bool hasRight = Board.ContainsKey(right);
+                if (_order == "postorder" || (_order == "inorder" && !hasRight)) _pending.Add(~Cursor);
+                if (_bfs && _order == "left-first")
+                {
+                    if (Board.ContainsKey(left)) _children.Add(left);
+                    if (hasRight) _children.Add(right);
+                }
+                else
+                {
+                    if (hasRight) _children.Add(right);
+                    if (Board.ContainsKey(left)) _children.Add(left);
+                }
+            }
+
+            if (move.Kind == TreeMoveKind.Visit) RecordVisit();
+            Finished = _pending.Count == 0 && _children.Count == 0;
+        }
 
         private IReadOnlyList<int> FrontierAt(int step) => step < _visits.Count ? _visits[step].Pending : Array.Empty<int>();
 
@@ -141,10 +195,21 @@ namespace AlgoVenture.Core
 
         protected override void Apply(TreeMove move)
         {
+            if (ManualTraversal)
+            {
+                ApplyManual(move);
+                return;
+            }
+
             Cursor = move.Slot;
+            RecordVisit();
+            Finished = ++_step == Board.Count;
+        }
+
+        private void RecordVisit()
+        {
             Path.Add(Cursor);
             Result.Add(Board[Cursor]);
-            Finished = ++_step == Board.Count;
         }
     }
 }

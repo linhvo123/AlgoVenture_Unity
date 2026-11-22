@@ -5,7 +5,7 @@ using System.Linq;
 namespace AlgoVenture.Core
 {
     public enum TreeLessonKind { Basics, Dfs, Bfs, Search, Insert, Delete }
-    public enum TreeMoveKind { Visit, Place, Label, Remove, Replace }
+    public enum TreeMoveKind { Visit, Place, Label, Remove, Replace, Expand, AddChild }
 
     public readonly struct TreeMove
     {
@@ -35,6 +35,8 @@ namespace AlgoVenture.Core
         public virtual IReadOnlyList<int> Pending => Array.Empty<int>();
         public virtual IReadOnlyList<int> VisitFrontier => Pending;
         public virtual IReadOnlyList<int> PendingAfterVisit(TreeMove move) => Pending;
+        public virtual IReadOnlyList<int> ChildrenToAdd => Array.Empty<int>();
+        public virtual bool ManualTraversal => false;
         public virtual IReadOnlyList<int> Supply => Array.Empty<int>();
         public virtual IEnumerable<int> LayoutSlots => Nodes.Keys.Concat(OpenSlots);
         public virtual IEnumerable<int> OpenSlots => Array.Empty<int>();

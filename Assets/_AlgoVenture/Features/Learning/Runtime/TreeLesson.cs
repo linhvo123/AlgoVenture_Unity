@@ -45,6 +45,7 @@ namespace AlgoVenture.Features.Learning
         internal bool IsBasics => _lesson == TreeLessonKind.Basics;
         internal TreeLessonKind Kind => _lesson;
         internal bool Traversal => _lesson is TreeLessonKind.Dfs or TreeLessonKind.Bfs;
+        internal bool GuideChildren => _round == 1;
         private bool FinalRound => _round + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool CanInteract => !_demo && !_ended && !_move.HasValue;
@@ -180,7 +181,10 @@ namespace AlgoVenture.Features.Learning
 
             if (_move.HasValue)
             {
-                float duration = _transfer?.Duration ?? (!_accepted ? .62f : _dropPoint.HasValue ? .22f : Traversal ? .85f : .58f);
+                float duration = _transfer?.Duration ?? (_move.Value.Kind == TreeMoveKind.AddChild
+                    ? TreeLessonView.TraversalTransfer.PushDuration
+                    : !_accepted ? .62f : _move.Value.Kind == TreeMoveKind.Expand ? .30f
+                    : _dropPoint.HasValue ? .22f : Traversal ? .85f : .58f);
                 _motion = Mathf.Min(1, _motion + delta / duration);
                 if (_motion >= 1) Land();
                 else RenderMotion();
@@ -196,6 +200,11 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanAct || _dragging) return;
             var next = _state.Expected.Kind;
+            if (_state.ManualTraversal)
+            {
+                if (_state.Nodes.ContainsKey(slot)) Attempt(new TreeMove(next, slot));
+                return;
+            }
             bool openInsertSlot = _lesson == TreeLessonKind.Insert && _state.OpenSlots.Contains(slot);
             if (_selectedItem.HasValue && (next != TreeMoveKind.Visit || openInsertSlot))
             {
@@ -247,6 +256,7 @@ namespace AlgoVenture.Features.Learning
         internal bool BeginDrag(int item, bool supply, PointerEventData input)
         {
             if (!CanAct || _dragging || (!supply && !_state.Nodes.ContainsKey(item))) return false;
+            if (_state.ManualTraversal && _state.Expected.Kind != TreeMoveKind.Visit) return false;
             if (!supply && !Traversal && _lesson != TreeLessonKind.Delete && !(IsBasics && _state.Expected.Kind == TreeMoveKind.Place))
                 return false;
             _dragging = true;
@@ -291,12 +301,24 @@ namespace AlgoVenture.Features.Learning
             _dropPoint = dropPoint;
             _motion = 0;
             _accepted = _state.Accepts(move);
-            string action = move.Kind switch { TreeMoveKind.Visit => "visit", TreeMoveKind.Place => IsBasics ? "node" : "insert", TreeMoveKind.Label => "label", TreeMoveKind.Remove => "remove", _ => "replace" };
             int index = move.Kind == TreeMoveKind.Replace ? move.Item : move.Slot;
             int? target = Traversal ? _round : move.Kind == TreeMoveKind.Replace ? move.Slot : move.Kind is TreeMoveKind.Place or TreeMoveKind.Label ? move.Item : (int?)null;
-            _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round });
-            _transfer = Traversal && _accepted ? new TreeLessonView.TraversalTransfer(_state, move, dropPoint.HasValue) : null;
-            _route = move.Kind == TreeMoveKind.Visit ? BinaryTreeSlots.Route(Math.Max(0, _state.Cursor), move.Slot) : Array.Empty<int>();
+            if (move.Kind is TreeMoveKind.Expand or TreeMoveKind.AddChild)
+            {
+                string operation = move.Kind == TreeMoveKind.Expand ? "expand" : _lesson == TreeLessonKind.Bfs ? "enqueue" : "push";
+                string action = _challenge?.TreeActionVersion == LessonChallenge.ManualTreeActionVersion ? operation : "inspect";
+                _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round, operation, parentSlot = _state.Cursor });
+            }
+            else
+            {
+                string action = move.Kind switch { TreeMoveKind.Visit => "visit", TreeMoveKind.Place => IsBasics ? "node" : "insert",
+                    TreeMoveKind.Label => "label", TreeMoveKind.Remove => "remove", _ => "replace" };
+                _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round });
+            }
+            _transfer = Traversal && _accepted && move.Kind == TreeMoveKind.Visit
+                ? new TreeLessonView.TraversalTransfer(_state, move, dropPoint.HasValue) : null;
+            _route = move.Kind is TreeMoveKind.Visit or TreeMoveKind.Expand
+                ? BinaryTreeSlots.Route(Math.Max(0, _state.Cursor), move.Slot) : Array.Empty<int>();
             _feedback = null;
             if (IsBasics && _accepted && move.Kind == TreeMoveKind.Remove)
             {
@@ -310,6 +332,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderMotion()
         {
             if (_transfer != null) _view.Transfer(_state, _transfer, _route, _motion, _dropPoint);
+            else if (_move.Value.Kind == TreeMoveKind.AddChild) _view.AddChildMotion(_state, _move.Value.Slot, _accepted, _motion);
             else _view.Motion(_state, _move.Value, _route, _accepted, _motion, _dropPoint);
         }
 
@@ -328,6 +351,7 @@ namespace AlgoVenture.Features.Learning
             else
             {
                 _mistakes++;
+                if (_state.ManualTraversal) _feedback = "Chưa đúng. ";
                 Sound(_retrySound);
             }
             if (_state.Finished)
@@ -569,7 +593,8 @@ namespace AlgoVenture.Features.Learning
             if (_demo && _demoPosition > 0 && !AtComplexity && _demoSteps[_demoPosition - 1] is { Cue: TreeDemoCue.Pick, To: < 0 } cue)
                 selection = cue.Move.Item;
             string prompt = Traversal || IsBasics ? _state.Instruction : _state.Objective;
-            string text = _demo ? DemoNarration() : _feedback ?? prompt;
+            if (_state.ManualTraversal && !_state.Finished) prompt = _feedback + prompt + " · " + ManualTraversalPrompt();
+            string text = _demo ? DemoNarration() : _state.ManualTraversal ? prompt : _feedback ?? prompt;
             _view.Notice(text);
             _view.Render(_state, selection, _selectedNode, CanInteract, removable);
             if (_demo)
@@ -577,6 +602,19 @@ namespace AlgoVenture.Features.Learning
                 RenderDemoCue();
                 RenderDemo();
             }
+        }
+
+        private string ManualTraversalPrompt()
+        {
+            bool bfs = _lesson == TreeLessonKind.Bfs;
+            return _state.Expected.Kind switch
+            {
+                TreeMoveKind.AddChild => bfs ? "Bấm từng nút con để thêm vào hàng đợi" : "Đẩy từng nút con vào stack, phải trước trái",
+                TreeMoveKind.Expand => "Bấm nút trên đỉnh stack để mở nhánh",
+                _ when bfs => "Bấm nút đầu hàng đợi",
+                _ when _state.Pending.Last() < 0 => "Bấm nút trên thẻ Ghi để đưa vào kết quả",
+                _ => "Bấm nút trên đỉnh stack"
+            };
         }
 
         private bool AtComplexity => _demoPosition > _demoSteps.Count;

@@ -43,6 +43,7 @@ namespace AlgoVenture.Features.Learning
                 After = round.PendingAfterVisit(move).ToArray();
                 Opening = round.Pending.Count == 0;
                 TakeIndex = Array.IndexOf(Before, Slot);
+                if (TakeIndex < 0) TakeIndex = Array.IndexOf(Before, ~Slot);
                 TakeAt = dragged ? 0 : Opening ? PushDuration + (Before.Length - 1) * PushGap + .08f : .28f;
                 DropAt = TakeAt + (dragged ? .35f : .52f);
                 PushAt = DropAt + .08f;
@@ -297,7 +298,7 @@ namespace AlgoVenture.Features.Learning
             _visibleSlots = round.Nodes.Keys.Concat(open).Distinct().OrderBy(slot => slot).ToArray();
             bool traversal = _lesson.Traversal;
             string pendingLabel = _demo ? round.PendingName.Split('·')[0].Trim() :
-                _lesson.Kind == TreeLessonKind.Bfs ? "Hàng đợi · Front" : "Stack";
+                _lesson.Kind == TreeLessonKind.Bfs ? "Hàng đợi · Front" : round.ManualTraversal ? "Stack · Top →" : "Stack";
             if (InsertionDemo) LayoutInsertionDock();
             float railWidth = Mathf.Min(700, _width - 24), railLabel = _narrow ? 72 : 108;
             _railLeft = (_width - railWidth) / 2 + railLabel;
@@ -338,8 +339,9 @@ namespace AlgoVenture.Features.Learning
                 node.Face.name = "Node " + slot;
                 node.Drag.Item = slot;
                 node.Button.interactable = interactive && (exists || !findingReplacement);
+                bool guideChild = _lesson.GuideChildren && round.ChildrenToAdd.Contains(slot);
                 node.Face.Paint(slot == selectedNode ? new Color32(255, 170, 69, 255) :
-                    !exists ? Empty : round.Lit.Contains(slot) ? Mint : Gold);
+                    !exists ? Empty : guideChild ? new Color32(126, 207, 255, 255) : round.Lit.Contains(slot) ? Mint : Gold);
                 node.Face.rectTransform.localScale = Vector3.one;
                 node.Art.alpha = 1;
                 At(node.Face.rectTransform, _points[slot], _nodeSize);
@@ -362,8 +364,8 @@ namespace AlgoVenture.Features.Learning
             _comparisonCard.gameObject.SetActive(false);
 
             DrawRail(_pending, _pendingName, _pendingLine, pendingLabel,
-                round.Pending.Select(slot => round.Nodes[slot]), _railY - _railStep, traversal);
-            DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output, _railY, traversal);
+                round.Pending.Select(entry => PendingText(round, entry)), _railY - _railStep, traversal);
+            DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output.Select(value => value.ToString()), _railY, traversal);
             DrawTeachingGuide(round);
             bool mobileInsertion = InsertionDemo && UnityEngine.Device.Application.isMobilePlatform;
             if (_insertDock != null) _insertDock.gameObject.SetActive(InsertionDemo && round.Supply.Count > 0 && !mobileInsertion);
@@ -826,12 +828,12 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void DrawRail(List<RailTile> pool, TextMeshProUGUI label, UnityEngine.UI.Image line,
-            string title, IEnumerable<int> values, float y, bool visible)
+            string title, IEnumerable<string> values, float y, bool visible)
         {
             bool pending = pool == _pending;
             float size = pending ? _pendingSize : _railSize;
             float left = pending ? _pendingLeft : _railLeft;
-            var entries = visible ? values.ToArray() : Array.Empty<int>();
+            var entries = visible ? values.ToArray() : Array.Empty<string>();
             for (int i = 0; i < entries.Length; i++)
                 PaintRailTile(pool, i, entries[i], RailPoint(i, y, pending), Vector2.one * size, 1);
             HideRailTiles(pool, entries.Length);
@@ -861,7 +863,10 @@ namespace AlgoVenture.Features.Learning
             for (int i = from; i < pool.Count; i++) pool[i].Face.gameObject.SetActive(false);
         }
 
-        private void PaintRailTile(List<RailTile> pool, int index, int value, Vector2 point, Vector2 size, float square)
+        private static string PendingText(TreeLessonRound round, int entry) =>
+            entry < 0 ? $"Ghi\n{round.Nodes[~entry]}" : round.Nodes[entry].ToString();
+
+        private void PaintRailTile(List<RailTile> pool, int index, string value, Vector2 point, Vector2 size, float square)
         {
             while (index >= pool.Count)
             {
@@ -879,8 +884,9 @@ namespace AlgoVenture.Features.Learning
             tile.Face.color = new Color(1, 1, 1, square);
             tile.Round.gameObject.SetActive(square < 1);
             tile.Round.alpha = 1 - square;
-            tile.Number.text = value.ToString();
-            tile.Number.fontSize = Mathf.Clamp(size.x * Mathf.Lerp(.36f, .45f, square), 11, 37);
+            bool deferred = value.Contains('\n');
+            tile.Number.text = value;
+            tile.Number.fontSize = deferred ? Mathf.Max(7, size.x * .28f) : Mathf.Clamp(size.x * Mathf.Lerp(.36f, .45f, square), 11, 37);
             At(tile.Face.rectTransform, point, size.x, size.y);
             if (size.x != (pool == _pending ? _pendingSize : _railSize) || square < 1) tile.Face.transform.SetAsLastSibling();
         }
@@ -895,7 +901,21 @@ namespace AlgoVenture.Features.Learning
             float width = Mathf.Lerp(size, pool == _pending ? _pendingSize : _railSize, t);
             var shape = new Vector2(width * (1 + .07f * landing), width * (1 - .09f * landing));
             float square = round ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.22f, .84f, progress)) : 1;
-            PaintRailTile(pool, index, value, point, shape, square);
+            PaintRailTile(pool, index, value.ToString(), point, shape, square);
+        }
+
+        internal void AddChildMotion(TreeLessonRound round, int slot, bool accepted, float progress)
+        {
+            if (!accepted)
+            {
+                SetRing(slot, Red);
+                return;
+            }
+
+            float y = _railY - _railStep;
+            int index = round.Pending.Count;
+            FlyToRail(_pending, index, round.Nodes[slot], _points[slot], RailPoint(index, y, true), _nodeSize, 20, progress, true);
+            RailLength(_pendingLine, y, index + Mathf.SmoothStep(0, 1, progress), true);
         }
 
         internal void Transfer(TreeLessonRound round, TraversalTransfer transfer, int[] route, float progress, Vector2? dropPoint)
@@ -917,7 +937,7 @@ namespace AlgoVenture.Features.Learning
                     if (transfer.Opening)
                         FlyToRail(_pending, i, round.Nodes[slot], _points[slot], destination, _nodeSize, 20,
                             Mathf.InverseLerp(start, start + TraversalTransfer.PushDuration, time), true);
-                    else PaintRailTile(_pending, i, round.Nodes[slot], destination, Vector2.one * _pendingSize, 1);
+                    else PaintRailTile(_pending, i, PendingText(round, slot), destination, Vector2.one * _pendingSize, 1);
                     shown++;
                 }
                 HideRailTiles(_pending, shown);
@@ -953,7 +973,7 @@ namespace AlgoVenture.Features.Learning
                 Vector2 destination = RailPoint(i, pendingY, true);
                 if (previous >= 0 && !(transfer.Opening && dropPoint.HasValue))
                 {
-                    PaintRailTile(_pending, i, round.Nodes[slot], Vector2.Lerp(RailPoint(previous, pendingY, true), destination, slide),
+                    PaintRailTile(_pending, i, PendingText(round, slot), Vector2.Lerp(RailPoint(previous, pendingY, true), destination, slide),
                         Vector2.one * _pendingSize, 1);
                     waitingCount = Mathf.Max(waitingCount, Mathf.Lerp(previous + 1, i + 1, slide));
                     continue;
@@ -1124,7 +1144,7 @@ namespace AlgoVenture.Features.Learning
                     float y = _railY - _railStep;
                     if (round.Pending.Count == 0)
                         DrawRail(_pending, _pendingName, _pendingLine, _lesson.Kind == TreeLessonKind.Bfs ? "Queue" : "Stack",
-                            waiting.Select(slot => round.Nodes[slot]), y, true);
+                            waiting.Select(entry => PendingText(round, entry)), y, true);
                     for (int i = 0; i < waiting.Count; i++)
                     {
                         if (waiting[i] != step.To) continue;
@@ -1204,7 +1224,7 @@ namespace AlgoVenture.Features.Learning
         internal void Motion(TreeLessonRound round, TreeMove move, int[] route, bool accepted, float progress, Vector2? dropPoint)
         {
             float eased = accepted || dropPoint.HasValue ? Mathf.SmoothStep(0, 1, progress) : Mathf.Sin(progress * Mathf.PI) * .65f;
-            if (move.Kind == TreeMoveKind.Visit)
+            if (move.Kind is TreeMoveKind.Visit or TreeMoveKind.Expand)
             {
                 if (route.Length == 0 || !_points.TryGetValue(move.Slot, out var visited)) return;
                 if (dropPoint is Vector2 drop)
