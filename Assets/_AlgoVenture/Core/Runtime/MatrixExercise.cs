@@ -131,9 +131,10 @@ namespace AlgoVenture.Core
             SetupStage(demoGraph);
         }
 
-        public MatrixExercise(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards)
+        public MatrixExercise(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards, int initialStage = 0)
         {
             if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
+            if (initialStage is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(initialStage));
             if (boards?.Length != 3) throw new GameServiceException("Đề Matrix phải có đủ ba chặng.");
             for (int stage = 0; stage < boards.Length; stage++)
                 if (!ValidBoard(boards[stage], PhaseFor(algorithm, stage, false), algorithm))
@@ -141,6 +142,7 @@ namespace AlgoVenture.Core
             Algorithm = algorithm;
             _boards = boards;
             _proof = new List<GameplayAction>();
+            Stage = initialStage;
             SetupStage();
         }
 

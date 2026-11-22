@@ -538,7 +538,8 @@ namespace AlgoVenture.Features.Learning
                     ("Đã POP", state.Removed.ToString()), ("Lần thử sai", state.Mistakes.ToString()) },
                 CollectionOperation.PeekFront => new[] { ("Đã PEEK", state.Reads.ToString()),
                     ("Lần thử sai", state.Mistakes.ToString()) },
-                _ => new[] { ($"Số thẻ đã {OperationName(_lesson)}", $"{state.Steps}/{state.Size}") }
+                _ => new[] { ($"Số thẻ đã {OperationName(_lesson)}", $"{state.Steps}/{state.Size}"),
+                    LessonResultView.MistakeStat(state.Mistakes) }
             };
             if (stars == 0)
                 _result.Show("Hết giờ!", elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.",

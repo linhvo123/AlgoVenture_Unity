@@ -1048,6 +1048,11 @@ namespace AlgoVenture.Features.Learning
 
         private void ReplayResult()
         {
+            if (!_adaptiveWarmup)
+            {
+                StartChallenge(_level);
+                return;
+            }
             var advice = CurrentResultAction();
             if (WaitingForReplay(advice)) return;
             PlayReplay(advice?.replay, advice?.IsDemo == true ? advice.TargetLevel : _level);
@@ -1070,7 +1075,7 @@ namespace AlgoVenture.Features.Learning
             if (!_result.IsOpen || !UsesNextActions) return;
             var advice = CurrentResultAction();
             bool waiting = WaitingForReplay(advice);
-            _result.SetRetryInteractable(!waiting);
+            _result.SetRetryInteractable(!_adaptiveWarmup || !waiting);
             if (!_services.IsSignedIn && _level == 2 && advice?.completed == true)
             {
                 _result.SetRecommendation("Bạn đã vượt qua Bubble Sort mức Khó. Đăng nhập để mở các bài khác.",
@@ -1094,15 +1099,18 @@ namespace AlgoVenture.Features.Learning
             }
             int level = advice.TargetLevel;
             bool hasReplay = CanPlayReplay(advice.replay);
+            Action openReplay = hasReplay && !_adaptiveWarmup ? () => PlayReplay(advice.replay, level) : null;
             string message = hasReplay
                 ? $"Chơi lại với đề Bubble mức {BubbleNextAction.DifficultyName(advice.replay.difficulty)} do AI thử nghiệm chọn."
                 : advice.Advice;
             if (advice.IsDemo)
-                _result.SetRecommendation(message, advice.ActionLabel, () => StartDemo(level, advice.replay));
+                _result.SetRecommendation(message, advice.ActionLabel, () => StartDemo(level, advice.replay),
+                    "Luyện theo gợi ý", openReplay);
             else if (advice.kind == "play")
-                _result.SetRecommendation(message, advice.ActionLabel, () => StartChallenge(level));
+                _result.SetRecommendation(message, advice.ActionLabel, () => StartChallenge(level),
+                    "Luyện theo gợi ý", openReplay);
             else
-                _result.SetRecommendation(hasReplay ? message : null);
+                _result.SetRecommendation(hasReplay ? message : null, "Luyện theo gợi ý", openReplay);
         }
 
         private async Task OpenGuestLoginAsync()

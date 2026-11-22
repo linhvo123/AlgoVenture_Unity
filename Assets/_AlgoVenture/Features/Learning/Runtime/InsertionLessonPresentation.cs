@@ -459,7 +459,7 @@ namespace AlgoVenture.Features.Learning
             if (_account.FeatureEnabled("badges") && names?.Length > 0)
                 message += "\nThành tựu mới: " + string.Join(", ", Array.ConvertAll(names, item => item.Name));
             _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
-                LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, accepted, message);
+                LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, accepted, message, _mistakes);
         }
 
 
@@ -469,7 +469,7 @@ namespace AlgoVenture.Features.Learning
             if (_timedOut)
             {
                 _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false,
-                    note: "Thử lại để hoàn thành trong thời gian quy định.");
+                    note: "Thử lại để hoàn thành trong thời gian quy định.", statistics: new[] { LessonResultView.MistakeStat(_mistakes) });
                 return;
             }
             if (_reportSync)

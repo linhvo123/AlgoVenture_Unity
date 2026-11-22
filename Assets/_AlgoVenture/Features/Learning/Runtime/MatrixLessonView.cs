@@ -469,6 +469,7 @@ namespace AlgoVenture.Features.Learning
             int axisCell = hover >= 0 ? hover : landingCell >= 0 ? landingCell : demo && animating ? recent : -1;
             int source = selected;
             int currentDepth = !round.PhaseComplete && !animating ? round.DepthCurrent : -1;
+            bool hideUnvisited = !demo && (round.IsWalk || round.Algorithm == MatrixAlgorithm.Spiral);
             for (int i = 0; i < 4; i++)
             {
                 _rowLabels[i].gameObject.SetActive(showLabels && i < round.Rows);
@@ -507,8 +508,9 @@ namespace AlgoVenture.Features.Learning
                     demo && round.IsWalk && round.PhaseComplete && !round.IsPath(i) &&
                     !(frame.ComparisonPath?.Contains(i) ?? false) ? new Color(1, 1, 1, .45f) : Color.white;
                 var label = Label(_cells[i]);
-                label.text = wall ? "×" : empty ? "+" : round.IsWalk
-                    ? WalkName(i) : round.ValueAt(i).ToString();
+                bool showStartLabel = round.IsWalk && i == round.Start;
+                label.text = wall ? "×" : empty ? "+" : hideUnvisited && !showStartLabel && !visited ? "?" :
+                    round.IsWalk ? WalkName(i) : round.ValueAt(i).ToString();
                 label.fontSize = round.Graph != null ? Mathf.Max(13, _walkTileSize * .43f) : Mathf.Clamp(_cellSize * .43f, 20, 64);
                 label.color = empty ? DropHighlight : wall ? MatrixTileArt.WallText : Color.black;
                 _cells[i].interactable = !demo && !animating && !round.PhaseComplete && !wall;
@@ -537,7 +539,8 @@ namespace AlgoVenture.Features.Learning
             RenderWalkLinks(round);
             float markerSize = round.Graph != null ? _walkTileSize : _cellSize;
             SetMarker(_startIcon, round.IsWalk ? round.Start : -1, markerSize);
-            SetMarker(_goalIcon, round.IsWalk ? round.Goal : -1, markerSize);
+            bool showGoal = round.IsWalk && (demo || round.IsDone(round.Goal));
+            SetMarker(_goalIcon, showGoal ? round.Goal : -1, markerSize);
             RenderPath(round, demo, frame);
             Transform focus = source >= 0 && !round.IsCardPlaced(source) ? _cards[source].transform : null;
             PlaceHighlight(_focus, focus, 5);
@@ -726,6 +729,7 @@ namespace AlgoVenture.Features.Learning
         }
         internal void HideResult() { _result.Hide(); InputState(); }
         internal void Sync(string message) => _result.Sync = message;
+        internal void SetNextInteractable(bool enabled) => _result.SetNextInteractable(enabled);
         private void InputState() => _input.interactable = _input.blocksRaycasts = !SettingsOpen && !ResultOpen;
     }
 }

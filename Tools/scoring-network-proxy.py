@@ -2,9 +2,10 @@
 
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from os import environ
 from threading import Event
 
-backend = ("127.0.0.1", 18081)
+backend = ("127.0.0.1", int(environ.get("ALGOVENTURE_PROXY_BACKEND_PORT", "18081")))
 offline = Event()
 completion_unavailable = Event()
 
@@ -55,5 +56,5 @@ class FixtureProxy(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 18082), FixtureProxy) as proxy:
+    with ThreadingHTTPServer(("127.0.0.1", int(environ.get("ALGOVENTURE_PROXY_PORT", "18082"))), FixtureProxy) as proxy:
         proxy.serve_forever()

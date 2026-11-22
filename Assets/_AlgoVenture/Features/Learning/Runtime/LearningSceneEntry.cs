@@ -140,6 +140,14 @@ namespace AlgoVenture.Features.Learning
                     throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                 var next = FindNextAlgorithm();
                 if (next == null) throw new GameServiceException("Bài học hiện chưa được mở.");
+                if (account is IMapLessonResume resume && resume.HasPendingMapWin(next.LessonId))
+                {
+                    _lessonLoading.Show("Đang xác nhận nấc đã vượt…");
+                    await resume.ResolvePendingMapWinsAsync(next.LessonId, destroyCancellationToken);
+                    if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress) ||
+                        !ReferenceEquals(current, _services.PendingLesson) || !ReferenceEquals(_result, result) ||
+                        !result.CanAdvanceAlgorithm) return;
+                }
 
                 var previousContent = _lessonContent;
                 _lessonContent = OpenLesson(_services, next);

@@ -1418,6 +1418,7 @@ namespace AlgoVenture.Features.Learning
         }
         internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
         internal void Sync(string text) => _result.Sync = text;
+        internal void SetNextInteractable(bool enabled) => _result.SetNextInteractable(enabled);
 
         internal void Settings(bool visible)
         {
@@ -1440,9 +1441,9 @@ namespace AlgoVenture.Features.Learning
 
         internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round, int visited, string note)
         {
-            if (stars == 0) _result.Show(title, elapsed, 0, false, note: note);
+            if (stars == 0) _result.Show(title, elapsed, 0, false, note: note, statistics: new[] { LessonResultView.MistakeStat(mistakes) });
             else if (_lesson.Traversal) _result.Show(title, elapsed, stars, next, null, note,
-                ("Nút đã duyệt", visited.ToString()), ("Lần khám phá lại", mistakes.ToString()));
+                ("Nút đã duyệt", visited.ToString()), LessonResultView.MistakeStat(mistakes));
             else _result.Show(title, elapsed, stars, next, null, note,
                 ("Chặng hoàn thành", round.ToString()), ("Lần thử sai", mistakes.ToString()));
             StageInput();

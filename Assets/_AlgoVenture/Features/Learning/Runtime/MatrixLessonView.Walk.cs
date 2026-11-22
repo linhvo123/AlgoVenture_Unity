@@ -179,7 +179,7 @@ namespace AlgoVenture.Features.Learning
                 if (!visible) continue;
                 int cell = round.Frontier[FrontierIndex(bfs, round.Frontier.Count, i)];
                 var label = Label(button);
-                label.text = WalkName(cell);
+                label.text = demo || cell == round.Start || round.IsDone(cell) ? WalkName(cell) : "?";
                 label.fontSize = _railSize * .52f;
                 button.image.sprite = _ui.Sprite("tile");
                 button.interactable = !round.UsesBranchStack && !demo && !animating && !round.PhaseComplete;

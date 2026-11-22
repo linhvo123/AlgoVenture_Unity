@@ -141,6 +141,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             cancellation.ThrowIfCancellationRequested();
             _directory = directory;
             _progress = progress;
+            _prioritizedMapWins.Clear();
+            _mapCourseStages = state.MapCourseStages;
             RegisteredGuestTrialId = state.GuestBubbleTrialId;
             _session = session;
             _acceptedAssignmentAttempts.Clear();
@@ -176,6 +178,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var session = _session;
             _session = null;
+            _prioritizedMapWins.Clear();
+            _mapCourseStages = null;
             RegisteredGuestTrialId = null;
             ResetResults();
             _acceptedAssignmentAttempts.Clear();
@@ -557,10 +561,14 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
             GameplayAction[] actions = null)
+            => QueueCompletionFile(attemptId, lessonId, assignmentId, stage, actions, mapCourse: false);
+
+        private void QueueCompletionFile(Guid attemptId, string lessonId, string assignmentId, int stage,
+            GameplayAction[] actions, bool mapCourse)
         {
             if (attemptId == Guid.Empty || string.IsNullOrWhiteSpace(lessonId))
                 throw new ArgumentException("A completion requires an attempt and lesson ID.");
-            if (!ValidCompletionStage(lessonId, stage)) throw new ArgumentOutOfRangeException(nameof(stage));
+            if (!ValidCompletionStage(lessonId, stage, assignmentId, mapCourse)) throw new ArgumentOutOfRangeException(nameof(stage));
             WritePending(attemptId.ToString() + ".completion.pending.json", new LessonCompletion
             {
                 ClientAttemptId = attemptId.ToString(),
@@ -568,16 +576,16 @@ namespace AlgoVenture.Infrastructure.Authentication
                 LessonId = lessonId,
                 Stage = stage,
                 AssignmentId = assignmentId,
-                Actions = actions
+                Actions = actions,
+                MapCourse = mapCourse ? true : null
             });
         }
 
         public bool IsAssignmentAttemptAccepted(Guid attemptId) => _acceptedAssignmentAttempts.Contains(attemptId);
 
-        private static bool ValidCompletionStage(string lessonId, int stage) =>
-            stage == 1 || (lessonId is "linked-list" or LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId
-                or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId)
-                && stage is 2 or 3;
+        private static bool ValidCompletionStage(string lessonId, int stage, string assignmentId, bool mapCourse) =>
+            mapCourse ? assignmentId == null && SupportsMapCourse(lessonId) && stage is >= 1 and <= 3 :
+                stage == 1 || IsLinkedMapLesson(lessonId) && stage is 2 or 3;
 
         private void WritePending(string filename, object payload)
         {
@@ -613,20 +621,22 @@ namespace AlgoVenture.Infrastructure.Authentication
             while (ReferenceEquals(_session, session) && !RequiresSignIn())
             {
                 long version = _pendingVersion;
+                long priorityVersion = _mapWinPriorityVersion;
                 bool refresh = _refreshRequested;
                 _refreshRequested = false;
-                await SynchronizeAsync(session, directory, refresh);
+                await SynchronizeAsync(session, directory, refresh, priorityVersion);
                 // A win may have been queued while the previous snapshot was uploading.
-                if (version == _pendingVersion && !_refreshRequested) return;
+                if (version == _pendingVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
             }
         }
 
-        private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh)
+        private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh, long priorityVersion)
         {
             try
             {
                 var files = SessionPendingFiles(directory)
-                    .OrderBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ? 1 : 0)
+                    .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
+                    .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ? 1 : 0)
                     .ThenBy(file => file, StringComparer.Ordinal).ToArray();
                 if (!refresh && files.Length == 0) return;
                 string rejection = null;
@@ -634,20 +644,32 @@ namespace AlgoVenture.Infrastructure.Authentication
                 foreach (string file in files)
                 {
                     if (!ReferenceEquals(_session, session)) return;
+                    if (priorityVersion != _mapWinPriorityVersion)
+                    {
+                        _refreshRequested |= refresh;
+                        return;
+                    }
+                    var attemptId = PendingAttemptId(file);
                     if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     {
                         string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
-                        if (File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
-                            File.Exists(Path.Combine(directory, attempt + ".gameplay.pending.json")) ||
-                            Directory.GetFiles(directory, attempt + ".pending.json.*.rejected").Length != 0 ||
-                            Directory.GetFiles(directory, attempt + ".gameplay.pending.json.*.rejected").Length != 0)
+                        bool pendingLog = File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
+                            File.Exists(Path.Combine(directory, attempt + ".gameplay.pending.json"));
+                        bool rejectedLog = Directory.GetFiles(directory, attempt + ".pending.json.*.rejected").Length != 0 ||
+                            Directory.GetFiles(directory, attempt + ".gameplay.pending.json.*.rejected").Length != 0;
+                        if (pendingLog || rejectedLog)
                         {
                             rejection = "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
+                            if (!pendingLog && _prioritizedMapWins.ContainsKey(attemptId))
+                            {
+                                _prioritizedMapWins[attemptId] ??= rejection;
+                                Reject(file);
+                            }
                             continue;
                         }
                     }
                     string uploadedSnapshot = null;
-                    _uploadingAttempt = PendingAttemptId(file);
+                    _uploadingAttempt = attemptId;
                     SyncChanged?.Invoke();
                     try
                     {
@@ -660,13 +682,16 @@ namespace AlgoVenture.Infrastructure.Authentication
                     catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
                     {
                         if (!ReferenceEquals(_session, session)) return;
+                        if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = error.Message;
                         if (File.Exists(file) && File.ReadAllText(file) == uploadedSnapshot) Reject(file);
                         rejection = error.Message;
                     }
                     catch (JsonException)
                     {
+                        if (!ReferenceEquals(_session, session)) return;
                         Reject(file);
                         rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
+                        if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = rejection;
                     }
                     catch (Exception) when (ReferenceEquals(_session, session))
                     {
@@ -898,7 +923,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var completion = JsonConvert.DeserializeObject<LessonCompletion>(payload, Json);
                 if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
                     id == Guid.Empty || (completion.OwnerUserId != null && completion.OwnerUserId != session.UserId) ||
-                    string.IsNullOrWhiteSpace(completion.LessonId) || !ValidCompletionStage(completion.LessonId, completion.Stage))
+                    string.IsNullOrWhiteSpace(completion.LessonId) ||
+                    !ValidCompletionStage(completion.LessonId, completion.Stage, completion.AssignmentId, completion.MapCourse == true))
                     throw new JsonSerializationException("Missing completion data.");
                 var state = await UpdateStateAsync(session, "POST", "/me/completions", new
                 {
@@ -1001,6 +1027,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 construction ?? Array.Empty<int>(), traversal ?? Array.Empty<int>(), linkedSearch ?? Array.Empty<int>(),
                 linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>(),
                 state.BubbleDifficulties);
+            progress.ApplyServerMixedLevels(state.MixedDifficulties);
             if (state.BubbleDifficulties != null)
             {
                 progress.SetBubbleNextAction(state.BubbleNextAction);
@@ -1020,6 +1047,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var state = await SendAsync<GameState>(method, path, session, body, cancellation);
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 ApplyState(_progress, state);
+                _mapCourseStages = state.MapCourseStages;
                 if (state.LeaderboardEnabled.HasValue) SetLeaderboardEnabled(state.LeaderboardEnabled.Value);
                 var awards = state.Achievements == null ? null : AchievementCatalog.FromServer(state.Achievements);
                 bool awardsChanged = awards != null &&
@@ -1124,6 +1152,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             public bool? LeaderboardEnabled { get; set; }
             public Dictionary<string, bool> Completed { get; set; }
             public Dictionary<string, int[]> LinkedLevels { get; set; }
+            public Dictionary<string, string[]> MixedDifficulties { get; set; }
+            public Dictionary<string, int> MapCourseStages { get; set; }
             public string[] BubbleDifficulties { get; set; }
             public Guid? GuestBubbleTrialId { get; set; }
             public BubbleNextAction BubbleNextAction { get; set; }
@@ -1165,6 +1195,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
         private sealed class LessonCompletion
         {
+            public bool? MapCourse { get; set; }
             public string OwnerUserId { get; set; }
             public string ClientAttemptId { get; set; }
             public string LessonId { get; set; }

@@ -438,7 +438,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, note: "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false,
+                    note: "Đã hết thời gian làm bài. Bạn nhận 0 sao.", statistics: new[] { LessonResultView.MistakeStat(_mistakes) });
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);

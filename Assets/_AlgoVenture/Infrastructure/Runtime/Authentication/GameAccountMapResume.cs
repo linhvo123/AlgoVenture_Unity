@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using Newtonsoft.Json;
+
+namespace AlgoVenture.Infrastructure.Authentication
+{
+    public sealed partial class GameAccountService : IMapLessonResume, IMapCourseAccount
+    {
+        private readonly Dictionary<Guid, string> _prioritizedMapWins = new();
+        private long _mapWinPriorityVersion;
+        private Dictionary<string, int> _mapCourseStages;
+
+        public bool CanResumeMapCourse(string lessonId) =>
+            IsSignedIn && SupportsMapCourse(lessonId) && _mapCourseStages?.ContainsKey(lessonId) == true;
+
+        public int ClearedMapCourseStages(string lessonId) =>
+            _mapCourseStages != null && _mapCourseStages.TryGetValue(lessonId, out int stage) ? stage : 0;
+
+        public async Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation)
+        {
+            if (!SupportsMapCourse(lessonId)) throw new ArgumentException("Unsupported map course.", nameof(lessonId));
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
+            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            await ResolvePendingMapWinsAsync(lessonId, cancellation);
+            var challenge = await SendAsync<LessonChallenge>("POST",
+                "/me/map-course-challenges?lessonId=" + Uri.EscapeDataString(lessonId), session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (!ValidMapCourseChallenge(lessonId, challenge))
+                throw new GameServiceException("Đề chặng trả về không hợp lệ.");
+            return challenge;
+        }
+
+        public void QueueMapCourseWin(Guid attemptId, string lessonId, int stage) =>
+            QueueCompletionFile(attemptId, lessonId, null, stage, null, mapCourse: true);
+
+        private static bool SupportsMapCourse(string lessonId) =>
+            TreeLessonRound.TryGetLesson(lessonId, out _) || MatrixExercise.TryGetAlgorithm(lessonId, out _);
+
+        private static bool ValidMapCourseChallenge(string lessonId, LessonChallenge challenge)
+        {
+            if (challenge == null || challenge.MapStage is < 1 or > 3 || challenge.StageTimeLimits == null ||
+                !ValidStageTimeLimits(challenge.StageTimeLimits) ||
+                challenge.TimeLimitSeconds != challenge.TimeLimitForStage(challenge.MapStage - 1) ||
+                !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
+                challenge.PreviousValidMoves < 0 || challenge.PreviousErrors < 0) return false;
+            if (MatrixExercise.TryGetAlgorithm(lessonId, out _)) return challenge.Boards?.Length == 3;
+            if (challenge.Rounds?.Length != 3 || challenge.Rounds.Any(round => round?.Nodes == null)) return false;
+            return lessonId is "tree-dfs" or "tree-bfs"
+                ? challenge.TreeActionVersion == LessonChallenge.ManualTreeActionVersion &&
+                    TreeLessonRound.ValidTraversalChallenge(lessonId == "tree-bfs", challenge.Rounds)
+                : challenge.Rounds.All(round => round.Tasks != null && round.LayoutSlots != null);
+        }
+
+        public bool HasPendingMapWin(string lessonId) => PendingMapWins(lessonId).Any();
+
+        public async Task ResolvePendingMapWinsAsync(string lessonId, CancellationToken cancellation)
+        {
+            var session = _session;
+            var wins = PendingMapWins(lessonId).ToArray();
+            if (wins.Length == 0) return;
+            cancellation.ThrowIfCancellationRequested();
+
+            var attempts = wins.Select(PendingAttemptId).Distinct().ToArray();
+            foreach (Guid attempt in attempts) _prioritizedMapWins[attempt] = null;
+            _mapWinPriorityVersion++;
+            try
+            {
+                var sync = SyncAsync();
+                // Stop waiting as soon as this lesson's writes are resolved. Other uploads can continue.
+                while (ReferenceEquals(_session, session) && wins.Any(StillPending) && !sync.IsCompleted)
+                    await Task.WhenAny(sync, Task.Delay(50, cancellation));
+
+                cancellation.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+                if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+                foreach (Guid attempt in attempts)
+                    if (!_attemptResults.ContainsKey(attempt) && _prioritizedMapWins.TryGetValue(attempt, out string error) && error != null)
+                        throw new GameServiceException(error);
+                if (wins.Any(StillPending))
+                    throw new GameServiceException("Chưa xác nhận được nấc đã vượt. Kiểm tra kết nối rồi mở lại bài.");
+            }
+            finally
+            {
+                if (ReferenceEquals(_session, session))
+                    foreach (Guid attempt in attempts) _prioritizedMapWins.Remove(attempt);
+            }
+        }
+
+        private bool StillPending(string file) => File.Exists(file) && !_attemptResults.ContainsKey(PendingAttemptId(file));
+
+        private IEnumerable<string> PendingMapWins(string lessonId)
+        {
+            if (_session == null || _directory == null || !SupportsPendingMapWin(lessonId)) yield break;
+            foreach (string file in PendingFiles(_directory))
+            {
+                Guid attemptId = PendingAttemptId(file);
+                if (attemptId == Guid.Empty) continue;
+                if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
+                {
+                    var completion = ReadPendingMapWin<LessonCompletion>(file);
+                    if (completion?.LessonId == lessonId && completion.AssignmentId == null &&
+                        (completion.OwnerUserId == null || completion.OwnerUserId == AccountId) &&
+                        (!IsLinkedMapLesson(lessonId) || completion.Stage is >= 1 and <= 3 &&
+                            !_progress.IsLinkedStageCompleted(lessonId, completion.Stage)))
+                        yield return file;
+                }
+                else if (lessonId == "bubble" && Path.GetFileName(file) == attemptId.ToString("D") + ".pending.json")
+                {
+                    var attempt = ReadPendingMapWin<BubbleAttempt>(file);
+                    var log = attempt?.Log;
+                    if ((attempt?.OwnerUserId == null || attempt.OwnerUserId == AccountId) &&
+                        log?.LessonId == "bubble" && log.Source == "map" && log.Mode == "play" &&
+                        log.AssignmentId == null && log.Activity == null && log.ExerciseId == null && log.GuestTrialId == null &&
+                        log.Difficulty is "easy" or "medium" or "hard" &&
+                        !_progress.IsBubbleLevelCompleted(log.Difficulty == "hard" ? 2 : log.Difficulty == "medium" ? 1 : 0) &&
+                        log.Events?.LastOrDefault()?.Kind == "completed")
+                        yield return file;
+                }
+            }
+        }
+
+        private static bool SupportsPendingMapWin(string lessonId) =>
+            lessonId == "bubble" || IsLinkedMapLesson(lessonId) || CollectionMixedExercise.Supports(lessonId) ||
+            SupportsMapCourse(lessonId);
+
+        private static bool IsLinkedMapLesson(string lessonId) => lessonId is "linked-list" or LinkedTraversal.LessonId or
+            LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId;
+
+        private static T ReadPendingMapWin<T>(string path) where T : class
+        {
+            try { return JsonConvert.DeserializeObject<T>(File.ReadAllText(path), Json); }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (JsonException) { return null; }
+        }
+    }
+}

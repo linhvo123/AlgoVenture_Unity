@@ -172,7 +172,8 @@ namespace AlgoVenture.Features.Learning
                     _reversalRejected = null;
                     ClearInput();
                     Sound(_wrongSound);
-                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false,
+                        note: "Thử lại để hoàn thành trong thời gian quy định.", statistics: new[] { LessonResultView.MistakeStat(_mistakes) });
                     Render();
                     return;
                 }

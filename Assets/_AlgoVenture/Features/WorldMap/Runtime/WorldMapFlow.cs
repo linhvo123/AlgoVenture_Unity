@@ -743,6 +743,14 @@ namespace AlgoVenture.Features.WorldMap
                     else ShowLesson(lesson.id);
                     return;
                 }
+                if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null &&
+                    account is IMapLessonResume resume && resume.HasPendingMapWin(lesson.id))
+                {
+                    _lessonLoading.Show("Đang xác nhận nấc đã vượt…");
+                    await resume.ResolvePendingMapWinsAsync(lesson.id, destroyCancellationToken);
+                    if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
+                        _services.Navigation.IsLoading) return;
+                }
                 _services.Audio.PlayTap();
                 if (exercise != null)
                 {

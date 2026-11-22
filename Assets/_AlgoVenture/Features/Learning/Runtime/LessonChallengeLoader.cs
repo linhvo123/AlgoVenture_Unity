@@ -27,7 +27,8 @@ namespace AlgoVenture.Features.Learning
         }
 
         public static void Run(MonoBehaviour owner, IAccountGame account, string lesson, int level,
-            string assignment, bool required, Action<LessonChallenge> ready)
+            string assignment, bool required, Action<LessonChallenge> ready,
+            Func<CancellationToken, Task<LessonChallenge>> request = null)
         {
             var loader = owner.GetComponent<LessonChallengeLoader>();
             loader.Cancel();
@@ -36,16 +37,16 @@ namespace AlgoVenture.Features.Learning
             loader.Loading = true;
             owner.enabled = false;
             loader.ShowOverlay();
-            _ = loader.LoadAsync(account, lesson, level, assignment, ready,
-                () => Run(owner, account, lesson, level, assignment, required, ready), loader._request.Token);
+            _ = loader.LoadAsync(request ?? (cancellation => account.IssueLessonChallengeAsync(lesson, level, assignment, cancellation)),
+                ready, () => Run(owner, account, lesson, level, assignment, required, ready, request), loader._request.Token);
         }
 
-        private async Task LoadAsync(IAccountGame account, string lesson, int level, string assignment,
-            Action<LessonChallenge> ready, Action retry, CancellationToken cancellation)
+        private async Task LoadAsync(Func<CancellationToken, Task<LessonChallenge>> request, Action<LessonChallenge> ready,
+            Action retry, CancellationToken cancellation)
         {
             try
             {
-                var challenge = await account.IssueLessonChallengeAsync(lesson, level, assignment, cancellation);
+                var challenge = await request(cancellation);
                 if (cancellation.IsCancellationRequested || !this || !_owner) return;
                 ready(challenge);
                 Loading = false;

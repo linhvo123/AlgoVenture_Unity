@@ -19,7 +19,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Tests
 {
-    public sealed class AllLessonsServerTests : IPrebuildSetup, IPostBuildCleanup
+    public sealed partial class AllLessonsServerTests : IPrebuildSetup, IPostBuildCleanup
     {
         public void Setup() => new LinkedConstructionServerTests().Setup();
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
@@ -32,7 +32,7 @@ namespace AlgoVenture.Tests
             "graph-basics", "bfs", "dfs", "dijkstra", "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs"
         };
 
-        [UnityTest, Explicit("Requires the disposable test backend at 127.0.0.1:18081.")]
+        [UnityTest, Timeout(600_000), Explicit("Requires an isolated test backend.")]
         public IEnumerator EveryLessonSavesAndUnlocksItsSuccessor()
         {
             string directory = Path.Combine(Path.GetTempPath(), "av-all-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -99,7 +99,9 @@ namespace AlgoVenture.Tests
                     {
                         for (int round = 0; round < 3; round++)
                         {
+                            yield return Ready(lesson, id);
                             lesson.enabled = false;
+                            Assert.That(Get<int>(lesson, "_round"), Is.EqualTo(round), id);
                             var state = Get<TreeLessonRound>(lesson, "_state");
                             bool bst = id.StartsWith("bst-");
                             var view = Get<object>(lesson, "_view");
@@ -134,13 +136,22 @@ namespace AlgoVenture.Tests
                                     }
                                 }
                             }
-                            if (round < 2) Invoke(lesson, "Advance");
+                            if (round < 2)
+                            {
+                                if (account.CanResumeMapCourse(id))
+                                {
+                                    Guid won = Get<Guid>(lesson, "_attempt");
+                                    yield return Wait(() => account.SyncStateFor(won) == AttemptSyncState.Confirmed,
+                                        id + " stage receipt", account);
+                                }
+                                Invoke(lesson, "Advance");
+                            }
                         }
                     }
                     else
                     {
                         lesson.enabled = false;
-                        if (matrix) SolveMatrix(lesson);
+                        if (matrix) yield return SolveMatrix(lesson, id, account);
                         else if (mixed)
                         {
                             Set(lesson, "_focused", true);
@@ -151,8 +162,8 @@ namespace AlgoVenture.Tests
                                 Assert.That(Get<CollectionMixedExercise>(lesson, "_board").Level, Is.EqualTo(level));
                                 Guid roundId = Get<Guid>(lesson, "_attempt");
                                 SolveMixed(lesson);
-                                Set(lesson, "_calloutElapsed", .72f);
-                                Invoke(lesson, "Update");
+                                Invoke(lesson, "AnimateChallengeFeedback", 4f);
+                                Invoke(lesson, "AnimateChallengeFeedback", 4f);
                                 yield return Wait(() => account.SyncStateFor(roundId) == AttemptSyncState.Confirmed,
                                     id + " " + level + " completion", account);
                                 if (level < 2)
@@ -457,7 +468,7 @@ namespace AlgoVenture.Tests
             (id != "linked-list" || !Get<bool>(lesson, "_loadingChallenge")) &&
             (id != "bubble" || !Get<bool>(lesson, "_waitingForChallenge")), id + " challenge");
 
-        internal static void Solve(MonoBehaviour lesson, string id)
+        internal static void Solve(MonoBehaviour lesson, string id, bool testInsertionRecovery = true)
         {
             if (id == "bubble")
             {
@@ -483,7 +494,7 @@ namespace AlgoVenture.Tests
             else if (id == "insertion")
             {
                 var model = Get<InsertionSort>(lesson, "_state");
-                if (!model.Finished)
+                if (testInsertionRecovery && !model.Finished)
                 {
                     int key = model.NextItem.Id, origin = model.Cursor;
                     Invoke(lesson, "Act", (key + 1) % model.Items.Count, null);
@@ -703,36 +714,47 @@ namespace AlgoVenture.Tests
             Assert.That(board.Finished, Is.True);
         }
 
-        private static void SolveMatrix(MonoBehaviour lesson)
+        private static IEnumerator SolveMatrix(MonoBehaviour lesson, string id, GameAccountService account)
         {
-            var model = Get<MatrixExercise>(lesson, "_round");
-            Assert.That(Get<Guid>(lesson, "_attempt"), Is.Not.EqualTo(Guid.Empty), model.Id);
-            Invoke(lesson, "OnApplicationFocus", true);
+            bool course = account.CanResumeMapCourse(id);
             for (int stage = 0; stage < 3; stage++)
             {
+                yield return Ready(lesson, id);
+                lesson.enabled = false;
+                Invoke(lesson, "OnApplicationFocus", true);
+                var model = Get<MatrixExercise>(lesson, "_round");
+                var attempt = Get<Guid>(lesson, "_attempt");
+                Assert.That(attempt, Is.Not.EqualTo(Guid.Empty), model.Id);
                 Assert.That(model.Stage, Is.EqualTo(stage), model.Id);
-                while (!model.PhaseComplete)
+                while (!model.PhaseComplete) PlayMatrixMove(lesson, model);
+                if (stage < 2)
                 {
-                    int before = model.CompletedActions;
-                    if (model.RequiresBacktrack) Invoke(lesson, "Backtrack");
-                    else
-                    {
-                        if (model.Phase == MatrixPhase.Place)
-                            Invoke(lesson, "SelectCard", model.ExpectedCard);
-                        Invoke(lesson, "SelectCell", model.ExpectedCell);
-                    }
-                    Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
-                    // Advance the presentation without adding simulated time to the live backend clock.
-                    float elapsed = Get<float>(lesson, "_elapsed");
-                    Invoke(lesson, "Tick", 4f);
-                    Set(lesson, "_elapsed", elapsed);
+                    if (course) yield return Wait(() => account.SyncStateFor(attempt) == AttemptSyncState.Confirmed,
+                        id + " stage receipt", account);
+                    Invoke(lesson, "Continue");
                 }
-                if (stage < 2) Invoke(lesson, "Continue");
             }
-            Assert.That(model.Finished, Is.True, model.Id);
-            Assert.That(model.CopyActions().Where(action => action.Action == "round").Select(action => action.Index),
-                Is.EqualTo(new[] { 0, 1, 2 }), model.Id);
-            Assert.That(Get<bool>(lesson, "_queued"), Is.True, model.Id);
+            var final = Get<MatrixExercise>(lesson, "_round");
+            Assert.That(final.Finished, Is.True, id);
+            Assert.That(final.CopyActions().Where(action => action.Action == "round").Select(action => action.Index),
+                Is.EqualTo(course ? new[] { 2 } : new[] { 0, 1, 2 }), id);
+            Assert.That(Get<bool>(lesson, "_queued"), Is.True, id);
+        }
+
+        internal static void PlayMatrixMove(MonoBehaviour lesson, MatrixExercise model)
+        {
+            int before = model.CompletedActions;
+            if (model.RequiresBacktrack) Invoke(lesson, "Backtrack");
+            else
+            {
+                if (model.Phase == MatrixPhase.Place) Invoke(lesson, "SelectCard", model.ExpectedCard);
+                Invoke(lesson, "SelectCell", model.ExpectedCell);
+            }
+            Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
+            // Advance the presentation without adding simulated time to the live backend clock.
+            float elapsed = Get<float>(lesson, "_elapsed");
+            Invoke(lesson, "Tick", 4f);
+            Set(lesson, "_elapsed", elapsed);
         }
 
         private static void SolveLinked(MonoBehaviour lesson, string id)

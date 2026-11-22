@@ -31,6 +31,8 @@ namespace AlgoVenture.Core
         // Two local difficulty bits per operation. Hard is stored as a lesson completion.
         public int stackLevels;
         public int queueLevels;
+        public int mixedStackLevels;
+        public int mixedQueueLevels;
         public int graphLevels;
         public List<string> completedLessonIds = new List<string>();
 
@@ -59,6 +61,8 @@ namespace AlgoVenture.Core
             linkedReversalStages = linkedReversalStages,
             stackLevels = stackLevels,
             queueLevels = queueLevels,
+            mixedStackLevels = mixedStackLevels,
+            mixedQueueLevels = mixedQueueLevels,
             graphLevels = graphLevels,
             completedLessonIds = new List<string>(completedLessonIds ?? new List<string>())
         };
@@ -74,7 +78,8 @@ namespace AlgoVenture.Core
                 linkedConstructionStages is < 0 or > 7 || linkedTraversalStages is < 0 or > 7 ||
                 linkedSearchStages is < 0 or > 7 || linkedInsertionStages is < 0 or > 7 ||
                 linkedDeletionStages is < 0 or > 7 || linkedReversalStages is < 0 or > 7 || stackLevels < 0 || stackLevels > 63 ||
-                queueLevels < 0 || queueLevels > 63 || graphLevels < 0 || graphLevels > 511)
+                queueLevels < 0 || queueLevels > 63 || mixedStackLevels is < 0 or > 7 ||
+                mixedQueueLevels is < 0 or > 7 || graphLevels < 0 || graphLevels > 511)
                 throw new FormatException("Invalid progress data.");
             if ((guestAchievementFlags & ~AchievementCatalog.AllFlags) != 0 ||
                 !PlayerProfile.IsValidAvatar(guestAvatarImage) ||
@@ -370,6 +375,48 @@ namespace AlgoVenture.Core
                     next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
             }
             Commit(next);
+        }
+
+        public bool IsMixedCollectionLevelCompleted(string lessonId, int level)
+        {
+            if (level is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            int completed = lessonId switch
+            {
+                "stack-mixed" => _snapshot.mixedStackLevels,
+                "queue-mixed" => _snapshot.mixedQueueLevels,
+                _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
+            };
+            return IsCompleted(lessonId) || (completed & (1 << level)) != 0;
+        }
+
+        public int NextMixedCollectionLevel(string lessonId, int minimum)
+        {
+            if (minimum is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(minimum));
+            if (IsCompleted(lessonId)) return minimum;
+            for (int level = minimum; level <= 2; level++)
+                if (!IsMixedCollectionLevelCompleted(lessonId, level)) return level;
+            return minimum;
+        }
+
+        public void ApplyServerMixedLevels(IReadOnlyDictionary<string, string[]> difficulties)
+        {
+            // Older backends omit this read model. Keep the last verified local state in that case.
+            if (difficulties == null) return;
+            var stack = MixedLevelMask(difficulties, "stack-mixed");
+            var queue = MixedLevelMask(difficulties, "queue-mixed");
+            if (_snapshot.mixedStackLevels == stack && _snapshot.mixedQueueLevels == queue) return;
+            var next = _snapshot.Copy();
+            next.mixedStackLevels = stack;
+            next.mixedQueueLevels = queue;
+            Commit(next);
+        }
+
+        private static int MixedLevelMask(IReadOnlyDictionary<string, string[]> difficulties, string lessonId)
+        {
+            int mask = 0;
+            if (!difficulties.TryGetValue(lessonId, out var levels) || levels == null) return mask;
+            foreach (string level in levels) mask |= level switch { "easy" => 1, "medium" => 2, "hard" => 4, _ => 0 };
+            return mask;
         }
 
         private int CollectionLevels(CollectionOperation lesson) =>

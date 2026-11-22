@@ -146,7 +146,8 @@ namespace AlgoVenture.Features.Learning
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _turning = _wrong = -1;
                     Sound(_retry);
-                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.");
+                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false,
+                        note: "Thử lại để hoàn thành trong thời gian quy định.", statistics: new[] { LessonResultView.MistakeStat(_round.Mistakes) });
                     Render();
                     return;
                 }

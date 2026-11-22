@@ -424,7 +424,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false, "Đã hết thời gian làm bài. Bạn nhận 0 sao.");
+                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false,
+                    "Đã hết thời gian làm bài. Bạn nhận 0 sao.", LessonResultView.MistakeStat(_mistakes));
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
@@ -432,7 +433,8 @@ namespace AlgoVenture.Features.Learning
             if (IsBasics)
                 _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next,
                     "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
-                    ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"));
+                    ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"),
+                    LessonResultView.MistakeStat(_mistakes));
             else if (IsDijkstra)
             {
                 _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next,

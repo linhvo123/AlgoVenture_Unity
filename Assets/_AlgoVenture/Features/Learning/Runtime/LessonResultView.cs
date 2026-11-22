@@ -104,16 +104,15 @@ namespace AlgoVenture.Features.Learning
             WatchTelemetryResult();
         }
 
-        internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, bool completed, string note)
+        internal static (string Label, string Value) MistakeStat(int mistakes) => ("Số lỗi", mistakes.ToString());
+
+        internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, bool completed, string note, int mistakes)
         {
             _note.richText = false;
             int? points = score?.TimeScore ?? _ui.VisibleTimeScore;
             Render(title, elapsed, points is int value ? LessonTiming.StarsForScore(value) : 0,
-                false, completed, null, note, score == null ? Array.Empty<(string, string)>() : new[]
-                {
-                    (Label: "Bước hợp lệ", Value: score.ValidMoves.ToString()),
-                    (Label: "Lỗi đã xác minh", Value: score.VerifiedErrors.ToString())
-                }, points);
+                false, completed, null, note, score == null ? new[] { MistakeStat(mistakes) } :
+                    new[] { ("Bước hợp lệ", score.ValidMoves.ToString()), MistakeStat(mistakes) }, points);
         }
 
         private void Render(string title, float elapsed, int stars, bool next, bool completed, string metric,

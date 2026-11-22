@@ -43,6 +43,9 @@ namespace AlgoVenture.Features.Learning
         private bool _queue, _demo, _ended, _won, _focused = true, _background;
         private bool IsMapChallenge => !_demo && _assignment == null && _preview == null;
         private bool CanAdvance => IsMapChallenge && _level < _levels.Length - 1;
+        private int LaunchLevel => IsMapChallenge ? _services.Progress.NextMixedCollectionLevel(_lesson, _minimum) : _minimum;
+        private bool ReadyForNextLevel => _services.Account is not IAttemptResults results ||
+            results.SyncStateFor(_attempt) == AttemptSyncState.Confirmed;
 
         private bool Paused => _telemetry.LimitReached || _settings.gameObject.activeSelf || !_focused || _background
             || GetComponent<LessonChallengeLoader>().Loading;
@@ -113,7 +116,8 @@ namespace AlgoVenture.Features.Learning
             _settings = _ui.CreateSettings(services, () => ShowSettings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => StartRound(_level), Next, back,
                 _demo ? "Tự mình thử" : "Tăng độ khó", fitContent: true);
-            StartRound(_preview?.Level ?? _minimum);
+            if (services.Account != null) services.Account.SyncChanged += RefreshNextLevel;
+            StartRound(_preview?.Level ?? LaunchLevel);
         }
 
         private void Next()
@@ -123,9 +127,14 @@ namespace AlgoVenture.Features.Learning
             {
                 _demo = false;
                 _result.SetNextLabel("Tăng độ khó");
-                StartRound(_minimum);
+                StartRound(LaunchLevel);
             }
-            else if (CanAdvance) StartRound(_level + 1);
+            else if (CanAdvance && ReadyForNextLevel) StartRound(_level + 1);
+        }
+
+        private void RefreshNextLevel()
+        {
+            if (_result.IsOpen && _won && CanAdvance) _result.SetNextInteractable(ReadyForNextLevel);
         }
 
         private static string Name(CollectionOperation operation) => CollectionExercise.ActionName(operation).ToUpperInvariant();
@@ -300,6 +309,7 @@ namespace AlgoVenture.Features.Learning
                 _won && (_demo || CanAdvance), _won && !_demo ? $"{_board.Score} điểm" : null,
                 note: _won && _demo ? DemoComplexity.Text(_lesson) : null,
                 statistics: new[] { ("Bước hợp lệ", _board.Steps.ToString()), ("Lần thử sai", _board.Mistakes.ToString()) });
+            RefreshNextLevel();
             UpdateControls();
         }
 
@@ -527,5 +537,10 @@ namespace AlgoVenture.Features.Learning
 
         private void OnApplicationFocus(bool focused) => _focused = focused;
         private void OnApplicationPause(bool background) => _background = background;
+
+        private void OnDestroy()
+        {
+            if (_services?.Account != null) _services.Account.SyncChanged -= RefreshNextLevel;
+        }
     }
 }

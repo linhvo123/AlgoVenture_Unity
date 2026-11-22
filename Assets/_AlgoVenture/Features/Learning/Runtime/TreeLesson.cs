@@ -23,6 +23,7 @@ namespace AlgoVenture.Features.Learning
         private string _id;
         private string _assignmentId;
         private LessonChallenge _challenge;
+        private IMapCourseAccount _courseAccount;
         private readonly GameplayAction[][] _roundProof = new GameplayAction[3][];
         private AudioSource _audio;
         private AudioClip _stepSound, _retrySound, _winSound;
@@ -47,6 +48,8 @@ namespace AlgoVenture.Features.Learning
         internal bool Traversal => _lesson is TreeLessonKind.Dfs or TreeLessonKind.Bfs;
         internal bool GuideChildren => _round == 1;
         private bool FinalRound => _round + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
+        private bool IsMapCourse => _challenge?.MapStage > 0;
+        private bool CourseStageAccepted => _courseAccount?.SyncStateFor(_attempt) == AttemptSyncState.Confirmed;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool CanInteract => !_demo && !_ended && !_move.HasValue;
         private bool CanAct => CanInteract && !Paused && !_services.Navigation.IsLoading;
@@ -61,6 +64,8 @@ namespace AlgoVenture.Features.Learning
             _lesson = lesson;
             _id = request.LessonId;
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
+            if (request.AssignmentId == null && request.Preview == null && request.PracticeExercise == null)
+                _courseAccount = services.Account as IMapCourseAccount;
             _demo = request.Mode == LearningMode.Demo;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -87,7 +92,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginTelemetry()
         {
-            _telemetry.Begin(_id, 2, 1, _assignmentId, _attempt, TelemetrySnapshot(), _demo, serverIssued: _challenge != null);
+            _telemetry.Begin(_id, 2, IsMapCourse ? _round + 1 : 1, _assignmentId, _attempt,
+                TelemetrySnapshot(), _demo, serverIssued: _challenge != null);
             if (!Traversal) _telemetry.Action("round", _round, null, true);
         }
 
@@ -101,8 +107,8 @@ namespace AlgoVenture.Features.Learning
                         ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_id, 300);
                     _attempt = challenge?.AttemptId ?? Guid.NewGuid();
                     Array.Clear(_roundProof, 0, _roundProof.Length);
-                    BeginRound(round, resetClock);
-                });
+                    BeginRound(IsMapCourse ? challenge.MapStage - 1 : round, resetClock);
+                }, _courseAccount?.CanResumeMapCourse(_id) == true ? token => _courseAccount.IssueMapCourseChallengeAsync(_id, token) : null);
             else BeginRound(round, resetClock);
         }
 
@@ -359,7 +365,7 @@ namespace AlgoVenture.Features.Learning
                 _roundProof[_round] = _state.CopyActions(_round);
                 _ended = true;
                 _wave = 0;
-                if (FinalRound) SaveWin();
+                if (FinalRound || IsMapCourse) SaveWin();
                 else
                 {
                     Clock();
@@ -379,8 +385,9 @@ namespace AlgoVenture.Features.Learning
                 var account = _services.Account;
                 if (account?.IsSignedIn == true)
                 {
-                    account.QueueCompletion(_attempt, _id, _assignmentId,
-                        actions: _roundProof.SelectMany(actions => actions ?? Array.Empty<GameplayAction>()).ToArray());
+                    if (IsMapCourse) _courseAccount.QueueMapCourseWin(_attempt, _id, _round + 1);
+                    else account.QueueCompletion(_attempt, _id, _assignmentId,
+                            actions: _roundProof.SelectMany(actions => actions ?? Array.Empty<GameplayAction>()).ToArray());
                     _syncQueued = true;
                     RenderSync();
                     _ = account.SyncAsync();
@@ -396,6 +403,11 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderSync()
         {
+            if (IsMapCourse)
+            {
+                _view.SetNextInteractable(CourseStageAccepted);
+                return;
+            }
             if (!_syncQueued) return;
             _view.Sync(_services.Account.SyncStatus ??
                 ((_assignmentId != null
@@ -413,6 +425,7 @@ namespace AlgoVenture.Features.Learning
                 IsBasics ? "Bạn đã hoàn thành màn này!" : "Bạn đã hoàn thành thao tác BST!";
             _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _mistakes), _mistakes,
                 stars, !_timeout && !FinalRound, _round + 1, _state.Output.Count, note);
+            if (IsMapCourse) RenderSync();
         }
 
         internal void Restart()
@@ -423,7 +436,9 @@ namespace AlgoVenture.Features.Learning
 
         internal void Advance()
         {
-            if (!_demo && _state.Finished && !FinalRound) StartRound(_round + 1, resetClock: false);
+            if (_demo || !_state.Finished || FinalRound) return;
+            if (!IsMapCourse) StartRound(_round + 1, resetClock: false);
+            else if (CourseStageAccepted) StartRound(0, resetClock: true);
         }
 
         internal void Play()

@@ -150,6 +150,20 @@ namespace AlgoVenture.Core
         Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
     }
 
+    public interface IMapLessonResume
+    {
+        bool HasPendingMapWin(string lessonId);
+        Task ResolvePendingMapWinsAsync(string lessonId, CancellationToken cancellation);
+    }
+
+    public interface IMapCourseAccount : IAttemptResults
+    {
+        bool CanResumeMapCourse(string lessonId);
+        int ClearedMapCourseStages(string lessonId);
+        Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation);
+        void QueueMapCourseWin(Guid attemptId, string lessonId, int stage);
+    }
+
     public sealed class GameSettings
     {
         public string PlatformName { get; set; } = "AlgoVenture";
@@ -237,6 +251,9 @@ namespace AlgoVenture.Core
         public int[] StageTimeLimits { get; set; }
         public TreeChallengeRound[] Rounds { get; set; }
         public MatrixChallengeBoard[] Boards { get; set; }
+        public int MapStage { get; set; }
+        public int PreviousValidMoves { get; set; }
+        public int PreviousErrors { get; set; }
         public Guid AttemptId => Guid.Parse(ClientAttemptId);
 
         public int TimeLimitForStage(int stage) => StageTimeLimits == null ? TimeLimitSeconds : StageTimeLimits[stage];

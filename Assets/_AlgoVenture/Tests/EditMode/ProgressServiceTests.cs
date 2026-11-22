@@ -245,6 +245,27 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void MixedProofsResumeFromConfiguredMinimumAndPreserveCompletedReplay()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.ApplyServerMixedLevels(new Dictionary<string, string[]>
+            {
+                ["stack-mixed"] = new[] { "medium" },
+                ["queue-mixed"] = new[] { "easy", "medium" },
+            });
+            progress = new ProgressService(store);
+            progress.ApplyServerMixedLevels(null);
+            Assert.That(progress.NextMixedCollectionLevel("stack-mixed", 0), Is.Zero);
+            Assert.That(progress.NextMixedCollectionLevel("stack-mixed", 1), Is.EqualTo(2));
+            Assert.That(progress.NextMixedCollectionLevel("queue-mixed", 0), Is.EqualTo(2));
+            Assert.That(progress.IsCompleted("queue-mixed"), Is.False);
+            Assert.That(progress.NextCollectionLevel(CollectionOperation.Enqueue), Is.Zero);
+            progress.ApplyServerCompletions(new[] { "queue-mixed" });
+            Assert.That(progress.NextMixedCollectionLevel("queue-mixed", 1), Is.EqualTo(1));
+        }
+
+        [Test]
         public void StackDifficultiesPersistIndependentlyAndOnlyHardCompletesALesson()
         {
             var store = new Store();

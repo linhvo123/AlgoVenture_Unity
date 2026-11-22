@@ -16,6 +16,8 @@ namespace AlgoVenture.Features.Learning
         private MatrixLessonView _view;
         private MatrixExercise _round;
         private int[] _stageTimeLimits;
+        private IMapCourseAccount _courseAccount;
+        private int _mapStage;
         private MatrixAlgorithm _algorithm;
         private MatrixDemoFrame[] _demoFrames = Array.Empty<MatrixDemoFrame>();
         private AudioSource _audio;
@@ -48,8 +50,10 @@ namespace AlgoVenture.Features.Learning
         private float _walkTime = -1, _demoTapTime = -1, _completionTime = -1;
         private int[] _waveCells = Array.Empty<int>();
         private int _lastWaveSound = -1;
-        private int _previousSteps, _previousMistakes;
+        private int _previousMistakes;
         private int StageMistakes => _round.Mistakes - _previousMistakes;
+        private bool IsMapCourse => _mapStage > 0;
+        private bool CourseStageAccepted => _courseAccount?.SyncStateFor(_attempt) == AttemptSyncState.Confirmed;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
         private bool CanAct => _round != null && !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
@@ -71,6 +75,8 @@ namespace AlgoVenture.Features.Learning
             _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
             _assignment = services.Account?.IsSignedIn == true ? launch.AssignmentId : null;
+            if (launch.AssignmentId == null && launch.Preview == null && launch.PracticeExercise == null)
+                _courseAccount = services.Account as IMapCourseAccount;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _correct = Resources.Load<AudioClip>("Bubble/sfx-correct");
@@ -87,13 +93,15 @@ namespace AlgoVenture.Features.Learning
         {
             _telemetry.End("abandoned", "restart");
             LessonChallengeLoader.Run(this, _services.Account, _lessonId, 0, _assignment, !demo,
-                challenge => LoadRound(demo, challenge));
+                challenge => LoadRound(demo, challenge),
+                _courseAccount?.CanResumeMapCourse(_lessonId) == true
+                    ? token => _courseAccount.IssueMapCourseChallengeAsync(_lessonId, token) : null);
         }
 
         private void LoadRound(bool demo, LessonChallenge challenge)
         {
             var round = challenge != null
-                ? new MatrixExercise(_algorithm, challenge.Boards)
+                ? new MatrixExercise(_algorithm, challenge.Boards, Math.Max(0, challenge.MapStage - 1))
                 : demo ? MatrixDemo.NewRound(_algorithm) :
                     new MatrixExercise(UnityEngine.Random.Range(1, int.MaxValue), _algorithm);
             CancelDrag();
@@ -104,15 +112,16 @@ namespace AlgoVenture.Features.Learning
             _demo = demo;
             _playing = _demoPaused = _demoSequence = _saved = _queued = false;
             _elapsed = _previousElapsed = _demoDelay = _feedbackTime = _teachingTime = 0;
-            _previousSteps = _previousMistakes = 0;
+            _mapStage = challenge?.MapStage ?? 0;
+            _previousMistakes = 0;
             _stageTimeLimits = challenge?.StageTimeLimits;
-            int issuedLimit = challenge?.TimeLimitForStage(0) ?? 0;
+            int issuedLimit = challenge?.TimeLimitForStage(round.Stage) ?? 0;
             _timeLimit = issuedLimit > 0 ? issuedLimit : _services.Progress.LessonTimeLimit(_lessonId, 300);
             _view.SetRemainingTime(_timeLimit, _timeLimit);
             _demoCursor = 0;
             _speed = 0;
             _round = round;
-            _attempt = _telemetry.Begin(_round.Id, 0, 1, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
+            _attempt = _telemetry.Begin(_round.Id, 0, IsMapCourse ? _mapStage : 1, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
                 _round.InputSnapshot(), demo, serverIssued: challenge != null);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm, round.Graph) : Array.Empty<MatrixDemoFrame>();
             if (demo) _demoDelay = ReadingTime;
@@ -128,12 +137,12 @@ namespace AlgoVenture.Features.Learning
         internal void Continue()
         {
             if (_demo || !_view.ResultOpen || !_round.PhaseComplete || _round.Finished) return;
-            AdvanceStage();
+            if (!IsMapCourse) AdvanceStage();
+            else if (CourseStageAccepted) ResetLesson(false);
         }
 
         private void AdvanceStage()
         {
-            int completed = _round.CompletedActions;
             if (!_round.Advance()) return;
             _previousElapsed += _elapsed;
             _elapsed = 0;
@@ -141,7 +150,6 @@ namespace AlgoVenture.Features.Learning
             if (_stageTimeLimits != null) _timeLimit = _stageTimeLimits[_round.Stage];
             _view.SetRemainingTime(_timeLimit, _timeLimit);
             _telemetry.Stage(_round.InputSnapshot(), _previousElapsed);
-            _previousSteps += completed;
             ResetWave();
             _view.HideResult();
             _feedbackTime = 0;
@@ -409,7 +417,8 @@ namespace AlgoVenture.Features.Learning
             _selected = _wrong = _recent = -1;
             _feedbackTime = 0;
             Render();
-            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, StageMistakes), 0, _previousSteps + _round.CompletedActions, _round.Mistakes,
+            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, StageMistakes), 0, _round.CompletedActions,
+                StageMistakes,
                 "Thử lại để hoàn thành trong thời gian quy định.");
         }
 
@@ -589,21 +598,20 @@ namespace AlgoVenture.Features.Learning
         private void ShowCompletionResult()
         {
             bool final = _round.Finished;
-            int correct = _round.CompletedActions + (final ? _previousSteps : 0);
-            int mistakes = _round.Mistakes;
             float elapsed = LessonTiming.Charged(_elapsed, _timeLimit, StageMistakes);
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, StageMistakes);
             string title = final ? $"Hoàn thành bài {_round.Title}!" : $"Hoàn thành chặng {_round.Stage + 1}!";
             string note = final ? "Bạn đã hoàn thành cả ba chặng. Về bản đồ để chọn bài tiếp theo."
                 : "Bấm Tăng độ khó để sang chặng tiếp theo.";
-            _view.ShowResult(title, elapsed, stars, correct, mistakes, note, !final);
+            _view.ShowResult(title, elapsed, stars, _round.CompletedActions, StageMistakes, note, !final);
+            if (IsMapCourse) RenderSync();
         }
 
         private void SaveCompletion()
         {
             if (_demo || !_round.PhaseComplete || _saved) return;
             _view.SetRemainingTime(LessonTiming.Remaining(_elapsed, _timeLimit, StageMistakes), _timeLimit);
-            if (!_round.Finished)
+            if (!_round.Finished && !IsMapCourse)
             {
                 _telemetry.CompleteStage(_previousElapsed + _elapsed, _view.VisibleTimeScore);
                 return;
@@ -614,7 +622,8 @@ namespace AlgoVenture.Features.Learning
             {
                 if (_services.Account?.IsSignedIn == true)
                 {
-                    _services.Account.QueueCompletion(_attempt, _round.Id, _assignment, actions: _round.CopyActions());
+                    if (IsMapCourse) _courseAccount.QueueMapCourseWin(_attempt, _round.Id, _mapStage);
+                    else _services.Account.QueueCompletion(_attempt, _round.Id, _assignment, actions: _round.CopyActions());
                     _queued = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
@@ -630,6 +639,11 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderSync()
         {
+            if (IsMapCourse)
+            {
+                _view.SetNextInteractable(CourseStageAccepted);
+                return;
+            }
             if (_queued) _view.Sync(_services.Account.SyncStatus ??
                 ((_assignment != null
                     ? _services.Account.IsAssignmentAttemptAccepted(_attempt) : _services.Progress.IsCompleted(_round.Id)) ? null : "Đang chờ đồng bộ."));

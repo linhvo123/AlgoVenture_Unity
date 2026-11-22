@@ -351,12 +351,17 @@ namespace AlgoVenture.Tests
                 .ToDictionary(button => button.name);
             var backtrack = buttons["DFS backtrack"];
             Assert.That(backtrack.interactable, Is.False);
-            foreach (int cell in new[] { 0, 1, 2, 3 }) buttons["Cell " + cell].onClick.Invoke();
+            foreach (int cell in new[] { 0, 1, 2, 3 })
+            {
+                buttons["Cell " + cell].onClick.Invoke();
+                Call(controller, "Tick", 1f);
+            }
             Assert.That(round.Frontier, Is.EqualTo(new[] { 0, 1, 2, 3 }));
             Assert.That(backtrack.isActiveAndEnabled && backtrack.interactable, Is.True);
             backtrack.onClick.Invoke();
             Assert.That(round.Frontier, Is.EqualTo(new[] { 0, 1, 2 }));
             Assert.That(round.IsDone(3), Is.True);
+            Assert.That(buttons["Cell 3"].GetComponentInChildren<TMP_Text>(true).text, Is.EqualTo("D"));
             Assert.That(backtrack.interactable, Is.False);
             Assert.That(account.Attempts.Values.Single().Log.Events.Last(item => item.Kind == "action").Action,
                 Is.EqualTo("backtrack"));
@@ -397,11 +402,53 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator MatrixWalkDemosReuseTheBoardWhenSeeking()
+        public IEnumerator MatrixAssignmentsKeepTheirSubmissionScopeWithMaskedCells()
+        {
+            _listener = new GameObject("Matrix assignment audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (string id in new[] { "matrix-bfs", "matrix-dfs", "matrix-spiral" })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var account = new TestAccount();
+                var progress = new ProgressService(new MemoryProgress());
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                string assignment = Guid.NewGuid().ToString("D");
+                services.SelectLesson(id, id, LearningMode.Challenge, assignment);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
+                    .Single(component => component.GetType().Name == "MatrixLesson");
+                controller.enabled = false;
+                Call(controller, "OnApplicationFocus", true);
+                var model = (MatrixExercise)Field(controller, "_round");
+                var cells = (Button[])Field(Field(controller, "_view"), "_cells");
+                for (int stage = 0; stage < 3; stage++)
+                {
+                    Assert.That(model.Stage, Is.EqualTo(stage), id);
+                    int hidden = Enumerable.Range(1, model.CellCount - 1).First(cell => !model.IsWall(cell));
+                    Assert.That(cells[hidden].GetComponentInChildren<TMP_Text>(true).text, Is.EqualTo("?"), id);
+                    for (int move = 0; !model.PhaseComplete; move++)
+                    {
+                        Assert.That(move, Is.LessThan(200), id);
+                        AllLessonsServerTests.PlayMatrixMove(controller, model);
+                    }
+                    Assert.That(account.CompletedAssignment, Is.EqualTo(stage == 2 ? assignment : null), id);
+                    if (stage < 2) Call(controller, "Continue");
+                }
+                var log = account.Attempts.Values.Single().Log;
+                Assert.That(log.Source, Is.EqualTo("classroom"), id);
+                Assert.That(log.AssignmentId, Is.EqualTo(assignment), id);
+                Assert.That(log.Events.Last().Kind, Is.EqualTo("completed"), id);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MatrixTraversalDemosKeepLabelsVisibleAndReuseTheBoardWhenSeeking()
         {
             _listener = new GameObject("Matrix demo audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(_listener);
-            foreach (string lesson in new[] { "matrix-bfs", "matrix-dfs" })
+            foreach (string lesson in new[] { "matrix-bfs", "matrix-dfs", "matrix-spiral" })
             {
                 yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
                 var progress = new ProgressService(new MemoryProgress());
@@ -412,21 +459,27 @@ namespace AlgoVenture.Tests
                 entry.Initialize(services);
                 yield return null;
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == "MatrixLesson");
-                Assert.That(controller.GetComponentsInChildren<RectTransform>(true)
-                    .Single(item => item.name == "Waiting rail").gameObject.activeInHierarchy, Is.True);
                 var start = (MatrixExercise)Field(controller, "_round");
+                Assert.That(controller.GetComponentsInChildren<RectTransform>(true)
+                    .Single(item => item.name == "Waiting rail").gameObject.activeInHierarchy, Is.EqualTo(start.IsWalk));
                 Assert.That(start.Rows, Is.EqualTo(start.Columns));
                 var graph = start.Graph;
-                Assert.That(graph, Is.Not.Null);
+                if (start.IsWalk) Assert.That(graph, Is.Not.Null);
+                var view = Field(controller, "_view");
+                var cells = (Button[])Field(view, "_cells");
+                Assert.That(cells[1].GetComponentInChildren<TMP_Text>(true).text,
+                    Is.EqualTo(start.IsWalk ? "B" : start.ValueAt(1).ToString()), lesson);
+                Assert.That(((Image)Field(view, "_goalIcon")).gameObject.activeSelf, Is.EqualTo(start.IsWalk));
                 var frames = (Array)Field(controller, "_demoFrames");
                 Call(controller, "SeekDemo", frames.Length - 1);
                 var end = (MatrixExercise)Field(controller, "_round");
                 Assert.That(end.Finished, Is.True);
-                Assert.That(end.Graph, Is.SameAs(graph));
+                if (graph != null) Assert.That(end.Graph, Is.SameAs(graph));
                 if (end.UsesBranchStack) Assert.That(end.CompletedActions, Is.GreaterThan(end.VisitedCells().Count()));
                 Call(controller, "SeekDemo", 0);
                 var rewind = (MatrixExercise)Field(controller, "_round");
-                Assert.That(rewind.Graph, Is.SameAs(graph));
+                if (graph != null) Assert.That(rewind.Graph, Is.SameAs(graph));
+                Assert.That(rewind.ValueAt(1), Is.EqualTo(start.ValueAt(1)));
                 Assert.That(rewind.CompletedActions, Is.Zero);
             }
         }
