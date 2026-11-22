@@ -35,7 +35,7 @@ namespace AlgoVenture.Features.Learning
 
         private bool Linear => _kind == SearchKind.Linear;
         private bool Intro => !_demo && _intro < IntroDuration;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanTap => !_demo && !Paused && !Intro && !_timeout && !_round.Finished && !_wrongBound.HasValue;
         private bool CanMove => CanTap && _round.HasBoundaryMove;
         private SearchDemoFrame Frame => _frames[_frame];
@@ -51,7 +51,7 @@ namespace AlgoVenture.Features.Learning
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _kind = launch.LessonId == "linear" ? SearchKind.Linear : SearchKind.Binary;
             _back = back;
-            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Search");
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Search");
             _happy = happy;
             _encouraging = encouraging;
             _audio = gameObject.AddComponent<AudioSource>();

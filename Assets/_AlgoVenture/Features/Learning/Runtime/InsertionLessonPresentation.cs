@@ -132,7 +132,7 @@ namespace AlgoVenture.Features.Learning
         private void BuildResult(Action back)
         {
             _result = new LessonResultView(_view, _happy, _encouraging,
-                () => StartChallenge(_level), () => StartChallenge(_level + 1), back);
+                () => LoadChallenge(_level, playStartSound: false), () => StartChallenge(_level + 1), back);
         }
 
         private void Layout()

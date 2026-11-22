@@ -42,14 +42,14 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
         private bool _rebuildAfterLanding, _movingLayers;
         private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanMove => !_demo && !_timedOut && !_model.Finished && !Paused && _motion < 0;
         private bool Done => _demo ? _cursor == _frames.Count - 1 : _model.Finished;
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
-            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Merge");
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Merge");
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
@@ -129,7 +129,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_model == null) return;
             if (_lastSize != ((RectTransform)transform).rect.size) Layout();
-            if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (_focused && !_background && !_view.ConfirmationOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (_settings.gameObject.activeSelf) HideSettings();
                 else if (_drag >= 0 || _selected >= 0) CancelPointer();

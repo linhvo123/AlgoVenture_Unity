@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.Learning
         private bool FinalRound => _round + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
         private bool IsMapCourse => _challenge?.MapStage > 0;
         private bool CourseStageAccepted => _courseAccount?.SyncStateFor(_attempt) == AttemptSyncState.Confirmed;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool CanInteract => !_demo && !_ended && !_move.HasValue;
         private bool CanAct => CanInteract && !Paused && !_services.Navigation.IsLoading;
 

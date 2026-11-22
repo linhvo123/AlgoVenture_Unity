@@ -25,11 +25,13 @@ namespace AlgoVenture.Tests
         public void Setup() => new LinkedConstructionServerTests().Setup();
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
 
-        internal static void AssertVerticalTraversal(RectTransform content, string context, GraphBoard layersFrom = null)
+        internal static void AssertVerticalTraversal(RectTransform content, string context, bool showsPending, GraphBoard layersFrom = null)
         {
             var rects = content.GetComponentsInChildren<RectTransform>();
             var board = rects.Single(rect => rect.name == "Graph board");
-            var memory = rects.Single(rect => rect.name == "Memory label");
+            var output = rects.Single(rect => rect.name == "Output label");
+            var memory = rects.SingleOrDefault(rect => rect.name == "Memory label");
+            Assert.That(memory != null, Is.EqualTo(showsPending), context);
             var nodes = rects.Where(rect => rect.name.Length == 8 &&
                 rect.name.StartsWith("Vertex ", StringComparison.Ordinal)).ToArray();
             var start = nodes.Single(node => node.name == "Vertex A");
@@ -46,7 +48,8 @@ namespace AlgoVenture.Tests
                 Assert.That(nodeBounds[2].x, Is.LessThanOrEqualTo(boardBounds[2].x + .1f), context);
                 Assert.That(nodeBounds[2].y, Is.LessThanOrEqualTo(boardBounds[2].y + .1f), context);
             }
-            Assert.That(memory.position.y, Is.LessThan(boardBounds[0].y), context);
+            Assert.That(output.position.y, Is.LessThan(boardBounds[0].y), context);
+            if (memory) Assert.That(memory.position.y, Is.LessThan(boardBounds[0].y), context);
 
             if (layersFrom == null) return;
             var distances = new Dictionary<char, int> { ['A'] = 0 };
@@ -131,7 +134,7 @@ namespace AlgoVenture.Tests
                             Assert.That(bounds[0].y, Is.GreaterThanOrEqualTo(viewport.position.y - size.y / 2), context);
                             Assert.That(controls.Length, Is.EqualTo(4), context);
                             if (lesson.id is "bfs" or "dfs")
-                                AssertVerticalTraversal(content, context,
+                                AssertVerticalTraversal(content, context, lesson.id == "bfs",
                                     GraphDemo.Create(lesson.id == "bfs" ? GraphLessonKind.Bfs : GraphLessonKind.Dfs)[0].Board);
                             if (lesson.id == "selection")
                             {

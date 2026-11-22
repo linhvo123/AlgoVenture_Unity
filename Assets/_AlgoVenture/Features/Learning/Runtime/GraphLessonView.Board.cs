@@ -51,6 +51,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<char, Vector2> _traversalPositions = new();
         private const float InlineRailLabelWidth = 64;
         private const float RailGap = 5;
+        private bool HasPendingRail => _lesson.IsTraversal && !_lesson.DepthFirst;
 
         private void BuildBoard(RectTransform stage)
         {
@@ -83,11 +84,14 @@ namespace AlgoVenture.Features.Learning
             _demoHand.preserveAspect = true;
             _rails = Rect(stage, "Traversal rails");
             Stretch(_rails);
-            _pendingName = _ui.Text(_rails, "Memory label", "", 13, true);
             _outputName = _ui.Text(_rails, "Output label", "Đã duyệt", 13, true);
-            _endMarker = _ui.Text(_rails, "Memory end", "", 10, true);
-            _pendingLine = Line(_rails, "Memory baseline");
             _outputLine = Line(_rails, "Output baseline");
+            if (HasPendingRail)
+            {
+                _pendingName = _ui.Text(_rails, "Memory label", "", 13, true);
+                _endMarker = _ui.Text(_rails, "Memory end", "Front", 10, true);
+                _pendingLine = Line(_rails, "Memory baseline");
+            }
             if (_lesson.DepthFirst)
             {
                 _backtrack = _ui.Action(stage, "Backtrack", "Quay lui", null, _lesson.Backtrack);
@@ -129,15 +133,15 @@ namespace AlgoVenture.Features.Learning
             _demoBoard = demo;
             _traversalUsesLayers = demo || level == 0;
             bool traversalDemo = demo && _lesson.IsTraversal;
-            _inlineTraversalMemory = traversalDemo && ShortLandscape && _width >= 600;
+            _inlineTraversalMemory = traversalDemo && HasPendingRail && ShortLandscape && _width >= 600;
             LayoutRailWidths(demo, traversalDemo, narrow, shortScreen);
             float top, bottom;
             if (demo)
             {
                 float availableTop = Mathf.Max(captionBottom + 2, shortScreen ? header + 46 : header + (narrow ? 74 : 78));
                 float availableBottom = -_footer.anchoredPosition.y - (_inlineTraversalMemory ? 5 : shortScreen ? 8 : 18);
-                _railStep = _inlineTraversalMemory ? 0 : (_pendingCell + _cell) / 2 + (shortScreen ? 21 : 29);
-                float firstRail = _pendingCell / 2 + (shortScreen ? 8 : 12);
+                _railStep = HasPendingRail && !_inlineTraversalMemory ? (_pendingCell + _cell) / 2 + (shortScreen ? 21 : 29) : 0;
+                float firstRail = (HasPendingRail ? _pendingCell : _cell) / 2 + (shortScreen ? 8 : 12);
                 float railEnd = _inlineTraversalMemory ? _pendingCell / 2 + 20 : _railStep + _cell / 2 + (shortScreen ? 8 : 12);
                 float rails = traversalDemo ? firstRail + railEnd : 0;
                 float widthLimit = Mathf.Min(_width - 32, _lesson.IsDijkstra ? 800 : 920);
@@ -157,10 +161,16 @@ namespace AlgoVenture.Features.Learning
                     _lesson.IsBasics ? _height - 12 : _height - (shortScreen ? 120 : narrow ? 160 : 198);
                 _railTop = _height - (shortScreen ? 80 : narrow ? 126 : 150);
                 _railStep = shortScreen ? 44 : narrow ? 75 : 88;
+                if (_lesson.DepthFirst)
+                {
+                    _railTop = _height - _cell / 2 - (shortScreen ? 16 : 24);
+                    _railStep = 0;
+                    bottom = _railTop - _cell / 2 - (shortScreen ? 10 : 14);
+                }
                 if (_lesson.ManualDepthFirst)
                 {
                     float height = shortScreen ? 30 : 38;
-                    float center = _railTop - (_pendingCell + 3 + height) / 2 - 6;
+                    float center = bottom - height / 2;
                     At((RectTransform)_backtrack.transform, new Vector2(_width / 2, center), 132, height);
                     bottom = Mathf.Min(bottom, center - height / 2 - 7);
                 }
@@ -175,7 +185,7 @@ namespace AlgoVenture.Features.Learning
         private void LayoutRailWidths(bool demo, bool traversalDemo, bool narrow, bool shortScreen)
         {
             const int resultSlots = 7;
-            int pendingSlots = _lesson.ManualDepthFirst ? 7 : !demo && _lesson.IsTraversal && !_lesson.DepthFirst ? 6 : 5;
+            int pendingSlots = !demo && HasPendingRail ? 6 : 5;
             if (_inlineTraversalMemory)
             {
                 const float groupGap = 18;
@@ -536,13 +546,14 @@ namespace AlgoVenture.Features.Learning
                 control.Face.rectTransform.localScale = Vector3.one;
                 bool highlight = frame.Focus.Contains(id) &&
                     (_demoBoard || _lesson.IsBasics || _lesson.IsTraversal) &&
-                    (!_lesson.IsTraversal || frame.Visited.Length > 0 || frame.Teaching != GraphTeachingCue.None);
+                    (!_lesson.IsTraversal || frame.Visited.Length > 0 || frame.Teaching != GraphTeachingCue.None ||
+                        (!_demoBoard && _lesson.DepthFirst));
                 bool distance = frame.Distance?.ContainsKey(id) == true;
                 bool visitingBfs = _demoBoard && _lesson.IsTraversal && !_lesson.DepthFirst && highlight;
                 Color32 fill = id == frame.Rejected ? Red : frame.Path.Length > 0 && !frame.Path.Contains(id) ? Dormant :
                     visitingBfs ? Gold :
                     !frame.Wave && frame.Visited.Contains(id) ? Mint :
-                    _lesson.IsBasics || frame.Waiting.Contains(id) || distance || highlight ? Gold : Dormant;
+                    _lesson.IsBasics || (HasPendingRail && frame.Waiting.Contains(id)) || distance || highlight ? Gold : Dormant;
                 control.Face.Paint(fill);
                 control.Ring.gameObject.SetActive(highlight);
                 Center(control.Ring.rectTransform, 0, 0, _diameter + 9, _diameter + 9);
@@ -584,15 +595,14 @@ namespace AlgoVenture.Features.Learning
                 _backtrack.interactable = interactive && _lesson.CanRequestBacktrack;
             }
             if (_lesson.IsTraversal)
-            {
-                Rail(_waiting, _pendingName, _pendingLine, _lesson.DepthFirst ? "Stack" : "Queue", frame.Waiting, true);
                 Rail(_output, _outputName, _outputLine, "Đã duyệt", frame.Visited, false);
+            if (HasPendingRail)
+            {
+                Rail(_waiting, _pendingName, _pendingLine, "Queue", frame.Waiting, true);
                 _endMarker.gameObject.SetActive(frame.Waiting.Length > 0);
-                _endMarker.text = _lesson.DepthFirst ? "Top" : "Front";
-                int end = _lesson.DepthFirst ? frame.Waiting.Length - 1 : 0;
                 bool compactMarker = _demoBoard && _height <= 500;
                 float markerOffset = _demoBoard ? _pendingCell / 2 + (compactMarker ? 14 : 16) : _pendingCell * .52f + 12;
-                At(_endMarker.rectTransform, RailPoint(end, true) + new Vector2(0, markerOffset), 40, compactMarker ? 10 : 14);
+                At(_endMarker.rectTransform, RailPoint(0, true) + new Vector2(0, markerOffset), 40, compactMarker ? 10 : 14);
             }
         }
 
@@ -1084,7 +1094,8 @@ namespace AlgoVenture.Features.Learning
             char from = frame.From;
             char flowing = '\0';
             float flow = 0;
-            for (int i = 0; i < frame.Waiting.Length; i++)
+            int pendingCount = HasPendingRail ? frame.Waiting.Length : 0;
+            for (int i = 0; i < pendingCount; i++)
             {
                 char id = frame.Waiting[i];
                 int old = Array.IndexOf(before.Waiting, id);
@@ -1108,12 +1119,13 @@ namespace AlgoVenture.Features.Learning
             {
                 int outputIndex = frame.Visited.Length - 1;
                 char id = frame.Visited[outputIndex];
-                int old = Array.IndexOf(before.Waiting, id);
+                int old = HasPendingRail ? Array.IndexOf(before.Waiting, id) : -1;
                 Vector2 source = old >= 0 ? RailPoint(old, true) : _points[id] - Vector2.up * _graph.anchoredPosition.y;
                 float sourceSize = old >= 0 ? _pendingCell : _diameter;
                 MoveCard(_output[outputIndex], source, RailPoint(outputIndex, false), sourceSize, _cell, elapsed / MemoryFlight);
             }
-            _endMarker.gameObject.SetActive(frame.Waiting.Length > 0 && elapsed >= MemoryDuration(frame, before));
+            if (HasPendingRail)
+                _endMarker.gameObject.SetActive(frame.Waiting.Length > 0 && elapsed >= MemoryDuration(frame, before));
 
             _signal.gameObject.SetActive(false);
             _trace.gameObject.SetActive(false);

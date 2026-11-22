@@ -23,6 +23,7 @@ namespace AlgoVenture.Features.Learning
         private float _width, _height;
 
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
+        internal bool ConfirmationOpen => _ui.ConfirmationOpen;
         internal float CanvasScale => _canvas.scaleFactor;
         private bool ShortLandscape => _height <= 500 && _width > _height && _width >= 440;
 
@@ -31,7 +32,7 @@ namespace AlgoVenture.Features.Learning
         {
             _lesson = lesson;
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
-            _ui = new BubbleLessonView(root, heading, body, "Graph");
+            _ui = new BubbleLessonView(root, heading, body, services.Audio, "Graph");
             var stage = _ui.Stage;
             _input = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", lesson.IsBasics ? "Graph Basics" : lesson.IsDijkstra ? "Dijkstra" :

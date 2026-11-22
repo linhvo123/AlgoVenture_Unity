@@ -54,7 +54,7 @@ namespace AlgoVenture.Features.Learning
         private int StageMistakes => _round.Mistakes - _previousMistakes;
         private bool IsMapCourse => _mapStage > 0;
         private bool CourseStageAccepted => _courseAccount?.SyncStateFor(_attempt) == AttemptSyncState.Confirmed;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
         private bool CanAct => _round != null && !_demo && !Paused && !_view.ResultOpen && !_round.PhaseComplete && !Animating;
         private MatrixDemoFrame DemoFrame => _demoFrames[_demoCursor];
@@ -349,7 +349,8 @@ namespace AlgoVenture.Features.Learning
                 Layout();
                 Render();
             }
-            if (!_view.ResultOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true) Settings(!_view.SettingsOpen);
+            if (!_view.ConfirmationOpen && !_view.ResultOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                Settings(!_view.SettingsOpen);
             if (Paused) return;
             Tick(Time.unscaledDeltaTime);
         }

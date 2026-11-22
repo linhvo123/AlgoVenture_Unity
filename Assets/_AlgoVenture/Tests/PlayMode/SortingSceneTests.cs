@@ -54,7 +54,7 @@ namespace AlgoVenture.Tests
             yield return null;
             Assert.That(ButtonNamed("Close").gameObject.activeInHierarchy, Is.True);
             ButtonNamed("Close").onClick.Invoke();
-            ButtonNamed("Restart lesson").onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(ButtonNamed("Restart lesson"));
             yield return null;
             Assert.That(VisibleTiles(), Is.EqualTo(initialTiles));
             Assert.That(progress.IsCompleted("merge"), Is.False);
@@ -84,7 +84,7 @@ namespace AlgoVenture.Tests
             string[] Indices() => Object.FindObjectsByType<TextMeshProUGUI>()
                 .Where(label => label.name.StartsWith("Index ")).Select(label => label.text).OrderBy(label => label).ToArray();
 
-            restart.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(restart);
             var restingY = tiles.Select(tile => tile.anchoredPosition.y).ToArray();
             var peakLift = new float[tiles.Length];
             IEnumerator ObserveLift(float duration, RectTransform label = null)
@@ -108,7 +108,7 @@ namespace AlgoVenture.Tests
             Assert.That(narration.text, Does.StartWith("Mảng"));
             ButtonNamed("Play demo").onClick.Invoke();
 
-            restart.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(restart);
             yield return ObserveLift(1.05f);
             Assert.That(peakLift, Is.All.GreaterThan(1));
 
@@ -146,7 +146,7 @@ namespace AlgoVenture.Tests
             Assert.That(narration.text, Does.Contain("để 3 đứng bên trái"));
             Assert.That(Indices(), Is.Empty);
 
-            restart.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(restart);
             Assert.That(narration.text, Does.StartWith("Mảng"));
             Assert.That(Indices(), Is.Empty);
         }
@@ -194,7 +194,7 @@ namespace AlgoVenture.Tests
                 Assert.That(peak.Where((_, id) => !movingIds.Contains(id)), Is.All.LessThan(.02f));
             }
 
-            restart.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(restart);
             var firstSlot = tiles[0].anchoredPosition;
             var secondSlot = tiles[1].anchoredPosition;
             Assert.That(narration.text, Is.EqualTo("Ta sẽ xếp các số từ bé đến lớn, từ trái sang phải."));
@@ -294,7 +294,7 @@ namespace AlgoVenture.Tests
             var play = ButtonNamed("Play demo");
             var restart = ButtonNamed("Restart lesson");
             var tiles = Enumerable.Range(0, 5).Select(id => GameObject.Find("Selection tile " + id).GetComponent<RectTransform>()).ToArray();
-            restart.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(restart);
             var slots = tiles.Select(tile => tile.anchoredPosition).ToArray();
             bool IsLifted(int id) => tiles[id].anchoredPosition.y - slots[id].y > 1;
             IEnumerator WaitUntilPose(System.Func<bool> expected)
@@ -358,7 +358,7 @@ namespace AlgoVenture.Tests
             Assert.That(pointer.gameObject.activeInHierarchy, Is.False);
             yield return WaitUntilPose(() => Vector2.Distance(tiles[3].anchoredPosition, slots[0]) < .02f &&
                 Vector2.Distance(tiles[0].anchoredPosition, slots[3]) < .02f);
-            restart.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(restart);
             Assert.That(pointer.gameObject.activeInHierarchy, Is.False);
         }
 
@@ -368,7 +368,7 @@ namespace AlgoVenture.Tests
             yield return OpenSortDemo("merge");
             var next = ButtonNamed("Next step");
             var tiles = DemoTiles("Merge tile ", 7);
-            ButtonNamed("Restart lesson").onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(ButtonNamed("Restart lesson"));
             ButtonNamed("Play demo").onClick.Invoke();
             yield return CheckLift("MergeLesson", tiles, Enumerable.Range(0, 7).ToArray());
 
@@ -391,7 +391,7 @@ namespace AlgoVenture.Tests
             yield return OpenSortDemo("quick");
             var next = ButtonNamed("Next or replay demo");
             var tiles = DemoTiles("Number ", 5);
-            ButtonNamed("Restart lesson").onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(ButtonNamed("Restart lesson"));
             ButtonNamed("Demo primary action").onClick.Invoke();
             yield return CheckLift("QuickLesson", tiles, Enumerable.Range(0, 5).ToArray());
 
@@ -491,12 +491,14 @@ namespace AlgoVenture.Tests
             var lesson = Object.FindAnyObjectByType(type);
             var model = (SelectionSort)type.GetField("_model", nonPublic).GetValue(lesson);
             int first = model.SettledCount;
-            int wrong = model.Items[first].Id;
+            var unsettled = model.Items.Skip(first).ToArray();
+            int wrong = unsettled.Skip(1).First(item => unsettled.Any(other =>
+                SortDirection.Compare(other.Value, item.Value, model.Order) < 0)).Id;
             var outline = ButtonNamed("Selection tile " + wrong).transform.Find("Drop outline").gameObject;
             var attempt = type.GetMethod("Attempt", nonPublic);
             foreach (bool drag in new[] { false, true })
             {
-                attempt.Invoke(lesson, new object[] { wrong, first + 1, drag });
+                attempt.Invoke(lesson, new object[] { wrong, first, drag });
                 Assert.That(outline.activeSelf, Is.True);
                 yield return new WaitForSecondsRealtime(drag ? 1.6f : .8f);
                 Assert.That(outline.activeSelf, Is.False);

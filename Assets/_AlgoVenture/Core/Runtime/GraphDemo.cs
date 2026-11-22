@@ -99,9 +99,9 @@ namespace AlgoVenture.Core
                         teaching == GraphTeachingCue.None ? 2.9f : 3.8f, Operations = exercise.Operations,
                     Teaching = teaching, TeachingEdge = edge, Route = route ?? Array.Empty<char>() });
             }
-            Add(depthFirst ? "DFS đi sâu từng nhánh từ A. Stack giữ các đỉnh còn chờ." :
+            Add(depthFirst ? "DFS đi sâu từng nhánh từ A. Khi hết đường, ta quay lui để thăm các đỉnh còn lại." :
                 "BFS duyệt từng lớp từ A. Queue giữ các đỉnh còn chờ.", teaching: GraphTeachingCue.Explain);
-            Add(depthFirst ? "Lấy đỉnh ở trên cùng của Stack. Đỉnh đưa lên sau cùng được lấy ra trước." :
+            Add(depthFirst ? "Bắt đầu ở đỉnh A." :
                 "Lấy đỉnh ở đầu Queue. Đỉnh mới vào cuối hàng, sau các đỉnh đã chờ.",
                 teaching: GraphTeachingCue.Explain, focus: new[] { 'A' });
             bool explainedCycle = false, explainedReturn = false;
@@ -112,17 +112,18 @@ namespace AlgoVenture.Core
                 char[] route = depthFirst ? exercise.RouteTo(id) : Array.Empty<char>();
                 if (exercise.Visited.Count == 1 && exercise.Waiting.Count > 1)
                 {
-                    Add("Tự đoán: Trong hàng đang chờ, đỉnh nào sẽ được thăm tiếp theo?",
+                    Add(depthFirst ? "Nhìn các cạnh từ A. Đỉnh nào sẽ được thăm tiếp theo?" :
+                        "Tự đoán: Trong hàng đang chờ, đỉnh nào sẽ được thăm tiếp theo?",
                         teaching: GraphTeachingCue.Question, focus: exercise.Waiting.ToArray());
-                    Add(depthFirst ? $"Chọn {id} vì nó nằm trên cùng của Stack; các đỉnh bên dưới vẫn chờ." :
+                    Add(depthFirst ? $"Trong ví dụ này, ta thăm {id} trước và đi sâu theo nhánh đó." :
                         $"Chọn {id} vì nó đứng ở đầu Queue; các đỉnh phía sau chưa đến lượt.",
                         teaching: GraphTeachingCue.Answer, focus: new[] { id });
                 }
                 if (depthFirst && !explainedReturn && route.Length > 2)
                 {
-                    Add("Tự đoán: Nhánh này đã hết đường. Stack còn giữ đỉnh nào để tiếp tục?",
+                    Add("Nhánh này đã hết đường. Ta sẽ quay về đâu để tiếp tục?",
                         teaching: GraphTeachingCue.Question, focus: new[] { exercise.Current });
-                    Add($"Quay lui theo các cạnh đã đi, rồi tiếp tục ở {id}, đỉnh trên cùng của Stack.",
+                    Add($"Quay lui theo các cạnh đã đi, rồi tiếp tục ở {id}.",
                         teaching: GraphTeachingCue.Answer, focus: new[] { id }, route: route);
                     explainedReturn = true;
                 }
@@ -153,8 +154,8 @@ namespace AlgoVenture.Core
                     _ when exercise.Finished && !depthFirst => "Đã duyệt hết. BFS thăm trước các đỉnh cách A ít cạnh hơn.",
                     _ when exercise.Finished => $"Đã duyệt hết! Thứ tự là {string.Join(" → ", exercise.Visited)}.",
                     true when exercise.ParentOf(next) == id =>
-                        $"Xếp các đỉnh kề chưa duyệt của {id} vào ngăn xếp. Đi tiếp tới {next} ở trên cùng.",
-                    true => $"Từ {id} đã hết đường đi tiếp. Quay lui rồi chọn {next} trên cùng ngăn xếp.",
+                        $"Từ {id}, đi sâu tiếp tới đỉnh kề chưa thăm {next}.",
+                    true => $"Từ {id} đã hết đường đi tiếp. Quay lui rồi thăm {next}.",
                     false when exercise.HasDiscovery => $"Lấy {id} ở đầu hàng đợi rồi tìm các đỉnh kề chưa được phát hiện.",
                     _ => $"Duyệt {id}. Các đỉnh kề đều đã được phát hiện. Đến lượt {next} ở đầu hàng đợi."
                 };

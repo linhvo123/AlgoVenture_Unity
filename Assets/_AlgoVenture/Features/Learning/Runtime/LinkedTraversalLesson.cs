@@ -31,7 +31,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _visit, _retry, _wave, _finish, _reset;
 
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _appPaused || _settings.gameObject.activeSelf || _ui.ConfirmationOpen;
         private bool CanVisit => !_demo && !IntroActive && !Paused && !_timedOut && !_round.Finished;
         private bool Interactive => CanVisit && _turning < 0;
         private bool DemoDone => _demo && _step == _frames.Count - 1;
@@ -66,7 +66,7 @@ namespace AlgoVenture.Features.Learning
             _lessonId = launch.LessonId;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _assignmentStage = launch.AssignmentStage;
-            _ui = new BubbleLessonView((RectTransform)transform, heading, body, TitleFor(_lessonId));
+            _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _visit = Resources.Load<AudioClip>("LinkedTraversal/sfx-step");
@@ -109,11 +109,7 @@ namespace AlgoVenture.Features.Learning
             Layout();
         }
 
-        private void Replay()
-        {
-            Begin(_round.Stage, _demo);
-            Sound(_reset);
-        }
+        private void Replay() => Begin(_round.Stage, _demo);
 
         private void Update()
         {

@@ -80,12 +80,12 @@ namespace AlgoVenture.Features.Learning
             _fox.preserveAspect = true;
             for (int i = 0; i < _stars.Length; i++)
                 _stars[i] = ui.Art(_panel, $"Sao {i + 1}", "icon-star");
-            _retry = ui.Action(_panel, "Chơi lại", "Chơi lại", "icon-replay", retry);
+            _retry = ui.Action(_panel, "Chơi lại", "Chơi lại", "icon-replay", () => ui.ConfirmAction(true, retry));
             _next = ui.Action(_panel, nextLabel, nextLabel, "icon-next", next);
             if (_entry)
                 _algorithm = ui.Action(_panel, "Thuật toán tiếp theo", "Thuật toán tiếp theo", "icon-next",
                     () => _entry.OpenNextAlgorithm(this));
-            _map = ui.Action(_panel, "Về bản đồ", "Về bản đồ", "icon-back", back);
+            _map = ui.Action(_panel, "Về bản đồ", "Về bản đồ", "icon-back", () => ui.ConfirmAction(false, back));
             Hide();
         }
 

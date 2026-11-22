@@ -38,6 +38,7 @@ namespace AlgoVenture.Features.Learning
         private int _clockSeconds = -1;
         private string _actionCount = "";
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
+        internal bool ConfirmationOpen => _ui.ConfirmationOpen;
         internal bool ResultOpen => _result.IsOpen;
         internal float CanvasScale => _canvas.scaleFactor;
 
@@ -45,7 +46,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
-            _ui = new BubbleLessonView(root, heading, body, "Matrix");
+            _ui = new BubbleLessonView(root, heading, body, services.Audio, "Matrix");
             var stage = _ui.Stage;
             _input = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Matrix title", "Matrix", 32, true);

@@ -41,6 +41,7 @@ namespace AlgoVenture.Features.Learning
 
         private float ActionHeight => 56 * _boardScale;
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
+        internal bool ConfirmationOpen => _ui.ConfirmationOpen;
         internal float CanvasScale => _canvas.scaleFactor;
 
         internal CollectionLessonView(RectTransform root, ApplicationServices services, CollectionOperation lesson, TMP_FontAsset heading, TMP_FontAsset body,
@@ -51,7 +52,7 @@ namespace AlgoVenture.Features.Learning
             _queue = CollectionExercise.IsQueue(lesson);
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
             string topic = _queue ? "Queue" : "Stack";
-            _ui = new BubbleLessonView(root, heading, body, topic);
+            _ui = new BubbleLessonView(root, heading, body, services.Audio, topic);
             _backdrop = (RectTransform)_ui.Stage.parent;
             var stage = _ui.Stage;
             _stageInput = stage.gameObject.AddComponent<CanvasGroup>();

@@ -41,7 +41,7 @@ namespace AlgoVenture.Features.Learning
         private float _demoLiftTime;
         private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync;
         private bool _focused = true, _background;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanAct => !_demo && !_finished && !Paused && _movingA < 0 && !_model.Finished;
         private bool DemoComplete => _cursor == _frames.Count - 1;
         private int DemoMinimum => _demoLiftTime < MinimumTransferTime ? Frame.MinimumBefore : Frame.MinimumAfter;
@@ -53,7 +53,7 @@ namespace AlgoVenture.Features.Learning
             LessonChallengeLoader.Configure(this, body, back);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
-            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Selection");
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Selection");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             foreach (string cue in new[] { "tap", "scan", "correct", "retry",
@@ -80,19 +80,22 @@ namespace AlgoVenture.Features.Learning
 
         private void Restart()
         {
-            if (!_demo) { StartChallenge(_level); return; }
+            if (!_demo) { LoadChallenge(_level, playStartSound: false); return; }
             _playing = _motionPaused = false;
             _audio.Stop();
             ShowFrame(0, animate: false);
         }
 
-        private void StartChallenge(int level)
+        private void StartChallenge(int level) => LoadChallenge(level, playStartSound: true);
+
+        private void LoadChallenge(int level, bool playStartSound)
         {
             if (!_demo && _model?.Finished == true && !_finished) Win();
-            _challenge.Start(this, _services.Account, "selection", level, CreateInput, BeginChallenge);
+            _challenge.Start(this, _services.Account, "selection", level, CreateInput,
+                (issuedLevel, input, attempt) => BeginChallenge(issuedLevel, input, attempt, playStartSound));
         }
 
-        private void BeginChallenge(int level, int[] input, Guid attempt)
+        private void BeginChallenge(int level, int[] input, Guid attempt, bool playStartSound)
         {
             if (_challenge.AssignmentId == null && _challenge.Preview == null)
                 _progress.MarkSelectionStarted();
@@ -117,7 +120,7 @@ namespace AlgoVenture.Features.Learning
             _guide.gameObject.SetActive(false);
             Layout();
             if (_model.Finished) Win();
-            else Sound("tap");
+            else if (playStartSound) Sound("tap");
         }
 
         private static int[] CreateInput(int level)
@@ -144,7 +147,7 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize != ((RectTransform)transform).rect.size ||
                 _touchLayout != UnityEngine.Device.Application.isMobilePlatform ||
                 (_touchLayout && (_canvasScale != _canvas.scaleFactor || _deviceDpi != UnityEngine.Device.Screen.dpi))) Layout();
-            if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (_focused && !_background && !_view.ConfirmationOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (_settings.gameObject.activeSelf) HideSettings();
                 else if (!_demo && !_finished) CancelSelection();

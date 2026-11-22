@@ -70,7 +70,7 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _tap, _correct, _retry, _wave;
 
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf || _ui.ConfirmationOpen;
         private bool Interactive => !_demo && !_loadingChallenge && !Paused && !_timeout && !_round.Finished;
         private bool DemoDone => _step == DemoFrames.Length - 1;
         private ConstructionDemoStep DemoStep => DemoFrames[_step].Step;
@@ -87,7 +87,7 @@ namespace AlgoVenture.Features.Learning
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
             _assignmentStage = launch.AssignmentStage;
-            _ui = new BubbleLessonView((RectTransform)transform, heading, body, "Linked List");
+            _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Linked List");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _tap = Resources.Load<AudioClip>("Bubble/sfx-scan");

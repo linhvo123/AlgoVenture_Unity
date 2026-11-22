@@ -845,7 +845,7 @@ namespace AlgoVenture.Tests
                 var result = Field(controller, "_result");
                 var overlay = (RectTransform)Field(result, "_overlay");
                 var movingCard = (Image)Field(controller, "_movingCard");
-                string direction = order == SortDirection.Ascending ? "từ nhỏ đến lớn" : "từ lớn đến nhỏ";
+                string direction = GameLanguage.Text(order == SortDirection.Ascending ? "từ nhỏ đến lớn" : "từ lớn đến nhỏ");
                 var goal = (TMP_Text)Field(controller, "_goal");
                 Assert.That(goal.text, Does.Contain($"Xếp đủ {count} thẻ " + direction));
                 Assert.That(goal.text, Does.Contain(board.Queue ? "từ đầu đến cuối hàng" : "từ đỉnh xuống đáy"));

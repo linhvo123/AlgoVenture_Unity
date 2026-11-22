@@ -96,6 +96,7 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _narrow, _shortScreen;
 
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
+        internal bool ConfirmationOpen => _ui.ConfirmationOpen;
         internal float CanvasScale => _canvas.scaleFactor;
         private bool CompactBstDemo => _demo && _shortScreen && _width >= 700;
         private bool InsertionDemo => _demo && _lesson.Kind == TreeLessonKind.Insert;
@@ -118,7 +119,7 @@ namespace AlgoVenture.Features.Learning
         {
             _lesson = lesson;
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
-            _ui = new BubbleLessonView(root, heading, body, "Tree");
+            _ui = new BubbleLessonView(root, heading, body, services.Audio, "Tree");
             var stage = _ui.Stage;
             _stageInput = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", "", 32, true);

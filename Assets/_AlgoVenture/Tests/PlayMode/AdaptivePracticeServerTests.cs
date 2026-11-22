@@ -155,7 +155,7 @@ namespace AlgoVenture.Tests
             var retry = Field<Button>(result, "_retry");
             yield return Until(() => retry.gameObject.activeInHierarchy, "Bubble result");
             Assert.That(Field<TMP_Text>(result, "_nextActionMessage").text, Does.Contain("AI thử nghiệm"));
-            retry.onClick.Invoke();
+            LessonConfirmationSceneTests.Confirm(retry);
             var practice = Field<BubbleAttempt>(lesson, "_attempt");
             Assert.That(services.PendingLesson.RecommendationId, Is.EqualTo(replay.recommendationId));
             Assert.That(practice.Log.ExerciseId, Is.EqualTo(replay.exerciseId));

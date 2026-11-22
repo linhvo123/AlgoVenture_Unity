@@ -51,7 +51,7 @@ namespace AlgoVenture.Features.Learning
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
             _services.Progress.LessonStartingDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
             ? GraphLessonView.MemoryDuration(_frame, _demoFrames[_cursor - 1]) : 0;
@@ -569,9 +569,12 @@ namespace AlgoVenture.Features.Learning
             if (IsTraversal)
             {
                 bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
+                char focus = discovering ? _traversal.Current : '\0';
+                if (ManualDepthFirst) focus = _traversal.Current == '\0' ? 'A' : _traversal.Current;
+                else if (DepthFirst) focus = _traversal.Next;
                 return new GraphFrame { Board = _traversal.Board,
                     Waiting = _traversal.Waiting.ToArray(), Visited = _traversal.Visited.ToArray(), Rejected = rejected,
-                    Focus = discovering || ManualDepthFirst ? new[] { _traversal.Current } : Array.Empty<char>(),
+                    Focus = focus == '\0' ? Array.Empty<char>() : new[] { focus },
                     Highlight = _traversal.DiscoveryEdges(), From = _traversal.Current,
                     Narration = TraversalNotice(discovering) };
             }
@@ -586,15 +589,15 @@ namespace AlgoVenture.Features.Learning
 
         private string TraversalNotice(bool discovering)
         {
+            if (DepthFirst && _traversal.Finished) return "Đã duyệt hết đồ thị.";
             if (ManualDepthFirst)
             {
-                if (_traversal.Finished) return "Đã duyệt hết đồ thị.";
                 if (_traversal.Current == '\0') return "Bắt đầu ở đỉnh A.";
                 return _traversal.HasUnvisitedNeighbor ? "Chọn một đỉnh kề chưa thăm." :
                     "Nhánh đã hết đường. Bấm Quay lui.";
             }
             if (discovering) return "Chọn các đỉnh kề chưa phát hiện để đưa vào cuối hàng đợi.";
-            return DepthFirst ? "Chạm đỉnh trên cùng của Stack để duyệt theo chiều sâu." :
+            return DepthFirst ? "Chạm vào đỉnh được đánh dấu để tiếp tục duyệt theo chiều sâu." :
                 "Chạm đỉnh ở đầu Queue để duyệt theo chiều rộng.";
         }
 

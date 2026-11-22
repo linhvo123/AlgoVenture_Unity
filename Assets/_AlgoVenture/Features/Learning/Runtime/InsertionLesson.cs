@@ -38,14 +38,14 @@ namespace AlgoVenture.Features.Learning
         private ArrayTileLift _demoLift;
         private float _demoLiftTime;
         private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
         private bool Centered => _centerProgress >= CenterTime;
 
         internal void Open(ApplicationServices services, LessonLaunch request, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
-            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Insertion");
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Insertion");
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back);
             _account = services.Account;
@@ -76,16 +76,19 @@ namespace AlgoVenture.Features.Learning
 
         private void Restart()
         {
-            if (!_demo) { StartChallenge(_level); return; }
+            if (!_demo) { LoadChallenge(_level, playStartSound: false); return; }
             _playing = _pauseMotion = false;
             _audio.Stop();
             ShowFrame(0, false);
         }
 
-        private void StartChallenge(int level) =>
-            _challenge.Start(this, _account, "insertion", level, RandomInput, BeginChallenge);
+        private void StartChallenge(int level) => LoadChallenge(level, playStartSound: true);
 
-        private void BeginChallenge(int level, int[] input, Guid attempt)
+        private void LoadChallenge(int level, bool playStartSound) =>
+            _challenge.Start(this, _account, "insertion", level, RandomInput,
+                (issuedLevel, input, attempt) => BeginChallenge(issuedLevel, input, attempt, playStartSound));
+
+        private void BeginChallenge(int level, int[] input, Guid attempt, bool playStartSound)
         {
             _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
@@ -104,7 +107,7 @@ namespace AlgoVenture.Features.Learning
             _result.Hide();
             Layout();
             if (_state.Finished) CompleteMotion();
-            else Sound("tap");
+            else if (playStartSound) Sound("tap");
         }
 
         private static int[] RandomInput(int level)
@@ -129,7 +132,7 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize != ((RectTransform)transform).rect.size ||
                 _touchChallenge != (!_demo && UnityEngine.Device.Application.isMobilePlatform) ||
                 (_touchChallenge && (_canvasScale != _canvas.scaleFactor || _deviceDpi != UnityEngine.Device.Screen.dpi))) Layout();
-            if (_focused && !_background && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (_focused && !_background && !_view.ConfirmationOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (_settings.gameObject.activeSelf) HideSettings();
                 else if (_drag >= 0) { ClearDrag(); RenderBoard(); }

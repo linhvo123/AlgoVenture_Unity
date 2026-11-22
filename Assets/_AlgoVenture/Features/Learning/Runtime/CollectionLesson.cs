@@ -33,7 +33,7 @@ namespace AlgoVenture.Features.Learning
         private float _elapsed, _motion, _demoDelay, _wave = -1;
         private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
         private bool _focused = true, _background;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool Queue => CollectionExercise.IsQueue(_lesson);
         private float WaveDuration => .25f + (_state.Size - 1) * .075f;
 

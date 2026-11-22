@@ -112,6 +112,13 @@ namespace AlgoVenture.Tests
                 yield return audit.VerifyStageResultTiming(id);
         }
 
+        [UnityTest, Explicit("Requires an isolated backend that issues Graph DFS challenges.")]
+        public IEnumerator GraphDfsPlaysAllStagesWithOnlyTheVisitedRail()
+        {
+            using var audit = new StageAudit(StageAuditDirectory(), "dfs-visited-rail");
+            yield return audit.VerifyDfsVisitedRail();
+        }
+
         [UnityTest, Timeout(600_000), Explicit("Requires an isolated backend for the complete results audit.")]
         public IEnumerator AllLessonsAuditResultPanelsAndServerReceipts()
         {
@@ -288,7 +295,7 @@ namespace AlgoVenture.Tests
                 yield return WinStage(id, stage - 1);
                 string before = CheckpointFlags(id, stage - 1);
                 _evidence = "Victory displayed before advancing. " + ProgressEvidence(before);
-                Click(ResultButton("_map"));
+                LessonConfirmationSceneTests.Confirm(ResultButton("_map"));
                 Assert.That(_destination, Is.EqualTo(AppScene.WorldMap));
                 yield return Open(id);
                 Observe(id, stage, before);
@@ -299,7 +306,7 @@ namespace AlgoVenture.Tests
                 yield return Reach(id, stage);
                 yield return PlayPartial(id);
                 string before = CheckpointFlags(id, stage - 1);
-                Click(BackButton());
+                LessonConfirmationSceneTests.Confirm(BackButton());
                 Assert.That(_destination, Is.EqualTo(AppScene.WorldMap));
                 yield return Open(id);
                 Observe(id, stage, before);
@@ -317,7 +324,7 @@ namespace AlgoVenture.Tests
                 Assert.That(title, Does.StartWith("Hết"), "Expected the timeout result, got " + title);
                 yield return Wait(() => ResultButton("_retry").interactable, id + " retry button", _account);
                 _evidence = title;
-                Click(ResultButton("_retry"));
+                LessonConfirmationSceneTests.Confirm(ResultButton("_retry"));
                 yield return LessonReady(id);
                 Assert.That(ResultOpen, Is.False, "Retry left the result open.");
                 if (originalAttempt != Guid.Empty)
@@ -475,7 +482,7 @@ namespace AlgoVenture.Tests
                         AssertResultTiming((int)limit);
                         Assert.That(ResultStatistic("Bước đúng / sai"), Is.EqualTo("0 / 1"), id);
                         Write(id, stage, "timeout-timing", "PASS", Stage, "Only the current stage's mistake is displayed.");
-                        Click(ResultButton("_retry"));
+                        LessonConfirmationSceneTests.Confirm(ResultButton("_retry"));
                         yield return LessonReady(id);
                         Assert.That(Stage, Is.EqualTo(stage), id);
                     }
@@ -586,7 +593,7 @@ namespace AlgoVenture.Tests
                 yield return CheckSavedLog(attempt, "timed_out", issues);
                 WriteResultAudit(id, stage, mistakes == 0 ? "timeout-zero" : "timeout", issues);
                 yield return Wait(() => ResultButton("_retry").interactable, id + " retry after timeout", _account);
-                Click(ResultButton("_retry"));
+                LessonConfirmationSceneTests.Confirm(ResultButton("_retry"));
                 yield return LessonReady(id);
                 Assert.That(Stage, Is.EqualTo(stage), id);
             }
@@ -679,6 +686,51 @@ namespace AlgoVenture.Tests
             private void WriteResultAudit(string id, int stage, string scenario, List<string> issues) =>
                 Write(id, stage, scenario, issues.Count == 0 ? "PASS" : "FAIL", Stage,
                     _evidence + " " + string.Join(" ", issues));
+
+            public IEnumerator VerifyDfsVisitedRail()
+            {
+                const string id = "dfs";
+                yield return SignIn(id, Guid.NewGuid().ToString("N"), register: true);
+                yield return Open(id);
+                for (int stage = 1; stage <= 3; stage++)
+                {
+                    Assert.That(Stage, Is.EqualTo(stage));
+                    var traversal = Get<GraphTraversalExercise>(_lesson, "_traversal");
+                    var content = (RectTransform)_lesson.transform;
+                    DemoComplexitySceneTests.AssertVerticalTraversal(content, $"DFS stage {stage}", showsPending: false);
+                    Guid attempt = CurrentAttempt(id);
+                    if (stage == 1)
+                    {
+                        while (!traversal.Finished)
+                        {
+                            char next = traversal.Next;
+                            Assert.That(Get<GraphFrame>(_lesson, "_frame").Focus, Is.EqualTo(new[] { next }));
+                            int visited = traversal.Visited.Count;
+                            Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex " + next));
+                            Assert.That(traversal.Visited.Count, Is.EqualTo(visited + 1));
+                            FinishTraversalAnimation(_lesson);
+                        }
+                    }
+                    else PlayManualDfs(_lesson);
+                    Invoke(_lesson, "SaveWin");
+                    FinishTraversalAnimation(_lesson);
+                    yield return Wait(() => ResultOpen, id + " result", _account);
+                    var rails = content.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "Traversal rails");
+                    Assert.That(rails.Find("Memory label"), Is.Null);
+                    Assert.That(rails.Find("Memory end"), Is.Null);
+                    Assert.That(rails.GetComponentsInChildren<RectTransform>().Count(rect => rect.name.StartsWith("Visited ", StringComparison.Ordinal)),
+                        Is.EqualTo(traversal.Visited.Count));
+                    var issues = new List<string>();
+                    _evidence = "Only the visited rail is present.";
+                    yield return CheckSavedLog(attempt, "completed", issues);
+                    Assert.That(issues, Is.Empty);
+                    int backtracks = traversal.CopyActions().Count(action => action.Action == "backtrack");
+                    if (stage == 3)
+                        Assert.That(_account.SyncStateFor(attempt), Is.EqualTo(AttemptSyncState.Confirmed));
+                    Write(id, stage, "visited-rail", "PASS", Stage, $"{_evidence} Backtracks: {backtracks}.");
+                    if (stage < 3) yield return AdvanceAfterWin(id, stage);
+                }
+            }
 
             private void AssertMatrixReveal()
             {

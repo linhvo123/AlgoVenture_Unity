@@ -149,7 +149,12 @@ namespace AlgoVenture.Features.Learning
             _position.alignment = TextAlignmentOptions.MidlineLeft;
             _prev = _ui.Action(_footer, "Bước trước", null, "icon-previous", () => Step(-1));
             _play = _ui.Action(_footer, "Phát demo", "Bắt đầu", "icon-play", TogglePlayback);
-            _next = _ui.Action(_footer, "Bước tiếp", null, "icon-next", () => { if (DemoDone) Replay(); else Step(1); });
+            _next = _ui.Action(_footer, "Bước tiếp", null, "icon-next", () =>
+            {
+                if (!DemoDone) { Step(1); return; }
+                Replay();
+                Sound(_reset);
+            });
             _speedButton = _ui.Action(_footer, "Tốc độ", "1x", null, () => { _speed = (_speed + 1) % Speeds.Length; Render(); });
             Label(_speedButton).textWrappingMode = TextWrappingModes.NoWrap;
             _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);

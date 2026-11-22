@@ -26,7 +26,7 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<QuickDemoFrame> _frames;
         private QuickDemoFrame Frame => _frames[_cursor];
         private bool _demo, _playing, _demoMotionPaused, _timeout, _focused = true, _background, _returningFinal;
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
         private bool CanMove => CanInteract && _motion <= 0;
         private bool DemoDone => _demo && _cursor == _frames.Count - 1;
@@ -48,7 +48,7 @@ namespace AlgoVenture.Features.Learning
             _services = services;
             LessonChallengeLoader.Configure(this, body, back);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
-            _view = new BubbleLessonView((RectTransform)transform, heading, body, "Quick");
+            _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _scan = Resources.Load<AudioClip>("Bubble/sfx-scan");
@@ -124,7 +124,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_model == null) return;
             if (((RectTransform)transform).rect.size != _lastSize) Layout();
-            if (_focused && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (_focused && !_view.ConfirmationOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (_settings.gameObject.activeSelf) HideSettings();
                 else CancelPointer();

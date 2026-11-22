@@ -48,7 +48,7 @@ namespace AlgoVenture.Features.Learning
             results.SyncStateFor(_attempt) == AttemptSyncState.Confirmed;
 
         private bool Paused => _telemetry.LimitReached || _settings.gameObject.activeSelf || !_focused || _background
-            || GetComponent<LessonChallengeLoader>().Loading;
+            || _ui.ConfirmationOpen || GetComponent<LessonChallengeLoader>().Loading;
 
         internal void Open(ApplicationServices services, LessonLaunch launch, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
@@ -63,7 +63,7 @@ namespace AlgoVenture.Features.Learning
             LessonChallengeLoader.Configure(this, body, back);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(_level));
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
-            _ui = new BubbleLessonView((RectTransform)transform, heading, body, _queue ? "Queue" : "Stack");
+            _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, _queue ? "Queue" : "Stack");
             var stage = _ui.Stage;
             _controls = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", launch.Title, 26, true);

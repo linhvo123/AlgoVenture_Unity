@@ -39,7 +39,7 @@ namespace AlgoVenture.Features.Learning
         private bool _dragging;
         private Vector2 _dragPoint;
 
-        private bool Paused => _telemetry?.LimitReached == true || !_focused || _appPaused || _settings.gameObject.activeSelf;
+        private bool Paused => _telemetry?.LimitReached == true || !_focused || _appPaused || _settings.gameObject.activeSelf || _ui.ConfirmationOpen;
         private bool IsDeletion => _lessonId == LinkedInsertion.DeletionLessonId;
         private bool IsReversal => _lessonId == LinkedReversal.LessonId;
         private int Stage => IsReversal ? _reversal.Values.Count - 2 : _round.Stage;
@@ -74,7 +74,7 @@ namespace AlgoVenture.Features.Learning
             _lessonId = launch.LessonId;
             _assignment = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _assignmentStage = launch.AssignmentStage;
-            _ui = new BubbleLessonView((RectTransform)transform, heading, body, TitleFor(_lessonId));
+            _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _pickSound = Resources.Load<AudioClip>("Bubble/sfx-tap");

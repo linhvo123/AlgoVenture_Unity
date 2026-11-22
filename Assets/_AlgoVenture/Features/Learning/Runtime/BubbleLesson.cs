@@ -82,7 +82,7 @@ namespace AlgoVenture.Features.Learning
         private Sprite _foxHappy, _foxEncouraging;
 
         internal bool CanMove => !_demo && !_waitingForChallenge && !_finished && !Paused && _movingA < 0 && !_model.Finished;
-        private bool Paused => !_focused || _applicationPaused || _settings.gameObject.activeSelf;
+        private bool Paused => !_focused || _applicationPaused || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private int ElapsedMs => Mathf.Min((int)(_timeLimit * 1000) - 1, (int)(_elapsed * 1000));
         private bool InArrayIntroduction => _cursor < ArrayIntroduction.Length;
         private int LastDemoStep => ArrayIntroduction.Length + _frames.Count - 1;
@@ -103,7 +103,7 @@ namespace AlgoVenture.Features.Learning
             _foxEncouraging = foxEncouraging;
             _host = (RectTransform)transform;
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
-            _view = new BubbleLessonView(_host, heading, body);
+            _view = new BubbleLessonView(_host, heading, body, services.Audio);
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             foreach (string cue in new[] { "tap", "bubble-swap", "retry", "scan", "keep", "correct", "finish", "bubble-wave", "ui-open", "ui-close" })
@@ -126,7 +126,6 @@ namespace AlgoVenture.Features.Learning
             _back = _view.HeaderButton("Back to map", "icon-back", () =>
             {
                 EndPreviousChallenge("leave");
-                Sound("tap");
                 back();
             });
             _restart = _view.HeaderButton("Restart lesson", "icon-replay", Restart);
@@ -190,7 +189,7 @@ namespace AlgoVenture.Features.Learning
             _settings = _view.CreateSettings(_services, HideSettings);
 
             _result = new LessonResultView(_view, _foxHappy, _foxEncouraging,
-                ReplayResult, () => StartChallenge(_level + 1), () => { Sound("tap"); back(); });
+                ReplayResult, () => StartChallenge(_level + 1), back);
         }
 
         private void StartDemo(int? level = null, BubbleReplay replay = null)
@@ -213,10 +212,12 @@ namespace AlgoVenture.Features.Learning
         private void Restart()
         {
             if (_demo) StartDemo(_demoTargetLevel, _demoReplay);
-            else StartChallenge(_level);
+            else LoadChallenge(_level, playStartSound: false);
         }
 
-        private async void StartChallenge(int level)
+        private void StartChallenge(int level) => LoadChallenge(level, playStartSound: true);
+
+        private async void LoadChallenge(int level, bool playStartSound)
         {
             if (_requestingChallenge) return;
             if (_preview != null) level = _preview.Level;
@@ -322,7 +323,7 @@ namespace AlgoVenture.Features.Learning
             }
             UpdateAttemptPause();
             RenderLevelMarks();
-            Sound("tap");
+            if (playStartSound) Sound("tap");
             if (_model.Finished) Finish();
         }
 
@@ -368,6 +369,7 @@ namespace AlgoVenture.Features.Learning
             if (_view == null) return;
             if (_lastSize != _host.rect.size || _lastCanvasScale != _canvas.scaleFactor ||
                 _touchChallenge != (!_demo && DeviceApplication.isMobilePlatform)) Layout();
+            UpdateAttemptPause();
             if (Paused || _waitingForChallenge) return;
             float delta = Time.unscaledDeltaTime;
             if (_demo)
@@ -1034,7 +1036,7 @@ namespace AlgoVenture.Features.Learning
             replay?.IsPlayable == true && _services.Account?.IsSignedIn == true &&
             _services.Account.FeatureEnabled("practice") && _services.Account.FeatureEnabled("adaptive");
 
-        private void PlayReplay(BubbleReplay replay, int fallbackLevel)
+        private void PlayReplay(BubbleReplay replay, int fallbackLevel, bool playStartSound = true)
         {
             if (CanPlayReplay(replay))
             {
@@ -1043,19 +1045,19 @@ namespace AlgoVenture.Features.Learning
                 _practice = launch.PracticeExercise;
                 _recommendationId = launch.RecommendationId;
             }
-            StartChallenge(fallbackLevel);
+            LoadChallenge(fallbackLevel, playStartSound);
         }
 
         private void ReplayResult()
         {
             if (!_adaptiveWarmup)
             {
-                StartChallenge(_level);
+                LoadChallenge(_level, playStartSound: false);
                 return;
             }
             var advice = CurrentResultAction();
             if (WaitingForReplay(advice)) return;
-            PlayReplay(advice?.replay, advice?.IsDemo == true ? advice.TargetLevel : _level);
+            PlayReplay(advice?.replay, advice?.IsDemo == true ? advice.TargetLevel : _level, playStartSound: false);
         }
 
         private bool WaitingForReplay(BubbleNextAction advice) => advice == null && UsesNextActions &&

@@ -182,7 +182,7 @@ namespace AlgoVenture.Tests
                                 }
                                 Assert.That(Get<int>(lesson, "_level"), Is.EqualTo(level), id);
                                 if (id is "bfs" or "dfs")
-                                    DemoComplexitySceneTests.AssertVerticalTraversal((RectTransform)lesson.transform, id,
+                                    DemoComplexitySceneTests.AssertVerticalTraversal((RectTransform)lesson.transform, id, id == "bfs",
                                         level == 0 ? Get<GraphTraversalExercise>(lesson, "_traversal").Board : null);
                                 if (id == "graph-basics") SolveRoads(lesson, overBudgetDraft: true);
                                 else if (id == "bfs" && level > 0) PlayManualBfs(lesson);
