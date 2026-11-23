@@ -231,7 +231,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator SignedInBubbleResultOffersSelectionAfterProgressUnlocksIt()
+        public IEnumerator SignedInBubbleResultOffersSelectionOnlyAfterWinningHardWithAllDifficultiesCleared()
         {
             _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(_audioListener);
@@ -261,12 +261,39 @@ namespace AlgoVenture.Tests
                 const BindingFlags nonPublic = BindingFlags.NonPublic | BindingFlags.Instance;
                 var showResult = bubbleType.GetMethod("ShowResult", nonPublic);
                 showResult.Invoke(bubble, null);
-                Assert.That(Object.FindObjectsByType<Button>().Any(b => b.name == "Thuật toán tiếp theo"), Is.False);
+                bool HasNextAlgorithm() => Object.FindObjectsByType<Button>().Any(b => b.name == "Thuật toán tiếp theo");
+                var replay = ButtonNamed("Chơi lại");
+                var difficulty = ButtonNamed("Tăng độ khó");
+                var later = ButtonNamed("Về bản đồ");
+                Assert.That(HasNextAlgorithm(), Is.False);
+                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Thường"));
+                Assert.That(difficulty.transform.position.y, Is.EqualTo(replay.transform.position.y).Within(.01f));
+                Assert.That(difficulty.transform.position.x, Is.GreaterThan(replay.transform.position.x));
+                Assert.That(later.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Để sau"));
+                Assert.That(later.transform.position.y, Is.LessThan(replay.transform.position.y));
 
-                // Completing Bubble Easy unlocks Selection even while the result screen is open.
+                // Easy unlocks Selection on the map, but the result needs all three wins.
                 progress.CompleteBubbleLevel(0);
+                Assert.That(HasNextAlgorithm(), Is.False);
+                progress.CompleteBubbleLevel(2);
+                Assert.That(HasNextAlgorithm(), Is.False);
+                progress.CompleteBubbleLevel(1);
+                Assert.That(HasNextAlgorithm(), Is.False);
+                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Thường"));
+                difficulty.onClick.Invoke();
+                yield return null;
+
+                showResult.Invoke(bubble, null);
+                Assert.That(HasNextAlgorithm(), Is.False);
+                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Khó"));
+                difficulty.onClick.Invoke();
+                yield return null;
+
+                showResult.Invoke(bubble, null);
                 var next = ButtonNamed("Thuật toán tiếp theo");
-                Assert.That(next.transform.position.y, Is.EqualTo(ButtonNamed("Chơi lại").transform.position.y).Within(.01f));
+                Assert.That(difficulty.gameObject.activeSelf, Is.False);
+                Assert.That(next.transform.position.y, Is.EqualTo(replay.transform.position.y).Within(.01f));
+                Assert.That(next.transform.position.x, Is.EqualTo(difficulty.transform.position.x).Within(.01f));
                 next.onClick.Invoke();
                 yield return null;
 
@@ -523,10 +550,33 @@ namespace AlgoVenture.Tests
             };
             Assert.That(lessons.Select(lesson => lesson.id), Is.EqualTo(expected));
             var progress = new ProgressService(new MemoryProgress());
+            var mastered = new ProgressService(new MemoryProgress(new ProgressSnapshot
+            {
+                completedLessonIds = expected.ToList(), bubbleLevels = 7, selectionLevels = 7, insertionLevels = 7,
+                mergeLevels = 7, quickLevels = 7, searchLevels = 15, graphLevels = 511,
+                mixedStackLevels = 7, mixedQueueLevels = 7
+            }));
+            Assert.That(expected.GroupBy(ChallengeProgression.ForLesson).ToDictionary(group => group.Key, group => group.Count()),
+                Is.EqualTo(new Dictionary<ChallengeProgression.Kind, int>
+                {
+                    [ChallengeProgression.Kind.SingleStage] = 6,
+                    [ChallengeProgression.Kind.SequentialStages] = 17,
+                    [ChallengeProgression.Kind.SelectableDifficulties] = 13
+                }));
 
             for (int i = 0; i < lessons.Length; i++)
             {
                 string id = lessons[i].id;
+                bool singleStage = CollectionExercise.OperationFor(id).HasValue;
+                int finalLevel = singleStage ? 0 : 2;
+                Assert.That(ChallengeProgression.CanOpenNextLesson(progress, id, finalLevel), Is.False, id);
+                for (int played = 0; played < 3; played++)
+                {
+                    Assert.That(ChallengeProgression.CanOpenNextLesson(mastered, id, played), Is.EqualTo(played == finalLevel), id);
+                    int? nextDifficulty = !singleStage && played < 2 ? played + 1 : null;
+                    Assert.That(ChallengeProgression.NextDifficulty(mastered, id, played, canContinueStage: true),
+                        Is.EqualTo(nextDifficulty), id);
+                }
                 string[] unlocked = CollectionMixedExercise.Supports(id)
                     ? new[] { id, lessons[i + 1].id }
                     : new[] { id };
@@ -545,6 +595,13 @@ namespace AlgoVenture.Tests
                 Assert.That(catalog.NextPlayableLesson(progress, id)?.LessonId,
                     Is.EqualTo(i + 1 < lessons.Length ? lessons[i + 1].id : null));
             }
+
+            mastered.ApplyLessonRules(new[]
+            {
+                new SearchLessonRule { Id = "stack-mixed", Published = false },
+                new SearchLessonRule { Id = "queue-enqueue", Published = true }
+            });
+            Assert.That(catalog.NextPlayableLesson(mastered, "stack-peek")?.LessonId, Is.EqualTo("queue-enqueue"));
         }
 #endif
 
@@ -556,7 +613,9 @@ namespace AlgoVenture.Tests
 
         private sealed class MemoryProgress : IProgressStore
         {
-            public ProgressSnapshot Load() => new ProgressSnapshot();
+            private readonly ProgressSnapshot _snapshot;
+            internal MemoryProgress(ProgressSnapshot snapshot = null) => _snapshot = snapshot ?? new ProgressSnapshot();
+            public ProgressSnapshot Load() => _snapshot;
             public void Save(ProgressSnapshot snapshot) { }
         }
 

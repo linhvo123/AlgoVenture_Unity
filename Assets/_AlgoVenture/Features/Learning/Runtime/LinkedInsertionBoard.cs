@@ -398,19 +398,18 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutGaps(int count, bool interact)
         {
-            bool picking = _pick == Pick.Node && interact;
+            bool draggingNode = _dragging && _pick == Pick.Node && interact;
             for (int i = 0; i < _gaps.Length; i++)
             {
                 var gap = _gaps[i];
-                gap.gameObject.SetActive(i <= count && (picking || PreviewGap == i));
+                gap.gameObject.SetActive(i <= count && (draggingNode || PreviewGap == i));
                 if (!gap.gameObject.activeSelf) continue;
                 var point = GapPoint(i);
                 float height = _portrait ? 76 : 104;
                 Box(RectOf(gap), point.x - 56, point.y - height / 2, 112, height);
-                gap.interactable = picking;
                 var art = gap.transform.Find("Khe chèn").GetComponent<Image>();
                 Stretch(art.rectTransform);
-                art.gameObject.SetActive(picking && (!_dragging || PreviewGap == i));
+                art.gameObject.SetActive(draggingNode && (PreviewGap < 0 || PreviewGap == i));
             }
         }
 

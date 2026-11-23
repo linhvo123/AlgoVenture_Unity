@@ -227,6 +227,7 @@ namespace AlgoVenture.Features.Learning
             Sound(_finish);
             string route = string.Join(" → ", _round.Values) + " → NULL";
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
+            _result.SetChallenge(_round.Stage - 1);
             _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, metric: route,
                 note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {_round.Target}, ở chỉ số {_round.Endpoint}."
                     : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",

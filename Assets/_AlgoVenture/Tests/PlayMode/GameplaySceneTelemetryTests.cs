@@ -14,6 +14,7 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -26,6 +27,8 @@ namespace AlgoVenture.Tests
         private const string StartSceneKey = "GameplaySceneTelemetryTests.StartScene";
         private const string NoSavedStartScene = "<unset>";
         private GameObject _listener;
+        private Camera _testCamera;
+        private RenderTexture _testTarget;
 
         public void Setup()
         {
@@ -54,6 +57,12 @@ namespace AlgoVenture.Tests
         public IEnumerator TearDown()
         {
             if (_listener) Object.Destroy(_listener);
+            if (_testCamera)
+            {
+                _testCamera.targetTexture = null;
+                Object.Destroy(_testCamera.gameObject);
+            }
+            if (_testTarget) Object.Destroy(_testTarget);
             yield return null;
         }
 
@@ -158,7 +167,28 @@ namespace AlgoVenture.Tests
                     Assert.That(Field(lesson, "_dragging"), Is.False);
                 }
 
-                if (id == LinkedInsertion.LessonId) Drag($"Nút mới {model.Supply[0]}");
+                if (id == LinkedInsertion.LessonId)
+                {
+                    var source = Named($"Nút mới {model.Supply[0]}");
+                    var gap = Named("Chèn vào vị trí 0");
+                    var frame = gap.transform.Find("Khe chèn").gameObject;
+                    var pointer = new PointerEventData(EventSystem.current)
+                    {
+                        button = PointerEventData.InputButton.Left,
+                        position = Center(source)
+                    };
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.pointerDownHandler);
+                    Assert.That(frame.activeInHierarchy, Is.False);
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.pointerUpHandler);
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                    Assert.That(frame.activeInHierarchy, Is.False);
+
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.beginDragHandler);
+                    Assert.That(frame.activeInHierarchy, Is.True);
+                    pointer.position = emptySpace;
+                    ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.endDragHandler);
+                    Assert.That(frame.activeInHierarchy, Is.False);
+                }
                 else if (id == LinkedInsertion.DeletionLessonId) Drag($"Nút {first}");
                 else Drag("Di chuyển curr");
                 Drag($"Nối next của {first}");
@@ -522,6 +552,7 @@ namespace AlgoVenture.Tests
                 var progress = new ProgressService(new MemoryProgress());
                 progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, TimeLimit = 120 } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("queue-enqueue", "Enqueue", LearningMode.Challenge);
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge, assignment);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                 entry.Initialize(services);
@@ -542,7 +573,127 @@ namespace AlgoVenture.Tests
                 while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
                 if (operation == CollectionOperation.Peek) Assert.That(exercise.CopyActions().Length, Is.EqualTo(1));
                 Assert.That(account.CompletedAssignment, Is.EqualTo(assignment));
+                progress.CompleteLesson(lesson);
+                var view = Field(controller, "_view");
+                Call(view, "ShowResult", exercise, 14f, 3, false);
+                Assert.That(((Button)Field(Field(view, "_result"), "_algorithm")).gameObject.activeInHierarchy, Is.False);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator SingleStageMapChallengesOpenTheNextLessonAfterTheCurrentWinIsConfirmed()
+        {
+            _listener = new GameObject("Collection result audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            var routes = new[]
+            {
+                ("stack-push", "stack-pop"), ("stack-pop", "stack-peek"), ("stack-peek", "stack-mixed"),
+                ("queue-enqueue", "queue-dequeue"), ("queue-dequeue", "queue-peek"), ("queue-peek", "queue-mixed")
+            };
+            foreach (var (lesson, destination) in routes)
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var progress = new ProgressService(new MemoryProgress());
+                var account = new ConfirmingAccount();
+                var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+                services.FindNextCurriculumLesson = (profile, id) => id == lesson && profile.IsCompleted(id) && profile.LessonPublished(destination)
+                    ? new LessonLaunch(destination, destination, LearningMode.Challenge) : null;
+                if (lesson != "stack-push") progress.CompleteLesson(lesson);
+                services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "CollectionLesson");
+                var exercise = (CollectionExercise)Field(controller, "_state");
+                var view = Field(controller, "_view");
+                while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+                Call(view, "ShowResult", exercise, 14f, 3, false);
+                var result = Field(view, "_result");
+                var next = (Button)Field(result, "_algorithm");
+                var difficulty = (Button)Field(result, "_next");
+                var replay = (Button)Field(result, "_retry");
+                var later = (Button)Field(result, "_map");
+
+                Assert.That(next.gameObject.activeInHierarchy, Is.False, lesson);
+                next.onClick.Invoke();
+                Assert.That(services.PendingLesson.LessonId, Is.EqualTo(lesson));
+                progress.CompleteLesson(lesson);
+                Assert.That(next.gameObject.activeInHierarchy, Is.False, lesson);
+                account.SetState(AttemptSyncState.RetryRequired);
+                Assert.That(next.gameObject.activeInHierarchy, Is.False, lesson);
+                account.SetState(AttemptSyncState.Confirmed);
+                Assert.That(next.gameObject.activeInHierarchy, Is.True, lesson);
+                Assert.That(difficulty.gameObject.activeInHierarchy, Is.False, lesson);
+                Assert.That(next.transform.position.y, Is.EqualTo(replay.transform.position.y).Within(.01f), lesson);
+                Assert.That(later.transform.position.y, Is.LessThan(replay.transform.position.y), lesson);
+                if (lesson == "stack-push")
+                {
+                    account.RefreshRules = profile => profile.ApplyLessonRules(new[] { new SearchLessonRule { Id = destination, Published = false } });
+                    next.onClick.Invoke();
+                    yield return null;
+                    Assert.That(services.PendingLesson.LessonId, Is.EqualTo(lesson));
+                    Assert.That(next.gameObject.activeInHierarchy, Is.False);
+                    account.RefreshRules = null;
+                    progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = destination, Published = true } });
+                    Assert.That(next.gameObject.activeInHierarchy, Is.True);
+                }
+                next.onClick.Invoke();
+                yield return null;
+                Assert.That(services.PendingLesson.LessonId, Is.EqualTo(destination));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ARejectedSingleStageReplayOffersRetryEvenWhenTheLessonIsAlreadyComplete()
+        {
+            _listener = new GameObject("Rejected result audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var progress = new ProgressService(new MemoryProgress());
+            progress.CompleteLesson("stack-push");
+            var account = new ConfirmingAccount();
+            var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+            services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("stack-pop", "Pop", LearningMode.Challenge);
+            services.SelectLesson("stack-push", "Push", LearningMode.Challenge);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "CollectionLesson");
+            var exercise = (CollectionExercise)Field(controller, "_state");
+            var view = Field(controller, "_view");
+            while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+            Call(view, "ShowResult", exercise, 14f, 3, false);
+            account.SetState(AttemptSyncState.Rejected);
+
+            var result = Field(view, "_result");
+            Assert.That(((Button)Field(result, "_algorithm")).gameObject.activeInHierarchy, Is.False);
+            Assert.That(((Button)Field(result, "_retry")).GetComponentInChildren<TMP_Text>().text, Is.EqualTo("Thử lại"));
+        }
+
+        [UnityTest]
+        public IEnumerator AdaptiveBubbleWarmupDoesNotLeavePracticeFromACompletedHardResult()
+        {
+            _listener = new GameObject("Bubble practice audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var progress = new ProgressService(new MemoryProgress());
+            for (int level = 0; level < 3; level++) progress.CompleteBubbleLevel(level);
+            var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
+            services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("selection", "Selection Sort", LearningMode.Challenge);
+            services.SelectAdaptiveBubbleWarmup("Bubble Sort");
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+
+            Assert.That(services.PendingLesson.AdaptiveBubbleWarmup, Is.True);
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "BubbleLesson");
+            Assert.That(Field(controller, "_level"), Is.EqualTo(2));
+            Call(controller, "ShowResult");
+            var result = Field(controller, "_result");
+            Assert.That(((Button)Field(result, "_algorithm")).gameObject.activeInHierarchy, Is.False);
+            Assert.That(((Button)Field(result, "_next")).gameObject.activeInHierarchy, Is.False);
         }
 
         [UnityTest]
@@ -607,7 +758,7 @@ namespace AlgoVenture.Tests
                 Assert.That(progress.IsBubbleLevelCompleted(level), Is.True);
                 var buttons = controller.GetComponentsInChildren<Button>();
                 Assert.That(buttons.Any(button => button.name == "Thuật toán tiếp theo"), Is.False);
-                buttons.Single(button => button.name == "Gợi ý").onClick.Invoke();
+                buttons.Single(button => button.name == (level == 2 ? "Gợi ý" : "Tăng độ khó")).onClick.Invoke();
             }
             Assert.That(services.OpenLoginOnEntry, Is.True);
             Assert.That(navigation.LastScene, Is.EqualTo(AppScene.Entry));
@@ -665,6 +816,7 @@ namespace AlgoVenture.Tests
                 var progress = new ProgressService(new MemoryProgress());
                 progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Easy" } });
                 var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
+                services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("tree-basics", "Tree Basics", LearningMode.Challenge);
                 services.SelectLesson(lesson, lesson == "queue-mixed" ? "Queue · Tổng hợp" : "Stack · Tổng hợp", LearningMode.Challenge);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                 entry.Initialize(services);
@@ -682,6 +834,7 @@ namespace AlgoVenture.Tests
                 var tray = (Image)Field(controller, "_trayRail");
                 var clock = (TMP_Text)Field(controller, "_status");
                 var result = Field(controller, "_result");
+                var nextAlgorithm = (Button)Field(result, "_algorithm");
                 var timeScore = (TMP_Text)Field(result, "_timeScore");
                 var callout = (TMP_Text)Field(controller, "_callout");
                 var expectedLabels = lesson == "queue-mixed"
@@ -767,8 +920,242 @@ namespace AlgoVenture.Tests
                     Set(controller, "_elapsed", 200f);
                     Call(controller, "Update");
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
+                    Assert.That(nextAlgorithm.gameObject.activeInHierarchy, Is.False);
+                    progress.ApplyServerMixedLevels(new Dictionary<string, string[]>
+                    {
+                        [lesson] = Enumerable.Range(0, level + 1).Select(CollectionMixedExercise.Difficulty).ToArray()
+                    });
+                    Assert.That(nextAlgorithm.gameObject.activeInHierarchy, Is.EqualTo(level == 2));
                     Assert.That(next.gameObject.activeInHierarchy, Is.EqualTo(level < 2));
                     if (level < 2) next.onClick.Invoke();
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ReplayingCompletedMatrixOnlyOffersNextAlgorithmAfterStageThree()
+        {
+            _listener = new GameObject("Matrix replay audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+
+            var progress = new ProgressService(new MemoryProgress());
+            progress.CompleteLesson("matrix");
+            var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
+            services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("matrix-transpose", "Matrix Transpose", LearningMode.Challenge);
+            services.SelectLesson("matrix", "Row-by-row Traversal", LearningMode.Challenge);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(component => component.GetType().Name == "MatrixLesson");
+            Call(controller, "OnApplicationFocus", true);
+            var view = Field(controller, "_view");
+            var cells = (Button[])Field(view, "_cells");
+            string CellLabel(int index) => cells[index].GetComponentInChildren<TMP_Text>(true).text;
+            var result = Field(view, "_result");
+            var difficulty = (Button)Field(result, "_next");
+            var nextAlgorithm = (Button)Field(result, "_algorithm");
+
+            for (int stage = 0; stage < 3; stage++)
+            {
+                var round = (MatrixExercise)Field(controller, "_round");
+                Assert.That(round.Stage, Is.EqualTo(stage));
+                if (stage == 2)
+                {
+                    Assert.That(Enumerable.Range(0, round.CellCount).Select(CellLabel), Is.All.EqualTo("?"));
+                    cells[1].onClick.Invoke();
+                    Assert.That(round.CompletedActions, Is.Zero);
+                    Assert.That(CellLabel(1), Is.EqualTo("?"));
+                    cells[0].onClick.Invoke();
+                    Assert.That(round.CompletedActions, Is.EqualTo(1));
+                    Assert.That(CellLabel(0), Is.EqualTo(round.ValueAt(0).ToString()));
+                    Assert.That(CellLabel(1), Is.EqualTo("?"));
+                }
+                else Assert.That(Enumerable.Range(0, round.CellCount).Select(CellLabel), Has.None.EqualTo("?"));
+                while (!round.PhaseComplete) round.StepCorrect();
+                Call(controller, "ShowCompletionResult");
+                Assert.That(nextAlgorithm.gameObject.activeInHierarchy, Is.EqualTo(stage == 2));
+                Assert.That(difficulty.gameObject.activeInHierarchy, Is.EqualTo(stage < 2));
+                if (stage < 2)
+                {
+                    Assert.That(difficulty.GetComponentInChildren<TMP_Text>().text, Is.EqualTo(stage == 0 ? "Chơi mức Thường" : "Chơi mức Khó"));
+                    difficulty.onClick.Invoke();
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MixedCollectionCardsKeepOneSizeAndClearTheirNeighborsDuringTransfers()
+        {
+            _listener = new GameObject("Collection layout audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            var viewports = new[] { new Vector2(1708, 963), new Vector2(1280, 720), new Vector2(390, 780),
+                new Vector2(390, 420), new Vector2(844, 390) };
+            foreach (string lesson in new[] { "stack-mixed", "queue-mixed" })
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var services = new ApplicationServices(new ProgressService(new MemoryProgress()), new NoNavigation(), new TestAccount(), new SilentAudio());
+                services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "CollectionMixedLesson");
+                Set(controller, "_focused", true);
+                var host = (RectTransform)controller.transform;
+                host.anchorMin = host.anchorMax = new Vector2(.5f, .5f);
+                var tubeCards = (Image[])Field(controller, "_cards");
+                var trayCards = (Image[])Field(controller, "_trayCards");
+                var movingCard = (Image)Field(controller, "_movingCard");
+                var actions = (Button[])Field(controller, "_actions");
+                var rail = (Image)Field(controller, "_trayRail");
+                var trayLabel = (TMP_Text)Field(controller, "_supply");
+                string context = lesson;
+                float size = 0;
+
+                Rect[] StationaryCards() => tubeCards.Concat(trayCards)
+                    .Where(card => card.gameObject.activeSelf && card.enabled).Select(card => BoundsOf(card.rectTransform)).ToArray();
+
+                void CheckGeometry(bool moving)
+                {
+                    var stationary = StationaryCards();
+                    var occupied = moving ? stationary.Append(BoundsOf(movingCard.rectTransform)).ToArray() : stationary;
+                    var obstacles = actions.Select(button => BoundsOf((RectTransform)button.transform)).Append(BoundsOf(rail.rectTransform))
+                        .Append(BoundsOf(trayLabel.rectTransform));
+                    var stage = ((RectTransform)movingCard.transform.parent).rect;
+                    foreach (var card in occupied)
+                    {
+                        Assert.That(card.width, Is.EqualTo(size).Within(.02f), context);
+                        Assert.That(card.height, Is.EqualTo(size).Within(.02f), context);
+                        Assert.That(card.xMin >= -.02f && card.yMin >= -.02f && card.xMax <= stage.width + .02f &&
+                            card.yMax <= stage.height + .02f, Is.True, $"{context} offstage: {card}");
+                        Assert.That(obstacles.Any(card.Overlaps), Is.False, $"{context} control collision: {card}");
+                    }
+                    for (int i = 0; i < occupied.Length; i++)
+                        for (int j = i + 1; j < occupied.Length; j++)
+                            Assert.That(occupied[i].Overlaps(occupied[j]), Is.False,
+                                $"{context} overlapping cards: {occupied[i]} and {occupied[j]}");
+                }
+
+                void CheckTransfer()
+                {
+                    Assert.That(movingCard.gameObject.activeSelf, Is.True, context);
+                    for (int step = 0; step < 22; step++)
+                    {
+                        Set(controller, "_travel", step * .02f);
+                        Call(controller, "LayoutMovingCard");
+                        CheckGeometry(true);
+                    }
+                    Call(controller, "AnimateChallengeFeedback", 1f);
+                    Assert.That(movingCard.gameObject.activeSelf, Is.False, context);
+                    CheckGeometry(false);
+                }
+
+                foreach (var viewport in viewports)
+                for (int level = 0; level < 3; level++)
+                {
+                    host.sizeDelta = viewport;
+                    Canvas.ForceUpdateCanvases();
+                    Call(controller, "StartRound", level);
+                    var board = (CollectionMixedExercise)Field(controller, "_board");
+                    context = $"{lesson}, level {level}, {viewport}";
+                    size = StationaryCards()[0].width;
+                    CheckGeometry(false);
+                    var tube = (Rect)Field(controller, board.Queue ? "_queueBounds" : "_stackBounds");
+                    Assert.That(StationaryCards().All(card => tube.Contains(card.min) && tube.Contains(card.max)), Is.True, context);
+                    foreach (string label in board.Queue ? new[] { "_queueFront", "_queueRear" } : new[] { "_stackTop", "_stackBottom" })
+                    {
+                        var labelBounds = BoundsOf(((TMP_Text)Field(controller, label)).rectTransform);
+                        Assert.That(StationaryCards().Any(labelBounds.Overlaps), Is.False, context);
+                    }
+                    Call(controller, "Act", board.Peek);
+                    CheckGeometry(false);
+                    while (board.Cards.Count > 0)
+                    {
+                        Call(controller, "Act", board.Remove);
+                        CheckTransfer();
+                    }
+                    while (board.Tray.Count > 0)
+                    {
+                        int slot = board.Tray.Count - 1;
+                        trayCards[slot].GetComponent<Button>().onClick.Invoke();
+                        Call(controller, "AnimateChallengeFeedback", .12f);
+                        CheckGeometry(false);
+                        Call(controller, "Act", board.Add);
+                        CheckTransfer();
+                    }
+                }
+                context = lesson + " resized during removal";
+                Call(controller, "StartRound", 2);
+                var resizedBoard = (CollectionMixedExercise)Field(controller, "_board");
+                Call(controller, "Act", resizedBoard.Remove);
+                Set(controller, "_travel", .22f);
+                host.sizeDelta = new Vector2(390, 780);
+                Call(controller, "Layout");
+                size = StationaryCards()[0].width;
+                CheckGeometry(true);
+                CheckTransfer();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SingleOperationCollectionCardsUseTheSameSizeAtRestAndInMotion()
+        {
+            _listener = new GameObject("Collection operations audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            foreach (string lesson in Lessons.Where(id => CollectionExercise.OperationFor(id).HasValue))
+            {
+                yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+                var account = new TestAccount();
+                var services = new ApplicationServices(new ProgressService(new MemoryProgress()), new NoNavigation(), account, new SilentAudio());
+                services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "CollectionLesson");
+                var view = Field(controller, "_view");
+                var cards = (Image[])Field(view, "_tiles");
+                var ghost = (Image)Field(view, "_ghost");
+                var action = (Button)Field(view, "_mainAction");
+                var rail = (Image)Field(view, "_rail");
+                var host = (RectTransform)controller.transform;
+                host.anchorMin = host.anchorMax = new Vector2(.5f, .5f);
+                foreach (var viewport in new[] { new Vector2(1708, 963), new Vector2(1280, 720), new Vector2(390, 780),
+                    new Vector2(390, 420), new Vector2(844, 390) })
+                {
+                    host.sizeDelta = viewport;
+                    Call(controller, "StartChallenge");
+                    var state = (CollectionExercise)Field(controller, "_state");
+                    var deck = (int[])Field(controller, "_deck");
+                    float size = cards[0].rectTransform.rect.width;
+                    var stage = ((RectTransform)ghost.transform.parent).rect;
+                    string context = $"{lesson} {viewport}";
+                    while (!state.Finished)
+                    {
+                        var operation = state.NextDemoOperation;
+                        Call(view, "RenderBoard", state, deck, true, operation);
+                        var still = cards.Where(card => card.gameObject.activeSelf).Select(card => BoundsOf(card.rectTransform)).ToArray();
+                        Rect button = BoundsOf((RectTransform)action.transform), tray = BoundsOf(rail.rectTransform);
+                        Assert.That(still.All(card => Mathf.Abs(card.width - size) < .02f && !card.Overlaps(button) && !card.Overlaps(tray)),
+                            Is.True, context);
+                        for (int i = 0; i < still.Length; i++)
+                            for (int j = i + 1; j < still.Length; j++)
+                                Assert.That(still[i].Overlaps(still[j]), Is.False, context);
+                        for (int sample = 0; sample <= 20; sample++)
+                        {
+                            Call(view, "Motion", operation, state, deck, false, sample / 20f);
+                            if (CollectionExercise.IsPeek(operation)) continue;
+                            Assert.That(ghost.gameObject.activeSelf, Is.True, context);
+                            var moving = BoundsOf(ghost.rectTransform);
+                            Assert.That(moving.size, Is.EqualTo(new Vector2(size, size)), context);
+                            Assert.That(moving.xMin >= -.02f && moving.yMin >= -.02f && moving.xMax <= stage.width + .02f &&
+                                moving.yMax <= stage.height + .02f, Is.True, $"{context} offstage: {moving}");
+                            Assert.That(still.Any(moving.Overlaps) || moving.Overlaps(button) || moving.Overlaps(tray), Is.False,
+                                $"{context} card on path: {moving}");
+                        }
+                        Call(controller, "Land", operation);
+                    }
                 }
             }
         }
@@ -1059,6 +1446,14 @@ namespace AlgoVenture.Tests
                     {
                         var move = state.Expected;
                         int before = state.Lit.Count;
+                        if (!bfs && state.ManualTraversal)
+                        {
+                            var pendingTiles = ((IEnumerable)Field(view, "_pending")).Cast<object>().Take(state.Pending.Count);
+                            Assert.That(pendingTiles.Select(tile => ((TMP_Text)tile.GetType().GetField("Number").GetValue(tile)).text),
+                                Is.EqualTo(state.Pending.Select(slot => state.Nodes[slot < 0 ? ~slot : slot].ToString())));
+                            if (move.Kind == TreeMoveKind.Visit && state.Pending.Last() < 0)
+                                Assert.That(((TMP_Text)Field(view, "_notice")).text, Does.Contain("để đưa vào kết quả"));
+                        }
                         if (move.Kind == TreeMoveKind.AddChild)
                         {
                             var pending = state.Pending.ToArray();
@@ -1069,10 +1464,28 @@ namespace AlgoVenture.Tests
                             Assert.That(state.Expected.Matches(move), Is.True);
                         }
                         Call(controller, "Node", move.Slot);
-                        Set(controller, "_motion", .7f);
+                        var attempted = (TreeMove)Field(controller, "_move");
+                        Graphic visitedNode = null;
+                        var mint = new Color32(60, 207, 133, 255);
+                        float progress = .7f;
+                        if (!bfs && attempted.Kind == TreeMoveKind.Visit)
+                        {
+                            visitedNode = controller.GetComponentsInChildren<Graphic>().Single(node => node.name == $"Node {move.Slot}");
+                            Assert.That(Field(visitedNode, "_fill"), Is.Not.EqualTo(mint));
+                            var transfer = Field(controller, "_transfer");
+                            progress = ((float)Field(transfer, "DropAt") + .001f) / (float)Field(transfer, "Duration");
+                        }
+                        Set(controller, "_motion", progress);
                         Call(controller, "RenderMotion");
+                        if (visitedNode)
+                        {
+                            Assert.That(Field(visitedNode, "_fill"), Is.EqualTo(mint));
+                            var resultTile = ((IEnumerable)Field(view, "_output")).Cast<object>().ElementAt(before);
+                            Assert.That(((Image)resultTile.GetType().GetField("Face").GetValue(resultTile)).sprite.name, Is.EqualTo("tile-correct"));
+                        }
                         Call(controller, "Land");
-                        Assert.That(state.Lit.Count, Is.EqualTo(before + (move.Kind == TreeMoveKind.Visit ? 1 : 0)), lesson);
+                        if (visitedNode) Assert.That(Field(visitedNode, "_fill"), Is.EqualTo(mint));
+                        Assert.That(state.Lit.Count, Is.EqualTo(before + (attempted.Kind == TreeMoveKind.Visit ? 1 : 0)), lesson);
                         if (bfs && !state.ManualTraversal && before == 0)
                         {
                             Assert.That(state.Pending, Is.EqualTo(new[] { firstChild, secondChild }));
@@ -1113,6 +1526,114 @@ namespace AlgoVenture.Tests
                     Assert.That(rejected.Select(e => e.Target), Is.EqualTo(new[] { 0 }));
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator InorderHardStackClickDropsTheFirstLeafInResultAndColorsTheTree()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                Assert.Ignore("Raycast verification requires rendering the Canvas.");
+            _listener = new GameObject("Inorder traversal audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var account = new TestAccount { TreeActionVersion = LessonChallenge.ManualTreeActionVersion };
+            var services = new ApplicationServices(new ProgressService(new MemoryProgress()), new NoNavigation(), account, new SilentAudio());
+            services.SelectLesson("tree-dfs", "Tree DFS", LearningMode.Challenge);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+
+            account.LastIssued.Rounds[2] = new TreeChallengeRound
+            {
+                Order = "inorder",
+                Nodes = new Dictionary<int, int>
+                {
+                    [0] = 61, [1] = 22, [2] = 88, [3] = 3, [4] = 42, [5] = 64, [6] = 95,
+                    [7] = 2, [8] = 20, [9] = 40, [10] = 47, [12] = 72
+                }
+            };
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "TreeLesson");
+            Set(controller, "_focused", true);
+            Call(controller, "StartRound", 2, true);
+            var state = (TreeLessonRound)Field(controller, "_state");
+            var view = Field(controller, "_view");
+            var hits = new List<RaycastResult>();
+            var canvas = controller.GetComponentInParent<Canvas>().rootCanvas;
+            _testCamera = new GameObject("Inorder raycast camera", typeof(Camera)).GetComponent<Camera>();
+            _testCamera.enabled = false;
+            _testCamera.transform.position = new Vector3(0, 0, -10);
+            _testTarget = new RenderTexture(1920, 1080, 24);
+            _testCamera.targetTexture = _testTarget;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = _testCamera;
+            canvas.planeDistance = 1;
+            Canvas.ForceUpdateCanvases();
+            Call(controller, "Layout");
+            var render = new RenderPipeline.StandardRequest { destination = _testTarget };
+
+            Button NodeButton(int slot) => controller.GetComponentsInChildren<Button>().Single(button => button.name == $"Node {slot}");
+            Button StackTop() => controller.GetComponentsInChildren<Button>().Single(button => button.name == "Waiting tile" && button.interactable);
+            int Number(Button button) => int.Parse(button.transform.Find("Value").GetComponent<TMP_Text>().text);
+            string Prompt() => ((TMP_Text)Field(view, "_notice")).text;
+            IEnumerator ClickAndSettle(Button button)
+            {
+                Canvas.ForceUpdateCanvases();
+                // Batch-mode UI has no sorting depth until the canvas has been rendered.
+                RenderPipeline.SubmitRenderRequest(_testCamera, render);
+                var rect = (RectTransform)button.transform;
+                var input = new PointerEventData(EventSystem.current)
+                {
+                    button = PointerEventData.InputButton.Left,
+                    position = RectTransformUtility.WorldToScreenPoint(_testCamera, rect.TransformPoint(rect.rect.center))
+                };
+                hits.Clear();
+                EventSystem.current.RaycastAll(input, hits);
+                Assert.That(hits, Is.Not.Empty, button.name);
+                Assert.That(ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject), Is.SameAs(button.gameObject), button.name);
+                Assert.That(ExecuteEvents.Execute(button.gameObject, input, ExecuteEvents.pointerClickHandler), Is.True);
+                Assert.That(Field(controller, "_move"), Is.Not.Null, button.name);
+                float deadline = Time.realtimeSinceStartup + 4;
+                while (Field(controller, "_move") != null && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.That(Field(controller, "_move"), Is.Null, button.name);
+            }
+
+            yield return ClickAndSettle(StackTop());
+            yield return ClickAndSettle(NodeButton(2));
+            yield return ClickAndSettle(NodeButton(1));
+            yield return ClickAndSettle(StackTop());
+            Assert.That(Prompt(), Does.Contain("Bấm con phải của 22 trên cây"));
+            yield return ClickAndSettle(NodeButton(4));
+            Assert.That(state.Cursor, Is.EqualTo(1));
+            Assert.That(state.Pending.Select(slot => state.Nodes[slot < 0 ? ~slot : slot]), Is.EqualTo(new[] { 88, 61, 42, 22 }));
+            Assert.That(state.Output, Is.Empty);
+            Assert.That(Prompt(), Does.Contain("Bấm con trái của 22 trên cây để đưa vào Stack"));
+            yield return ClickAndSettle(NodeButton(3));
+            Assert.That(Prompt(), Does.Contain("Bấm thẻ 3 ngoài cùng bên phải Stack để mở nhánh"));
+            yield return ClickAndSettle(StackTop());
+            Assert.That(state.Pending.Select(slot => state.Nodes[slot < 0 ? ~slot : slot]), Is.EqualTo(new[] { 88, 61, 42, 22 }));
+            Assert.That(state.Output, Is.Empty);
+            Assert.That(controller.GetComponentsInChildren<Button>().Any(button => button.name == "Waiting tile" && button.interactable), Is.False);
+
+            Assert.That(Prompt(), Does.Contain("Bấm con phải của 3 trên cây"));
+            yield return ClickAndSettle(NodeButton(8));
+            Assert.That(Prompt(), Does.Contain("Bấm con trái của 3 trên cây"));
+            yield return ClickAndSettle(NodeButton(7));
+            Assert.That(Number(StackTop()), Is.EqualTo(2));
+            Assert.That(Prompt(), Does.Contain("Bấm thẻ 2 ngoài cùng bên phải Stack để đưa vào kết quả"));
+            yield return ClickAndSettle(StackTop());
+            Assert.That(state.Output, Is.EqualTo(new[] { 2 }));
+            Assert.That(Field(NodeButton(7).targetGraphic, "_fill"), Is.EqualTo(new Color32(60, 207, 133, 255)));
+            var resultTile = ((IEnumerable)Field(view, "_output")).Cast<object>().First();
+            var face = (Image)resultTile.GetType().GetField("Face").GetValue(resultTile);
+            Assert.That(face.gameObject.activeInHierarchy, Is.True);
+            Assert.That(face.sprite, Is.SameAs(Resources.Load<Sprite>("Bubble/tile-correct")));
+            Assert.That(face.transform.Find("Value").GetComponent<TMP_Text>().text, Is.EqualTo("2"));
+
+            Assert.That(Number(StackTop()), Is.EqualTo(3));
+            yield return ClickAndSettle(StackTop());
+            Assert.That(state.Output, Is.EqualTo(new[] { 2, 3 }));
+            var leafActions = account.Attempts.Values.Last().Log.Events.Where(item => item.Index == 7).Select(item => item.Action);
+            Assert.That(leafActions, Is.EqualTo(new[] { "push", "expand", "visit" }));
         }
 
         [UnityTest]
@@ -1300,7 +1821,27 @@ namespace AlgoVenture.Tests
         }
         private sealed class SilentAudio : IAudioService { public bool Enabled { get; set; } public float Volume { get; set; } public void PlayTap() { } public void Play(AudioCue cue) { } }
 
-        internal sealed class TestAccount : IAccountGame, IKnowledgeState, IGuestBubbleTransfers
+        private sealed class ConfirmingAccount : TestAccount, IAttemptResults
+        {
+            private AttemptSyncState _state = AttemptSyncState.LocalPending;
+            internal Action<ProgressService> RefreshRules { get; set; }
+            public IReadOnlyList<EarnedAchievement> Achievements => Array.Empty<EarnedAchievement>();
+            public ServerAttemptResult RecentResult => null;
+            public ServerAttemptResult ResultFor(Guid attemptId) => null;
+            public AttemptSyncState SyncStateFor(Guid attemptId) => attemptId == Issued ? _state : AttemptSyncState.Unknown;
+            public override Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation)
+            {
+                RefreshRules?.Invoke(progress);
+                return Task.CompletedTask;
+            }
+            internal void SetState(AttemptSyncState state)
+            {
+                _state = state;
+                NotifySyncChanged();
+            }
+        }
+
+        internal class TestAccount : IAccountGame, IKnowledgeState, IGuestBubbleTransfers
         {
             public int[] LinkedSearchInput { get; set; }
             public int LinkedSearchTarget { get; set; }
@@ -1334,7 +1875,8 @@ namespace AlgoVenture.Tests
             public GameSettings Settings { get; } = new();
             public string SyncStatus => null;
             public PlayerProfile Profile => null;
-            public event Action SyncChanged { add { } remove { } }
+            public event Action SyncChanged;
+            protected void NotifySyncChanged() => SyncChanged?.Invoke();
             public event Action ProfileChanged { add { } remove { } }
             public event Action<string> SessionInvalidated { add { } remove { } }
             public bool FeatureEnabled(string id) => true;
@@ -1479,7 +2021,7 @@ namespace AlgoVenture.Tests
             public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null) => CompletedAssignment = assignmentId;
             public bool IsAssignmentAttemptAccepted(Guid attemptId) => CompletedAssignment != null;
             public Task SyncAsync(bool refresh = false) => Task.CompletedTask;
-            public Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation) => Task.CompletedTask;
+            public virtual Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation) => Task.CompletedTask;
             public Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation) => Task.CompletedTask;
             public Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation) => Task.CompletedTask;
             public Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation) => throw new NotSupportedException();

@@ -234,6 +234,40 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void SuggestedDifficultyFindsMissingLevelsEvenAfterARecordedHardWin()
+        {
+            var store = new Store { Data = new ProgressSnapshot { selectionLevels = 6, bubbleLevels = 7 } };
+            var progress = new ProgressService(store);
+            progress.ApplyServerCompletions(new[] { "selection", "stack-mixed" }, bubbleDifficulties: new[] { "easy", "medium", "hard" });
+            progress.ApplyServerMixedLevels(new Dictionary<string, string[]> { ["stack-mixed"] = new[] { "easy", "hard" } });
+
+            progress = new ProgressService(store);
+            Assert.That(progress.FirstUnclearedDifficulty("selection", except: 2), Is.Zero);
+            Assert.That(progress.FirstUnclearedDifficulty("stack-mixed"), Is.EqualTo(1));
+            Assert.That(progress.FirstUnclearedDifficulty("bubble"), Is.Null);
+            progress.CompleteSelectionLevel(0, guest: false);
+            Assert.That(progress.FirstUnclearedDifficulty("selection"), Is.Null);
+        }
+
+        [TestCase("Easy", null, false, 0)]
+        [TestCase("Medium", null, false, 1)]
+        [TestCase("Medium", "medium", true, null)]
+        [TestCase("Hard", null, true, null)]
+        public void MixedProgressionUsesDifficultiesTheServerOffers(string minimum, string extraWin, bool canAdvance, int? next)
+        {
+            const string lesson = "stack-mixed";
+            var progress = new ProgressService(new Store());
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = minimum } });
+            progress.ApplyServerCompletions(new[] { lesson });
+            progress.ApplyServerMixedLevels(new Dictionary<string, string[]>
+            {
+                [lesson] = extraWin == null ? new[] { "hard" } : new[] { "hard", extraWin }
+            });
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, lesson, 2), Is.EqualTo(canAdvance));
+            Assert.That(ChallengeProgression.NextDifficulty(progress, lesson, 2, canContinueStage: false), Is.EqualTo(next));
+        }
+
+        [Test]
         public void ServerBubbleEasyUnlockDoesNotAwardHard()
         {
             var progress = new ProgressService(new Store());

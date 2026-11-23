@@ -165,6 +165,30 @@ namespace AlgoVenture.Core
 
         public bool IsCompleted(string lessonId) => _snapshot.completedLessonIds.Contains(lessonId);
 
+        public int? FirstUnclearedDifficulty(string lessonId, int? except = null, int minimum = 0)
+        {
+            for (int level = minimum; level < 3; level++)
+            {
+                if (level == except) continue;
+                bool cleared = lessonId switch
+                {
+                    "bubble" => IsBubbleLevelCompleted(level),
+                    "selection" => IsSelectionLevelCompleted(level),
+                    "insertion" => IsInsertionLevelCompleted(level),
+                    "merge" => IsMergeLevelCompleted(level),
+                    "quick" => IsQuickLevelCompleted(level),
+                    "linear" => IsSearchLevelCompleted(SearchKind.Linear, level),
+                    "binary" => IsSearchLevelCompleted(SearchKind.Binary, level),
+                    "stack-mixed" => (_snapshot.mixedStackLevels & (1 << level)) != 0,
+                    "queue-mixed" => (_snapshot.mixedQueueLevels & (1 << level)) != 0,
+                    _ when GraphLessonData.TryGetLesson(lessonId, out var graph) => IsGraphLevelCompleted(graph, level),
+                    _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
+                };
+                if (!cleared) return level;
+            }
+            return null;
+        }
+
         public bool IsBubbleLevelCompleted(int level)
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));

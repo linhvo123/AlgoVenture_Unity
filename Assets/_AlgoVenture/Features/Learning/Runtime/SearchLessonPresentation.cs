@@ -169,7 +169,7 @@ namespace AlgoVenture.Features.Learning
             _settings = _view.CreateSettings(_services, ToggleSettings);
 
             _result = new LessonResultView(_view, _happy, _encouraging,
-                () => StartChallenge(_level), () => StartChallenge(_level + 1), _back);
+                () => StartChallenge(_level), null, _back, playDifficulty: StartChallenge);
         }
 
         private void Layout()
@@ -323,7 +323,8 @@ namespace AlgoVenture.Features.Learning
             var stats = Linear ? new[] { found, comparisons, ("Màn hoàn thành", (_level + 1).ToString()),
                     LessonResultView.MistakeStat(_round.Mistakes) }
                 : new[] { found, comparisons, ("Lần chọn sai", _round.Mistakes.ToString()) };
-            _result.Show(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _level < 2, null, "Bạn đã tìm thấy số cần tìm!",
+            _result.SetChallenge(_level);
+            _result.Show(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, false, null, "Bạn đã tìm thấy số cần tìm!",
                 stats);
         }
 

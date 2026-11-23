@@ -602,9 +602,8 @@ namespace AlgoVenture.Features.Learning
             float elapsed = LessonTiming.Charged(_elapsed, _timeLimit, StageMistakes);
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, StageMistakes);
             string title = final ? $"Hoàn thành bài {_round.Title}!" : $"Hoàn thành chặng {_round.Stage + 1}!";
-            string note = final ? "Bạn đã hoàn thành cả ba chặng. Về bản đồ để chọn bài tiếp theo."
-                : "Bấm Tăng độ khó để sang chặng tiếp theo.";
-            _view.ShowResult(title, elapsed, stars, _round.CompletedActions, StageMistakes, note, !final);
+            string note = final ? "Bạn đã hoàn thành cả ba chặng." : null;
+            _view.ShowResult(title, elapsed, stars, _round.CompletedActions, StageMistakes, note, !final, _round.Stage);
             if (IsMapCourse) RenderSync();
         }
 

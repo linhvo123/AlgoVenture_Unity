@@ -86,7 +86,7 @@ namespace AlgoVenture.Features.Learning
             else StartChallenge(LaunchLevel);
         }
 
-        private void StartChallenge(int level)
+        internal void StartChallenge(int level)
             => LessonChallengeLoader.Run(this, _services.Account, GraphLessonData.LessonId(_lesson), level, _assignmentId,
                 true, challenge => BeginChallenge(level, challenge));
 
@@ -424,20 +424,20 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, false,
+                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, _level,
                     "Đã hết thời gian làm bài. Bạn nhận 0 sao.", LessonResultView.MistakeStat(_mistakes));
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
             bool next = _assignmentId == null && _level < 2;
             if (IsBasics)
-                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next,
+                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level,
                     "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
                     ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"),
                     LessonResultView.MistakeStat(_mistakes));
             else if (IsDijkstra)
             {
-                _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next,
+                _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level,
                     string.Join(" → ", _dijkstra.FinalPath()), ("Tổng trọng số", _dijkstra.Distance['G'].ToString()),
                     ("Đỉnh đã chốt", _dijkstra.Settled.Count.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
@@ -447,7 +447,7 @@ namespace AlgoVenture.Features.Learning
                 if (!DepthFirst && _level == 2)
                     summary += "\nĐường ít cạnh nhất: " + string.Join(" → ", _traversal.PathFromStart('G'));
                 int visited = _traversal.Visited.Count;
-                _view.ShowResult("Đã duyệt hết đồ thị!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, next, summary,
+                _view.ShowResult("Đã duyệt hết đồ thị!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level, summary,
                     ("Đỉnh đã duyệt", visited.ToString()), ("Lần chọn sai", _mistakes.ToString()));
             }
         }
@@ -458,11 +458,6 @@ namespace AlgoVenture.Features.Learning
             if (!_demo) { StartChallenge(_level); return; }
             _playing = _motionPaused = false;
             ShowFrame(0);
-        }
-
-        internal void Advance()
-        {
-            if (!_demo && _won && _ended && _assignmentId == null && _level < 2) StartChallenge(_level + 1);
         }
 
         private void UpdateDemo() => AdvanceDemo(Time.unscaledDeltaTime);

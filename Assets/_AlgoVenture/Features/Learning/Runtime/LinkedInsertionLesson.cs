@@ -358,6 +358,7 @@ namespace AlgoVenture.Features.Learning
             Sound(_finishSound);
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
             var values = IsReversal ? _reversal.Values.Reverse() : _round.Slots;
+            _result.SetChallenge(Stage - 1);
             _result.Show(IsReversal ? "Danh sách đã đảo ngược!" : "Hoàn thành!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, Stage < 3,
                 metric: string.Join(" → ", values) + " → NULL",
                 note: IsReversal ? "HEAD và các liên kết next đã được cập nhật." : "Danh sách mới có đúng các nút và liên kết.",

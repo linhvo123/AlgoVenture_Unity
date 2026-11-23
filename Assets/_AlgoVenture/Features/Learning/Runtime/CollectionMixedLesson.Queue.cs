@@ -6,11 +6,11 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class CollectionMixedLesson
     {
-        private const float QueueLabelHeight = 22;
+        private const float QueueLabelHeight = 22, QueueClearance = 4;
         private QueueTubeGraphic _queueTube;
         private TextMeshProUGUI _queueFront, _queueRear;
         private Rect _queueBounds;
-        private float _queueTile, _queueGap;
+        private float _queueGap, _queuePassageY;
 
         private void BuildQueue(Transform stage)
         {
@@ -24,51 +24,53 @@ namespace AlgoVenture.Features.Learning
         {
             bool compact = area.width < 560;
             bool shortScreen = area.height < 260;
-            float sectionGap = shortScreen ? 9 : 22;
             float padding = compact ? 17 : 26;
             float tubePadding = shortScreen ? 16 : 24;
             _queueGap = compact ? 5 : 10;
             int capacity = _board.Capacity;
-            float tileWidth = (area.width - 2 * padding - (capacity - 1) * _queueGap) / capacity;
+            float tileWidth = (area.width - 2 * (padding + QueueClearance) - (capacity - 1) * _queueGap) / (capacity + 2);
             float feedbackHeight = _demo ? 30 : 0;
-            float chrome = QueueLabelHeight + tubePadding + sectionGap + TrayChromeHeight + buttonHeight + feedbackHeight;
-            float tileHeight = (area.height - chrome) / 1.75f;
-            _queueTile = Mathf.Max(8, Mathf.Min(78, tileWidth, tileHeight));
+            float chrome = QueueLabelHeight + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
+            float tileHeight = (area.height - chrome) / 3;
+            _cardTile = Mathf.Max(1, Mathf.Min(96, tileWidth, tileHeight));
 
-            float tubeWidth = capacity * _queueTile + (capacity - 1) * _queueGap + 2 * padding;
-            float tubeHeight = _queueTile + tubePadding;
-            float trayWidth = Mathf.Min(area.width, 504);
-            float trayTile = TrayTile(trayWidth, _queueTile * .75f, capacity);
-            float contentHeight = chrome + _queueTile + trayTile;
+            float tubeWidth = capacity * _cardTile + (capacity - 1) * _queueGap + 2 * padding;
+            float tubeHeight = _cardTile + tubePadding;
+            float trayWidth = Mathf.Max(tubeWidth, capacity * _cardTile + (capacity - 1) * CardGap);
+            float contentHeight = chrome + 3 * _cardTile;
             float contentTop = area.y + Mathf.Max(0, (area.height - contentHeight) / 2);
             _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + QueueLabelHeight, tubeWidth, tubeHeight);
             Box(_queueTube.rectTransform, _queueBounds.x, _queueBounds.y, tubeWidth, tubeHeight);
             _queueFront.fontSize = _queueRear.fontSize = compact ? 13 : 15;
 
             float left = area.center.x - trayWidth / 2;
-            float actionTop = LayoutTray(left, _queueBounds.yMax + sectionGap, trayWidth, trayTile, capacity);
-            LayoutActions(left, actionTop, trayWidth, buttonHeight);
-            if (_demo) Box(_feedback.rectTransform, left, actionTop + buttonHeight + 6, trayWidth, feedbackHeight);
+            _queuePassageY = _queueBounds.yMax + QueueClearance + _cardTile / 2;
+            float actionTop = LayoutTray(left, _queuePassageY + _cardTile / 2 + QueueClearance + MaxTrayLift, trayWidth, capacity);
+            float actionsWidth = Mathf.Min(504, area.width);
+            LayoutActions(area.center.x - actionsWidth / 2, actionTop, actionsWidth, buttonHeight);
+            if (_demo) Box(_feedback.rectTransform, left, actionTop + buttonHeight, trayWidth, feedbackHeight);
         }
 
         private void LayoutQueueCards()
         {
             if (_queueBounds.width <= 0) return;
             int count = _board.Cards.Count;
-            float pitch = _queueTile + _queueGap;
+            float pitch = _cardTile + _queueGap;
             float center = _queueBounds.center.x;
-            float first = center - Mathf.Max(0, count - 1) * pitch / 2;
+            float first = QueueFrontCenter(count).x + (_queueLeavingFront && count > 0 ? pitch / 2 : 0);
             for (int i = 0; i < count; i++)
             {
-                Box(_cards[i].rectTransform, first + i * pitch - _queueTile / 2, _queueBounds.center.y - _queueTile / 2, _queueTile, _queueTile);
-                _numbers[i].fontSize = Mathf.Min(38, _queueTile * .5f);
+                BoxCard(_cards[i], _numbers[i], new Vector2(first + i * pitch, _queueBounds.center.y));
             }
 
             const float labelWidth = 58;
             float y = _queueBounds.y - QueueLabelHeight;
-            float last = center + (center - first);
+            float last = first + Mathf.Max(0, count - 1) * pitch;
             Box(_queueFront.rectTransform, Mathf.Min(first - labelWidth / 2, center - labelWidth), y, labelWidth, QueueLabelHeight);
             Box(_queueRear.rectTransform, Mathf.Max(last - labelWidth / 2, center), y, labelWidth, QueueLabelHeight);
         }
+
+        private Vector2 QueueFrontCenter(int count) => _queueBounds.center -
+            new Vector2(Mathf.Max(0, count - 1) * (_cardTile + _queueGap) / 2, 0);
     }
 }

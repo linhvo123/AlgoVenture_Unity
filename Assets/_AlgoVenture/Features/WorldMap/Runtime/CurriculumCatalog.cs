@@ -46,8 +46,9 @@ namespace AlgoVenture.Features.WorldMap
         public LessonLaunch NextPlayableLesson(ProgressService progress, string currentId)
         {
             if (!progress.IsCompleted(currentId)) return null;
-            var lesson = PlayableLessons.SkipWhile(previous => previous.id != currentId).Skip(1).FirstOrDefault();
-            if (lesson == null || !CanPlayLesson(progress, lesson)) return null;
+            var lesson = PlayableLessons.SkipWhile(previous => previous.id != currentId).Skip(1)
+                .FirstOrDefault(candidate => CanPlayLesson(progress, candidate));
+            if (lesson == null) return null;
             return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge);
         }
 

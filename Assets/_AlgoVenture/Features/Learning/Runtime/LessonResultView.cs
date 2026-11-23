@@ -20,6 +20,10 @@ namespace AlgoVenture.Features.Learning
         private readonly Image _fox;
         private readonly Image[] _stars = new Image[3];
         private readonly Button _retry, _next, _algorithm, _map;
+        private readonly Action<int> _playDifficulty;
+        private readonly string _nextLabel;
+        private int _playedLevel;
+        private bool _challenge, _nextStage;
         private TextMeshProUGUI _nextActionMessage;
         private Button _nextActionPrimary, _nextActionSecondary;
         private readonly LearningSceneEntry _entry;
@@ -31,9 +35,23 @@ namespace AlgoVenture.Features.Learning
         private GameplayTelemetry _telemetry;
         private IAttemptResults _officialResults;
         private Guid _officialAttempt;
+        private AttemptSyncState? _officialState;
 
         internal bool IsOpen => _overlay.gameObject.activeSelf;
-        internal bool CanAdvanceAlgorithm => IsOpen && _completed && !_next.gameObject.activeSelf;
+        private bool CanContinue => IsOpen && _completed && (_officialState is null or AttemptSyncState.Confirmed);
+        internal LessonLaunch NextAlgorithm => CanContinue && _challenge && _entry
+            ? _entry.FindNextAlgorithm(_playedLevel) : null;
+
+        private (int? Difficulty, bool AdvanceStage) NextWithinLesson
+        {
+            get
+            {
+                if (!CanContinue || NextAlgorithm != null) return default;
+                if (!_challenge) return (null, _nextStage);
+                int? difficulty = _entry ? _entry.SuggestedDifficulty(_playedLevel, _nextStage) : null;
+                return (difficulty, _nextStage && _playDifficulty == null && difficulty.HasValue);
+            }
+        }
         internal string Note
         {
             get => _note.text;
@@ -55,13 +73,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal LessonResultView(BubbleLessonView ui, Sprite happy, Sprite encouraging,
-            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool fitContent = false)
+            Action retry, Action next, Action back, string nextLabel = "Tăng độ khó", bool fitContent = false,
+            Action<int> playDifficulty = null)
         {
             _ui = ui;
             _entry = ui.Stage.GetComponentInParent<LearningSceneEntry>();
             _happy = happy;
             _encouraging = encouraging;
             _fitContent = fitContent;
+            _playDifficulty = playDifficulty;
+            _nextLabel = nextLabel;
             _overlay = Rect(ui.Stage.parent, "Kết quả");
             Stretch(_overlay);
             _overlay.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
@@ -81,7 +102,13 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _stars.Length; i++)
                 _stars[i] = ui.Art(_panel, $"Sao {i + 1}", "icon-star");
             _retry = ui.Action(_panel, "Chơi lại", "Chơi lại", "icon-replay", () => ui.ConfirmAction(true, retry));
-            _next = ui.Action(_panel, nextLabel, nextLabel, "icon-next", next);
+            _next = ui.Action(_panel, nextLabel, nextLabel, "icon-next", () =>
+            {
+                if (!_next.interactable) return;
+                var continuation = NextWithinLesson;
+                if (continuation.AdvanceStage) next?.Invoke();
+                else if (continuation.Difficulty is int level) _playDifficulty?.Invoke(level);
+            });
             if (_entry)
                 _algorithm = ui.Action(_panel, "Thuật toán tiếp theo", "Thuật toán tiếp theo", "icon-next",
                     () => _entry.OpenNextAlgorithm(this));
@@ -106,12 +133,13 @@ namespace AlgoVenture.Features.Learning
 
         internal static (string Label, string Value) MistakeStat(int mistakes) => ("Số lỗi", mistakes.ToString());
 
-        internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, bool completed, string note, int mistakes)
+        internal void ShowOfficial(string title, float elapsed, OfficialAttemptScore score, AttemptSyncState state, string note, int mistakes)
         {
             _note.richText = false;
+            _officialState = state;
             int? points = score?.TimeScore ?? _ui.VisibleTimeScore;
             Render(title, elapsed, points is int value ? LessonTiming.StarsForScore(value) : 0,
-                false, completed, null, note, score == null ? new[] { MistakeStat(mistakes) } :
+                false, state != AttemptSyncState.Rejected, null, note, score == null ? new[] { MistakeStat(mistakes) } :
                     new[] { ("Bước hợp lệ", score.ValidMoves.ToString()), MistakeStat(mistakes) }, points);
         }
 
@@ -147,8 +175,7 @@ namespace AlgoVenture.Features.Learning
                 row.Value.text = statistics[i].Value;
             }
 
-            Label(_retry).text = completed ? "Chơi lại" : "Thử lại";
-            _next.gameObject.SetActive(next);
+            _nextStage = next;
             _next.interactable = true;
             _completed = completed;
             _overlay.gameObject.SetActive(true);
@@ -198,7 +225,8 @@ namespace AlgoVenture.Features.Learning
                 _timeScore.text = $"Điểm thời gian: {points}";
                 DrawStars(score.Stars, completed: true);
             }
-            _sync.text = _officialResults.SyncStateFor(_officialAttempt) switch
+            _officialState = _officialResults.SyncStateFor(_officialAttempt);
+            _sync.text = _officialState switch
             {
                 AttemptSyncState.Confirmed => score != null ? "Máy chủ đã xác nhận." : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
                 AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
@@ -214,11 +242,19 @@ namespace AlgoVenture.Features.Learning
             if (_telemetry) _telemetry.WatchResult(null);
             _telemetry = null;
             _officialResults = null;
+            _officialState = null;
+            _challenge = false;
             _overlay.gameObject.SetActive(false);
         }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
-        internal void SetNextLabel(string label) => Label(_next).text = label;
+        internal void SetChallenge(int level = 0)
+        {
+            _challenge = true;
+            _playedLevel = level;
+        }
         internal void SetRetryInteractable(bool enabled) => _retry.interactable = enabled;
+
+        private static string DifficultyLabel(int level) => $"Chơi mức {BubbleNextAction.DifficultyName(BubbleNextAction.DifficultyKey(level))}";
 
         internal void SetRecommendation(string message, string primary = null, Action open = null,
             string secondary = null, Action alternate = null)
@@ -230,7 +266,6 @@ namespace AlgoVenture.Features.Learning
             _nextActionMessage.text = message ?? "";
             Bind(_nextActionPrimary, primary, open);
             Bind(_nextActionSecondary, secondary, alternate);
-            Label(_map).text = open == null ? "Về bản đồ" : "Để sau";
             Layout();
 
             static void Bind(Button button, string title, Action callback)
@@ -297,6 +332,13 @@ namespace AlgoVenture.Features.Learning
                 buttonsTop = Mathf.Max(buttonsTop, y + LayoutMessage(_sync, edge, y, width - 2 * edge) + 10);
             }
 
+            bool won = _completed && _officialState != AttemptSyncState.Rejected;
+            bool challengeWin = won && _challenge;
+            bool showAlgorithm = _algorithm && NextAlgorithm != null;
+            var (difficulty, advanceStage) = showAlgorithm ? default : NextWithinLesson;
+            bool showNext = difficulty.HasValue || advanceStage;
+            bool showRecommendation = _nextActionPrimary && _nextActionPrimary.gameObject.activeSelf;
+            bool recommendationInRow = challengeWin && showRecommendation && !showAlgorithm && !showNext;
             if (_nextActionMessage)
             {
                 bool visible = !string.IsNullOrEmpty(_nextActionMessage.text);
@@ -305,7 +347,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     float actionWidth = width - 2 * edge;
                     buttonsTop += LayoutMessage(_nextActionMessage, edge, buttonsTop, actionWidth) + 8;
-                    if (_nextActionPrimary.gameObject.activeSelf)
+                    if (showRecommendation && !challengeWin)
                     {
                         bool second = _nextActionSecondary.gameObject.activeSelf;
                         float actionHalf = (actionWidth - 12) / 2;
@@ -321,14 +363,20 @@ namespace AlgoVenture.Features.Learning
             float buttonWidth = width - 2 * edge;
             float half = (buttonWidth - 12) / 2;
             float right = edge + half + 12;
-            bool showAlgorithm = _algorithm && CanAdvanceAlgorithm && _entry.HasNextAlgorithm;
-            bool showDifficulty = _next.gameObject.activeSelf;
             if (_algorithm) _algorithm.gameObject.SetActive(showAlgorithm);
-            LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showDifficulty ? half : buttonWidth, 51);
+            _next.gameObject.SetActive(showNext);
+            Label(_retry).text = won ? "Chơi lại" : "Thử lại";
+            LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51);
             if (showAlgorithm)
                 LayoutButton(_algorithm, right, buttonsTop, half, 51, allowWrapping: true);
-            if (showDifficulty)
+            if (showNext)
+            {
+                Label(_next).text = difficulty is int level ? DifficultyLabel(level) : _nextLabel;
                 LayoutButton(_next, right, buttonsTop, half, 51);
+            }
+            if (recommendationInRow)
+                LayoutButton(_nextActionPrimary, right, buttonsTop, half, 51);
+            Label(_map).text = challengeWin || showRecommendation ? "Để sau" : "Về bản đồ";
             LayoutButton(_map, edge, buttonsTop + 63, buttonWidth, 56, leftAligned: true);
         }
 

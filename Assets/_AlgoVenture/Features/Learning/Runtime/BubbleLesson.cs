@@ -189,7 +189,7 @@ namespace AlgoVenture.Features.Learning
             _settings = _view.CreateSettings(_services, HideSettings);
 
             _result = new LessonResultView(_view, _foxHappy, _foxEncouraging,
-                ReplayResult, () => StartChallenge(_level + 1), back);
+                ReplayResult, null, back, playDifficulty: StartChallenge);
         }
 
         private void StartDemo(int? level = null, BubbleReplay replay = null)
@@ -285,7 +285,7 @@ namespace AlgoVenture.Features.Learning
                 : SortDirection.Resolve(_preview?.SortOrder ?? _services.Progress.LessonSortOrder("bubble"), UnityEngine.Random.Range(0, 2) == 0);
             _model = BubbleSort.Challenge(input, _sortOrder);
             _items = _model.Items;
-            if (UsesNextActions)
+            if (UsesNextActions && !_adaptiveWarmup)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
             bool trackGuest = !signedIn && UsesNextActions && _services.Authentication is IGuestBubbleTransfers;
@@ -1005,8 +1005,9 @@ namespace AlgoVenture.Features.Learning
         private void ShowResult()
         {
             int stars = _timedOut ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _model.Mistakes);
+            _result.SetChallenge(_level);
             _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), stars,
-                !UsesNextActions && !_timedOut && _assignmentId == null && _practice == null && _level < 2,
+                false,
                 "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
                 ("Bước đã thực hiện", _model.Steps.ToString()),
                 ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
@@ -1078,15 +1079,20 @@ namespace AlgoVenture.Features.Learning
             var advice = CurrentResultAction();
             bool waiting = WaitingForReplay(advice);
             _result.SetRetryInteractable(!_adaptiveWarmup || !waiting);
-            if (!_services.IsSignedIn && _level == 2 && advice?.completed == true)
+            if (!_timedOut)
             {
-                _result.SetRecommendation("Bạn đã vượt qua Bubble Sort mức Khó. Đăng nhập để mở các bài khác.",
-                    "Đăng nhập", () => _ = OpenGuestLoginAsync());
-                return;
-            }
-            if (JourneyComplete)
-            {
-                _result.SetRecommendation("Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả.");
+                if (_adaptiveWarmup)
+                {
+                    var replay = advice?.replay;
+                    _result.SetRecommendation(CanPlayReplay(replay)
+                        ? $"Chơi lại với đề Bubble mức {BubbleNextAction.DifficultyName(replay.difficulty)} do AI thử nghiệm chọn."
+                        : waiting ? "Đang đồng bộ kết quả để chọn đề chơi lại…" : null);
+                }
+                else if (_level == 2 && !_services.IsSignedIn && !_services.Progress.FirstUnclearedDifficulty(_lessonId).HasValue)
+                    _result.SetRecommendation("Bạn đã vượt qua Bubble Sort mức Khó. Đăng nhập để mở các bài khác.",
+                        "Đăng nhập", () => _ = OpenGuestLoginAsync());
+                else
+                    _result.SetRecommendation(JourneyComplete ? "Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả." : null);
                 return;
             }
             if (advice == null)

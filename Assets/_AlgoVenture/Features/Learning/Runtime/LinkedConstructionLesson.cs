@@ -326,6 +326,7 @@ namespace AlgoVenture.Features.Learning
             }
 
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
+            _result.SetChallenge(_round.Stage - 1);
             _result.Show(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!",
                 LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3,
                 note: string.Join(" → ", _round.Values) + " → NULL",

@@ -76,7 +76,7 @@ namespace AlgoVenture.Features.Learning
             var button = hit.gameObject.AddComponent<Button>();
             button.targetGraphic = hit;
             button.transition = Selectable.Transition.None;
-            button.onClick.AddListener(() => click());
+            if (click != null) button.onClick.AddListener(() => click());
             if (begin != null)
             {
                 var drag = hit.gameObject.AddComponent<LinkedInsertionDrag>();
@@ -156,11 +156,9 @@ namespace AlgoVenture.Features.Learning
                 Stretch(slots);
                 for (int i = 0; i < _gaps.Length; i++)
                 {
-                    int slot = i;
-                    _gaps[i] = Hit(slots, $"Chèn vào vị trí {slot}", () =>
-                    {
-                        if (_pick == Pick.Node) Place(_selection, slot, BankPoint(_selection));
-                    });
+                    _gaps[i] = Hit(slots, $"Chèn vào vị trí {i}", null);
+                    _gaps[i].interactable = false;
+                    _gaps[i].targetGraphic.raycastTarget = false;
                     Picture(_gaps[i].transform, "Khe chèn", _gap);
                 }
                 _newLabel = Text(stage, "Nhãn nút mới", "Nút mới", 13, true);
@@ -213,7 +211,7 @@ namespace AlgoVenture.Features.Learning
                 var card = CreateCard(_ui.Stage, $"Nguồn {value}");
                 card.Group = card.Root.gameObject.AddComponent<CanvasGroup>();
                 Picture(card.Root, "Chấm tím", _socket);
-                var button = Hit(card.Root, $"Nút mới {value}", () => Select(Pick.Node, value),
+                var button = Hit(card.Root, $"Nút mới {value}", null,
                     data => BeginDrag(data, Pick.Node, value));
                 Stretch(RectOf(button));
                 _bank.Add(value, card);

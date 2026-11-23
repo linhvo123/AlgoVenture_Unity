@@ -132,7 +132,7 @@ namespace AlgoVenture.Features.Learning
         private void BuildResult(Action back)
         {
             _result = new LessonResultView(_view, _happy, _encouraging,
-                () => LoadChallenge(_level, playStartSound: false), () => StartChallenge(_level + 1), back);
+                () => LoadChallenge(_level, playStartSound: false), null, back, playDifficulty: StartChallenge);
         }
 
         private void Layout()
@@ -458,8 +458,9 @@ namespace AlgoVenture.Features.Learning
                 };
             if (_account.FeatureEnabled("badges") && names?.Length > 0)
                 message += "\nThành tựu mới: " + string.Join(", ", Array.ConvertAll(names, item => item.Name));
+            _result.SetChallenge(_level);
             _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
-                LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, accepted, message, _mistakes);
+                LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, state, message, _mistakes);
         }
 
 
@@ -478,7 +479,8 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
-            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, _level < 2,
+            _result.SetChallenge(_level);
+            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false,
                 null, "Bạn đã sắp xếp xong dãy số!",
                 ("Bước đã thực hiện", _state.Moves.ToString()),
                 ("Lần dịch số", _state.Shifts.ToString()),

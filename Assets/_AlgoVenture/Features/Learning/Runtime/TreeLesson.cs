@@ -208,7 +208,16 @@ namespace AlgoVenture.Features.Learning
             var next = _state.Expected.Kind;
             if (_state.ManualTraversal)
             {
-                if (_state.Nodes.ContainsKey(slot)) Attempt(new TreeMove(next, slot));
+                if (!_state.Nodes.ContainsKey(slot)) return;
+                var move = new TreeMove(next, slot);
+                if (_lesson == TreeLessonKind.Dfs && next == TreeMoveKind.Expand && _state.Accepts(move) && IsLeaf(slot))
+                {
+                    // The server still verifies expand then visit. A leaf has no children for the player to push.
+                    RecordTraversalPreparation(move, accepted: true);
+                    _state.TryApply(move);
+                    move = _state.Expected;
+                }
+                Attempt(move);
                 return;
             }
             bool openInsertSlot = _lesson == TreeLessonKind.Insert && _state.OpenSlots.Contains(slot);
@@ -237,6 +246,14 @@ namespace AlgoVenture.Features.Learning
                 _services.Audio.PlayTap();
                 Render();
             }
+        }
+
+        internal void TakeStackTop()
+        {
+            if (!CanAct || _lesson != TreeLessonKind.Dfs || !_state.ManualTraversal ||
+                _state.Expected.Kind == TreeMoveKind.AddChild || _state.Pending.Count == 0) return;
+            int entry = _state.Pending[^1];
+            Node(entry < 0 ? ~entry : entry);
         }
 
         internal void Supply(int item)
@@ -310,11 +327,7 @@ namespace AlgoVenture.Features.Learning
             int index = move.Kind == TreeMoveKind.Replace ? move.Item : move.Slot;
             int? target = Traversal ? _round : move.Kind == TreeMoveKind.Replace ? move.Slot : move.Kind is TreeMoveKind.Place or TreeMoveKind.Label ? move.Item : (int?)null;
             if (move.Kind is TreeMoveKind.Expand or TreeMoveKind.AddChild)
-            {
-                string operation = move.Kind == TreeMoveKind.Expand ? "expand" : _lesson == TreeLessonKind.Bfs ? "enqueue" : "push";
-                string action = _challenge?.TreeActionVersion == LessonChallenge.ManualTreeActionVersion ? operation : "inspect";
-                _telemetry.Action(action, index, target, _accepted, new { roundIndex = _round, operation, parentSlot = _state.Cursor });
-            }
+                RecordTraversalPreparation(move, _accepted);
             else
             {
                 string action = move.Kind switch { TreeMoveKind.Visit => "visit", TreeMoveKind.Place => IsBasics ? "node" : "insert",
@@ -333,6 +346,13 @@ namespace AlgoVenture.Features.Learning
             }
             Render();
             RenderMotion();
+        }
+
+        private void RecordTraversalPreparation(TreeMove move, bool accepted)
+        {
+            string operation = move.Kind == TreeMoveKind.Expand ? "expand" : _lesson == TreeLessonKind.Bfs ? "enqueue" : "push";
+            string action = _challenge?.TreeActionVersion == LessonChallenge.ManualTreeActionVersion ? operation : "inspect";
+            _telemetry.Action(action, move.Slot, _round, accepted, new { roundIndex = _round, operation, parentSlot = _state.Cursor });
         }
 
         private void RenderMotion()
@@ -619,17 +639,24 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
+        private bool IsLeaf(int slot) =>
+            !_state.Nodes.ContainsKey(BinaryTreeSlots.Left(slot)) && !_state.Nodes.ContainsKey(BinaryTreeSlots.Right(slot));
+
         private string ManualTraversalPrompt()
         {
-            bool bfs = _lesson == TreeLessonKind.Bfs;
-            return _state.Expected.Kind switch
+            var move = _state.Expected;
+            if (_lesson == TreeLessonKind.Bfs)
+                return move.Kind == TreeMoveKind.AddChild ? "Bấm từng nút con để thêm vào hàng đợi" : "Bấm nút đầu hàng đợi";
+
+            if (move.Kind == TreeMoveKind.AddChild)
             {
-                TreeMoveKind.AddChild => bfs ? "Bấm từng nút con để thêm vào hàng đợi" : "Đẩy từng nút con vào stack, phải trước trái",
-                TreeMoveKind.Expand => "Bấm nút trên đỉnh stack để mở nhánh",
-                _ when bfs => "Bấm nút đầu hàng đợi",
-                _ when _state.Pending.Last() < 0 => "Bấm nút trên thẻ Ghi để đưa vào kết quả",
-                _ => "Bấm nút trên đỉnh stack"
-            };
+                int parent = _state.Cursor;
+                string side = move.Slot == BinaryTreeSlots.Right(parent) ? "phải" : "trái";
+                return $"Bấm con {side} của {_state.Nodes[parent]} trên cây để đưa vào Stack";
+            }
+
+            string action = move.Kind == TreeMoveKind.Expand && !IsLeaf(move.Slot) ? "mở nhánh" : "đưa vào kết quả";
+            return $"Bấm thẻ {_state.Nodes[move.Slot]} ngoài cùng bên phải Stack để {action}";
         }
 
         private bool AtComplexity => _demoPosition > _demoSteps.Count;

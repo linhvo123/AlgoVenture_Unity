@@ -36,6 +36,7 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _ghostNumber;
         private readonly Sprite _normal, _active, _correct, _retryTile;
         private float _tile, _pitch, _trayPitch, _railX, _railY, _tubeX, _tubeY, _tubeBottom;
+        private float _stackPassageX, _stackTrayRowPitch;
         private float _width, _height, _boardScale;
         private int _size;
 
@@ -236,30 +237,33 @@ namespace AlgoVenture.Features.Learning
             float tubePadding = shortScreen ? 24 : narrow ? 25 : 31;
             float tubeSidePadding = shortScreen ? 24 : narrow ? 22 : 34;
             float trayPadding = narrow ? 20 : 36;
-            float laneGap = narrow ? (_remove ? 23 : 16) : Mathf.Clamp(_width * .08f, 60, 120);
+            const float lanePadding = 8;
             float endLabelRoom = narrow ? 40 : 48;
-            float cardLimit = UnityEngine.Device.Application.isMobilePlatform && !demo && _height > 460 ? 54 : shortScreen ? (_size == 4 ? 34 : 30) :
-                narrow ? Mathf.Clamp(_width * .09f, 28, 54) : _size == 4 ? 64 : 54;
+            float cardLimit = touch && !demo && _height > 460 ? 62 : shortScreen ? (_size == 4 ? 40 : 35) :
+                narrow ? Mathf.Clamp(_width * .11f, 28, 62) : _size == 4 ? 78 : 64;
             if (touch && narrow)
             {
-                laneGap = 12;
                 trayPadding = 12;
                 tubeSidePadding = 12;
                 endLabelRoom = 30;
             }
-            float widthLimit = (_width - 16 - (3 * trayGap + trayPadding + laneGap + tubeSidePadding + endLabelRoom)) / 5;
+            float widthLimit = (_width - 16 - (3 * trayGap + trayPadding + lanePadding + tubeSidePadding + endLabelRoom)) / 6;
             // Leave room above the tube for the traveling card and below it for the Bottom label.
             const float bottomLabelRoom = 27;
             float heightLimit = (boardBottom - boardTop - tubePadding - (_size - 1) * tubeGap - bottomLabelRoom) / (_size + 1.1f);
-            _tile = Mathf.Min(cardLimit * _boardScale, Mathf.Min(widthLimit, heightLimit));
-            if (touch) _tile = Mathf.Max(12, _tile);
+            int extraTrayRows = (_size - 1) / 4;
+            float trayLimit = (boardBottom - boardTop - ActionHeight - 32 - extraTrayRows * 2 * trayGap) / (2 + 2 * extraTrayRows);
+            _tile = Mathf.Max(1, Mathf.Min(cardLimit * _boardScale, widthLimit, heightLimit, trayLimit));
             _pitch = _tile + tubeGap;
             _trayPitch = _tile + trayGap;
+            _stackTrayRowPitch = 2 * _trayPitch;
             float tubeHeight = _size * _tile + (_size - 1) * tubeGap + tubePadding;
             float tubeWidth = _tile + tubeSidePadding;
             float railWidth = 4 * _tile + 3 * trayGap + trayPadding;
+            float laneGap = _tile + lanePadding;
             float left = (_width - (railWidth + laneGap + tubeWidth + endLabelRoom)) / 2;
             _railX = left + railWidth / 2;
+            _stackPassageX = left + railWidth + laneGap / 2;
             _tubeX = left + railWidth + laneGap + tubeWidth / 2;
             float desiredCenter = _height / 2 + (demo ? (shortScreen ? -34 : -42) : (_remove ? 46 : 31) - (narrow ? 10 : 0));
             _tubeY = Mathf.Clamp(desiredCenter - tubeHeight / 2, boardTop + _tile * 1.1f, boardBottom - tubeHeight - bottomLabelRoom);
@@ -272,11 +276,12 @@ namespace AlgoVenture.Features.Learning
             _bottom.fontSize = _top.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
             _top.alignment = TextAlignmentOptions.Left;
 
-            _railY = _tubeY + tubeHeight / 2 + (shortScreen || narrow ? 0 : 7);
+            float rowHeight = _tile + extraTrayRows * _stackTrayRowPitch;
+            _railY = Mathf.Clamp(_tubeY + tubeHeight / 2, boardTop + rowHeight + _tile + 4,
+                boardBottom - ActionHeight - 28);
             Box(_rail.rectTransform, _railX - railWidth / 2, _railY + 4, railWidth, stroke);
-            float rowHeight = _tile + ((_size - 1) / 4) * _pitch;
-            Box(_trayLabel.rectTransform, _railX - 80, _railY - rowHeight - 25, 160, 20);
-            float actionY = Mathf.Min(_railY + (shortScreen ? 20 : narrow ? 26 : 36), boardBottom - ActionHeight);
+            Box(_trayLabel.rectTransform, _railX - 80, _railY + 7, 160, 18);
+            float actionY = _railY + 28;
             LayoutActions(_railX, actionY, (narrow || shortScreen ? 140 : 180) * _boardScale, railWidth,
                 touch && demo ? Mathf.Min(ActionHeight, 48) : ActionHeight, narrow || shortScreen);
         }
@@ -366,19 +371,24 @@ namespace AlgoVenture.Features.Learning
             bool add = CollectionExercise.IsAddition(action);
             Vector2 source = add ? Tray(id) : Tube(id);
             Vector2 target = add ? Tube(id) : Tray(state.Removed);
-            Vector2 point = _queue ? QueuePath(source, target, add, progress) : StackPath(source, target, progress);
+            Vector2 point = _queue ? QueuePath(source, target, add, progress) : StackPath(source, target, add, progress);
             _ghost.gameObject.SetActive(true);
             PlaceCard(_ghost, _ghostNumber, point, value);
             ShowCallout(call, progress, target.x);
         }
 
-        private Vector2 StackPath(Vector2 source, Vector2 target, float travel)
+        private Vector2 StackPath(Vector2 source, Vector2 target, bool add, float travel)
         {
-            Vector2 outside = new Vector2(source.x, _tubeY - _tile * .6f);
-            Vector2 inside = new Vector2(target.x, outside.y);
-            return travel < .24f ? Ease(source, outside, travel / .24f) :
-                travel < .68f ? Ease(outside, inside, (travel - .24f) / .44f) :
-                Ease(inside, target, (travel - .68f) / .32f);
+            Vector2 tray = add ? source : target, tube = add ? target : source;
+            float aboveRow = tray.y - _tile - 3;
+            float aboveTube = _tubeY - _tile * .6f;
+            float leg = (add ? travel : 1 - travel) * 5;
+            var aboveTray = new Vector2(tray.x, aboveRow);
+            var besideTray = new Vector2(_stackPassageX, aboveRow);
+            var topOfPassage = new Vector2(_stackPassageX, aboveTube);
+            var mouth = new Vector2(tube.x, aboveTube);
+            return leg < 1 ? Ease(tray, aboveTray, leg) : leg < 2 ? Ease(aboveTray, besideTray, leg - 1) :
+                leg < 3 ? Ease(besideTray, topOfPassage, leg - 2) : leg < 4 ? Ease(topOfPassage, mouth, leg - 3) : Ease(mouth, tube, leg - 4);
         }
 
         internal static TextMeshProUGUI CreateOperationCallout(BubbleLessonView ui)
@@ -479,13 +489,12 @@ namespace AlgoVenture.Features.Learning
                 if (phase <= 0f) continue;
                 var tile = _tiles[_queue || _lesson == CollectionOperation.Push ? i : _size - 1 - i];
                 tile.sprite = _correct;
-                tile.rectTransform.localScale = Vector3.one * (1 + .1f * Mathf.Sin(phase * Mathf.PI));
             }
         }
 
         private Vector2 Tray(int index) => _queue ? new Vector2(QueueX(index), _railY - _tile / 2) :
             new Vector2(_railX + (index % 4 - 1.5f) * _trayPitch,
-            _railY - _tile / 2 - index / 4 * _pitch);
+            _railY - _tile / 2 - index / 4 * _stackTrayRowPitch);
 
         private Vector2 Tube(int index) => _queue ? new Vector2(QueueX(index), _queueCenterY) :
             new Vector2(_tubeX, _tubeBottom - 12 - _tile / 2 - index * _pitch);
@@ -496,7 +505,7 @@ namespace AlgoVenture.Features.Learning
         private void PlaceCard(UnityEngine.UI.Image card, TextMeshProUGUI label, Vector2 center, int value)
         {
             Box(card.rectTransform, center.x - _tile / 2, center.y - _tile / 2, _tile, _tile);
-            label.fontSize = Mathf.Clamp(_tile * .43f, 11 * _boardScale, 31 * _boardScale);
+            label.fontSize = Mathf.Clamp(_tile * .45f, 9, 44);
             label.SetText("{0}", value);
         }
 
@@ -546,8 +555,11 @@ namespace AlgoVenture.Features.Learning
                 _result.Show("Hết giờ!", elapsed, 0, false, note: "Thử lại để hoàn thành trong thời gian quy định.",
                     statistics: stats);
             else
+            {
+                _result.SetChallenge();
                 _result.Show("Hoàn thành " + OperationName(_lesson) + "!", elapsed, stars, harder,
                     $"{state.Score} điểm", statistics: stats);
+            }
             SetStageInput();
         }
 

@@ -16,11 +16,11 @@ namespace AlgoVenture.Features.Learning
         private TextMeshProUGUI _movingNumber, _destinationNumber;
         private Button _hovered;
         private RectTransform _pressedAction;
-        private Rect _motionOrigin;
-        private Vector2 _motionStageSize;
+        private int _vacatedTraySlot = -1;
+        private float _departureLift;
         private float _travel, _pressTime, _waveTime;
         private int _waveReached;
-        private bool _addingCard;
+        private bool _addingCard, _queueLeavingFront;
 
         private void BuildChallengeFeedback(Transform stage)
         {
@@ -69,17 +69,18 @@ namespace AlgoVenture.Features.Learning
             trigger.triggers.Add(exit);
         }
 
-        private Image FindTrayCard(int id)
+        private int FindTraySlot(int id)
         {
             for (int i = 0; i < _board.Tray.Count; i++)
-                if (_board.Tray[i] == id) return _trayCards[i];
-            return null;
+                if (_board.Tray[i] == id) return i;
+            return -1;
         }
 
         private void LayoutHighlights()
         {
             bool active = !_demo && !_ended && !Paused;
-            var selected = active && _selectedTray is int id ? FindTrayCard(id) : null;
+            int slot = active && _selectedTray is int id ? FindTraySlot(id) : -1;
+            var selected = slot >= 0 ? _trayCards[slot] : null;
             Transform selection = selected && selected.isActiveAndEnabled ? selected.transform : null;
             var hovered = active && _hovered && _hovered.isActiveAndEnabled && _hovered.targetGraphic.isActiveAndEnabled
                 ? _hovered.transform : null;
@@ -97,15 +98,14 @@ namespace AlgoVenture.Features.Learning
         private static Rect CardBounds(RectTransform rect) =>
             new(rect.anchoredPosition.x, -rect.anchoredPosition.y, rect.rect.width, rect.rect.height);
 
-        private void StartCardMotion(Rect origin, int id, bool adding)
+        private void StartCardMotion(int id, bool adding, float departureLift)
         {
             int slot = adding ? (_queue ? _board.Cards.Count - 1 : 0) : _board.Tray.Count - 1;
             _destination = adding ? _cards[slot] : _trayCards[slot];
             _destinationNumber = adding ? _numbers[slot] : _trayNumbers[slot];
             _destination.enabled = _destinationNumber.enabled = false;
             _addingCard = adding;
-            _motionOrigin = origin;
-            _motionStageSize = _ui.Stage.rect.size;
+            _departureLift = departureLift;
             _travel = 0;
             _movingNumber.text = _board.Values[id].ToString();
             _movingCard.gameObject.SetActive(true);
@@ -116,34 +116,45 @@ namespace AlgoVenture.Features.Learning
         private void LayoutMovingCard()
         {
             if (!_destination) return;
-            var end = CardBounds(_destination.rectTransform);
-            Vector2 stageSize = _ui.Stage.rect.size;
-            var start = _motionOrigin.center;
-            if (_motionStageSize.x > 0 && _motionStageSize.y > 0)
-                start = Vector2.Scale(start, stageSize / _motionStageSize);
-            float progress = Mathf.Clamp01(_travel / CardTravel);
-            float size = Mathf.Lerp(_motionOrigin.width, end.width, progress);
-            float clearance = Mathf.Max(_motionOrigin.width, end.width) / 2;
-            Vector2 target = end.center;
-            Vector2 firstTurn, secondTurn;
-            if (_queue)
-            {
-                float edge = _addingCard ? _queueBounds.xMax + clearance : _queueBounds.xMin - clearance;
-                float x = Mathf.Clamp(edge, clearance, Mathf.Max(clearance, stageSize.x - clearance));
-                firstTurn = new Vector2(x, start.y);
-                secondTurn = new Vector2(x, target.y);
-            }
-            else
-            {
-                float y = _stackBounds.yMin - clearance;
-                firstTurn = new Vector2(start.x, y);
-                secondTurn = new Vector2(target.x, y);
-            }
-            float path = Mathf.SmoothStep(0, 1, progress) * 3;
-            Vector2 point = path < 1 ? Vector2.Lerp(start, firstTurn, path) :
-                path < 2 ? Vector2.Lerp(firstTurn, secondTurn, path - 1) : Vector2.Lerp(secondTurn, target, path - 2);
-            Box(_movingCard.rectTransform, point.x - size / 2, point.y - size / 2, size, size);
-            _movingNumber.fontSize = Mathf.Min(38, size * .5f);
+            int traySlot = _addingCard ? _vacatedTraySlot : _board.Tray.Count - 1;
+            Vector2 tray = TrayCardCenter(traySlot);
+            float trayRowY = tray.y;
+            if (_addingCard) tray.y -= Mathf.Min(_departureLift, _cardTile * .16f);
+            else tray = CardBounds(_destination.rectTransform).center;
+            Vector2 tube = _addingCard ? CardBounds(_destination.rectTransform).center : _queue
+                ? QueueFrontCenter(_board.Cards.Count + 1) : StackTopCenter(_board.Cards.Count + 1);
+            float progress = Mathf.SmoothStep(0, 1, _travel / CardTravel);
+            float fromTray = _addingCard ? progress : 1 - progress;
+            Vector2 point = _queue ? QueueTravel(tray, tube, fromTray) : StackTravel(tray, trayRowY, tube, fromTray);
+            BoxCard(_movingCard, _movingNumber, point);
+        }
+
+        private Vector2 QueueTravel(Vector2 tray, Vector2 tube, float progress)
+        {
+            float clearance = _cardTile / 2 + QueueClearance;
+            float mouth = _addingCard ? _queueBounds.xMax + clearance : _queueBounds.xMin - clearance;
+            float leg = progress * 4;
+            var aboveTray = new Vector2(tray.x, _queuePassageY);
+            var belowMouth = new Vector2(mouth, _queuePassageY);
+            var besideTube = new Vector2(mouth, tube.y);
+            return leg < 1 ? Vector2.Lerp(tray, aboveTray, leg) :
+                leg < 2 ? Vector2.Lerp(aboveTray, belowMouth, leg - 1) :
+                leg < 3 ? Vector2.Lerp(belowMouth, besideTube, leg - 2) : Vector2.Lerp(besideTube, tube, leg - 3);
+        }
+
+        private Vector2 StackTravel(Vector2 tray, float trayRowY, Vector2 tube, float progress)
+        {
+            float aboveRow = trayRowY - _cardTile - MaxTrayLift - StackClearance;
+            float aboveTube = _stackBounds.yMin - _cardTile / 2 - StackClearance;
+            float leg = progress * 5;
+            var aboveTray = new Vector2(tray.x, aboveRow);
+            var besideTray = new Vector2(_stackPassageX, aboveRow);
+            var topOfPassage = new Vector2(_stackPassageX, aboveTube);
+            var mouth = new Vector2(tube.x, aboveTube);
+            return leg < 1 ? Vector2.Lerp(tray, aboveTray, leg) :
+                leg < 2 ? Vector2.Lerp(aboveTray, besideTray, leg - 1) :
+                leg < 3 ? Vector2.Lerp(besideTray, topOfPassage, leg - 2) :
+                leg < 4 ? Vector2.Lerp(topOfPassage, mouth, leg - 3) : Vector2.Lerp(mouth, tube, leg - 4);
         }
 
         private void LandCard(bool playSound = true)
@@ -153,6 +164,9 @@ namespace AlgoVenture.Features.Learning
             _destination = null;
             _destinationNumber = null;
             _movingCard.gameObject.SetActive(false);
+            _vacatedTraySlot = -1;
+            _queueLeavingFront = false;
+            LayoutCards();
             if (playSound) Sound(_landSound);
         }
 
@@ -206,12 +220,6 @@ namespace AlgoVenture.Features.Learning
                 _cards[i].sprite = _ui.Sprite("tile-correct");
             if (reached > _waveReached) Sound(_waveSound);
             _waveReached = reached;
-            for (int i = 0; i < _waveReached; i++)
-            {
-                float phase = Mathf.Clamp01((_waveTime - i * WaveGap) / WavePulse);
-                float pulse = phase < 1 ? Mathf.Sin(phase * Mathf.PI) : 0;
-                _cards[i].rectTransform.localScale = Vector3.one * (1 + .075f * pulse);
-            }
             if (_waveTime >= duration)
             {
                 Sound(_finishSound);

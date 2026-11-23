@@ -66,7 +66,6 @@ namespace AlgoVenture.Features.WorldMap
             if (catalog)
             {
                 services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
-                services.ResumeCurriculum = catalog.Resume;
                 services.IsCurriculumComplete = catalog.IsComplete;
             }
             _initialProgress = services.Progress;

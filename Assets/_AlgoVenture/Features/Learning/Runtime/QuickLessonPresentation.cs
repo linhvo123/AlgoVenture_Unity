@@ -139,7 +139,7 @@ namespace AlgoVenture.Features.Learning
             _settings = _view.CreateSettings(_services, HideSettings);
 
             _result = new LessonResultView(_view, _happy, _encouraging,
-                () => StartChallenge(_level), () => StartChallenge(_level + 1), back);
+                () => StartChallenge(_level), null, back, playDifficulty: StartChallenge);
         }
 
         private void Layout()
@@ -547,7 +547,8 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
-            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, _level < 2,
+            _result.SetChallenge(_level);
+            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false,
                 null, "Bạn đã sắp xếp xong dãy số!",
                 ("Lần phân nhóm", _model.Partitions.ToString()),
                 ("Lần thử lại", _mistakes.ToString()));

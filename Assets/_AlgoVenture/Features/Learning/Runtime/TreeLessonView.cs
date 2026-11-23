@@ -4,6 +4,7 @@ using System.Linq;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
 using static AlgoVenture.Features.Learning.TreeNodeDisc;
 
@@ -26,6 +27,8 @@ namespace AlgoVenture.Features.Learning
             public UnityEngine.UI.Image Face;
             public CanvasGroup Round;
             public TextMeshProUGUI Number;
+            public Button StackButton;
+            public Outline StackFocus;
         }
 
         internal sealed class TraversalTransfer
@@ -341,8 +344,10 @@ namespace AlgoVenture.Features.Learning
                 node.Drag.Item = slot;
                 node.Button.interactable = interactive && (exists || !findingReplacement);
                 bool guideChild = _lesson.GuideChildren && round.ChildrenToAdd.Contains(slot);
-                node.Face.Paint(slot == selectedNode ? new Color32(255, 170, 69, 255) :
-                    !exists ? Empty : guideChild ? new Color32(126, 207, 255, 255) : round.Lit.Contains(slot) ? Mint : Gold);
+                bool recorded = round.Lit.Contains(slot);
+                node.Face.Paint(_lesson.Kind == TreeLessonKind.Dfs && recorded ? Mint :
+                    slot == selectedNode ? new Color32(255, 170, 69, 255) :
+                    !exists ? Empty : guideChild ? new Color32(126, 207, 255, 255) : recorded ? Mint : Gold);
                 node.Face.rectTransform.localScale = Vector3.one;
                 node.Art.alpha = 1;
                 At(node.Face.rectTransform, _points[slot], _nodeSize);
@@ -354,7 +359,7 @@ namespace AlgoVenture.Features.Learning
                 bool emptyRoot = _lesson.IsBasics && slot == 0 && !exists && !_demo;
                 DrawNodeLabel(node, concepts[slot], role ? (slot == 0 ? "Gốc" : slot == 1 ? "Trái" : "Right") : emptyRoot ? "Gốc" : "", emptyRoot);
                 if (slot != 0 && (round.Nodes.ContainsKey(BinaryTreeSlots.Parent(slot)) || open.Contains(BinaryTreeSlots.Parent(slot))))
-                    DrawWire(drawnEdges++, _points[BinaryTreeSlots.Parent(slot)], _points[slot], round.Lit.Contains(slot), exists);
+                    DrawWire(drawnEdges++, _points[BinaryTreeSlots.Parent(slot)], _points[slot], recorded, exists);
             }
             for (int i = _visibleSlots.Length; i < _nodePool.Count; i++) _nodePool[i].Face.gameObject.SetActive(false);
             for (int i = drawnEdges; i < _wirePool.Count; i++) _wirePool[i].gameObject.SetActive(false);
@@ -366,6 +371,14 @@ namespace AlgoVenture.Features.Learning
 
             DrawRail(_pending, _pendingName, _pendingLine, pendingLabel,
                 round.Pending.Select(entry => PendingText(round, entry)), _railY - _railStep, traversal);
+            if (interactive && _lesson.Kind == TreeLessonKind.Dfs && round.ManualTraversal &&
+                round.Pending.Count > 0 && round.Expected.Kind != TreeMoveKind.AddChild)
+            {
+                var top = _pending[round.Pending.Count - 1];
+                top.StackButton.interactable = true;
+                top.StackFocus.enabled = true;
+                top.Face.raycastTarget = true;
+            }
             DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output.Select(value => value.ToString()), _railY, traversal);
             DrawTeachingGuide(round);
             bool mobileInsertion = InsertionDemo && UnityEngine.Device.Application.isMobilePlatform;
@@ -865,29 +878,47 @@ namespace AlgoVenture.Features.Learning
         }
 
         private static string PendingText(TreeLessonRound round, int entry) =>
-            entry < 0 ? $"Ghi\n{round.Nodes[~entry]}" : round.Nodes[entry].ToString();
+            round.Nodes[entry < 0 ? ~entry : entry].ToString();
 
         private void PaintRailTile(List<RailTile> pool, int index, string value, Vector2 point, Vector2 size, float square)
         {
             while (index >= pool.Count)
             {
-                var face = _ui.Art(_board, pool == _pending ? "Waiting tile" : "Result tile", "tile-correct");
+                bool waiting = pool == _pending;
+                bool dfsWaiting = waiting && _lesson.Kind == TreeLessonKind.Dfs;
+                var face = _ui.Art(_board, waiting ? "Waiting tile" : "Result tile", dfsWaiting ? "tile" : "tile-correct");
                 var disc = Disc(face.transform, "Round face", false);
-                disc.Paint(Mint);
+                disc.Paint(dfsWaiting ? Gold : Mint);
                 Stretch(disc.rectTransform);
                 var art = disc.gameObject.AddComponent<CanvasGroup>();
                 var number = _ui.Text(face.transform, "Value", "", 16, true);
                 Stretch(number.rectTransform);
-                pool.Add(new RailTile { Face = face, Round = art, Number = number });
+                var newTile = new RailTile { Face = face, Round = art, Number = number };
+                if (dfsWaiting)
+                {
+                    newTile.StackButton = face.gameObject.AddComponent<Button>();
+                    newTile.StackButton.targetGraphic = face;
+                    newTile.StackButton.transition = Selectable.Transition.None;
+                    newTile.StackButton.onClick.AddListener(_lesson.TakeStackTop);
+                    newTile.StackFocus = face.gameObject.AddComponent<Outline>();
+                    newTile.StackFocus.effectColor = new Color32(255, 244, 183, 255);
+                    newTile.StackFocus.effectDistance = new Vector2(2, -2);
+                }
+                pool.Add(newTile);
             }
             var tile = pool[index];
             tile.Face.gameObject.SetActive(true);
+            if (tile.StackButton)
+            {
+                tile.StackButton.interactable = false;
+                tile.StackFocus.enabled = false;
+                tile.Face.raycastTarget = false;
+            }
             tile.Face.color = new Color(1, 1, 1, square);
             tile.Round.gameObject.SetActive(square < 1);
             tile.Round.alpha = 1 - square;
-            bool deferred = value.Contains('\n');
             tile.Number.text = value;
-            tile.Number.fontSize = deferred ? Mathf.Max(7, size.x * .28f) : Mathf.Clamp(size.x * Mathf.Lerp(.36f, .45f, square), 11, 37);
+            tile.Number.fontSize = Mathf.Clamp(size.x * Mathf.Lerp(.36f, .45f, square), 11, 37);
             At(tile.Face.rectTransform, point, size.x, size.y);
             if (size.x != (pool == _pending ? _pendingSize : _railSize) || square < 1) tile.Face.transform.SetAsLastSibling();
         }
@@ -924,7 +955,13 @@ namespace AlgoVenture.Features.Learning
             float time = progress * transfer.Duration;
             float pendingY = _railY - _railStep;
             float travel = Mathf.InverseLerp(0, Mathf.Max(.24f, transfer.TakeAt), time);
-            PlaceRing(_demo ? _points[transfer.Slot] : RoutePoint(route, travel), Gold);
+            bool recorded = _lesson.Kind == TreeLessonKind.Dfs && time >= transfer.DropAt;
+            PlaceRing(_demo ? _points[transfer.Slot] : RoutePoint(route, travel), recorded ? Mint : Gold);
+            if (recorded)
+            {
+                int index = Array.IndexOf(_visibleSlots, transfer.Slot);
+                if (index >= 0) _nodePool[index].Face.Paint(Mint);
+            }
 
             if (time < transfer.TakeAt)
             {
@@ -1442,6 +1479,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round, int visited, string note)
         {
+            _result.SetChallenge(round - 1);
             if (stars == 0) _result.Show(title, elapsed, 0, false, note: note, statistics: new[] { LessonResultView.MistakeStat(mistakes) });
             else if (_lesson.Traversal) _result.Show(title, elapsed, stars, next, null, note,
                 ("Nút đã duyệt", visited.ToString()), LessonResultView.MistakeStat(mistakes));

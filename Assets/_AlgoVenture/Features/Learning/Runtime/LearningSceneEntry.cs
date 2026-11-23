@@ -103,24 +103,30 @@ namespace AlgoVenture.Features.Learning
 
         internal void TrackResult(LessonResultView result) => _result = result;
 
-        internal bool HasNextAlgorithm => FindNextAlgorithm() != null;
+        private LessonLaunch MapLesson => _services?.PendingLesson is { AssignmentId: null, PracticeExercise: null,
+            Preview: null, AdaptiveBubbleWarmup: false } request && !_services.AccessRevoked ? request : null;
 
-        private LessonLaunch FindNextAlgorithm()
+        internal int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
         {
-            var request = _services?.PendingLesson;
-            if (request == null || !_services.IsSignedIn || request.Mode != LearningMode.Challenge || request.AssignmentId != null ||
-                request.PracticeExercise != null || request.Preview != null || _services.AccessRevoked)
+            if (_services is not { AccessRevoked: false, PendingLesson: { } request }) return null;
+            if (MapLesson == null && ChallengeProgression.ForLesson(request.LessonId) != ChallengeProgression.Kind.SequentialStages)
                 return null;
-            if (request.LessonId == "bubble" && _services.Progress.IsCompleted("bubble") && _services.ResumeCurriculum != null)
-                return _services.ResumeCurriculum(_services.Progress);
-            return _services.FindNextCurriculumLesson?.Invoke(_services.Progress, request.LessonId);
+            return ChallengeProgression.NextDifficulty(_progress, request.LessonId, playedLevel, canContinueStage);
+        }
+
+        internal LessonLaunch FindNextAlgorithm(int playedLevel)
+        {
+            var request = MapLesson;
+            if (request == null || !_services.IsSignedIn || _services.Account.Settings?.Maintenance == true ||
+                !ChallengeProgression.CanOpenNextLesson(_progress, request.LessonId, playedLevel)) return null;
+            return _services.FindNextCurriculumLesson?.Invoke(_progress, request.LessonId);
         }
 
         private void RefreshResult() => _result?.Layout();
 
         internal async void OpenNextAlgorithm(LessonResultView result)
         {
-            if (_openingNext || _services.Navigation.IsLoading || !ReferenceEquals(_result, result) || !result.CanAdvanceAlgorithm) return;
+            if (_openingNext || _services.Navigation.IsLoading || !ReferenceEquals(_result, result) || result.NextAlgorithm == null) return;
             var current = _services.PendingLesson;
             var progress = _services.Progress;
             var account = _services.Account;
@@ -135,18 +141,19 @@ namespace AlgoVenture.Features.Learning
                     catch (GameServiceException error) when (error.StatusCode == 0 && account.FeatureEnabled("offline")) { }
                 }
                 if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress) ||
-                    !ReferenceEquals(current, _services.PendingLesson) || !ReferenceEquals(_result, result) || !result.CanAdvanceAlgorithm) return;
+                    !ReferenceEquals(current, _services.PendingLesson) || !ReferenceEquals(_result, result) || !result.IsOpen) return;
                 if (account?.Settings.Maintenance == true)
                     throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                var next = FindNextAlgorithm();
+                var next = result.NextAlgorithm;
                 if (next == null) throw new GameServiceException("Bài học hiện chưa được mở.");
                 if (account is IMapLessonResume resume && resume.HasPendingMapWin(next.LessonId))
                 {
                     _lessonLoading.Show("Đang xác nhận nấc đã vượt…");
                     await resume.ResolvePendingMapWinsAsync(next.LessonId, destroyCancellationToken);
                     if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress) ||
-                        !ReferenceEquals(current, _services.PendingLesson) || !ReferenceEquals(_result, result) ||
-                        !result.CanAdvanceAlgorithm) return;
+                        !ReferenceEquals(current, _services.PendingLesson) || !ReferenceEquals(_result, result) || !result.IsOpen) return;
+                    if (result.NextAlgorithm?.LessonId != next.LessonId)
+                        throw new GameServiceException("Bài học hiện chưa được mở.");
                 }
 
                 var previousContent = _lessonContent;

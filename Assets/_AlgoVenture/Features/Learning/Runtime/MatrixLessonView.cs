@@ -470,7 +470,8 @@ namespace AlgoVenture.Features.Learning
             int axisCell = hover >= 0 ? hover : landingCell >= 0 ? landingCell : demo && animating ? recent : -1;
             int source = selected;
             int currentDepth = !round.PhaseComplete && !animating ? round.DepthCurrent : -1;
-            bool hideUnvisited = !demo && (round.IsWalk || round.Algorithm == MatrixAlgorithm.Spiral);
+            bool hideUnvisited = !demo && (round.IsWalk || round.Algorithm == MatrixAlgorithm.Spiral ||
+                rowTraversal && round.Phase == MatrixPhase.Traverse);
             for (int i = 0; i < 4; i++)
             {
                 _rowLabels[i].gameObject.SetActive(showLabels && i < round.Rows);
@@ -718,11 +719,12 @@ namespace AlgoVenture.Features.Learning
             return -1;
         }
         internal void Settings(bool open) { _settings.gameObject.SetActive(open); InputState(); }
-        internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note, bool next = false)
+        internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note, bool next = false, int stage = 0)
         {
             ClearTileTaps();
             int total = correct + mistakes;
             float accuracy = total == 0 ? 0 : 100f * correct / total;
+            _result.SetChallenge(stage);
             _result.Show(title, elapsed, stars, next, $"Độ chính xác: {accuracy:0.#}%", note,
                 ("Bước đã thực hiện", total.ToString()),
                 ("Bước đúng / sai", $"{correct} / {mistakes}"));
