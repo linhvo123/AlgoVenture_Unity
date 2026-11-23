@@ -58,6 +58,11 @@ namespace AlgoVenture.Features.WorldMap
         private Vector2 _mobileMapParentSize;
         private float _mobileMapScale;
         private int _notificationCount;
+        private GameNotification[] _gameNotifications = Array.Empty<GameNotification>();
+        private string _gameNotificationOwner;
+        private bool _gameNotificationsUnavailable;
+        private int _gameNotificationRequest;
+        private bool _syncWasPending;
 
         public void Initialize(ApplicationServices services)
         {
@@ -72,7 +77,8 @@ namespace AlgoVenture.Features.WorldMap
             _initialProgress.Changed += RefreshProgress;
             if (_services.Account != null)
             {
-                _services.Account.SyncChanged += Refresh;
+                _syncWasPending = !string.IsNullOrEmpty(_services.Account.SyncStatus);
+                _services.Account.SyncChanged += OnAccountSyncChanged;
                 _services.Account.ProfileChanged += RefreshAccountHeader;
             }
             BindProfile();
@@ -172,7 +178,7 @@ namespace AlgoVenture.Features.WorldMap
                 // Scene initialization runs before SceneNavigator clears its loading flag.
                 OpenClassroom(returningFromLesson: true);
             }
-            if (_services.Account?.IsSignedIn == true) _ = _services.Account.SyncAsync(refresh: true);
+            if (_services.Account?.IsSignedIn == true) _ = ReloadGameNotificationsAsync(refreshProgress: true);
         }
 
         private void BindProfile()
@@ -337,7 +343,47 @@ namespace AlgoVenture.Features.WorldMap
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _nextActions = NextActionsScreen.Create(NavigationPageParent(), HeadingFont, profile.font, CloseNotifications,
-                launch => _ = OpenNotificationLesson(launch), OpenPractice);
+                launch => _ = OpenNotificationLesson(launch), OpenPractice, OpenNotificationAssignment);
+            RefreshNotifications();
+            _ = ReloadGameNotificationsAsync();
+        }
+
+        private void OpenNotificationAssignment(GameNotification item)
+        {
+            if (_services.Navigation.IsLoading || _classroom || !journeyLayout || !journeyLayout.stage ||
+                _services.Account?.CanJoinClassrooms != true || _services.Account.AccountId != _gameNotificationOwner)
+                return;
+            CloseNotifications();
+            _services.SetClassroomReturn(item.ClassroomId, item.AssignmentId);
+            OpenClassroom();
+        }
+
+        private async Task ReloadGameNotificationsAsync(bool refreshProgress = false)
+        {
+            var account = _services.Account;
+            if (account?.IsSignedIn != true) return;
+            int request = ++_gameNotificationRequest;
+            var owner = account.AccountId;
+            var progress = _services.Progress;
+            bool Current() => this && request == _gameNotificationRequest && account.IsSignedIn &&
+                account.AccountId == owner && ReferenceEquals(progress, _services.Progress);
+            try
+            {
+                await account.SyncAsync(refresh: refreshProgress);
+                if (!Current() || !account.CanJoinClassrooms || account is not IChallengeFeedbackAccount feedback) return;
+                var items = await feedback.LoadGameNotificationsAsync(destroyCancellationToken);
+                if (!Current()) return;
+                _gameNotifications = items;
+                _gameNotificationsUnavailable = false;
+            }
+            catch (OperationCanceledException) { return; }
+            catch (GameServiceException)
+            {
+                if (!Current()) return;
+                _gameNotifications = Array.Empty<GameNotification>();
+                _gameNotificationsUnavailable = true;
+            }
+            _gameNotificationOwner = owner;
             RefreshNotifications();
         }
 
@@ -413,6 +459,12 @@ namespace AlgoVenture.Features.WorldMap
 
         private void RefreshNotifications()
         {
+            if (_gameNotificationOwner != _services.Account?.AccountId || !_services.IsSignedIn)
+            {
+                _gameNotifications = Array.Empty<GameNotification>();
+                _gameNotificationsUnavailable = false;
+                _gameNotificationOwner = null;
+            }
             if (!_services.IsSignedIn)
             {
                 _notificationCount = 0;
@@ -424,7 +476,9 @@ namespace AlgoVenture.Features.WorldMap
             var continuation = progress.IsCompleted("bubble") ? catalog.Resume(progress) : null;
             var bubble = FindLesson("bubble");
             var advice = !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) ? progress.BubbleNextAction : null;
-            int count = (continuation == null ? 0 : 1) + (advice?.IsActionable == true ? 1 : 0);
+            var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
+            int count = (continuation == null ? 0 : 1) + (advice?.IsActionable == true ? 1 : 0)
+                + visibleFeed.Length;
             _notificationCount = count;
             if (_notificationAction)
             {
@@ -432,7 +486,16 @@ namespace AlgoVenture.Features.WorldMap
                 if (label) label.text = count == 0 ? "Thông báo" : $"Thông báo ({count})";
             }
             if (_nextActions)
-                _nextActions.Show(continuation, advice, progress.LessonName("bubble", "Bubble Sort"), journeyComplete);
+                _nextActions.Show(continuation, advice, progress.LessonName("bubble", "Bubble Sort"), journeyComplete,
+                    visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), NextLessonAfterNotice,
+                    _gameNotificationsUnavailable);
+        }
+
+        private LessonLaunch NextLessonAfterNotice(GameNotification item)
+        {
+            var progress = _services.Progress;
+            return item.Level is int level && ChallengeProgression.CanOpenNextLesson(progress, item.LessonId, level)
+                ? catalog.NextPlayableLesson(progress, item.LessonId) : null;
         }
 
         private void OpenProfile()
@@ -484,6 +547,7 @@ namespace AlgoVenture.Features.WorldMap
             _services.Audio.Play(AudioCue.UiClose);
             Destroy(_classroom.gameObject);
             _classroom = null;
+            _ = ReloadGameNotificationsAsync();
         }
 
         private void CloseProfile()
@@ -525,6 +589,15 @@ namespace AlgoVenture.Features.WorldMap
             if (lesson == null) return;
             var state = DescribeLesson(lesson);
             lessonPopup.RefreshLesson(state.Name, state.Status, state.CanStart);
+        }
+
+        private void OnAccountSyncChanged()
+        {
+            bool pending = !string.IsNullOrEmpty(_services.Account.SyncStatus);
+            bool finished = _syncWasPending && !pending;
+            _syncWasPending = pending;
+            Refresh();
+            if (finished) _ = ReloadGameNotificationsAsync();
         }
 
         private void Refresh()
@@ -782,7 +855,7 @@ namespace AlgoVenture.Features.WorldMap
             _initialProgress.Changed -= RefreshProgress;
             if (_services.Account != null)
             {
-                _services.Account.SyncChanged -= Refresh;
+                _services.Account.SyncChanged -= OnAccountSyncChanged;
                 _services.Account.ProfileChanged -= RefreshAccountHeader;
             }
         }

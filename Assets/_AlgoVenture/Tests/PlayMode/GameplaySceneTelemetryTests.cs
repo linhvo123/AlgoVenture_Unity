@@ -1179,18 +1179,24 @@ namespace AlgoVenture.Tests
                     .Single(component => component.GetType().Name == "CollectionMixedLesson");
                 Set(controller, "_focused", true);
                 var buttons = (Button[])Field(controller, "_demoActions");
+                var numbers = (TMP_Text[])Field(controller, "_numbers");
+                var board = (CollectionMixedExercise)Field(controller, "_board");
+                Assert.That(numbers.Take(board.Capacity).Select(number => number.text), Is.All.EqualTo("?"));
                 buttons[2].onClick.Invoke();
                 Assert.That(Field(controller, "_demoStep"), Is.EqualTo(1));
+                Assert.That(numbers[0].text, Is.EqualTo(board.Values[board.EndIndex].ToString()));
+                Assert.That(numbers.Skip(1).Take(board.Capacity - 1).Select(number => number.text), Is.All.EqualTo("?"));
                 buttons[0].onClick.Invoke();
                 Assert.That(Field(controller, "_demoStep"), Is.Zero);
                 Assert.That(((CollectionMixedExercise)Field(controller, "_board")).Tray, Is.Empty);
+                Assert.That(numbers[0].text, Is.EqualTo("?"));
                 buttons[1].onClick.Invoke();
                 Set(controller, "_demoDelay", 0f);
                 Call(controller, "Update");
                 Assert.That(Field(controller, "_demoStep"), Is.EqualTo(1));
                 buttons[1].onClick.Invoke();
                 Assert.That(Field(controller, "_demoPlaying"), Is.False);
-                for (int step = 1; step < 8; step++) buttons[2].onClick.Invoke();
+                for (int step = 1; step < board.Capacity * 3; step++) buttons[2].onClick.Invoke();
                 Assert.That(((CollectionMixedExercise)Field(controller, "_board")).Finished, Is.True);
                 Assert.That(account.Attempts, Is.Empty);
                 Assert.That(((Button)Field(Field(controller, "_result"), "_next")).gameObject.activeInHierarchy, Is.True);
@@ -1232,24 +1238,33 @@ namespace AlgoVenture.Tests
                 var result = Field(controller, "_result");
                 var overlay = (RectTransform)Field(result, "_overlay");
                 var movingCard = (Image)Field(controller, "_movingCard");
+                var movingNumber = (TMP_Text)Field(controller, "_movingNumber");
                 string direction = GameLanguage.Text(order == SortDirection.Ascending ? "từ nhỏ đến lớn" : "từ lớn đến nhỏ");
                 var goal = (TMP_Text)Field(controller, "_goal");
                 Assert.That(goal.text, Does.Contain($"Xếp đủ {count} thẻ " + direction));
                 Assert.That(goal.text, Does.Contain(board.Queue ? "từ đầu đến cuối hàng" : "từ đỉnh xuống đáy"));
                 Assert.That(cards.All(card => card.GetComponent<Button>() == null), Is.True);
-                Assert.That(numbers.Take(count).Select(number => int.Parse(number.text)),
-                    Is.EqualTo(board.Queue ? board.Values : board.Values.Reverse()));
+                Assert.That(goal.text, Does.Contain("PEEK"));
+                Assert.That(numbers.Take(count).Select(number => number.text), Is.All.EqualTo("?"));
                 Assert.That(board.Tray, Is.Empty);
                 int end = board.EndIndex;
                 Call(controller, "Act", board.Remove);
                 Assert.That(board.Tray, Is.EqualTo(new[] { end }));
                 Assert.That(movingCard.gameObject.activeSelf, Is.True);
+                Assert.That(movingNumber.text, Is.EqualTo("?"));
+                Assert.That(trayNumbers[0].text, Is.EqualTo("?"));
                 Assert.That(tray[0].enabled, Is.False);
                 Call(controller, "AnimateChallengeFeedback", 1f);
                 Assert.That(movingCard.gameObject.activeSelf, Is.False);
                 Assert.That(tray[0].enabled, Is.True);
 
                 int[] remaining = board.Cards.ToArray();
+                int revealed = board.EndIndex;
+                ((Button[])Field(controller, "_actions"))[2].onClick.Invoke();
+                Assert.That(board.Cards, Is.EqualTo(remaining));
+                Assert.That(numbers[0].text, Is.EqualTo(board.Values[revealed].ToString()));
+                Assert.That(numbers.Skip(1).Take(count - 2).Select(number => number.text), Is.All.EqualTo("?"));
+                Assert.That(trayNumbers[0].text, Is.EqualTo("?"));
                 float rest = BoundsOf(tray[0].rectTransform).y;
                 var pointer = new PointerEventData(EventSystem.current);
                 ExecuteEvents.Execute(tray[0].gameObject, pointer, ExecuteEvents.pointerEnterHandler);
@@ -1267,9 +1282,15 @@ namespace AlgoVenture.Tests
                 Assert.That(board.Cards, Is.EqualTo(remaining));
                 Call(controller, "Act", board.Add);
                 Assert.That(board.Cards, Is.EqualTo(remaining.Append(end)));
+                Assert.That(movingNumber.text, Is.EqualTo("?"));
+                Assert.That(numbers[board.Queue ? 0 : 1].text, Is.EqualTo(board.Values[revealed].ToString()));
                 Assert.That(board.Finished, Is.False, "The re-added card must enter the correct end.");
 
-                while (board.Cards.Count > 0) Call(controller, "Act", board.Remove);
+                while (board.Cards.Count > 0)
+                {
+                    Call(controller, "Act", board.Peek);
+                    Call(controller, "Act", board.Remove);
+                }
                 Assert.That(tray.Count(card => card.gameObject.activeSelf && card.raycastTarget), Is.EqualTo(count));
                 Assert.That(trayNumbers.Take(count).Select(number => int.Parse(number.text)),
                     Is.EqualTo(board.Tray.Select(id => board.Values[id])));
@@ -1312,6 +1333,10 @@ namespace AlgoVenture.Tests
                 Call(controller, "AnimateChallengeFeedback", 2f);
                 Assert.That(cards.Take(count).All(card => card.sprite == green), Is.True);
                 Assert.That(overlay.gameObject.activeSelf, Is.True);
+
+                Call(controller, "StartRound", level);
+                yield return null;
+                Assert.That(numbers.Take(count).Select(number => number.text), Is.All.EqualTo("?"));
             }
         }
 

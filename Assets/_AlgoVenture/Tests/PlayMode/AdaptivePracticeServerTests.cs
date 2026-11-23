@@ -189,8 +189,10 @@ namespace AlgoVenture.Tests
             var screen = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.NextActionsScreen", true);
             var notifications = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
                 new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
-                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch), (Action)(() => { }) });
-            Call(notifications, "Show", null, savedAdvice, "Bubble Sort", false);
+                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch), (Action)(() => { }),
+                    (Action<GameNotification>)(_ => { }) });
+            Call(notifications, "Show", null, savedAdvice, "Bubble Sort", false,
+                Array.Empty<GameNotification>(), (Func<string, string>)(id => id), (Func<GameNotification, LessonLaunch>)(_ => null), false);
             Button("Chơi lại").onClick.Invoke();
             Assert.That(selected?.RecommendationId, Is.EqualTo(replay.recommendationId));
             Assert.That(selected.PracticeExercise.Id, Is.EqualTo(replay.exerciseId));
@@ -203,6 +205,77 @@ namespace AlgoVenture.Tests
                 "Completed replay: " + practice.ClientAttemptId + "; verified moves: " + replayMoves,
                 "Reloaded the notification from the Backend and pressed its replay button. The recommendation ID, exercise ID and starting board matched the result button."
             });
+        }
+
+        [UnityTest]
+        public IEnumerator BellShowsClassAndMapOutcomesWithoutDuplicateCardsOrInventedLevels()
+        {
+            ReplaceCanvas();
+            var screen = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.NextActionsScreen", true);
+            GameNotification selected = null;
+            LessonLaunch launched = null;
+            var bell = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
+                new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
+                    (Action)(() => { }), (Action<LessonLaunch>)(launch => launched = launch), (Action)(() => { }),
+                    (Action<GameNotification>)(item => selected = item) });
+            var items = new[] {
+                new GameNotification { Kind = "assignment_completed", ClassroomId = "one", AssignmentId = "a", AssignmentTitle = "Sort exercises" },
+                new GameNotification { Kind = "lesson_timed_out", ClassroomId = "two", AssignmentId = "b", AssignmentTitle = "Graph exercises", LessonId = "dfs" },
+                new GameNotification { Kind = "map_timed_out", LessonId = "matrix", Level = 1 }
+            };
+            Func<string, string> lessonTitle = id => id == "dfs" ? "Graph DFS" : id;
+            var next = new LessonLaunch("selection", "Selection Sort", LearningMode.Challenge);
+            Func<GameNotification, LessonLaunch> nextLesson = item => item.LessonId == "stack-push" ? next : null;
+            Call(bell, "Show", next, null, "Bubble Sort", false, items, lessonTitle, nextLesson, false);
+            Call(bell, "Show", next, null, "Bubble Sort", false, items, lessonTitle, nextLesson, false);
+            yield return null;
+            var labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
+            Assert.That(labels.Count(value => value.Contains("Sort exercises")), Is.EqualTo(1));
+            Assert.That(labels.Count(value => value.Contains("Graph exercises") && value.Contains("Graph DFS")), Is.EqualTo(1));
+            Assert.That(labels, Does.Contain("Selection Sort"));
+            var assignments = _canvas.GetComponentsInChildren<Button>()
+                .Where(button => button.name is "Xem bài giao" or "View assignment").ToArray();
+            Assert.That(assignments, Has.Length.EqualTo(2));
+            assignments[1].onClick.Invoke();
+            Assert.That(selected, Is.SameAs(items[1]));
+            Assert.That(labels.Any(value => value.Contains("matrix") && (value.Contains("Chặng 2") || value.Contains("Stage 2"))), Is.True);
+            Button("Xem demo").onClick.Invoke();
+            Assert.That(launched.Mode, Is.EqualTo(LearningMode.Demo));
+            Assert.That(launched.LessonId, Is.EqualTo("matrix"));
+            Assert.That(launched.BubbleLevel, Is.Null);
+            items[2] = new GameNotification { Kind = "map_completed", LessonId = "stack-push", Level = 0 };
+            Call(bell, "Show", next, null, "Bubble Sort", false, items, lessonTitle, nextLesson, false);
+            yield return null;
+            _canvas.GetComponentsInChildren<Button>().Single(button => button.name is "Mở bài tiếp theo" or "Open next lesson").onClick.Invoke();
+            Assert.That(launched, Is.SameAs(next));
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(label => label.text.Contains("stack-push ·")), Is.False);
+            var attempt = Guid.NewGuid().ToString("D");
+            var bubble = new GameNotification { Kind = "map_completed", LessonId = "bubble", Level = 2, AttemptId = attempt };
+            var advice = new BubbleNextAction { kind = "play", attemptId = attempt, playedDifficulty = "hard", targetDifficulty = "hard" };
+            var mixed = new[] { bubble, new GameNotification { Kind = "lesson_timed_out", LessonId = "bubble", AttemptId = attempt,
+                AssignmentId = "a", AssignmentTitle = "Bubble review", ClassroomId = "one" } };
+            var filtered = GameNotification.ForBell(mixed, advice);
+            Assert.That(filtered, Is.EqualTo(new[] { mixed[1] }));
+            Call(bell, "Show", null, advice, "Bubble Sort", false, filtered, lessonTitle, nextLesson, false);
+            yield return null;
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(label => label.text.Contains("Bubble review")), Is.True);
+            Assert.That(_canvas.GetComponentsInChildren<Button>().Count(button => button.name == advice.PlayLabel), Is.EqualTo(1));
+            advice.kind = "finished";
+            filtered = GameNotification.ForBell(mixed, advice);
+            Assert.That(filtered, Is.EqualTo(mixed));
+            Call(bell, "Show", null, advice, "Bubble Sort", true, filtered, lessonTitle, nextLesson, false);
+            yield return null;
+            Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(label => label.text.StartsWith("bubble ·")), Is.True);
+            advice.kind = "play";
+            advice.attemptId = Guid.NewGuid().ToString("D");
+            Assert.That(GameNotification.ForBell(mixed, advice), Is.EqualTo(mixed));
+            bubble.AttemptId = null;
+            Assert.That(GameNotification.ForBell(mixed, advice), Is.EqualTo(mixed));
+            Call(bell, "Show", next, null, "Bubble Sort", false, Array.Empty<GameNotification>(), lessonTitle, nextLesson, true);
+            yield return null;
+            labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
+            Assert.That(labels.Any(value => value.Contains("Graph exercises")), Is.False);
+            Assert.That(labels, Does.Contain("Selection Sort"));
         }
 
         private IEnumerator Solve(MonoBehaviour lesson, BubbleAttempt attempt)

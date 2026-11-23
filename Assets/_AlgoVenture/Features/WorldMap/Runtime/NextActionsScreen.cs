@@ -15,10 +15,11 @@ namespace AlgoVenture.Features.WorldMap
         private RectTransform _cards, _notice;
         private TMP_FontAsset _heading, _body;
         private Action<LessonLaunch> _open;
+        private Action<GameNotification> _openAssignment;
         private TMP_Text _message;
 
         internal static NextActionsScreen Create(Transform parent, TMP_FontAsset heading, TMP_FontAsset body,
-            Action close, Action<LessonLaunch> open, Action practice)
+            Action close, Action<LessonLaunch> open, Action practice, Action<GameNotification> openAssignment)
         {
             var host = Rect(parent, "Thông báo");
             Fill(host);
@@ -26,6 +27,7 @@ namespace AlgoVenture.Features.WorldMap
             view._heading = heading;
             view._body = body;
             view._open = open;
+            view._openAssignment = openAssignment;
             view._dialog = new WorldMapDialog(host, GameLanguage.Text("Thông báo"), ClassroomSymbol.Bell, heading,
                 "Đóng thông báo", close, 590, 650, fitContent: true);
             var content = view._dialog.Content;
@@ -58,9 +60,32 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Update() => _dialog.Resize();
 
-        internal void Show(LessonLaunch continuation, BubbleNextAction advice, string bubbleTitle, bool journeyComplete)
+        internal void Show(LessonLaunch continuation, BubbleNextAction advice, string bubbleTitle, bool journeyComplete,
+            GameNotification[] notifications, Func<string, string> lessonName, Func<GameNotification, LessonLaunch> nextLesson,
+            bool feedUnavailable)
         {
             RemoveChildren(_cards);
+            foreach (var item in notifications)
+            {
+                if (item.IsMap)
+                {
+                    MapOutcomeCard(item, lessonName(item.LessonId), item.IsCompleted ? nextLesson(item) : null);
+                    continue;
+                }
+                string title = item.IsCompleted ? T("Đã hoàn thành bài giao", "Assignment complete")
+                    : T("Ôn lại màn đã hết giờ", "Review a timed-out lesson");
+                string detail = item.IsCompleted
+                    ? T($"Chúc mừng! Bạn đã hoàn thành bài giao «{item.AssignmentTitle}».",
+                        $"Well done! You completed “{item.AssignmentTitle}”.")
+                    : T($"Bạn đã hết giờ ở {lessonName(item.LessonId)} trong bài giao «{item.AssignmentTitle}». Xem demo rồi thử lại màn được giao.",
+                        $"You ran out of time on {lessonName(item.LessonId)} in “{item.AssignmentTitle}”. Watch the demo, then retry the assigned lesson.");
+                Card(item.IsCompleted ? ClassroomSymbol.Trophy : ClassroomSymbol.Book, title, detail,
+                    T("Xem bài giao", "View assignment"), () => _openAssignment(item), null, null);
+            }
+            if (feedUnavailable)
+                Note(ClassroomSymbol.Info, Tint, T("Phản hồi sau lượt chơi", "Game feedback"),
+                    T("Chưa tải được phản hồi mới. Mở lại chuông để thử lại.",
+                        "New feedback is unavailable. Reopen notifications to try again."));
             if (journeyComplete)
             {
                 Note(ClassroomSymbol.Check, Leaf, T("Đã hoàn thành hành trình", "Journey complete"),
@@ -87,11 +112,39 @@ namespace AlgoVenture.Features.WorldMap
                         playLabel, () => _open(play),
                         advice.IsDemo ? "Xem demo" : null, advice.IsDemo ? () => _open(demo) : null);
                 }
-                if (continuation == null && !hasAdvice)
+                if (continuation == null && !hasAdvice && notifications.Length == 0 && !feedUnavailable)
                     Note(ClassroomSymbol.Bell, Tint, T("Bạn đã xem hết thông báo", "You're all caught up"),
-                        GameLanguage.Text("Chưa có gợi ý mới. Chơi Bubble Sort để nhận gợi ý tiếp theo."));
+                        T("Chưa có gợi ý mới.", "No new suggestions."));
             }
             _dialog.Resize(contentChanged: true);
+        }
+
+        private void MapOutcomeCard(GameNotification item, string lessonName, LessonLaunch nextLesson)
+        {
+            string played = lessonName;
+            if (item.Level is int level)
+            {
+                var progression = ChallengeProgression.ForLesson(item.LessonId);
+                if (progression == ChallengeProgression.Kind.SequentialStages)
+                    played += T($" · Chặng {level + 1}", $" · Stage {level + 1}");
+                else if (progression == ChallengeProgression.Kind.SelectableDifficulties)
+                    played += " · " + GameLanguage.Text(BubbleNextAction.DifficultyName(BubbleNextAction.DifficultyKey(level)));
+            }
+            var challenge = new LessonLaunch(item.LessonId, lessonName, LearningMode.Challenge);
+            if (item.IsCompleted)
+            {
+                string detail = nextLesson == null ? played : played + T($"\nBài tiếp theo · {nextLesson.Title}", $"\nNext lesson · {nextLesson.Title}");
+                Card(ClassroomSymbol.Trophy, T("Chúc mừng bạn đã vượt màn!", "Well done on clearing the challenge!"), detail,
+                    nextLesson == null ? T("Mở lại bài", "Reopen lesson") : T("Mở bài tiếp theo", "Open next lesson"),
+                    () => _open(nextLesson ?? challenge), null, null);
+            }
+            else
+            {
+                var demo = new LessonLaunch(item.LessonId, lessonName, LearningMode.Demo);
+                Card(ClassroomSymbol.Spark, T("Ôn lại màn đã hết giờ", "Review a timed-out lesson"),
+                    played + T("\nXem demo để ôn lại các bước, rồi mở thử thách.", "\nWatch the demo to review the steps, then open the challenge."),
+                    T("Mở thử thách", "Open challenge"), () => _open(challenge), "Xem demo", () => _open(demo));
+            }
         }
 
         internal void SetMessage(string message)

@@ -98,7 +98,7 @@ namespace AlgoVenture.Features.Learning
         private static Rect CardBounds(RectTransform rect) =>
             new(rect.anchoredPosition.x, -rect.anchoredPosition.y, rect.rect.width, rect.rect.height);
 
-        private void StartCardMotion(int id, bool adding, float departureLift)
+        private void StartCardMotion(bool adding, float departureLift)
         {
             int slot = adding ? (_queue ? _board.Cards.Count - 1 : 0) : _board.Tray.Count - 1;
             _destination = adding ? _cards[slot] : _trayCards[slot];
@@ -107,7 +107,7 @@ namespace AlgoVenture.Features.Learning
             _addingCard = adding;
             _departureLift = departureLift;
             _travel = 0;
-            _movingNumber.text = _board.Values[id].ToString();
+            _movingNumber.text = _destinationNumber.text;
             _movingCard.gameObject.SetActive(true);
             LayoutMovingCard();
             Sound(adding ? _addSound : _removeSound);

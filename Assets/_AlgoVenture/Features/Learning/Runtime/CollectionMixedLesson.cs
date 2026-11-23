@@ -214,7 +214,7 @@ namespace AlgoVenture.Features.Learning
             PulseAction(adding ? 0 : operation == _board.Remove ? 1 : 2);
             if (!accepted) Sound(_wrongSound);
             else if (CollectionExercise.IsPeek(operation)) Sound(_peekSound);
-            else StartCardMotion(index, adding, departureLift);
+            else StartCardMotion(adding, departureLift);
             StartFeedback(operation, index, accepted);
             if (LessonTiming.Expired(_elapsed, _limit, _board.Mistakes)) Finish(false);
             else if (_board.Finished) Finish(true);
@@ -323,7 +323,7 @@ namespace AlgoVenture.Features.Learning
                 int id = _board.Cards[_queue ? i : _board.Cards.Count - i - 1];
                 bool inspected = _board.InspectedIndex == id;
                 _cards[i].sprite = _ui.Sprite(inspected ? "tile-active" : "tile");
-                _numbers[i].text = _board.Values[id].ToString();
+                _numbers[i].text = CardValueLabel(id);
             }
             for (int i = 0; i < _levels.Length; i++)
             {
@@ -336,9 +336,12 @@ namespace AlgoVenture.Features.Learning
         private string GoalText()
         {
             string direction = GameLanguage.Text(SortDirection.IsDescending(_board.Order) ? "từ lớn đến nhỏ" : "từ nhỏ đến lớn");
-            return _queue ? $"Xếp đủ {_board.Values.Count} thẻ {direction}, đọc từ đầu đến cuối hàng."
+            string goal = _queue ? $"Xếp đủ {_board.Values.Count} thẻ {direction}, đọc từ đầu đến cuối hàng."
                 : $"Xếp đủ {_board.Values.Count} thẻ {direction}, đọc từ đỉnh xuống đáy.";
+            return _demo ? goal : goal + " Bấm PEEK để xem số.";
         }
+
+        private string CardValueLabel(int id) => _board.IsRevealed(id) ? _board.Values[id].ToString() : "?";
 
         private void RenderStatus()
         {
@@ -367,7 +370,7 @@ namespace AlgoVenture.Features.Learning
                     Box(_levels[i].rectTransform, size.x / 2 - 74 + i * 52, top + 4, 44, 12);
                 top += 24;
             }
-            float goalHeight = width < 560 ? 47 : 24;
+            float goalHeight = width < (_demo ? 560 : 680) ? 47 : 24;
             Box(_status.rectTransform, left, top, width, 24);
             Box(_goal.rectTransform, left, top + 24, width, goalHeight);
             top += goalHeight + 28;
@@ -429,7 +432,7 @@ namespace AlgoVenture.Features.Learning
                 int id = _board.Tray[i];
                 _trayCards[i].raycastTarget = !_demo;
                 _trayCards[i].sprite = _ui.Sprite(_selectedTray == id ? "tile-active" : "tile");
-                _trayNumbers[i].text = _board.Values[id].ToString();
+                _trayNumbers[i].text = CardValueLabel(id);
             }
         }
 

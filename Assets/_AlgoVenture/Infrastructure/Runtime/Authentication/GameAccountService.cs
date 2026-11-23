@@ -835,6 +835,14 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
             SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
 
+        public async Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation)
+        {
+            var rows = await SendClassroomAsync<GameNotification[]>(ClassroomSession(), "GET",
+                "/game-notifications", null, cancellation);
+            if (rows == null) throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return rows.Where(row => row?.IsSupported == true).ToArray();
+        }
+
         public Task<ChallengeSetFeedback> LoadChallengeFeedbackAsync(string assignmentId, CancellationToken cancellation) =>
             SendClassroomAsync<ChallengeSetFeedback>(ClassroomSession(), "GET",
                 "/assignments/" + Uri.EscapeDataString(assignmentId) + "/challenge-feedback", null, cancellation);

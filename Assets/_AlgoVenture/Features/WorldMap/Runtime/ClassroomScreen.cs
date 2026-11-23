@@ -535,6 +535,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     var classroom = _classes.FirstOrDefault(item => item.Id == resume.ClassroomId);
                     if (classroom != null) await ReadAssignmentsAsync(classroom, true, resume.AssignmentId);
+                    else _notice = "Bạn không còn trong lớp này.";
                 }
             });
         }
@@ -588,6 +589,7 @@ namespace AlgoVenture.Features.WorldMap
                     Switch(Screen.Challenge, keepNotice: true);
                     if (!IsPreview) await ReadChallengeFeedbackAsync();
                 }
+                else _notice = "Bài giao không còn trong lớp này.";
             }
         }
 

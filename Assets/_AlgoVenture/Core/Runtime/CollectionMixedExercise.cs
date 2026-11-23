@@ -9,6 +9,7 @@ namespace AlgoVenture.Core
         private static readonly string[] Difficulties = { "easy", "medium", "hard" };
         private readonly List<int> _cards = new();
         private readonly List<int> _tray = new();
+        private readonly HashSet<int> _revealed = new();
 
         public static bool Supports(string lesson) => lesson is "stack-mixed" or "queue-mixed";
         public static string Difficulty(int level) => Difficulties[level];
@@ -38,6 +39,7 @@ namespace AlgoVenture.Core
         public CollectionOperation Peek => Queue ? CollectionOperation.PeekFront : CollectionOperation.Peek;
         public int EndIndex => _cards.Count == 0 ? Values.Count : Queue ? _cards[0] : _cards[^1];
         public int? InspectedIndex { get; private set; }
+        public bool IsRevealed(int index) => _revealed.Contains(index);
         public int Steps { get; private set; }
         public int Mistakes { get; private set; }
         public bool Finished => _cards.Count == Capacity && InOrder(Queue, Order, _cards.Select(id => Values[id]).ToArray());
@@ -74,6 +76,7 @@ namespace AlgoVenture.Core
                 _tray.Add(index);
             }
             InspectedIndex = operation == Peek ? index : null;
+            if (InspectedIndex.HasValue) _revealed.Add(index);
             Steps++;
             return true;
         }

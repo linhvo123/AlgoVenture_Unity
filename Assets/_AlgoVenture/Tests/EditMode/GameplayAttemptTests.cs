@@ -74,6 +74,10 @@ namespace AlgoVenture.Tests
             Assert.That(events.All(x => x.ElapsedMs == 100), Is.True);
             Assert.That(snapshots.Count, Is.EqualTo(7));
             Assert.That(JObject.Parse(snapshots[0])["Log"]["Events"].Count(), Is.EqualTo(1));
+            Assert.That(recorder.Attempt.Log.TimingRulesVersion, Is.EqualTo(1));
+            var legacy = JObject.Parse(snapshots[0])["Log"].ToObject<JObject>();
+            legacy.Remove("TimingRulesVersion");
+            Assert.That(JObject.FromObject(legacy.ToObject<GameplayAttemptLog>())["TimingRulesVersion"], Is.Null);
             Assert.That(events[1].ClientOutcome, Is.EqualTo("rejected"));
             Assert.That(recorder.Attempt.Log.ServerChallengeId, Is.Null);
         }

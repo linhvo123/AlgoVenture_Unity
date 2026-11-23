@@ -16,6 +16,8 @@ namespace AlgoVenture.Core
     {
         public int SchemaVersion { get; set; } = 1;
         public string EngineVersion { get; set; } = "gameplay-v1";
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public int? TimingRulesVersion { get; set; }
         public string LessonId { get; set; }
         public string Mode { get; set; } = "play";
         public string Source { get; set; } = "map";
@@ -71,6 +73,7 @@ namespace AlgoVenture.Core
                 OwnerUserId = owner, ClientAttemptId = (attemptId ?? Guid.NewGuid()).ToString("D"),
                 Log = new GameplayAttemptLog
                 {
+                    TimingRulesVersion = 1,
                     LessonId = lesson, AssignmentId = assignment, Source = assignment == null ? "map" : "classroom",
                     ServerChallengeId = challenge.HasValue && challenge.Value != Guid.Empty ? challenge.Value.ToString("D") : null,
                     Difficulty = difficulty <= 0 ? "easy" : difficulty == 1 ? "medium" : "hard",

@@ -10,18 +10,16 @@ namespace AlgoVenture.Features.Learning
     {
         private static readonly int[] DemoValues = { 8, 14, 15, 10 };
         private static readonly (CollectionOperation Operation, int? Card)[] StackDemoMoves =
-        {
-            (CollectionOperation.Pop, null), (CollectionOperation.Pop, null),
-            (CollectionOperation.Pop, null), (CollectionOperation.Pop, null),
-            (CollectionOperation.Push, 2), (CollectionOperation.Push, 1),
-            (CollectionOperation.Push, 3), (CollectionOperation.Push, 0)
-        };
+            BuildDemoMoves(CollectionOperation.Peek, CollectionOperation.Pop, CollectionOperation.Push);
         private static readonly (CollectionOperation Operation, int? Card)[] QueueDemoMoves =
+            BuildDemoMoves(CollectionOperation.PeekFront, CollectionOperation.Dequeue, CollectionOperation.Enqueue);
+
+        private static (CollectionOperation Operation, int? Card)[] BuildDemoMoves(CollectionOperation peek,
+            CollectionOperation remove, CollectionOperation add) => new (CollectionOperation, int?)[]
         {
-            (CollectionOperation.Dequeue, null), (CollectionOperation.Dequeue, null),
-            (CollectionOperation.Dequeue, null), (CollectionOperation.Dequeue, null),
-            (CollectionOperation.Enqueue, 2), (CollectionOperation.Enqueue, 1),
-            (CollectionOperation.Enqueue, 3), (CollectionOperation.Enqueue, 0)
+            (peek, null), (remove, null), (peek, null), (remove, null),
+            (peek, null), (remove, null), (peek, null), (remove, null),
+            (add, 2), (add, 1), (add, 3), (add, 0)
         };
 
         private readonly Button[] _demoActions = new Button[3];
@@ -87,15 +85,13 @@ namespace AlgoVenture.Features.Learning
             _ui.WebDemoPlay(_demoActions[1], _demoPlaying ? "Tạm dừng" : "Phát", _demoPlaying, false);
             var move = DemoMoves[_demoStep];
             _selectedTray = move.Card;
-            if (_demoStep == 0)
-            {
-                _feedback.text = _queue ? "Lấy từng thẻ từ đầu hàng ra khay."
-                    : "Lấy từng thẻ từ đỉnh Stack ra khay.";
-            }
+            string end = GameLanguage.Text(_queue ? "đầu hàng" : "đỉnh");
+            if (CollectionExercise.IsPeek(move.Operation))
+                _feedback.text = $"Dùng PEEK để xem số trên thẻ ở {end}.";
             else if (move.Card is int card)
                 _feedback.text = $"Chọn thẻ {_board.Values[card]} trong khay và thêm vào {GameLanguage.Text(_queue ? "cuối hàng" : "đỉnh")}.";
             else
-                _feedback.text = $"Lấy thẻ {_board.Values[_board.EndIndex]} ở {GameLanguage.Text(_queue ? "đầu hàng" : "đỉnh")} ra khay.";
+                _feedback.text = $"Lấy thẻ {_board.Values[_board.EndIndex]} ở {end} ra khay.";
         }
     }
 }
