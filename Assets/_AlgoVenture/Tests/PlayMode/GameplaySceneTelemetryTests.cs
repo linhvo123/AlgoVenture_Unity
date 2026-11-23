@@ -1795,7 +1795,8 @@ namespace AlgoVenture.Tests
                     Set(controller, "_selection", 8);
                     Call(controller, "ApplyReversalDrop", 8); break;
                 case "graph-basics": Call(controller, "Vertex", 'A'); Call(controller, "Vertex", 'C'); break;
-                case "bfs": case "dfs": case "dijkstra": Call(controller, "Vertex", 'C'); break;
+                case "bfs": case "dijkstra": Call(controller, "Vertex", 'C'); break;
+                case "dfs": Call(controller, "Vertex", 'A'); break;
                 default:
                     if (lesson.StartsWith("tree-") || lesson.StartsWith("bst-")) Call(controller, "Attempt", new TreeMove(TreeMoveKind.Visit, 1), null);
                     else if (lesson == "matrix-transpose") Call(controller, "PlaceCard", 0, 1, Vector2.zero);

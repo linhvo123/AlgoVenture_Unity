@@ -207,7 +207,6 @@ namespace AlgoVenture.Tests
 
         [TestCase(GraphLessonKind.Basics, 12, 6)]
         [TestCase(GraphLessonKind.Bfs, 14, 29)]
-        [TestCase(GraphLessonKind.Dfs, 8, 31)]
         [TestCase(GraphLessonKind.Dijkstra, 31, 12)]
         public void DemoTracksOperationsSeparatelyFromSnapshots(GraphLessonKind kind, int count, int operations)
         {
@@ -231,8 +230,6 @@ namespace AlgoVenture.Tests
                 Assert.That(frames.Skip(index + 1).TakeWhile(frame => frame.Teaching != GraphTeachingCue.Question)
                     .Any(frame => frame.Teaching == GraphTeachingCue.Answer), Is.True);
             }
-            if (kind == GraphLessonKind.Dfs)
-                Assert.That(frames.Any(frame => frame.Teaching == GraphTeachingCue.Answer && frame.Route.Length > 2), Is.True);
             if (kind == GraphLessonKind.Dijkstra)
             {
                 var comparison = frames.First(frame => frame.Beat == GraphBeat.Compare && frame.Relaxation?.Candidate == 3);
@@ -246,6 +243,79 @@ namespace AlgoVenture.Tests
                 Assert.That(frames[frames.Count - 2].Wave, Is.True);
                 Assert.That(frames.Last().Path, Is.EqualTo("ACEG".ToCharArray()));
             }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DfsStackUsesTopAndNeverQueuesAVertexTwice(bool manual)
+        {
+            var board = GraphLessonData.Challenge(GraphLessonKind.Dfs, 2);
+            var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: manual, useDfsStack: true);
+            Assert.That(run.Waiting, Is.EqualTo("A".ToCharArray()));
+            Assert.That(run.BeginVisit('B'), Is.False);
+            Assert.That(run.BeginVisit('A'), Is.True);
+            if (manual)
+            {
+                Assert.That(run.DiscoveryCandidates, Is.EquivalentTo(new[] { 'B', 'C' }));
+                Assert.That(run.BeginVisit('B'), Is.False);
+                Assert.That(run.TryDiscover('G'), Is.False);
+                Assert.That(run.TryDiscover('C'), Is.True);
+                Assert.That(run.TryDiscover('C'), Is.False);
+                Assert.That(run.TryDiscover('B'), Is.True);
+            }
+            Assert.That(run.Waiting, Is.EqualTo("CB".ToCharArray()));
+            Assert.That(run.BeginVisit('C'), Is.False);
+            while (!run.Finished)
+            {
+                Assert.That(run.Waiting, Is.Unique);
+                Assert.That(run.Waiting.Intersect(run.Visited), Is.Empty);
+                Assert.That(run.BeginVisit(run.Next), Is.True);
+                while (run.HasDiscovery) run.DiscoverNext();
+            }
+            Assert.That(run.Visited, Is.EqualTo("ABDEGFC".ToCharArray()));
+            Assert.That(run.Waiting, Is.Empty);
+        }
+
+        [Test]
+        public void HardDfsKeepsTheExistingGCardInPlaceWhenReachedFromB()
+        {
+            var layout = GraphLessonData.Challenge(GraphLessonKind.Dfs, 2);
+            var edges = "AB AC AF AG BD BG DE DG EG".Split(' ').Select(edge => new GraphEdge(edge[0], edge[1])).ToArray();
+            var board = new GraphBoard(layout.Vertices, edges, layout.Style);
+            var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true, useDfsStack: true);
+            Assert.That(run.BeginVisit('A'), Is.True);
+            foreach (char next in "GCBF") Assert.That(run.TryDiscover(next), Is.True);
+            Assert.That(run.BeginVisit('F'), Is.True);
+            Assert.That(run.BeginVisit('B'), Is.True);
+            Assert.That(run.TryDiscover('D'), Is.True);
+            Assert.That(run.TryDiscover('G'), Is.False, "G was already pushed from A.");
+            Assert.That(run.Waiting, Is.EqualTo("GCD".ToCharArray()));
+            Assert.That(run.BeginVisit('D'), Is.True);
+            Assert.That(run.TryDiscover('E'), Is.True);
+            Assert.That(run.BeginVisit('E'), Is.True);
+            Assert.That(run.BeginVisit('C'), Is.True);
+            Assert.That(run.BeginVisit('G'), Is.True);
+            Assert.That(run.Visited, Is.EqualTo("AFBDECG".ToCharArray()));
+            Assert.That(run.Waiting, Is.Empty);
+        }
+
+        [Test]
+        public void DfsDemoMovesThePreviousStackTopIntoVisited()
+        {
+            var frames = GraphDemo.Create(GraphLessonKind.Dfs);
+            Assert.That(frames.Select(frame => frame.Operations), Is.Ordered);
+            Assert.That(frames.Count(frame => frame.Teaching == GraphTeachingCue.Question), Is.EqualTo(2));
+            Assert.That(frames[0].Waiting, Is.EqualTo("A".ToCharArray()));
+            foreach (var (before, after) in frames.Zip(frames.Skip(1), (before, after) => (before, after)))
+            {
+                Assert.That(after.DfsStack, Is.True);
+                Assert.That(after.Waiting, Is.Unique);
+                Assert.That(after.Waiting.Intersect(after.Visited), Is.Empty);
+                if (after.Visited.Length > before.Visited.Length)
+                    Assert.That(after.Visited.Last(), Is.EqualTo(before.Waiting.Last()));
+            }
+            Assert.That(frames.Last().Visited, Is.EqualTo("ABDEGFC".ToCharArray()));
+            Assert.That(frames.Last().Waiting, Is.Empty);
         }
 
         private static void FinishEdges(DijkstraExercise run)

@@ -113,10 +113,10 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest, Explicit("Requires an isolated backend that issues Graph DFS challenges.")]
-        public IEnumerator GraphDfsPlaysAllStagesWithOnlyTheVisitedRail()
+        public IEnumerator GraphDfsPlaysAllStagesWithStackAndVisited()
         {
-            using var audit = new StageAudit(StageAuditDirectory(), "dfs-visited-rail");
-            yield return audit.VerifyDfsVisitedRail();
+            using var audit = new StageAudit(StageAuditDirectory(), "dfs-stack");
+            yield return audit.VerifyDfsStack();
         }
 
         [UnityTest, Timeout(600_000), Explicit("Requires an isolated backend for the complete results audit.")]
@@ -687,7 +687,7 @@ namespace AlgoVenture.Tests
                 Write(id, stage, scenario, issues.Count == 0 ? "PASS" : "FAIL", Stage,
                     _evidence + " " + string.Join(" ", issues));
 
-            public IEnumerator VerifyDfsVisitedRail()
+            public IEnumerator VerifyDfsStack()
             {
                 const string id = "dfs";
                 yield return SignIn(id, Guid.NewGuid().ToString("N"), register: true);
@@ -697,37 +697,33 @@ namespace AlgoVenture.Tests
                     Assert.That(Stage, Is.EqualTo(stage));
                     var traversal = Get<GraphTraversalExercise>(_lesson, "_traversal");
                     var content = (RectTransform)_lesson.transform;
-                    DemoComplexitySceneTests.AssertVerticalTraversal(content, $"DFS stage {stage}", showsPending: false);
+                    DemoComplexitySceneTests.AssertVerticalTraversal(content, $"DFS stage {stage}", showsPending: true);
                     Guid attempt = CurrentAttempt(id);
-                    if (stage == 1)
+                    if (stage == 2)
                     {
-                        while (!traversal.Finished)
-                        {
-                            char next = traversal.Next;
-                            Assert.That(Get<GraphFrame>(_lesson, "_frame").Focus, Is.EqualTo(new[] { next }));
-                            int visited = traversal.Visited.Count;
-                            Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex " + next));
-                            Assert.That(traversal.Visited.Count, Is.EqualTo(visited + 1));
-                            FinishTraversalAnimation(_lesson);
-                        }
+                        char wrong = traversal.Board.Vertices.First(vertex => vertex.Id != traversal.Next).Id;
+                        Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex " + wrong));
+                        Assert.That(traversal.Visited, Is.Empty);
+                        Assert.That(traversal.Waiting, Is.EqualTo(new[] { 'A' }));
+                        Assert.That(Get<int>(_lesson, "_mistakes"), Is.EqualTo(1));
+                        FinishTraversalAnimation(_lesson);
                     }
-                    else PlayManualDfs(_lesson);
-                    Invoke(_lesson, "SaveWin");
+                    PlayStackDfs(_lesson);
                     FinishTraversalAnimation(_lesson);
                     yield return Wait(() => ResultOpen, id + " result", _account);
                     var rails = content.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "Traversal rails");
-                    Assert.That(rails.Find("Memory label"), Is.Null);
-                    Assert.That(rails.Find("Memory end"), Is.Null);
+                    Assert.That(rails.Find("Memory label").GetComponent<TMP_Text>().text, Is.EqualTo("Stack"));
+                    Assert.That(rails.Find("Output label").GetComponent<TMP_Text>().text, Is.EqualTo("Visited"));
+                    Assert.That(content.GetComponentsInChildren<Button>(true).Any(button => button.name == "Backtrack"), Is.False);
                     Assert.That(rails.GetComponentsInChildren<RectTransform>().Count(rect => rect.name.StartsWith("Visited ", StringComparison.Ordinal)),
                         Is.EqualTo(traversal.Visited.Count));
                     var issues = new List<string>();
-                    _evidence = "Only the visited rail is present.";
+                    _evidence = "Graph vertices drive the traversal. Cards in Stack are read-only and fall from Top to Visited.";
                     yield return CheckSavedLog(attempt, "completed", issues);
                     Assert.That(issues, Is.Empty);
-                    int backtracks = traversal.CopyActions().Count(action => action.Action == "backtrack");
                     if (stage == 3)
                         Assert.That(_account.SyncStateFor(attempt), Is.EqualTo(AttemptSyncState.Confirmed));
-                    Write(id, stage, "visited-rail", "PASS", Stage, $"{_evidence} Backtracks: {backtracks}.");
+                    Write(id, stage, "stack-and-visited", "PASS", Stage, _evidence);
                     if (stage < 3) yield return AdvanceAfterWin(id, stage);
                 }
             }
@@ -886,7 +882,7 @@ namespace AlgoVenture.Tests
                 {
                     bool graph = GraphLessonData.TryGetLesson(id, out _);
                     if (stage > 1 && id == "bfs") PlayManualBfs(_lesson);
-                    else if (stage > 1 && id == "dfs") PlayManualDfs(_lesson);
+                    else if (id == "dfs") PlayStackDfs(_lesson);
                     else Solve(_lesson, id, testInsertionRecovery);
                     if (graph)
                     {

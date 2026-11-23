@@ -134,7 +134,7 @@ namespace AlgoVenture.Tests
                             Assert.That(bounds[0].y, Is.GreaterThanOrEqualTo(viewport.position.y - size.y / 2), context);
                             Assert.That(controls.Length, Is.EqualTo(4), context);
                             if (lesson.id is "bfs" or "dfs")
-                                AssertVerticalTraversal(content, context, lesson.id == "bfs",
+                                AssertVerticalTraversal(content, context, true,
                                     GraphDemo.Create(lesson.id == "bfs" ? GraphLessonKind.Bfs : GraphLessonKind.Dfs)[0].Board);
                             if (lesson.id == "selection")
                             {

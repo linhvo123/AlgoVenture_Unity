@@ -82,21 +82,26 @@ namespace AlgoVenture.Core
         public GraphBoard Board { get; }
         public bool DepthFirst { get; }
         public bool ManualDiscovery { get; }
-        public bool ManualDepthFirst => DepthFirst && ManualDiscovery;
+        public bool UsesDfsStack { get; }
+        public bool ManualDepthFirst => DepthFirst && ManualDiscovery && !UsesDfsStack;
         public bool HasUnvisitedNeighbor => Current != '\0' &&
             Board.From(Current).Any(edge => !_visited.Contains(edge.Other(Current)));
         private readonly List<char> _waiting = new() { 'A' }, _visited = new();
         private readonly Dictionary<char, char> _parent = new();
         private readonly List<char> _discovering = new();
+        private readonly Stack<(char Vertex, char Parent)> _stack = new();
+        private readonly HashSet<char> _dfsDiscovered = new();
         private readonly GameplayTrace _trace = new();
-        public IReadOnlyList<char> Waiting => _waiting;
+        public IReadOnlyList<char> Waiting => UsesDfsStack ? _stack.Reverse().Select(entry => entry.Vertex).ToArray() : _waiting;
         public IReadOnlyList<char> Visited => _visited;
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         public int Operations { get; private set; }
         public char Current { get; private set; }
-        public char Next => _waiting.Count == 0 ? '\0' : DepthFirst ? _waiting[_waiting.Count - 1] : _waiting[0];
+        public char Next => UsesDfsStack ? (_stack.TryPeek(out var entry) ? entry.Vertex : '\0') :
+            _waiting.Count == 0 ? '\0' : DepthFirst ? _waiting[_waiting.Count - 1] : _waiting[0];
         public bool Finished => _visited.Count == Board.Vertices.Count;
         public bool HasDiscovery => _discovering.Count > 0;
+        public IReadOnlyList<char> DiscoveryCandidates => _discovering;
         public char ParentOf(char id) => _parent.GetValueOrDefault(id);
         public string[] DiscoveryEdges() => Board.Edges.Where(edge =>
             ParentOf(edge.To) == edge.From || ParentOf(edge.From) == edge.To).Select(edge => edge.Id).ToArray();
@@ -127,11 +132,17 @@ namespace AlgoVenture.Core
             return Array.Empty<char>();
         }
 
-        public GraphTraversalExercise(GraphBoard board, bool depthFirst, bool manualDiscovery = false)
+        public GraphTraversalExercise(GraphBoard board, bool depthFirst, bool manualDiscovery = false, bool useDfsStack = false)
         {
             Board = board;
             DepthFirst = depthFirst;
             ManualDiscovery = manualDiscovery;
+            UsesDfsStack = depthFirst && useDfsStack;
+            if (UsesDfsStack)
+            {
+                _stack.Push(('A', '\0'));
+                _dfsDiscovered.Add('A');
+            }
             if (ManualDepthFirst) _waiting.Clear();
         }
 
@@ -139,7 +150,12 @@ namespace AlgoVenture.Core
         {
             if (ManualDepthFirst) return VisitDepthFirst(id);
             if (Finished || HasDiscovery || id == '\0' || id != Next) return false;
-            _waiting.RemoveAt(DepthFirst ? _waiting.Count - 1 : 0);
+            if (UsesDfsStack)
+            {
+                var entry = _stack.Pop();
+                if (entry.Parent != '\0') _parent[id] = entry.Parent;
+            }
+            else _waiting.RemoveAt(DepthFirst ? _waiting.Count - 1 : 0);
             _visited.Add(id);
             _trace.Add("visit", id - 'A');
             Current = id;
@@ -149,9 +165,16 @@ namespace AlgoVenture.Core
             {
                 Operations++;
                 char next = edge.Other(id);
-                if (!_visited.Contains(next)) neighbors.Add(next);
+                bool seen = UsesDfsStack ? _dfsDiscovered.Contains(next) : _visited.Contains(next);
+                if (!seen) neighbors.Add(next);
             }
-            if (DepthFirst)
+            if (UsesDfsStack)
+            {
+                _discovering.AddRange(neighbors.OrderByDescending(next => next));
+                if (!ManualDiscovery)
+                    while (HasDiscovery) DiscoverNext();
+            }
+            else if (DepthFirst)
             {
                 neighbors.Reverse();
                 _waiting.RemoveAll(neighbors.Contains);
@@ -199,8 +222,18 @@ namespace AlgoVenture.Core
         public bool TryDiscover(char id)
         {
             if (!_discovering.Remove(id)) return false;
-            AddWaiting(id);
-            if (ManualDiscovery) _trace.Add("enqueue", id - 'A');
+            if (UsesDfsStack)
+            {
+                _stack.Push((id, Current));
+                _dfsDiscovered.Add(id);
+                Operations++;
+                if (ManualDiscovery) _trace.Add("push", id - 'A');
+            }
+            else
+            {
+                AddWaiting(id);
+                if (ManualDiscovery) _trace.Add("enqueue", id - 'A');
+            }
             return true;
         }
 

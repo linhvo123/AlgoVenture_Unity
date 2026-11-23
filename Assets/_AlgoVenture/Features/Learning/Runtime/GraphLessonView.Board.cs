@@ -14,6 +14,7 @@ namespace AlgoVenture.Features.Learning
         private static readonly Color32 Dormant = new(197, 181, 255, 255);
         private static readonly Color32 Bright = new(255, 229, 111, 255);
         private static readonly Color32 Muted = new(117, 102, 190, 150);
+        private static readonly Color32 DfsHintBlue = new(126, 207, 255, 255);
         private static readonly Vector2 CostSize = new(40, 22);
         private sealed class VertexControl
         {
@@ -33,7 +34,6 @@ namespace AlgoVenture.Features.Learning
         private RectTransform _graph, _edges, _weights, _vertices, _rails;
         private TextMeshProUGUI _wallet, _pendingName, _outputName, _endMarker, _callout, _wireCost, _mode;
         private UnityEngine.UI.Image _pendingLine, _outputLine, _destination, _demoHand;
-        private UnityEngine.UI.Button _backtrack;
         private TreeNodeDisc _signal;
         private GraphLinkGraphic _wire, _trace;
         private readonly Dictionary<char, VertexControl> _nodeControls = new();
@@ -51,7 +51,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<char, Vector2> _traversalPositions = new();
         private const float InlineRailLabelWidth = 64;
         private const float RailGap = 5;
-        private bool HasPendingRail => _lesson.IsTraversal && !_lesson.DepthFirst;
+        private bool HasPendingRail => _lesson.IsTraversal;
 
         private void BuildBoard(RectTransform stage)
         {
@@ -91,11 +91,6 @@ namespace AlgoVenture.Features.Learning
                 _pendingName = _ui.Text(_rails, "Memory label", "", 13, true);
                 _endMarker = _ui.Text(_rails, "Memory end", "Front", 10, true);
                 _pendingLine = Line(_rails, "Memory baseline");
-            }
-            if (_lesson.DepthFirst)
-            {
-                _backtrack = _ui.Action(stage, "Backtrack", "Quay lui", null, _lesson.Backtrack);
-                _backtrack.gameObject.SetActive(false);
             }
             _wallet = _ui.Text(stage, "Road budget", "", 18, true);
             _mode = _ui.Text(stage, "Graph mode", "Có hướng", 13, true);
@@ -161,19 +156,6 @@ namespace AlgoVenture.Features.Learning
                     _lesson.IsBasics ? _height - 12 : _height - (shortScreen ? 120 : narrow ? 160 : 198);
                 _railTop = _height - (shortScreen ? 80 : narrow ? 126 : 150);
                 _railStep = shortScreen ? 44 : narrow ? 75 : 88;
-                if (_lesson.DepthFirst)
-                {
-                    _railTop = _height - _cell / 2 - (shortScreen ? 16 : 24);
-                    _railStep = 0;
-                    bottom = _railTop - _cell / 2 - (shortScreen ? 10 : 14);
-                }
-                if (_lesson.ManualDepthFirst)
-                {
-                    float height = shortScreen ? 30 : 38;
-                    float center = bottom - height / 2;
-                    At((RectTransform)_backtrack.transform, new Vector2(_width / 2, center), 132, height);
-                    bottom = Mathf.Min(bottom, center - height / 2 - 7);
-                }
                 _graphHeight = Mathf.Max(65, bottom - top);
             }
             Box(_graph, 0, top, _width, _graphHeight);
@@ -185,11 +167,11 @@ namespace AlgoVenture.Features.Learning
         private void LayoutRailWidths(bool demo, bool traversalDemo, bool narrow, bool shortScreen)
         {
             const int resultSlots = 7;
-            int pendingSlots = !demo && HasPendingRail ? 6 : 5;
+            int pendingSlots = _lesson.DepthFirst ? _lesson.DfsStackCapacity : !demo && HasPendingRail ? 6 : 5;
             if (_inlineTraversalMemory)
             {
                 const float groupGap = 18;
-                (_pendingCell, _cell, _) = MeasureTraversalCards(_width, _height);
+                (_pendingCell, _cell, _) = MeasureTraversalCards(_width, _height, pendingSlots);
                 float pendingWidth = InlineRailLabelWidth + pendingSlots * (_pendingCell + RailGap);
                 float resultWidth = InlineRailLabelWidth + resultSlots * (_cell + RailGap);
                 _pendingLeft = (_width - pendingWidth - groupGap - resultWidth) / 2 + InlineRailLabelWidth;
@@ -201,7 +183,7 @@ namespace AlgoVenture.Features.Learning
             if (traversalDemo)
             {
                 float traversalWidth;
-                (_pendingCell, _cell, traversalWidth) = MeasureTraversalCards(_width, _height);
+                (_pendingCell, _cell, traversalWidth) = MeasureTraversalCards(_width, _height, pendingSlots);
                 _pendingLeft = _railLeft = (_width - traversalWidth) / 2 + labelWidth;
                 return;
             }
@@ -213,9 +195,9 @@ namespace AlgoVenture.Features.Learning
             _pendingCell = Mathf.Min((width - labelWidth - (pendingSlots - 1) * RailGap) / pendingSlots, pendingLimit);
         }
 
-        internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height)
+        internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height, int pendingSlots = 5)
         {
-            const int pendingSlots = 5, resultSlots = 7;
+            const int resultSlots = 7;
             bool shortScreen = height <= 500;
             if (shortScreen && width >= 600)
             {
@@ -228,7 +210,7 @@ namespace AlgoVenture.Features.Learning
             float resultLimit = shortScreen ? 32 : 62;
             float pendingLimit = shortScreen ? 40 : 72;
             float layoutWidth = Mathf.Min(width - 24, labelWidth + resultSlots * (resultLimit + RailGap) + 12);
-            return (Mathf.Min((layoutWidth - labelWidth - 20) / pendingSlots, pendingLimit),
+            return (Mathf.Min((layoutWidth - labelWidth - (pendingSlots - 1) * RailGap) / pendingSlots, pendingLimit),
                 Mathf.Clamp((layoutWidth - labelWidth - 30) / resultSlots, 15, resultLimit), layoutWidth);
         }
 
@@ -551,7 +533,7 @@ namespace AlgoVenture.Features.Learning
                 bool distance = frame.Distance?.ContainsKey(id) == true;
                 bool visitingBfs = _demoBoard && _lesson.IsTraversal && !_lesson.DepthFirst && highlight;
                 Color32 fill = id == frame.Rejected ? Red : frame.Path.Length > 0 && !frame.Path.Contains(id) ? Dormant :
-                    visitingBfs ? Gold :
+                    frame.DfsStack && highlight ? DfsHintBlue : visitingBfs ? Gold :
                     !frame.Wave && frame.Visited.Contains(id) ? Mint :
                     _lesson.IsBasics || (HasPendingRail && frame.Waiting.Contains(id)) || distance || highlight ? Gold : Dormant;
                 control.Face.Paint(fill);
@@ -589,20 +571,17 @@ namespace AlgoVenture.Features.Learning
             _demoHand.gameObject.SetActive(false);
             _mode.gameObject.SetActive(_demoBoard && frame.Board.Style == GraphStyle.Directed);
             _rails.gameObject.SetActive(_lesson.IsTraversal);
-            if (_backtrack != null)
-            {
-                _backtrack.gameObject.SetActive(_lesson.ManualDepthFirst);
-                _backtrack.interactable = interactive && _lesson.CanRequestBacktrack;
-            }
             if (_lesson.IsTraversal)
-                Rail(_output, _outputName, _outputLine, "Đã duyệt", frame.Visited, false);
+                Rail(_output, _outputName, _outputLine, frame.DfsStack ? "Visited" : "Đã duyệt", frame.Visited, false);
             if (HasPendingRail)
             {
-                Rail(_waiting, _pendingName, _pendingLine, "Queue", frame.Waiting, true);
+                Rail(_waiting, _pendingName, _pendingLine, frame.DfsStack ? "Stack" : "Queue", frame.Waiting, true);
+                _endMarker.text = frame.DfsStack ? "Top" : "Front";
                 _endMarker.gameObject.SetActive(frame.Waiting.Length > 0);
                 bool compactMarker = _demoBoard && _height <= 500;
                 float markerOffset = _demoBoard ? _pendingCell / 2 + (compactMarker ? 14 : 16) : _pendingCell * .52f + 12;
-                At(_endMarker.rectTransform, RailPoint(0, true) + new Vector2(0, markerOffset), 40, compactMarker ? 10 : 14);
+                At(_endMarker.rectTransform, RailPoint(frame.DfsStack ? Mathf.Max(0, frame.Waiting.Length - 1) : 0, true)
+                    + new Vector2(0, markerOffset), 40, compactMarker ? 10 : 14);
             }
         }
 
@@ -1081,11 +1060,15 @@ namespace AlgoVenture.Features.Learning
 
         internal static float MemoryDuration(GraphFrame frame, GraphFrame before)
         {
-            int arrivals = frame.Waiting.Count(id => !before.Waiting.Contains(id));
+            int arrivals = frame.DfsStack ? frame.Waiting.Length - KeptStackCards(frame, before) :
+                frame.Waiting.Count(id => !before.Waiting.Contains(id));
             if (arrivals == 0) return MemoryFlight;
             return MemoryFlight + (arrivals - 1) * MemoryStagger +
                 (frame.Visited.Length > before.Visited.Length ? EnqueueAfterVisit : 0);
         }
+
+        private static int KeptStackCards(GraphFrame frame, GraphFrame before)
+            => Math.Min(frame.Waiting.Length, before.Waiting.Length - (frame.Visited.Length > before.Visited.Length ? 1 : 0));
 
         internal void Transfer(GraphFrame frame, GraphFrame before, float elapsed, char[] route = null)
         {
@@ -1095,10 +1078,11 @@ namespace AlgoVenture.Features.Learning
             char flowing = '\0';
             float flow = 0;
             int pendingCount = HasPendingRail ? frame.Waiting.Length : 0;
+            int keptStackCards = frame.DfsStack ? KeptStackCards(frame, before) : 0;
             for (int i = 0; i < pendingCount; i++)
             {
                 char id = frame.Waiting[i];
-                int old = Array.IndexOf(before.Waiting, id);
+                int old = frame.DfsStack ? (i < keptStackCards ? i : -1) : Array.IndexOf(before.Waiting, id);
                 Vector2 end = RailPoint(i, true);
                 if (old >= 0)
                 {
@@ -1119,10 +1103,11 @@ namespace AlgoVenture.Features.Learning
             {
                 int outputIndex = frame.Visited.Length - 1;
                 char id = frame.Visited[outputIndex];
-                int old = HasPendingRail ? Array.IndexOf(before.Waiting, id) : -1;
+                int old = frame.DfsStack ? before.Waiting.Length - 1 : HasPendingRail ? Array.IndexOf(before.Waiting, id) : -1;
                 Vector2 source = old >= 0 ? RailPoint(old, true) : _points[id] - Vector2.up * _graph.anchoredPosition.y;
                 float sourceSize = old >= 0 ? _pendingCell : _diameter;
                 MoveCard(_output[outputIndex], source, RailPoint(outputIndex, false), sourceSize, _cell, elapsed / MemoryFlight);
+                if (frame.DfsStack) _nodeControls[id].Face.Paint(elapsed < MemoryFlight ? Gold : Mint);
             }
             if (HasPendingRail)
                 _endMarker.gameObject.SetActive(frame.Waiting.Length > 0 && elapsed >= MemoryDuration(frame, before));

@@ -441,14 +441,19 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&randomInput=true&level=" + level;
-            if (level > 0 && lesson is GraphLessonKind.Bfs or GraphLessonKind.Dfs) query += "&manualDiscovery=true";
+            if (lesson == GraphLessonKind.Dfs) query += "&dfsStack=true&dfsStackVersion=" + IssuedGraphBoard.CurrentDfsStackVersion;
+            if (level > 0 && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            if (lesson == GraphLessonKind.Dfs && challenge?.Graph != null &&
+                challenge.Graph.DfsStackVersion != IssuedGraphBoard.CurrentDfsStackVersion)
+                throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Graph DFS.");
             var edges = challenge?.Graph?.Edges;
             bool roads = lesson == GraphLessonKind.Basics;
             int maxWeight = roads || lesson == GraphLessonKind.Dijkstra ? 99 : 1;
             if (edges == null || edges.Length is < 1 or > 21 ||
+                (lesson == GraphLessonKind.Dfs && challenge.Graph.ManualDiscovery != (level > 0)) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
                 challenge.TimeLimitSeconds is < 10 or > 86400 || (roads ? challenge.Graph.Budget <= 0 : challenge.Graph.Budget != 0) ||
                 edges.Any(edge => edge == null || edge.From < 0 || edge.From >= edge.To || edge.To > 6 ||

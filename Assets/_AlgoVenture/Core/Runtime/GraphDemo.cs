@@ -23,6 +23,7 @@ namespace AlgoVenture.Core
         public GraphTeachingCue Teaching;
         public string TeachingEdge = "";
         public bool ShowUnknownDistance;
+        public bool DfsStack;
         public char From, To, Rejected;
         public string Comparison = "";
         public bool Wave;
@@ -36,8 +37,54 @@ namespace AlgoVenture.Core
         {
             GraphLessonKind.Basics => Basics(),
             GraphLessonKind.Dijkstra => Dijkstra(),
-            _ => Traversal(lesson)
+            GraphLessonKind.Dfs => DepthFirst(),
+            _ => BreadthFirst()
         };
+
+        private static IReadOnlyList<GraphFrame> DepthFirst()
+        {
+            var board = Challenge(GraphLessonKind.Dfs, 2);
+            var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true, useDfsStack: true);
+            var frames = new List<GraphFrame>();
+            void Add(string text, char pushed = '\0', GraphTeachingCue teaching = GraphTeachingCue.None)
+            {
+                frames.Add(new GraphFrame
+                {
+                    Board = board, DfsStack = true, Waiting = run.Waiting.ToArray(), Visited = run.Visited.ToArray(),
+                    Narration = text, From = run.Current, To = pushed, Highlight = run.DiscoveryEdges(),
+                    Seconds = teaching == GraphTeachingCue.Question ? 5 : 2.9f,
+                    Teaching = teaching, Operations = run.Operations
+                });
+            }
+            Add("Bắt đầu với A trên Stack. Thẻ đưa vào sau cùng nằm ở Top và được lấy ra trước.");
+            bool explainedWaiting = false;
+            while (!run.Finished)
+            {
+                char next = run.Next;
+                run.BeginVisit(next);
+                Add($"Lấy {next} ở Top và ghi vào Visited.");
+                if (!explainedWaiting && board.From(next).Any(edge => run.Waiting.Contains(edge.Other(next))))
+                {
+                    Add("Một đỉnh kề đã có thẻ trong Stack. Có cần đưa đỉnh đó vào Stack lần nữa không?",
+                        teaching: GraphTeachingCue.Question);
+                    Add("Giữ thẻ đó ở vị trí cũ. Chỉ thêm đỉnh chưa có trong Stack hoặc Visited.",
+                        teaching: GraphTeachingCue.Answer);
+                    explainedWaiting = true;
+                }
+                while (run.HasDiscovery)
+                {
+                    char pushed = run.DiscoverNext();
+                    Add($"Đỉnh {pushed} kề {next} và chưa được phát hiện. Đưa {pushed} lên Top.", pushed);
+                }
+                if (run.Visited.Count == 1 && run.Waiting.Count > 1)
+                {
+                    Add("Nhìn Top của Stack. Thẻ nào sẽ được lấy ra tiếp theo?", teaching: GraphTeachingCue.Question);
+                    Add($"Lấy {run.Next} tiếp theo vì thẻ này nằm ở Top.", teaching: GraphTeachingCue.Answer);
+                }
+            }
+            Add("Mỗi đỉnh vào Stack một lần, rồi chuyển sang Visited khi được lấy ở Top.");
+            return frames;
+        }
 
         private static GraphFrame[] Basics()
         {
@@ -81,85 +128,60 @@ namespace AlgoVenture.Core
             };
         }
 
-        private static IReadOnlyList<GraphFrame> Traversal(GraphLessonKind lesson)
+        private static IReadOnlyList<GraphFrame> BreadthFirst()
         {
-            bool depthFirst = lesson == GraphLessonKind.Dfs;
             var sample = Challenge(GraphLessonKind.Bfs, 2);
-            // Leave F as a dead end so that DFS has a real backtrack while BFS uses the same graph.
             var board = new GraphBoard(sample.Vertices, sample.Edges.Where(edge => edge.Id != "FG").ToArray(), sample.Style);
-            var exercise = new GraphTraversalExercise(board, depthFirst);
+            var exercise = new GraphTraversalExercise(board, depthFirst: false);
             var frames = new List<GraphFrame>();
             void Add(string text, char from = '\0', char to = '\0', GraphTeachingCue teaching = GraphTeachingCue.None,
-                char[] focus = null, string edge = "", char[] route = null)
+                char[] focus = null, string edge = "")
             {
-                char active = exercise.Finished ? '\0' : depthFirst || exercise.Current == '\0' ? exercise.Next : exercise.Current;
+                char active = exercise.Finished ? '\0' : exercise.Current == '\0' ? exercise.Next : exercise.Current;
                 frames.Add(new GraphFrame { Board = board, Narration = text, Focus = focus ?? new[] { active },
                     Waiting = exercise.Waiting.ToArray(), Visited = exercise.Visited.ToArray(), From = from, To = to,
                     Highlight = exercise.DiscoveryEdges(), Seconds = teaching == GraphTeachingCue.Question ? 5 :
                         teaching == GraphTeachingCue.None ? 2.9f : 3.8f, Operations = exercise.Operations,
-                    Teaching = teaching, TeachingEdge = edge, Route = route ?? Array.Empty<char>() });
+                    Teaching = teaching, TeachingEdge = edge });
             }
-            Add(depthFirst ? "DFS đi sâu từng nhánh từ A. Khi hết đường, ta quay lui để thăm các đỉnh còn lại." :
-                "BFS duyệt từng lớp từ A. Queue giữ các đỉnh còn chờ.", teaching: GraphTeachingCue.Explain);
-            Add(depthFirst ? "Bắt đầu ở đỉnh A." :
-                "Lấy đỉnh ở đầu Queue. Đỉnh mới vào cuối hàng, sau các đỉnh đã chờ.",
+            Add("BFS duyệt từng lớp từ A. Queue giữ các đỉnh còn chờ.", teaching: GraphTeachingCue.Explain);
+            Add("Lấy đỉnh ở đầu Queue. Đỉnh mới vào cuối hàng, sau các đỉnh đã chờ.",
                 teaching: GraphTeachingCue.Explain, focus: new[] { 'A' });
-            bool explainedCycle = false, explainedReturn = false;
+            bool explainedCycle = false;
             while (!exercise.Finished)
             {
                 char id = exercise.Next;
                 char parent = exercise.ParentOf(id);
-                char[] route = depthFirst ? exercise.RouteTo(id) : Array.Empty<char>();
                 if (exercise.Visited.Count == 1 && exercise.Waiting.Count > 1)
                 {
-                    Add(depthFirst ? "Nhìn các cạnh từ A. Đỉnh nào sẽ được thăm tiếp theo?" :
-                        "Tự đoán: Trong hàng đang chờ, đỉnh nào sẽ được thăm tiếp theo?",
+                    Add("Tự đoán: Trong hàng đang chờ, đỉnh nào sẽ được thăm tiếp theo?",
                         teaching: GraphTeachingCue.Question, focus: exercise.Waiting.ToArray());
-                    Add(depthFirst ? $"Trong ví dụ này, ta thăm {id} trước và đi sâu theo nhánh đó." :
-                        $"Chọn {id} vì nó đứng ở đầu Queue; các đỉnh phía sau chưa đến lượt.",
+                    Add($"Chọn {id} vì nó đứng ở đầu Queue; các đỉnh phía sau chưa đến lượt.",
                         teaching: GraphTeachingCue.Answer, focus: new[] { id });
-                }
-                if (depthFirst && !explainedReturn && route.Length > 2)
-                {
-                    Add("Nhánh này đã hết đường. Ta sẽ quay về đâu để tiếp tục?",
-                        teaching: GraphTeachingCue.Question, focus: new[] { exercise.Current });
-                    Add($"Quay lui theo các cạnh đã đi, rồi tiếp tục ở {id}.",
-                        teaching: GraphTeachingCue.Answer, focus: new[] { id }, route: route);
-                    explainedReturn = true;
                 }
                 if (!explainedCycle && exercise.Visited.Count > 0)
                 {
                     var already = board.From(id).FirstOrDefault(e =>
                     {
                         char neighbor = e.Other(id);
-                        return neighbor != parent && (exercise.Visited.Contains(neighbor) ||
-                            !depthFirst && exercise.Waiting.Contains(neighbor));
+                        return neighbor != parent && (exercise.Visited.Contains(neighbor) || exercise.Waiting.Contains(neighbor));
                     });
                     if (already.From != '\0')
                     {
                         char neighbor = already.Other(id);
-                        Add(depthFirst ? "Tự đoán: Gặp một đỉnh đã thăm qua cạnh khác, có cần thăm lại không?" :
-                            "Tự đoán: Gặp một đỉnh đã phát hiện qua cạnh khác, có cần đưa vào Queue lần nữa không?",
+                        Add("Tự đoán: Gặp một đỉnh đã phát hiện qua cạnh khác, có cần đưa vào Queue lần nữa không?",
                             teaching: GraphTeachingCue.Question, focus: new[] { id, neighbor }, edge: already.Id);
-                        Add(depthFirst ? "Bỏ qua đỉnh đã thăm để không đi vòng mãi." :
-                            "Bỏ qua đỉnh đã phát hiện: mỗi đỉnh chỉ vào Queue một lần.",
+                        Add("Bỏ qua đỉnh đã phát hiện: mỗi đỉnh chỉ vào Queue một lần.",
                             teaching: GraphTeachingCue.Answer, focus: new[] { id, neighbor }, edge: already.Id);
                         explainedCycle = true;
                     }
                 }
                 exercise.BeginVisit(id);
                 char next = exercise.Next;
-                string text = depthFirst switch
-                {
-                    _ when exercise.Finished && !depthFirst => "Đã duyệt hết. BFS thăm trước các đỉnh cách A ít cạnh hơn.",
-                    _ when exercise.Finished => $"Đã duyệt hết! Thứ tự là {string.Join(" → ", exercise.Visited)}.",
-                    true when exercise.ParentOf(next) == id =>
-                        $"Từ {id}, đi sâu tiếp tới đỉnh kề chưa thăm {next}.",
-                    true => $"Từ {id} đã hết đường đi tiếp. Quay lui rồi thăm {next}.",
-                    false when exercise.HasDiscovery => $"Lấy {id} ở đầu hàng đợi rồi tìm các đỉnh kề chưa được phát hiện.",
-                    _ => $"Duyệt {id}. Các đỉnh kề đều đã được phát hiện. Đến lượt {next} ở đầu hàng đợi."
-                };
-                Add(text, depthFirst ? id : '\0', id, route: route);
+                string text = exercise.Finished ? "Đã duyệt hết. BFS thăm trước các đỉnh cách A ít cạnh hơn." :
+                    exercise.HasDiscovery ? $"Lấy {id} ở đầu hàng đợi rồi tìm các đỉnh kề chưa được phát hiện." :
+                    $"Duyệt {id}. Các đỉnh kề đều đã được phát hiện. Đến lượt {next} ở đầu hàng đợi.";
+                Add(text, to: id);
                 while (exercise.HasDiscovery)
                 {
                     char discovered = exercise.DiscoverNext();
