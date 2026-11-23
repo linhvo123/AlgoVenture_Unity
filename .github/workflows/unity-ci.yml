@@ -21,6 +21,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Free disk space for Unity
+        shell: bash
+        run: |
+          echo "Disk space before cleanup"
+          df -h "$GITHUB_WORKSPACE"
+
+          # GameCI runs Unity in Docker and does not need these host SDKs.
+          sudo rm -rf -- \
+            /usr/local/lib/android \
+            /usr/local/.ghcup \
+            /usr/share/dotnet
+
+          echo "Disk space after cleanup"
+          df -h "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
