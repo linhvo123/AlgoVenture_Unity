@@ -46,8 +46,6 @@ namespace AlgoVenture.Features.Learning
         internal bool IsDijkstra => _lesson == GraphLessonKind.Dijkstra;
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
-        private bool AutoDfsStep => DepthFirst && _level == 0;
-        private bool GuideDfs => DepthFirst && _level < 2;
         internal int DfsStackCapacity => (_demo ? _demoFrames[0].Board : _traversal.Board).Vertices.Count;
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
@@ -262,15 +260,9 @@ namespace AlgoVenture.Features.Learning
 
         internal void DfsPathAction()
         {
-            if (!CanAct || !DepthFirst) return;
-            if (AutoDfsStep && _traversal.SuggestedDfsVisit is char next)
-            {
-                Traverse(next);
-                return;
-            }
+            if (!CanAct || !DepthFirst || _traversal.Waiting.Count < 2) return;
 
             char from = _traversal.Current;
-            if (_traversal.Waiting.Count < 2) return;
             var before = ChallengeFrame();
             bool accepted = _traversal.TryBacktrack();
             _telemetry.Action("backtrack", from - 'A', null, accepted);
@@ -548,9 +540,8 @@ namespace AlgoVenture.Features.Learning
         {
             _frame = _demo ? _demoFrames[_cursor] : ChallengeFrame();
             _view.Board(_frame, Interactive, !_demo && IsBasics);
-            bool showDfsAction = !_demo && DepthFirst && !_won && !_ended && (AutoDfsStep ||
-                (GuideDfs ? _traversal.CanBacktrack : _traversal.Waiting.Count > 1));
-            _view.DfsAction(showDfsAction, Interactive, showDfsAction && AutoDfsStep && !_traversal.CanBacktrack);
+            bool showBacktrack = !_demo && DepthFirst && !_won && !_ended && _traversal.Waiting.Count > 1;
+            _view.DfsAction(showBacktrack, Interactive);
             _view.Notice(_demo && _cursor == _demoFrames.Count - 1
                 ? DemoComplexity.Text(GraphLessonData.LessonId(_lesson)) : _frame.Narration);
             _view.Wallet(!_demo && IsBasics ? _roads.Cost : 0, 0, !_demo && IsBasics);
@@ -571,27 +562,16 @@ namespace AlgoVenture.Features.Learning
                 return new GraphFrame { Board = _roads.Board, Focus = new[] { _selected },
                     Wave = _activity == Activity.Celebrate,
                     Visited = _won ? _roads.Board.Vertices.Select(vertex => vertex.Id).ToArray() : Array.Empty<char>(),
-                    Narration = $"Nối A tới mọi đỉnh trong {RoadBudget} xu. Chạm cạnh hoặc ô chi phí để tháo." };
+                    Narration = $"Nối A tới mọi đỉnh trong {RoadBudget} xu." };
 
             char rejected = _activity == Activity.Reject ? _moving : '\0';
             if (IsTraversal)
             {
-                bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
-                char[] focus = Array.Empty<char>();
-                if (GuideDfs && _activity == Activity.Idle && !_traversal.Finished)
-                {
-                    if (AutoDfsStep && _traversal.SuggestedDfsVisit is char next) focus = new[] { next };
-                    else if (!AutoDfsStep)
-                        focus = _traversal.Current == '\0' ? new[] { 'A' } : _traversal.UnvisitedNeighbors.ToArray();
-                }
-                else if (discovering)
-                    focus = new[] { _traversal.Current };
                 return new GraphFrame { Board = _traversal.Board,
                     Waiting = _traversal.Waiting.ToArray(), Visited = _traversal.Visited.ToArray(), Rejected = rejected,
-                    Focus = focus,
                     DfsStack = DepthFirst,
                     Highlight = _traversal.DiscoveryEdges(), From = _traversal.Current,
-                    Narration = TraversalNotice(discovering) };
+                    Narration = DepthFirst ? "Duyệt hết các đỉnh theo chiều sâu." : "Duyệt hết các đỉnh theo chiều rộng." };
             }
 
             GraphRelaxation? update = _activity == Activity.Relax ? _dijkstra.Pending : null;
@@ -599,26 +579,7 @@ namespace AlgoVenture.Features.Learning
                 Path = _dijkstra.FinalPath(), Wave = _activity == Activity.Celebrate,
                 Relaxation = update, Beat = update.HasValue ? _beat : GraphBeat.None,
                 From = update?.From ?? '\0', To = update?.To ?? '\0', Rejected = rejected,
-                Narration = "Chốt đỉnh chưa xét có khoảng cách nhỏ nhất từ A." };
-        }
-
-        private string TraversalNotice(bool discovering)
-        {
-            if (DepthFirst)
-            {
-                if (_traversal.Finished) return "Đã thăm hết các đỉnh. Visited ghi thứ tự thăm lần đầu.";
-                string feedback = _activity == Activity.Reject ? "Thao tác chưa hợp lệ. " : "";
-                if (!GuideDfs) return feedback + "Duyệt từ A. Top chỉ đỉnh hiện tại.";
-                if (_traversal.CanBacktrack)
-                    return feedback + $"Top là {_traversal.Current}. Hết đỉnh kề chưa thăm, bấm Quay lui.";
-                if (_traversal.Current == '\0')
-                    return feedback + (AutoDfsStep ? "Bấm Đi tiếp để thăm A và đưa A lên Stack." : "Bấm A để bắt đầu.");
-                return feedback + (AutoDfsStep
-                    ? $"Top là {_traversal.Current}. Bấm Đi tiếp để thăm {_traversal.SuggestedDfsVisit}."
-                    : $"Top là {_traversal.Current}. Bấm một đỉnh kề chưa thăm được tô sáng.");
-            }
-            if (discovering) return "Chọn các đỉnh kề chưa phát hiện để đưa vào cuối hàng đợi.";
-            return "Chạm đỉnh ở đầu Queue để duyệt theo chiều rộng.";
+                Narration = "Tìm đường đi ngắn nhất từ A tới G." };
         }
 
         private void RenderDemo() => _view.Demo(_cursor, _demoFrames.Count, _frame.Operations, _playing, DemoFinished, SpeedNames[_speed]);

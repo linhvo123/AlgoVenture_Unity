@@ -603,6 +603,27 @@ namespace AlgoVenture.Tests
             Assert.That(Get<Dictionary<char, Vector2>>(view, "_points"), Is.EquivalentTo(initial));
         }
 
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void GraphDfsChallengeUsesManualMovesWithoutHints(int level)
+        {
+            var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(),
+                new UnavailableAuthenticationService(), new Audio());
+            var canvas = new GameObject("Graph challenge canvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var screen = new GameObject("DFS challenge", typeof(RectTransform));
+                var rect = (RectTransform)screen.transform;
+                rect.SetParent(canvas.transform, false);
+                rect.sizeDelta = new Vector2(800, 480);
+                var lesson = Open(screen, "dfs", services);
+                Invoke(lesson, "StartChallenge", level);
+                PlayStackDfs(lesson);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(canvas); }
+        }
+
         private static void PlayStackDfs(MonoBehaviour lesson)
         {
             var state = Get<GraphTraversalExercise>(lesson, "_traversal");
@@ -611,19 +632,19 @@ namespace AlgoVenture.Tests
             var initial = new Dictionary<char, Vector2>(Get<Dictionary<char, Vector2>>(view, "_points"));
             Button ButtonNamed(string name) => lesson.GetComponentsInChildren<Button>(true).Single(button => button.name == name);
             var pathAction = ButtonNamed("DFS path action");
-            int level = Get<int>(lesson, "_level");
+            var instruction = Get<TMP_Text>(view, "_notice");
+            Assert.That(pathAction.GetComponentInChildren<TMP_Text>(true).text, Is.EqualTo("Quay lui"));
             int actions = 0;
             while (!state.Finished)
             {
                 Assert.That(++actions, Is.LessThanOrEqualTo(2 * state.Board.Vertices.Count - 1));
                 Assert.That(state.Waiting, Is.Unique);
                 Assert.That(state.Waiting.Except(state.Visited), Is.Empty);
-                Assert.That(pathAction.gameObject.activeSelf,
-                    Is.EqualTo(level == 0 || (level == 2 ? state.Waiting.Count > 1 : state.CanBacktrack)));
+                Assert.That(pathAction.gameObject.activeSelf, Is.EqualTo(state.Waiting.Count > 1));
                 var frame = Get<GraphFrame>(lesson, "_frame");
                 var candidates = state.Current == '\0' ? new[] { 'A' } : state.UnvisitedNeighbors.ToArray();
-                Assert.That(frame.Focus, Is.EquivalentTo(level == 2 ? Array.Empty<char>() :
-                    level == 0 ? candidates.OrderBy(id => id).Take(1) : candidates));
+                Assert.That(frame.Focus, Is.Empty);
+                Assert.That(instruction.text, Is.EqualTo("Duyệt hết các đỉnh theo chiều sâu."));
                 if (state.CanBacktrack)
                 {
                     int count = state.Waiting.Count;
@@ -632,8 +653,8 @@ namespace AlgoVenture.Tests
                 }
                 else
                 {
-                    char id = level == 0 ? candidates.Min() : candidates.Max();
-                    var button = level == 0 ? pathAction : ButtonNamed("Vertex " + id);
+                    char id = candidates.Max();
+                    var button = ButtonNamed("Vertex " + id);
                     Assert.That(button.interactable && button.targetGraphic.raycastTarget, Is.True);
                     button.onClick.Invoke();
                     Assert.That(state.Visited.Last(), Is.EqualTo(id));

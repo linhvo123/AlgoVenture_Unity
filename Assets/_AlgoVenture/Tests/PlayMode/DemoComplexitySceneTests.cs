@@ -138,6 +138,20 @@ namespace AlgoVenture.Tests
                             Assert.That(bounds[0].x, Is.GreaterThanOrEqualTo(left - .1f), context);
                             Assert.That(bounds[2].x, Is.LessThanOrEqualTo(right + .1f), context);
                         }
+                        if (id == "bfs")
+                        {
+                            var front = rects.Single(rect => rect.name == "Memory end");
+                            var firstCard = rects.Single(rect => rect.name == "Waiting 0");
+                            var queue = rects.Single(rect => rect.name == "Memory label");
+                            Assert.That(front.GetComponent<TMP_Text>().fontSize, Is.GreaterThanOrEqualTo(13), context);
+                            front.GetWorldCorners(bounds);
+                            var frontBounds = (Left: bounds[0].x, Right: bounds[2].x, Top: bounds[2].y);
+                            firstCard.GetWorldCorners(bounds);
+                            Assert.That(frontBounds.Right, Is.LessThan(bounds[0].x), context);
+                            Assert.That(frontBounds.Left, Is.GreaterThanOrEqualTo(left), context);
+                            queue.GetWorldCorners(bounds);
+                            Assert.That(frontBounds.Top, Is.LessThan(bounds[0].y), context);
+                        }
                         if (mode == LearningMode.Demo)
                             Assert.That(cards.Min(card => card.position.y),
                                 Is.GreaterThan(rects.Single(rect => rect.name == "Demo controls").position.y), context);

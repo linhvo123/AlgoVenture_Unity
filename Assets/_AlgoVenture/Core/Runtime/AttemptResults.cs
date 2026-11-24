@@ -79,10 +79,10 @@ namespace AlgoVenture.Core
             new("assignments-5", "Năm bộ bài giao", "Hoàn thành 5 bộ thử thách được giao khác nhau.", AchievementMetric.Server, 5),
             new("quiz-first", "Nộp quiz đầu tiên", "Nộp một bài trắc nghiệm của lớp.", AchievementMetric.Server, 1),
             new("quiz-perfect", "Quiz hoàn hảo", "Trả lời đúng tất cả câu hỏi trong một bài trắc nghiệm của lớp.", AchievementMetric.Server, 1),
-            new("three-stars", "Ba sao", "Đạt 3 sao trong một lượt chơi được máy chủ xác nhận.", AchievementMetric.Server, 1),
-            new("practice-first", "Luyện thêm", "Hoàn thành một bài luyện bổ sung Bubble Sort được máy chủ xác nhận.", AchievementMetric.Server, 1),
-            new("sandbox-first", "Thử tài Sandbox", "Trả lời đủ 10 câu trong một lượt thử thách Sandbox trên thiết bị này.", AchievementMetric.Sandbox, 0),
-            new("sandbox-perfect", "Sandbox hoàn hảo", "Trả lời đúng cả 10 câu trong một lượt thử thách Sandbox trên thiết bị này.", AchievementMetric.Sandbox, 10)
+            new("three-stars", "Ba sao", "Đạt 3 sao trong một lượt thử thách.", AchievementMetric.Server, 1),
+            new("practice-first", "Luyện thêm", "Hoàn thành một bài luyện thêm Bubble Sort.", AchievementMetric.Server, 1),
+            new("sandbox-first", "Thử tài Sandbox", "Trả lời đủ 10 câu trong một thử thách Sandbox.", AchievementMetric.Sandbox, 0),
+            new("sandbox-perfect", "Sandbox hoàn hảo", "Trả lời đúng cả 10 câu trong một thử thách Sandbox.", AchievementMetric.Sandbox, 10)
         });
 
         private static readonly IReadOnlyDictionary<string, AchievementDefinition> ServerDefinitions =

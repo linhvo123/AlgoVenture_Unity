@@ -125,13 +125,12 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
-        internal void DfsAction(bool visible, bool interactable, bool advance)
+        internal void DfsAction(bool visible, bool interactable)
         {
             if (!_dfsAction) return;
             _dfsAction.gameObject.SetActive(visible);
             if (!visible) return;
             _dfsAction.interactable = interactable;
-            Label(_dfsAction).text = advance ? "Đi tiếp" : "Quay lui";
         }
 
         internal void Notice(string text) => _notice.text = text;

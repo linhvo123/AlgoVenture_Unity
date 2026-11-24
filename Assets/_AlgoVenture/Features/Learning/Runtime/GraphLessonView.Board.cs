@@ -50,6 +50,7 @@ namespace AlgoVenture.Features.Learning
         private GraphBoard _cachedTraversalBoard;
         private readonly Dictionary<char, Vector2> _traversalPositions = new();
         private const float RailGap = 5;
+        private const float FrontLabelWidth = 42, FrontLabelGap = 6;
         private bool HasPendingRail => _lesson.IsTraversal;
 
         private void BuildBoard(RectTransform stage)
@@ -166,9 +167,10 @@ namespace AlgoVenture.Features.Learning
             if (_sideTraversalRails)
             {
                 float panelWidth = _width - _graphWidth;
-                _pendingCell = _cell = Mathf.Min(26, (panelWidth - 24 - (slots - 1) * RailGap) / slots);
+                float frontSpace = _lesson.DepthFirst ? 0 : FrontLabelWidth + FrontLabelGap;
+                _pendingCell = _cell = Mathf.Min(26, (panelWidth - 24 - frontSpace - (slots - 1) * RailGap) / slots);
                 float railWidth = slots * (_cell + RailGap) - RailGap;
-                _pendingLeft = _railLeft = _graphWidth + (panelWidth - railWidth) / 2;
+                _pendingLeft = _railLeft = _graphWidth + (panelWidth - railWidth + frontSpace) / 2;
                 _railStep = _cell + 38;
                 _railTop = (availableTop + availableBottom - _railStep) / 2;
                 _graphHeight = Mathf.Max(50, availableBottom - availableTop);
@@ -574,10 +576,19 @@ namespace AlgoVenture.Features.Learning
                 Rail(_waiting, _pendingName, _pendingLine, frame.DfsStack ? "Stack" : "Queue", frame.Waiting, true);
                 _endMarker.text = frame.DfsStack ? "Top" : "Front";
                 _endMarker.gameObject.SetActive(frame.Waiting.Length > 0);
-                bool compactMarker = _height <= 500;
-                float markerOffset = _pendingCell / 2 + 12;
-                At(_endMarker.rectTransform, RailPoint(frame.DfsStack ? Mathf.Max(0, frame.Waiting.Length - 1) : 0, true)
-                    + new Vector2(0, markerOffset), 40, compactMarker ? 10 : 14);
+                if (frame.DfsStack)
+                {
+                    float markerOffset = _pendingCell / 2 + 12;
+                    At(_endMarker.rectTransform, RailPoint(Mathf.Max(0, frame.Waiting.Length - 1), true)
+                        + new Vector2(0, markerOffset), 40, _height <= 500 ? 10 : 14);
+                }
+                else
+                {
+                    _endMarker.fontSize = 14;
+                    _endMarker.alignment = TextAlignmentOptions.Right;
+                    Box(_endMarker.rectTransform, _pendingLeft - FrontLabelWidth - FrontLabelGap,
+                        _railTop - (_sideTraversalRails ? 9 : 3), FrontLabelWidth, 18);
+                }
             }
         }
 
@@ -909,7 +920,12 @@ namespace AlgoVenture.Features.Learning
             title.alignment = TextAlignmentOptions.Left;
             title.fontSize = 13;
             if (_sideTraversalRails) Box(title.rectTransform, left, y - size / 2 - 20, 110, 17);
-            else Box(title.rectTransform, Mathf.Max(8, left - 117), y - 13, Mathf.Min(105, left - 12), 26);
+            else
+            {
+                bool queueHeading = pending && !_lesson.DepthFirst;
+                Box(title.rectTransform, Mathf.Max(8, left - 117), y - (queueHeading ? 22 : 13),
+                    Mathf.Min(105, left - 12), queueHeading ? 16 : 26);
+            }
             baseline.color = new Color32(85, 72, 135, 255);
             float width = size + Mathf.Max(0, entries.Length - 1) * (size + RailGap);
             Box(baseline.rectTransform, left, y + size / 2 + 5, width, 3);
