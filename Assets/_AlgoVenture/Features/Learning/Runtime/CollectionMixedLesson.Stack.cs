@@ -28,7 +28,7 @@ namespace AlgoVenture.Features.Learning
             int columns = area.width < 660 ? Mathf.Min(compactColumns, capacity) : capacity;
             int rows = (capacity + columns - 1) / columns;
             float feedbackHeight = _demo ? (compact ? 54 : 36) : 0;
-            _stackEndLabelWidth = compact ? 30 : 54;
+            _stackEndLabelWidth = compact ? 40 : 54;
             float minimumTrayWidth = compact ? 145 : 270;
             float roomForCards = area.width - _stackEndLabelWidth - 5 - 2 * (StackPadding + StackClearance);
             float stackWidthPerCard = Mathf.Min((roomForCards - (columns - 1) * CardGap) / (columns + 2),
@@ -49,7 +49,8 @@ namespace AlgoVenture.Features.Learning
             float tubeTop = area.y + aboveTube + Mathf.Max(0, (area.height - aboveTube - tubeHeight - StackLabelRoom) / 2);
             _stackBounds = new Rect(left + trayWidth + passageWidth, tubeTop, tubeWidth, tubeHeight);
             _stackTube.Layout(_stackBounds, 3, 4);
-            _stackTop.fontSize = _stackBottom.fontSize = compact ? 15 : 18;
+            _stackBottom.fontSize = compact ? 15 : 18;
+            FitDemoLabel(_stackTop, _stackBottom.fontSize, 12);
             Box(_stackBottom.rectTransform, _stackBounds.center.x - 40, _stackBounds.yMax + 3, 80, 18);
 
             float aboveTray = CardHeight + MaxTrayLift + StackClearance;

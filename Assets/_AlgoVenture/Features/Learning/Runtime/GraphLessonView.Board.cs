@@ -714,7 +714,7 @@ namespace AlgoVenture.Features.Learning
             return clearance;
         }
 
-        private float EdgeTrim => _lesson.IsDijkstra ? _diameter * .46f : _diameter * .5f + 4 * _graphScale;
+        private float EdgeTrim => _lesson.IsDijkstra || _lesson.IsTraversal ? _diameter * .46f : _diameter * .5f + 4 * _graphScale;
 
         private const float BadgeClearanceScale = 1.1f;
 

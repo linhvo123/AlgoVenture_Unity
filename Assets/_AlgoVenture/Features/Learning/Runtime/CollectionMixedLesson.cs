@@ -12,7 +12,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class CollectionMixedLesson : MonoBehaviour
     {
         private const float CardGap = 6, ButtonGap = 7, MaxTrayLift = 7;
-        private float TrayChromeHeight => _demo && _ui.Stage.rect.width < 660 ? 62 : 40;
+        private float TrayChromeHeight => _demo && _ui.Stage.rect.width < 840 ? 62 : 40;
         private const float CalloutDuration = .72f;
         private static readonly int CardSlots = CollectionMixedExercise.InputSize(2);
         private readonly Image[] _levels = new Image[3];
@@ -465,7 +465,7 @@ namespace AlgoVenture.Features.Learning
             float cardsHeight = CardHeight + (_board.Capacity - 1) / columns * TrayRowPitch;
             Box(_trayRail.rectTransform, left, top + cardsHeight + 3, width, 3);
             float labelTop = top + cardsHeight + 7;
-            bool inline = _demo && _ui.Stage.rect.width >= 660;
+            bool inline = _demo && _ui.Stage.rect.width >= 840;
             float supplyWidth = inline ? Mathf.Min(105, width * .32f) : width;
             Box(_supply.rectTransform, left, labelTop, supplyWidth, 24);
             if (_demo)
@@ -506,11 +506,21 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutActions(float left, float top, float width, float buttonHeight)
         {
+            if (_demo)
+            {
+                float arrow = Mathf.Min(48, (width - 2 * ButtonGap) / 4);
+                float playWidth = width - 2 * (arrow + ButtonGap);
+                Box(RectOf(_demoActions[0]), left, top, arrow, buttonHeight);
+                Box(RectOf(_demoActions[1]), left + arrow + ButtonGap, top, playWidth, buttonHeight);
+                Box(RectOf(_demoActions[2]), left + width - arrow, top, arrow, buttonHeight);
+                FitDemoLabel(Label(_demoActions[1]), 17, 12);
+                return;
+            }
             int count = _actions.Length;
             float buttonWidth = (width - (count - 1) * ButtonGap) / count;
             for (int i = 0; i < count; i++)
             {
-                var button = _demo ? _demoActions[i] : _actions[i];
+                var button = _actions[i];
                 Box(RectOf(button), left + i * (buttonWidth + ButtonGap), top, buttonWidth, buttonHeight);
             }
         }
