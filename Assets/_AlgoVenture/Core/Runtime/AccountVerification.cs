@@ -27,6 +27,11 @@ namespace AlgoVenture.Core
         Task<AuthSession> CompleteGoogleLoginAsync(GoogleOnboardingGrant grant, GoogleProfileForm profile, CancellationToken cancellation);
     }
 
+    public interface IAccountGoogleRedirect
+    {
+        bool HasGoogleCallback { get; }
+    }
+
     public interface IAccountUsername
     {
         Task<string> GetUsernameAsync(CancellationToken cancellation);
@@ -35,6 +40,7 @@ namespace AlgoVenture.Core
 
     public sealed class GoogleLoginResult
     {
+        public bool Redirecting { get; set; }
         public AuthSession Session { get; set; }
         public GoogleOnboardingGrant Onboarding { get; set; }
     }

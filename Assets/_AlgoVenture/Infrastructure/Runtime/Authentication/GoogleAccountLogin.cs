@@ -20,6 +20,10 @@ namespace AlgoVenture.Infrastructure.Authentication
 #if UNITY_EDITOR || UNITY_STANDALONE
             var status = await SendAsync<GoogleOptions>("GET", GooglePath, null, null, cancellation);
             return !string.IsNullOrWhiteSpace(status.ClientId);
+#elif UNITY_WEBGL
+            return SupportsWebGoogle(await GetWebGoogleOptionsAsync(cancellation));
+#elif UNITY_ANDROID
+            return SupportsAndroidGoogle(await GetAndroidGoogleOptionsAsync(cancellation));
 #else
             return await Task.FromResult(false);
 #endif
@@ -57,16 +61,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 deadline.Token.ThrowIfCancellationRequested();
                 var response = await SendAsync<AuthResponse>("POST", GooglePath, null,
                     new { code, verifier, nonce, redirectUri }, deadline.Token);
-                if (!string.IsNullOrWhiteSpace(response.OnboardingToken))
-                {
-                    if (string.IsNullOrWhiteSpace(response.Email) || !response.OnboardingExpiresAt.HasValue ||
-                        response.OnboardingExpiresAt.Value <= DateTimeOffset.UtcNow)
-                        throw new GameServiceException("Phiên thiết lập tài khoản đã hết hạn. Hãy đăng nhập lại bằng Google.");
-                    return new GoogleLoginResult { Onboarding = new GoogleOnboardingGrant {
-                        Token = response.OnboardingToken, Email = response.Email, ExpiresAt = response.OnboardingExpiresAt.Value
-                    } };
-                }
-                return new GoogleLoginResult { Session = ReadSession(response) };
+                return ReadGoogleResult(response);
             }
             catch (Exception error) when (deadline.IsCancellationRequested &&
                 (error is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException))
@@ -79,9 +74,13 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException("Không mở được kết nối đăng nhập Google trên máy này.");
             }
             finally { listener.Stop(); }
+#elif UNITY_WEBGL
+            return await LoginWithWebGoogleAsync(cancellation);
+#elif UNITY_ANDROID
+            return await LoginWithAndroidGoogleAsync(cancellation);
 #else
             await Task.CompletedTask;
-            throw new GameServiceException("Đăng nhập Google hiện có trên Unity desktop.");
+            throw new GameServiceException("Đăng nhập Google chưa hỗ trợ nền tảng này.");
 #endif
         }
 
@@ -89,6 +88,21 @@ namespace AlgoVenture.Infrastructure.Authentication
             CancellationToken cancellation) =>
             ReadSession(await SendAsync<AuthResponse>("POST", GooglePath + "/onboarding", null,
                 new { onboardingToken = grant.Token, profile }, cancellation));
+
+        private static GoogleLoginResult ReadGoogleResult(AuthResponse response)
+        {
+            if (string.IsNullOrWhiteSpace(response.OnboardingToken))
+                return new GoogleLoginResult { Session = ReadSession(response) };
+            if (string.IsNullOrWhiteSpace(response.Email) || !response.OnboardingExpiresAt.HasValue ||
+                response.OnboardingExpiresAt.Value <= DateTimeOffset.UtcNow)
+                throw new GameServiceException("Phiên thiết lập tài khoản đã hết hạn. Hãy đăng nhập lại bằng Google.");
+            return new GoogleLoginResult { Onboarding = new GoogleOnboardingGrant
+            {
+                Token = response.OnboardingToken,
+                Email = response.Email,
+                ExpiresAt = response.OnboardingExpiresAt.Value
+            }};
+        }
 
 #if UNITY_EDITOR || UNITY_STANDALONE
         private static async Task<string> WaitForGoogleCodeAsync(
@@ -169,6 +183,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             return !string.IsNullOrEmpty(code) && code.Length <= 2048 ? (true, code) : (false, null);
         }
 
+#endif
+
         private static string QueryValue(string query, string name)
         {
             var matches = query.Split('&').Where(param => param.StartsWith(name + "=", StringComparison.Ordinal)).ToArray();
@@ -185,7 +201,6 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private static string Base64Url(byte[] bytes) =>
             Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-#endif
 
         private sealed class GoogleOptions { public string ClientId { get; set; } }
     }

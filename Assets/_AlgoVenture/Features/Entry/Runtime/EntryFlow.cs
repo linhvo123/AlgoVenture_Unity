@@ -91,7 +91,12 @@ namespace AlgoVenture.Features.Entry
             RefreshAccountActions();
             if (services.Account != null) services.Account.SyncChanged += RefreshAccountActions;
             services.LoginRequested += ShowRequestedLogin;
-            if (services.OpenLoginOnEntry) ShowRequestedLogin();
+            if (_google is IAccountGoogleRedirect { HasGoogleCallback: true })
+            {
+                ShowLogin();
+                LoginWithGoogle();
+            }
+            else if (services.OpenLoginOnEntry) ShowRequestedLogin();
             else ShowHome();
         }
 
@@ -353,6 +358,7 @@ namespace AlgoVenture.Features.Entry
             {
                 var result = await _google.LoginWithGoogleAsync(attempt.Token);
                 if (!this) return;
+                if (result.Redirecting) return;
                 if (result.Onboarding != null)
                 {
                     login.ClearSecrets();

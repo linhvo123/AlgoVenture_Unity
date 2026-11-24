@@ -60,9 +60,13 @@ namespace AlgoVenture.App
                     [AppScene.Learning] = config.learningScene
                 };
                 audioService.Enabled = progress.SoundEnabled;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                string backendUrl = new Uri(Application.absoluteURL).GetLeftPart(UriPartial.Authority);
+#else
                 string backendUrl = string.IsNullOrEmpty(builtBackendUrl) ? config.gameApiBaseUrl : builtBackendUrl;
 #if UNITY_EDITOR
                 backendUrl = AppConfig.ReadSharedBackendUrl(useLocalPort: false) ?? backendUrl;
+#endif
 #endif
                 var account = new GameAccountService(backendUrl, Application.persistentDataPath);
                 account.RestoreConfiguration(progress);
