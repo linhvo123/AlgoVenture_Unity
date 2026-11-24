@@ -263,9 +263,9 @@ namespace AlgoVenture.Features.Learning
         internal void DfsPathAction()
         {
             if (!CanAct || !DepthFirst) return;
-            if (AutoDfsStep && !_traversal.CanBacktrack)
+            if (AutoDfsStep && _traversal.SuggestedDfsVisit is char next)
             {
-                Traverse(_traversal.Current == '\0' ? 'A' : _traversal.UnvisitedNeighbors.Min());
+                Traverse(next);
                 return;
             }
 
@@ -280,7 +280,6 @@ namespace AlgoVenture.Features.Learning
                 Reject();
                 return;
             }
-
 
             _visitBefore = before;
             _route = new[] { from, _traversal.Current };
@@ -580,9 +579,11 @@ namespace AlgoVenture.Features.Learning
                 bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
                 char[] focus = Array.Empty<char>();
                 if (GuideDfs && _activity == Activity.Idle && !_traversal.Finished)
-                    focus = _traversal.Current == '\0' ? new[] { 'A' } :
-                        AutoDfsStep ? _traversal.UnvisitedNeighbors.OrderBy(id => id).Take(1).ToArray() :
-                        _traversal.UnvisitedNeighbors.ToArray();
+                {
+                    if (AutoDfsStep && _traversal.SuggestedDfsVisit is char next) focus = new[] { next };
+                    else if (!AutoDfsStep)
+                        focus = _traversal.Current == '\0' ? new[] { 'A' } : _traversal.UnvisitedNeighbors.ToArray();
+                }
                 else if (discovering)
                     focus = new[] { _traversal.Current };
                 return new GraphFrame { Board = _traversal.Board,
@@ -605,13 +606,16 @@ namespace AlgoVenture.Features.Learning
         {
             if (DepthFirst)
             {
-                if (_traversal.Finished) return "Đã duyệt hết đồ thị.";
-                if (!GuideDfs) return "Duyệt theo chiều sâu từ A.";
+                if (_traversal.Finished) return "Đã thăm hết các đỉnh. Visited ghi thứ tự thăm lần đầu.";
+                string feedback = _activity == Activity.Reject ? "Thao tác chưa hợp lệ. " : "";
+                if (!GuideDfs) return feedback + "Duyệt từ A. Top chỉ đỉnh hiện tại.";
                 if (_traversal.CanBacktrack)
-                    return $"Đỉnh {_traversal.Current} đã hết đỉnh kề chưa thăm. Chọn Quay lui.";
-                if (AutoDfsStep) return "Bấm Đi tiếp để game chọn đỉnh và đưa vào ngăn xếp.";
-                return _traversal.Current == '\0' ? "Chạm A để bắt đầu duyệt." :
-                    $"Chọn một đỉnh kề chưa thăm của {_traversal.Current} để đi sâu.";
+                    return feedback + $"Top là {_traversal.Current}. Hết đỉnh kề chưa thăm, bấm Quay lui.";
+                if (_traversal.Current == '\0')
+                    return feedback + (AutoDfsStep ? "Bấm Đi tiếp để thăm A và đưa A lên Stack." : "Bấm A để bắt đầu.");
+                return feedback + (AutoDfsStep
+                    ? $"Top là {_traversal.Current}. Bấm Đi tiếp để thăm {_traversal.SuggestedDfsVisit}."
+                    : $"Top là {_traversal.Current}. Bấm một đỉnh kề chưa thăm được tô sáng.");
             }
             if (discovering) return "Chọn các đỉnh kề chưa phát hiện để đưa vào cuối hàng đợi.";
             return "Chạm đỉnh ở đầu Queue để duyệt theo chiều rộng.";

@@ -86,6 +86,15 @@ namespace AlgoVenture.Core
         public bool ManualDepthFirst => DepthFirst && ManualDiscovery && !UsesDfsStack;
         public IEnumerable<char> UnvisitedNeighbors => Current == '\0' ? Enumerable.Empty<char>() :
             Board.From(Current).Select(edge => edge.Other(Current)).Where(id => !_visited.Contains(id));
+        public char? SuggestedDfsVisit
+        {
+            get
+            {
+                if (!ManualDepthFirst || Finished) return null;
+                if (Current == '\0') return 'A';
+                return UnvisitedNeighbors.Select(id => (char?)id).Min();
+            }
+        }
         public bool HasUnvisitedNeighbor => UnvisitedNeighbors.Any();
         public bool CanBacktrack => ManualDepthFirst && !Finished && _waiting.Count > 1 && !HasUnvisitedNeighbor;
         private readonly List<char> _waiting = new() { 'A' }, _visited = new();

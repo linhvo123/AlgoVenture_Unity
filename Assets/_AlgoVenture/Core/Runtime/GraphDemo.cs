@@ -43,38 +43,48 @@ namespace AlgoVenture.Core
 
         private static IReadOnlyList<GraphFrame> DepthFirst()
         {
-            var board = Challenge(GraphLessonKind.Dfs, 2);
+            var board = Challenge(GraphLessonKind.Dfs, 1);
             var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true);
             var frames = new List<GraphFrame>();
-            void Add(string text, char[] route = null)
+            void Add(string text, GraphTeachingCue teaching = GraphTeachingCue.None, char focus = '\0', char[] route = null)
             {
                 frames.Add(new GraphFrame
                 {
                     Board = board, DfsStack = true, Waiting = run.Waiting.ToArray(), Visited = run.Visited.ToArray(),
                     Narration = text, From = run.Current, Route = route ?? Array.Empty<char>(),
-                    Highlight = run.DiscoveryEdges(), Seconds = 2.9f, Operations = run.Operations
+                    Focus = focus == '\0' ? Array.Empty<char>() : new[] { focus },
+                    Highlight = run.DiscoveryEdges(), Teaching = teaching,
+                    Seconds = teaching == GraphTeachingCue.Question ? 5 : 3.6f, Operations = run.Operations
                 });
             }
 
-            Add("Stack giữ đường đi hiện tại. Bắt đầu tại đỉnh A.");
+            Add("DFS đi sâu từng nhánh. Stack giữ đường đang đi và Top chỉ đỉnh hiện tại.");
             run.BeginVisit('A');
-            Add("Đánh dấu A đã thăm và đưa A lên Stack.");
+            Add("Thăm A. Đưa A lên Stack và ghi A vào Visited. Mỗi đỉnh chỉ được ghi một lần.");
+            Add("A nối với B và C. Nút Đi tiếp ở mức dễ sẽ chọn đỉnh nào?", GraphTeachingCue.Question);
+            Add("Mức dễ ưu tiên chữ cái nhỏ nhất nên chọn B. Mức thường và khó cho bạn chọn B hoặc C.",
+                GraphTeachingCue.Answer, focus: run.SuggestedDfsVisit ?? '\0');
+
+            bool explainedBacktrack = false;
             while (!run.Finished)
             {
                 char from = run.Current;
-                if (run.TryBacktrack())
+                if (run.SuggestedDfsVisit is char next)
                 {
-                    Add($"{from} hết đỉnh kề chưa thăm. Lấy {from} khỏi Stack để quay về {run.Current}.",
-                        new[] { from, run.Current });
-                }
-                else
-                {
-                    char next = from == 'A' ? run.UnvisitedNeighbors.Max() : run.UnvisitedNeighbors.Min();
                     run.BeginVisit(next);
-                    Add($"Đi từ {from} đến {next}. Đánh dấu {next} đã thăm và đưa lên Stack.");
+                    Add($"Từ {from}, thăm đỉnh kề {next}. Đưa {next} lên Top và ghi vào Visited.");
+                    continue;
                 }
+
+                if (!explainedBacktrack)
+                    Add($"{from} hết đỉnh kề chưa thăm. Bấm Quay lui sẽ đổi Top và Visited thế nào?", GraphTeachingCue.Question);
+                run.TryBacktrack();
+                Add($"Bấm Quay lui. Lấy {from} khỏi Stack để về {run.Current}. Visited giữ nguyên.",
+                    explainedBacktrack ? GraphTeachingCue.None : GraphTeachingCue.Answer,
+                    route: new[] { from, run.Current });
+                explainedBacktrack = true;
             }
-            Add("Đã thăm tất cả các đỉnh. Visited lưu thứ tự thăm, Stack giữ nhánh cuối cùng.");
+            Add("Visited ghi thứ tự thăm lần đầu. Đổi thứ tự chọn đỉnh kề có thể cho một kết quả DFS hợp lệ khác.");
             return frames;
         }
 

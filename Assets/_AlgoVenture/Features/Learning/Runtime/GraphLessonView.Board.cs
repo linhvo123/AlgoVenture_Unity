@@ -45,11 +45,10 @@ namespace AlgoVenture.Features.Learning
         private readonly List<(Rect Bounds, Vector2[] Points)> _edgeStrokes = new();
         private readonly Dictionary<string, Vector2> _edgeControls = new();
         private (Vector2 Start, Vector2 Bend, Vector2 End) _costFlight;
-        private float _graphHeight, _diameter, _railTop, _railStep, _railLeft, _pendingLeft, _cell, _pendingCell, _graphScale, _curveY;
-        private bool _demoBoard, _inlineTraversalMemory, _traversalUsesLayers, _cachedTraversalLayers;
+        private float _graphWidth, _graphHeight, _diameter, _railTop, _railStep, _railLeft, _pendingLeft, _cell, _pendingCell, _graphScale, _curveY;
+        private bool _demoBoard, _sideTraversalRails, _traversalUsesLayers, _cachedTraversalLayers;
         private GraphBoard _cachedTraversalBoard;
         private readonly Dictionary<char, Vector2> _traversalPositions = new();
-        private const float InlineRailLabelWidth = 64;
         private const float RailGap = 5;
         private bool HasPendingRail => _lesson.IsTraversal;
 
@@ -127,78 +126,69 @@ namespace AlgoVenture.Features.Learning
         {
             _demoBoard = demo;
             _traversalUsesLayers = demo || level == 0;
-            bool traversalDemo = demo && _lesson.IsTraversal;
-            _inlineTraversalMemory = traversalDemo && HasPendingRail && ShortLandscape && _width >= 600;
-            LayoutRailWidths(demo, traversalDemo, narrow, shortScreen);
-            float top, bottom;
-            if (demo)
+            _sideTraversalRails = _lesson.IsTraversal && ShortLandscape && _width >= 600;
+            float railPanelWidth = _sideTraversalRails ? Mathf.Clamp(_width * .36f, 226, 304) : 0;
+            _graphWidth = _width - railPanelWidth;
+            float top;
+            if (_lesson.IsTraversal)
+                top = LayoutTraversalBoard(demo, narrow, shortScreen, header, captionBottom);
+            else if (demo)
             {
                 float availableTop = Mathf.Max(captionBottom + 2, shortScreen ? header + 46 : header + (narrow ? 74 : 78));
-                float availableBottom = -_footer.anchoredPosition.y - (_inlineTraversalMemory ? 5 : shortScreen ? 8 : 18);
-                _railStep = HasPendingRail && !_inlineTraversalMemory ? (_pendingCell + _cell) / 2 + (shortScreen ? 21 : 29) : 0;
-                float firstRail = (HasPendingRail ? _pendingCell : _cell) / 2 + (shortScreen ? 8 : 12);
-                float railEnd = _inlineTraversalMemory ? _pendingCell / 2 + 20 : _railStep + _cell / 2 + (shortScreen ? 8 : 12);
-                float rails = traversalDemo ? firstRail + railEnd : 0;
+                float availableBottom = -_footer.anchoredPosition.y - (shortScreen ? 8 : 18);
                 float widthLimit = Mathf.Min(_width - 32, _lesson.IsDijkstra ? 800 : 920);
-                float ratio = _lesson.IsDijkstra ? 1.3f : 1.5f;
-                float heightLimit = traversalDemo ? Mathf.Min(540, widthLimit * 1.35f) :
-                    _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform
-                        ? (shortScreen ? 210 : 360) : widthLimit / ratio;
-                _graphHeight = Mathf.Min((availableBottom - availableTop) - rails, heightLimit);
-                _graphHeight = Mathf.Max(65, _graphHeight);
-                top = availableTop + Mathf.Max(0, (availableBottom - availableTop - _graphHeight - rails) / 2);
-                _railTop = top + _graphHeight + firstRail;
+                float heightLimit = _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform
+                    ? (shortScreen ? 210 : 360) : widthLimit / (_lesson.IsDijkstra ? 1.3f : 1.5f);
+                _graphHeight = Mathf.Max(65, Mathf.Min(availableBottom - availableTop, heightLimit));
+                top = availableTop + Mathf.Max(0, (availableBottom - availableTop - _graphHeight) / 2);
             }
             else
             {
                 top = header + (_lesson.IsBasics ? 34 : 6);
-                bottom = _lesson.IsDijkstra ? _height - Mathf.Clamp(_height * .1f, 40, 100) :
-                    _lesson.IsBasics ? _height - 12 : _height - (shortScreen ? 120 : narrow ? 160 : 198);
-                _railTop = _height - (shortScreen ? 80 : narrow ? 126 : 150);
-                _railStep = shortScreen ? 44 : narrow ? 75 : 88;
-                if (_lesson.DepthFirst)
-                {
-                    float footerSpace = shortScreen ? 22 : narrow ? 31 : 27;
-                    bottom -= footerSpace;
-                    _railTop -= footerSpace;
-                }
+                float bottom = _lesson.IsDijkstra ? _height - Mathf.Clamp(_height * .1f, 40, 100) : _height - 12;
                 _graphHeight = Mathf.Max(65, bottom - top);
             }
-            Box(_graph, 0, top, _width, _graphHeight);
+            Box(_graph, 0, top, _graphWidth, _graphHeight);
             _wallet.fontSize = narrow || shortScreen ? 15 : 17;
             Box(_wallet.rectTransform, _width / 2 - 95, top - 33, 190, 26);
             Box(_mode.rectTransform, _width / 2, top, 96, 20);
         }
 
-        private void LayoutRailWidths(bool demo, bool traversalDemo, bool narrow, bool shortScreen)
+        private float LayoutTraversalBoard(bool demo, bool narrow, bool shortScreen, float header, float captionBottom)
         {
             const int resultSlots = 7;
-            int pendingSlots = _lesson.DepthFirst ? _lesson.DfsStackCapacity : !demo && HasPendingRail ? 6 : 5;
-            if (_inlineTraversalMemory)
+            int pendingSlots = _lesson.DepthFirst ? _lesson.DfsStackCapacity : 6;
+            int slots = Mathf.Max(pendingSlots, resultSlots);
+            float availableTop = (demo ? captionBottom : header) + 6;
+            float availableBottom = demo ? -_footer.anchoredPosition.y - 5 :
+                _height - (_lesson.DepthFirst ? (shortScreen ? 38 : 46) + 6 : 10);
+
+            if (_sideTraversalRails)
             {
-                const float groupGap = 18;
-                (_pendingCell, _cell, _) = MeasureTraversalCards(_width, _height, pendingSlots);
-                float pendingWidth = InlineRailLabelWidth + pendingSlots * (_pendingCell + RailGap);
-                float resultWidth = InlineRailLabelWidth + resultSlots * (_cell + RailGap);
-                _pendingLeft = (_width - pendingWidth - groupGap - resultWidth) / 2 + InlineRailLabelWidth;
-                _railLeft = _pendingLeft + pendingWidth + groupGap;
-                return;
+                float panelWidth = _width - _graphWidth;
+                _pendingCell = _cell = Mathf.Min(26, (panelWidth - 24 - (slots - 1) * RailGap) / slots);
+                float railWidth = slots * (_cell + RailGap) - RailGap;
+                _pendingLeft = _railLeft = _graphWidth + (panelWidth - railWidth) / 2;
+                _railStep = _cell + 38;
+                _railTop = (availableTop + availableBottom - _railStep) / 2;
+                _graphHeight = Mathf.Max(50, availableBottom - availableTop);
+                return availableTop;
             }
 
-            float labelWidth = narrow ? (traversalDemo ? 65 : 71) : shortScreen ? 76 : 104;
-            if (traversalDemo)
-            {
-                float traversalWidth;
-                (_pendingCell, _cell, traversalWidth) = MeasureTraversalCards(_width, _height, pendingSlots);
-                _pendingLeft = _railLeft = (_width - traversalWidth) / 2 + labelWidth;
-                return;
-            }
-            float outputLimit = shortScreen ? 24 : demo ? 42 : 54;
-            float pendingLimit = shortScreen ? 30 : demo ? 54 : 60;
-            float width = Mathf.Min(_width - 32, 680);
+            float labelWidth = narrow ? 74 : 94;
+            float cardLimit = shortScreen ? 25 : narrow ? 30 : 36;
+            float availableWidth = _width - (narrow ? 20 : 36);
+            _pendingCell = _cell = Mathf.Min(cardLimit, (availableWidth - labelWidth - (slots - 1) * RailGap) / slots);
+            float width = labelWidth + slots * (_cell + RailGap) - RailGap;
             _pendingLeft = _railLeft = (_width - width) / 2 + labelWidth;
-            _cell = Mathf.Clamp((width - labelWidth - 30) / resultSlots, 15, outputLimit);
-            _pendingCell = Mathf.Min((width - labelWidth - (pendingSlots - 1) * RailGap) / pendingSlots, pendingLimit);
+            _railStep = _pendingCell + 19;
+            float firstRail = _pendingCell / 2 + 10;
+            float railHeight = firstRail + _railStep + _cell / 2 + 8;
+            float boardSpace = availableBottom - availableTop - railHeight;
+            _graphHeight = Mathf.Clamp(boardSpace, 50, narrow ? 470 : 515);
+            float top = availableTop + Mathf.Max(0, (boardSpace - _graphHeight) / 2);
+            _railTop = top + _graphHeight + firstRail;
+            return top;
         }
 
         internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height, int pendingSlots = 5)
@@ -207,8 +197,8 @@ namespace AlgoVenture.Features.Learning
             bool shortScreen = height <= 500;
             if (shortScreen && width >= 600)
             {
-                const float groupGap = 18, pendingExtra = 6;
-                float cardWidth = width - 24 - 2 * InlineRailLabelWidth - groupGap - pendingSlots * pendingExtra;
+                const float groupGap = 18, pendingExtra = 6, inlineLabelWidth = 64;
+                float cardWidth = width - 24 - 2 * inlineLabelWidth - groupGap - pendingSlots * pendingExtra;
                 float result = Mathf.Min(38, cardWidth / (pendingSlots + resultSlots) - RailGap);
                 return (result + pendingExtra, result, width);
             }
@@ -288,17 +278,17 @@ namespace AlgoVenture.Features.Learning
                 BuildTraversalPositions(board);
             }
 
-            const float nodeSize = 56;
+            const float nodeSize = 64;
             float halfWidth = _traversalPositions.Values.Max(point => Mathf.Abs(point.x));
             float lastRow = _traversalPositions.Values.Max(point => point.y);
-            float widthScale = Mathf.Min(_width - 32, 700) / (2 * halfWidth + nodeSize);
-            float heightScale = (_graphHeight - 20) / (lastRow + nodeSize);
+            float widthScale = Mathf.Min(_graphWidth - 32, 700) / (2 * halfWidth + nodeSize);
+            float heightScale = (_graphHeight - 12) / (lastRow + nodeSize);
             _graphScale = Mathf.Min(widthScale, heightScale);
-            _diameter = Mathf.Min(_demoBoard ? 66 : 76, nodeSize * _graphScale);
-            float laneScale = Mathf.Min(widthScale, 1.25f * _graphScale);
+            _diameter = Mathf.Min(86, nodeSize * _graphScale);
+            float laneScale = Mathf.Min(widthScale, (_traversalUsesLayers ? 2f : 1.35f) * _graphScale);
             foreach (var (id, point) in _traversalPositions)
                 _points[id] = new Vector2(
-                    _width / 2 + point.x * laneScale,
+                    _graphWidth / 2 + point.x * laneScale,
                     _graphHeight / 2 + (point.y - lastRow / 2) * _graphScale);
         }
 
@@ -420,7 +410,7 @@ namespace AlgoVenture.Features.Learning
             foreach (var vertex in _points)
             {
                 Vector2 point = vertex.Value;
-                float clearance = Mathf.Min(Mathf.Min(point.x, _width - point.x),
+                float clearance = Mathf.Min(Mathf.Min(point.x, _graphWidth - point.x),
                     Mathf.Min(point.y, _graphHeight - point.y));
                 target = Mathf.Min(target, 2 * (clearance - edgePadding));
                 foreach (var neighbor in _points)
@@ -584,8 +574,8 @@ namespace AlgoVenture.Features.Learning
                 Rail(_waiting, _pendingName, _pendingLine, frame.DfsStack ? "Stack" : "Queue", frame.Waiting, true);
                 _endMarker.text = frame.DfsStack ? "Top" : "Front";
                 _endMarker.gameObject.SetActive(frame.Waiting.Length > 0);
-                bool compactMarker = _demoBoard && _height <= 500;
-                float markerOffset = _demoBoard ? _pendingCell / 2 + (compactMarker ? 14 : 16) : _pendingCell * .52f + 12;
+                bool compactMarker = _height <= 500;
+                float markerOffset = _pendingCell / 2 + 12;
                 At(_endMarker.rectTransform, RailPoint(frame.DfsStack ? Mathf.Max(0, frame.Waiting.Length - 1) : 0, true)
                     + new Vector2(0, markerOffset), 40, compactMarker ? 10 : 14);
             }
@@ -917,8 +907,8 @@ namespace AlgoVenture.Features.Learning
             float left = pending ? _pendingLeft : _railLeft;
             title.text = heading;
             title.alignment = TextAlignmentOptions.Left;
-            title.fontSize = _demoBoard && size >= 50 ? 16 : 13;
-            if (_inlineTraversalMemory) Box(title.rectTransform, left - InlineRailLabelWidth, y - 13, InlineRailLabelWidth - 5, 26);
+            title.fontSize = 13;
+            if (_sideTraversalRails) Box(title.rectTransform, left, y - size / 2 - 20, 110, 17);
             else Box(title.rectTransform, Mathf.Max(8, left - 117), y - 13, Mathf.Min(105, left - 12), 26);
             baseline.color = new Color32(85, 72, 135, 255);
             float width = size + Mathf.Max(0, entries.Length - 1) * (size + RailGap);

@@ -48,8 +48,16 @@ namespace AlgoVenture.Tests
                 Assert.That(nodeBounds[2].x, Is.LessThanOrEqualTo(boardBounds[2].x + .1f), context);
                 Assert.That(nodeBounds[2].y, Is.LessThanOrEqualTo(boardBounds[2].y + .1f), context);
             }
-            Assert.That(output.position.y, Is.LessThan(boardBounds[0].y), context);
-            if (memory) Assert.That(memory.position.y, Is.LessThan(boardBounds[0].y), context);
+            if (output.position.x > boardBounds[2].x)
+            {
+                Assert.That(output.position.y, Is.InRange(boardBounds[0].y, boardBounds[2].y), context);
+                if (memory) Assert.That(memory.position.x, Is.GreaterThan(boardBounds[2].x), context);
+            }
+            else
+            {
+                Assert.That(output.position.y, Is.LessThan(boardBounds[0].y), context);
+                if (memory) Assert.That(memory.position.y, Is.LessThan(boardBounds[0].y), context);
+            }
 
             if (layersFrom == null) return;
             var distances = new Dictionary<char, int> { ['A'] = 0 };
@@ -77,6 +85,69 @@ namespace AlgoVenture.Tests
         }
 
 #if UNITY_EDITOR
+        [TestCase("bfs", LearningMode.Demo)]
+        [TestCase("dfs", LearningMode.Demo)]
+        [TestCase("bfs", LearningMode.Challenge)]
+        [TestCase("dfs", LearningMode.Challenge)]
+        public void GraphTraversalKeepsNodesLargerThanMemoryCards(string id, LearningMode mode)
+        {
+            var services = new ApplicationServices(new ProgressService(new MemoryProgress()),
+                new SceneNavigator(new Dictionary<AppScene, string>()), new UnavailableAuthenticationService(), new SilentAudio());
+            var open = typeof(LearningSceneEntry).GetMethod("OpenLesson", Members);
+            var canvas = new GameObject("Graph traversal layout test", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                foreach (var size in new[] { new Vector2(1440, 810), new Vector2(800, 480),
+                    new Vector2(390, 844), new Vector2(320, 640), new Vector2(844, 390), new Vector2(640, 360) })
+                {
+                    var entry = new GameObject(id, typeof(RectTransform)).AddComponent<LearningSceneEntry>();
+                    var viewport = (RectTransform)entry.transform;
+                    viewport.SetParent(canvas.transform, false);
+                    viewport.sizeDelta = size;
+                    try
+                    {
+                        foreach (string field in new[] { "bubbleHeading", "bubbleBody" })
+                            typeof(LearningSceneEntry).GetField(field, Members).SetValue(entry, TMP_Settings.defaultFontAsset);
+                        var content = (RectTransform)open.Invoke(entry, new object[] { services, new LessonLaunch(id, id.ToUpperInvariant(), mode) });
+                        var lesson = content.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "GraphLesson");
+                        if (mode == LearningMode.Challenge)
+                            lesson.GetType().GetMethod("StartChallenge", Members).Invoke(lesson, new object[] { 2 });
+                        var view = lesson.GetType().GetField("_view", Members).GetValue(lesson);
+                        var frame = (GraphFrame)lesson.GetType().GetField("_frame", Members).GetValue(lesson);
+                        char[] vertices = frame.Board.Vertices.Select(vertex => vertex.Id).ToArray();
+                        var fullRails = new GraphFrame { Board = frame.Board, Waiting = vertices.Take(id == "bfs" ? 6 : 7).ToArray(),
+                            Visited = vertices, DfsStack = id == "dfs" };
+                        view.GetType().GetMethod("Board", Members).Invoke(view, new object[] { fullRails, mode == LearningMode.Challenge, false });
+                        Canvas.ForceUpdateCanvases();
+
+                        string context = $"{id} {mode} {size}";
+                        AssertVerticalTraversal(content, context, showsPending: true);
+                        var rects = content.GetComponentsInChildren<RectTransform>();
+                        float nodeSize = rects.Single(rect => rect.name == "Vertex A").rect.width;
+                        var cards = rects.Where(rect => rect.name.StartsWith("Waiting ", StringComparison.Ordinal) ||
+                            rect.name.StartsWith("Visited ", StringComparison.Ordinal)).ToArray();
+                        Assert.That(cards.Length, Is.EqualTo(fullRails.Waiting.Length + fullRails.Visited.Length), context);
+                        Assert.That(cards.Max(card => card.rect.width), Is.LessThan(nodeSize), context);
+                        Assert.That(cards.Max(card => card.rect.width), Is.LessThanOrEqualTo(36), context);
+                        float left = viewport.position.x - size.x / 2;
+                        float right = viewport.position.x + size.x / 2;
+                        var bounds = new Vector3[4];
+                        foreach (var card in cards)
+                        {
+                            card.GetWorldCorners(bounds);
+                            Assert.That(bounds[0].x, Is.GreaterThanOrEqualTo(left - .1f), context);
+                            Assert.That(bounds[2].x, Is.LessThanOrEqualTo(right + .1f), context);
+                        }
+                        if (mode == LearningMode.Demo)
+                            Assert.That(cards.Min(card => card.position.y),
+                                Is.GreaterThan(rects.Single(rect => rect.name == "Demo controls").position.y), context);
+                    }
+                    finally { Object.DestroyImmediate(entry.gameObject); }
+                }
+            }
+            finally { Object.DestroyImmediate(canvas); }
+        }
+
         [Test]
         public void AllDemoFootersMatchLinkedListAndBoardsStayUpright()
         {

@@ -45,7 +45,7 @@ namespace AlgoVenture.Features.Learning
             "bst-delete" => "Độ phức tạp: O(h). Tìm nút cần xóa và tìm nút thay thế đều đi theo các nhánh của cây.",
             "graph-basics" => "Độ phức tạp: Kiểm tra các đỉnh có nối được với nhau tốn O(V + E) khi duyệt theo danh sách kề. V là số đỉnh, E là số cạnh.",
             "bfs" => "Độ phức tạp: O(V + E) với danh sách kề. Mỗi đỉnh vào hàng đợi một lần và các cạnh kề được xét khi lấy đỉnh ra.",
-            "dfs" => "Độ phức tạp: O(V + E) với danh sách kề. Mỗi đỉnh được đánh dấu một lần và các cạnh kề được xét khi mở rộng đỉnh.",
+            "dfs" => "DFS chuẩn mất O(V + E) thời gian khi mỗi cạnh được xét một lần theo mỗi đầu kề. V là số đỉnh, E là số cạnh.",
             "dijkstra" => "Độ phức tạp: O(V²) khi quét các đỉnh chưa chốt để tìm khoảng cách nhỏ nhất ở mỗi lượt. V là số đỉnh.",
             _ => throw new ArgumentOutOfRangeException(nameof(lesson), lesson, "Missing demo complexity."),
         };

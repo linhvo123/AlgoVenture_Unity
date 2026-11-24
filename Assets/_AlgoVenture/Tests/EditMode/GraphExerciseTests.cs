@@ -328,15 +328,22 @@ namespace AlgoVenture.Tests
             var frames = GraphDemo.Create(GraphLessonKind.Dfs);
             Assert.That(frames.Select(frame => frame.Operations), Is.Ordered);
             Assert.That(frames[0].Waiting, Is.Empty);
+            var run = new GraphTraversalExercise(frames[0].Board, depthFirst: true, manualDiscovery: true);
             foreach (var (before, after) in frames.Zip(frames.Skip(1), (before, after) => (before, after)))
             {
                 Assert.That(after.DfsStack, Is.True);
                 Assert.That(after.Waiting, Is.Unique);
                 Assert.That(after.Waiting.Except(after.Visited), Is.Empty);
                 if (after.Visited.Length > before.Visited.Length)
-                    Assert.That(after.Waiting, Is.EqualTo(before.Waiting.Append(after.Visited.Last())));
+                {
+                    char visited = after.Visited.Last();
+                    Assert.That(visited, Is.EqualTo(run.SuggestedDfsVisit));
+                    Assert.That(run.BeginVisit(visited), Is.True);
+                }
                 else if (after.Waiting.Length < before.Waiting.Length)
-                    Assert.That(after.Waiting, Is.EqualTo(before.Waiting.Take(before.Waiting.Length - 1)));
+                    Assert.That(run.TryBacktrack(), Is.True);
+                Assert.That(after.Waiting, Is.EqualTo(run.Waiting));
+                Assert.That(after.Visited, Is.EqualTo(run.Visited));
             }
             Assert.That(frames.Any(frame => frame.Route.Length == 2), Is.True);
             Assert.That(frames.Last().Visited, Is.EquivalentTo(frames.Last().Board.Vertices.Select(vertex => vertex.Id)));
