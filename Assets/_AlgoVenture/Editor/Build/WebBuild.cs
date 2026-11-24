@@ -34,6 +34,8 @@ namespace AlgoVenture.Editor
 
                 File.Copy("Tools/WebGL/vercel.json", Path.Combine(outputPath, "vercel.json"), overwrite: true);
                 File.Copy("Tools/WebGL/google-callback.html", Path.Combine(outputPath, "google-callback.html"), overwrite: true);
+                File.AppendAllText(Path.Combine(outputPath, "TemplateData", "style.css"),
+                    Environment.NewLine + File.ReadAllText("Tools/WebGL/responsive.css"));
                 Debug.Log("AlgoVenture web build: " + Path.GetFullPath(outputPath));
             }
             finally
