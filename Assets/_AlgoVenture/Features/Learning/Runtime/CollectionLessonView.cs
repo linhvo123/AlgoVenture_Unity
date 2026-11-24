@@ -25,7 +25,7 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _trayLabel, _callout;
         private readonly TextMeshProUGUI _steps, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _previous, _play, _next, _speed;
-        private UnityEngine.UI.Button _remove;
+        private readonly UnityEngine.UI.Button _remove;
         private readonly UnityEngine.UI.Image _rail;
         private readonly StackTube _stackTube;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
@@ -91,6 +91,8 @@ namespace AlgoVenture.Features.Learning
             {
                 var removal = _queue ? CollectionOperation.Dequeue : CollectionOperation.Pop;
                 _remove = ActionButton(stage, OperationName(removal), () => act(removal));
+                Label(_mainAction).text = "Xem (Peek)";
+                Label(_remove).text = _queue ? "Lấy ra (Dequeue)" : "Lấy ra (Pop)";
             }
             for (int i = 0; i < _tiles.Length; i++)
             {
@@ -200,6 +202,13 @@ namespace AlgoVenture.Features.Learning
             foreach (var mark in _levelMarks) mark.gameObject.SetActive(!demo);
             _clock.gameObject.SetActive(!demo);
             _footer.gameObject.SetActive(demo);
+            if (_remove)
+            {
+                var colors = _mainAction.colors;
+                colors.disabledColor = demo ? Color.white : UnityEngine.UI.ColorBlock.defaultColorBlock.disabledColor;
+                _mainAction.colors = colors;
+                _remove.colors = colors;
+            }
             float boardTop;
             float boardBottom = _height - 22;
             if (demo)
@@ -275,6 +284,10 @@ namespace AlgoVenture.Features.Learning
             Box(_bottom.rectTransform, _tubeX - 40, _tubeBottom + 4, 80, 22);
             _bottom.fontSize = _top.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
             _top.alignment = TextAlignmentOptions.Left;
+            _top.textWrappingMode = TextWrappingModes.NoWrap;
+            _top.enableAutoSizing = true;
+            _top.fontSizeMin = 8;
+            _top.fontSizeMax = _bottom.fontSize;
 
             float rowHeight = _tile + extraTrayRows * _stackTrayRowPitch;
             _railY = Mathf.Clamp(_tubeY + tubeHeight / 2, boardTop + rowHeight + _tile + 4,
@@ -296,23 +309,20 @@ namespace AlgoVenture.Features.Learning
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
             Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
             Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * _boardScale;
-            if (mobileDemo)
+            if (mobileDemo || _remove)
             {
                 Label(_mainAction).enableAutoSizing = true;
                 Label(_mainAction).fontSizeMin = 12;
-                Label(_mainAction).fontSizeMax = 17;
+                Label(_mainAction).fontSizeMax = Label(_mainAction).fontSize;
                 Label(_mainAction).textWrappingMode = TextWrappingModes.NoWrap;
             }
             if (!_remove) return;
             Box(RectOf(_remove), center + gap / 2, y, width, height);
             Label(_remove).fontSize = Label(_mainAction).fontSize;
-            if (mobileDemo)
-            {
-                Label(_remove).enableAutoSizing = true;
-                Label(_remove).fontSizeMin = 12;
-                Label(_remove).fontSizeMax = 17;
-                Label(_remove).textWrappingMode = TextWrappingModes.NoWrap;
-            }
+            Label(_remove).enableAutoSizing = true;
+            Label(_remove).fontSizeMin = 12;
+            Label(_remove).fontSizeMax = Label(_mainAction).fontSizeMax;
+            Label(_remove).textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         internal void RenderBoard(CollectionExercise state, int[] deck, bool enabled, CollectionOperation? action)
@@ -328,7 +338,9 @@ namespace AlgoVenture.Features.Learning
                 if (!visible) continue;
                 tile.sprite = state.EndWasRead && id == state.ReadIndex ? _active : _normal;
                 int trayIndex = _queue || _lesson == CollectionOperation.Push ? id : _size - 1 - id;
-                PlaceCard(tile, _numbers[id], state.ContainsCard(id) ? Tube(id) : Tray(trayIndex), deck[id]);
+                bool inside = state.ContainsCard(id);
+                bool hidden = CollectionExercise.IsPeek(_lesson) && inside && !(state.EndWasRead && id == state.ReadIndex);
+                PlaceCard(tile, _numbers[id], inside ? Tube(id) : Tray(trayIndex), hidden ? (int?)null : deck[id]);
             }
             int visibleCount = state.Count - (removing ? 1 : 0);
             if (_queue) QueueEnds(visibleCount, state.FirstIndex + (removing ? 1 : 0), state.LastIndex);
@@ -336,15 +348,15 @@ namespace AlgoVenture.Features.Learning
             {
                 _top.text = visibleCount == 0 ? "Top ∅" : "Top";
                 float topY = visibleCount == 0 ? _tubeY - 7 : Tube(visibleCount - 1).y - 10;
-                float topX = _stackTube.RightWallX + 9;
+                float topX = _stackTube.RightWallX + 3 * _boardScale + 2;
                 Box(_top.rectTransform, topX, topY, _width - topX - 4, 22);
             }
             _mainAction.gameObject.SetActive(!state.Finished);
-            _mainAction.interactable = enabled;
+            _mainAction.interactable = enabled && !state.EndWasRead;
             if (_remove)
             {
                 _remove.gameObject.SetActive(!state.Finished);
-                _remove.interactable = enabled;
+                _remove.interactable = enabled && state.EndWasRead;
             }
             ClearMotion();
         }
@@ -364,7 +376,19 @@ namespace AlgoVenture.Features.Learning
             string call = OperationName(action).ToLowerInvariant() + "()";
             if (CollectionExercise.IsPeek(action))
             {
-                ShowCallout(call + " → " + value, progress, Tube(id).x);
+                Vector2 center = Tube(id);
+                var tile = _tiles[id];
+                var rect = tile.rectTransform;
+                rect.pivot = new Vector2(.5f, .5f);
+                rect.anchoredPosition = new Vector2(center.x, -center.y);
+                float flip = Mathf.Clamp01(progress * 2);
+                rect.localScale = new Vector3(Mathf.Lerp(.06f, 1, Mathf.Abs(2 * flip - 1)), 1, 1);
+                if (flip >= .5f)
+                {
+                    tile.sprite = _active;
+                    _numbers[id].SetText("{0}", value);
+                }
+                ShowCallout(flip >= .5f ? call + " → " + value : call, progress, center.x);
                 return;
             }
 
@@ -502,11 +526,12 @@ namespace AlgoVenture.Features.Learning
         private static Vector2 Ease(Vector2 from, Vector2 to, float t) =>
             Vector2.Lerp(from, to, Mathf.SmoothStep(0, 1, t));
 
-        private void PlaceCard(UnityEngine.UI.Image card, TextMeshProUGUI label, Vector2 center, int value)
+        private void PlaceCard(UnityEngine.UI.Image card, TextMeshProUGUI label, Vector2 center, int? value)
         {
             Box(card.rectTransform, center.x - _tile / 2, center.y - _tile / 2, _tile, _tile);
             label.fontSize = Mathf.Clamp(_tile * .45f, 9, 44);
-            label.SetText("{0}", value);
+            if (value.HasValue) label.SetText("{0}", value.Value);
+            else label.text = "?";
         }
 
         internal void Notice(string text) => _notice.text = text;
@@ -514,13 +539,6 @@ namespace AlgoVenture.Features.Learning
         {
             _ui.UpdateChallengeClock(_clock, seconds, limit);
             _clock.color = seconds <= 30 ? TimeWarning : Ink;
-        }
-
-        internal void UseSingleAction()
-        {
-            if (!_remove) return;
-            _remove.gameObject.SetActive(false);
-            _remove = null;
         }
 
         internal void ShowSettings(bool open)
@@ -547,7 +565,7 @@ namespace AlgoVenture.Features.Learning
                 CollectionOperation.Peek => new[] { ("Đã PEEK", state.Reads.ToString()),
                     ("Đã POP", state.Removed.ToString()), ("Lần thử sai", state.Mistakes.ToString()) },
                 CollectionOperation.PeekFront => new[] { ("Đã PEEK", state.Reads.ToString()),
-                    ("Lần thử sai", state.Mistakes.ToString()) },
+                    ("Đã DEQUEUE", state.Removed.ToString()), ("Lần thử sai", state.Mistakes.ToString()) },
                 _ => new[] { ($"Số thẻ đã {OperationName(_lesson)}", $"{state.Steps}/{state.Size}"),
                     LessonResultView.MistakeStat(state.Mistakes) }
             };

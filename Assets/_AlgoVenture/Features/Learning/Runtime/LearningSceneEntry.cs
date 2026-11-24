@@ -20,7 +20,7 @@ namespace AlgoVenture.Features.Learning
         private RectTransform _lessonContent;
         private LessonResultView _result;
         private FoxLoadingScreen _lessonLoading;
-        private bool _openingNext;
+        private bool _openingNext, _choosingDifficulty;
         public async void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
@@ -105,6 +105,30 @@ namespace AlgoVenture.Features.Learning
 
         private LessonLaunch MapLesson => _services?.PendingLesson is { AssignmentId: null, PracticeExercise: null,
             Preview: null, AdaptiveBubbleWarmup: false } request && !_services.AccessRevoked ? request : null;
+
+        internal static async void StartDemoChallenge(MonoBehaviour lesson, int defaultLevel, Action<int> start)
+        {
+            var entry = lesson.GetComponentInParent<LearningSceneEntry>();
+            if (!entry || entry.MapLesson is not { Mode: LearningMode.Demo, DifficultyLevel: null } request)
+            {
+                start(defaultLevel);
+                return;
+            }
+            if (entry._choosingDifficulty) return;
+            entry._choosingDifficulty = true;
+            try
+            {
+                var progress = entry._services.Progress;
+                int? level = await ChallengeDifficultyPicker.ChooseAsync(entry.transform, progress, request.LessonId,
+                    entry.bubbleHeading, entry.bubbleBody);
+                if (!level.HasValue || !lesson || !entry || !ReferenceEquals(entry.MapLesson, request) ||
+                    !ReferenceEquals(progress, entry._services.Progress) || !progress.LessonPublished(request.LessonId) ||
+                    !progress.CanSelectDifficulty(request.LessonId, level.Value)) return;
+                entry._services.SelectLesson(request.LessonId, request.Title, LearningMode.Challenge, bubbleLevel: level);
+                start(level.Value);
+            }
+            finally { if (entry) entry._choosingDifficulty = false; }
+        }
 
         internal int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
         {

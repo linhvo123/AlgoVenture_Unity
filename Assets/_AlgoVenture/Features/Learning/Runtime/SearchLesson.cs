@@ -72,7 +72,7 @@ namespace AlgoVenture.Features.Learning
             Build(launch.Title);
             if (_account != null) _account.SyncChanged += RenderSync;
             if (launch.Mode == LearningMode.Demo) StartDemo();
-            else StartChallenge(services.Progress.LessonStartingDifficulty(launch.LessonId, _services.Progress.NextSearchLevel(_kind)));
+            else StartChallenge(launch.DifficultyLevel ?? services.Progress.LessonStartingDifficulty(launch.LessonId, _services.Progress.NextSearchLevel(_kind)));
         }
 
         private void StartDemo()
@@ -196,11 +196,7 @@ namespace AlgoVenture.Features.Learning
             RenderCards();
             AnimateCards(dt);
             if (_outcome < duration) return;
-            if (won)
-            {
-                SaveWin();
-                Play(_finish);
-            }
+            if (won) Play(_finish);
             ShowResult();
         }
 
@@ -237,6 +233,7 @@ namespace AlgoVenture.Features.Learning
                     break;
                 case SearchAction.Found:
                     _wrongCard = -1;
+                    SaveWin();
                     Play(_correct);
                     break;
                 case SearchAction.Missed:
@@ -326,7 +323,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ToggleDemo()
         {
-            if (DemoDone) { StartChallenge(0); return; }
+            if (DemoDone) { LearningSceneEntry.StartDemoChallenge(this, 0, StartChallenge); return; }
             _auto = !_auto;
             _motionPaused = !_auto;
             if (_auto && _frame == 0 && _demoMotion <= 0) NextDemoFrame();

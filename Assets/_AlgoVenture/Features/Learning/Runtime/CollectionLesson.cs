@@ -19,6 +19,7 @@ namespace AlgoVenture.Features.Learning
         private ProgressService _progress;
         private CollectionLessonView _view;
         private CollectionExercise _state;
+        private CollectionExercise _motionStart;
         private CollectionOperation _lesson;
         private CollectionOperation? _action, _lastDemoAction;
         private AudioSource _audio;
@@ -98,17 +99,17 @@ namespace AlgoVenture.Features.Learning
                 ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit, 0));
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
             _deck = _preview?.Input != null ? (int[])_preview.Input.Clone() : challenge?.Input ?? CreateDeck(4);
-            bool peekOnce = CollectionExercise.IsPeek(_lesson);
             _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1,
-                _assignmentId, _attemptId, new { input = _deck, collectionRulesVersion = 1 }, serverIssued: challenge != null);
-            _state = new CollectionExercise(_lesson, _deck.Length, singleRead: peekOnce);
+                _assignmentId, _attemptId, new { input = _deck, collectionRulesVersion = CollectionExercise.IsPeek(_lesson) ? CollectionExercise.DrainPeekRulesVersion : 1 },
+                serverIssued: challenge != null);
+            _state = new CollectionExercise(_lesson, _deck.Length);
             _action = null;
+            _motionStart = null;
             _elapsed = 0;
             _clockSeconds = -1;
             _wave = -1;
             _view.Sync("");
             _view.HideResult();
-            _view.UseSingleAction();
             Layout();
             RenderClock();
             Notice();
@@ -149,6 +150,7 @@ namespace AlgoVenture.Features.Learning
                     _ended = true;
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _action = null;
+                    _motionStart = null;
                     _audio.Stop();
                     Sound(_errorClip);
                     RenderBoard();
@@ -175,7 +177,7 @@ namespace AlgoVenture.Features.Learning
                 if (_motion >= 1) Land(action);
                 else
                 {
-                    if (_motion >= 0) _view.Motion(action, _state, _deck, _wrong, _motion);
+                    if (_motion >= 0) _view.Motion(action, _motionStart ?? _state, _deck, _wrong, _motion);
                     if (_demo) RenderDemoHand();
                 }
             }
@@ -207,11 +209,16 @@ namespace AlgoVenture.Features.Learning
         {
             _action = action;
             _wrong = CollectionExercise.IsRemoval(action) && _state.RejectsRemoval;
-            if (!_demo) _telemetry.Action(CollectionExercise.ActionName(action), _state.CardIndex(action), null, !_wrong);
+            if (!_demo)
+            {
+                _telemetry.Action(CollectionExercise.ActionName(action), _state.CardIndex(action), null, !_wrong);
+                _motionStart = _state.Snapshot();
+                ApplyAction(action);
+            }
             _motion = _demo ? -DemoApproachDuration / MotionDuration(action) : 0;
             RenderBoard();
             if (_demo) return;
-            _view.Motion(action, _state, _deck, _wrong, 0);
+            _view.Motion(action, _motionStart, _deck, _wrong, 0);
             PlayActionSound(action);
         }
 
@@ -230,9 +237,20 @@ namespace AlgoVenture.Features.Learning
             return Queue ? 1.1f : .72f;
         }
 
-        private void Land(CollectionOperation action)
+        private void ApplyAction(CollectionOperation action)
         {
             _state.Apply(action);
+            if (!_demo && !_ended && _state.Finished)
+            {
+                _ended = true;
+                SaveWin();
+            }
+        }
+
+        private void Land(CollectionOperation action)
+        {
+            if (_motionStart == null) ApplyAction(action);
+            _motionStart = null;
             _action = null;
             RenderBoard();
             Sound(_wrong ? _errorClip : CollectionExercise.IsPeek(action) ? _peekClip : _moveClip);
@@ -240,11 +258,6 @@ namespace AlgoVenture.Features.Learning
             {
                 _wave = 0;
                 _waveSound = -1;
-                if (!_demo)
-                {
-                    _ended = true;
-                    SaveWin();
-                }
             }
             if (_demo)
             {
@@ -370,8 +383,8 @@ namespace AlgoVenture.Features.Learning
                 CollectionOperation.Pop => $"POP lần lượt {_state.Size} thẻ từ Top về khay.",
                 CollectionOperation.Enqueue => $"ENQUEUE lần lượt {_state.Size} thẻ vào Rear.",
                 CollectionOperation.Dequeue => $"DEQUEUE lần lượt {_state.Size} thẻ từ Front về khay.",
-                CollectionOperation.PeekFront => "Dùng PEEK để đọc thẻ ở Front.",
-                _ => "Dùng PEEK để đọc thẻ ở Top."
+                CollectionOperation.PeekFront => "PEEK để xem thẻ ở Front, rồi DEQUEUE để lấy ra. Lặp lại đến khi hàng đợi rỗng.",
+                _ => "PEEK để xem thẻ ở Top, rồi POP để lấy ra. Lặp lại đến khi ngăn xếp rỗng."
             };
             _view.Notice(rule);
         }
@@ -383,12 +396,12 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             _view.Layout(_lastSize, _state.Size, _demo);
             RenderBoard();
-            if (_action.HasValue && _motion >= 0) _view.Motion(_action.Value, _state, _deck, _wrong, _motion);
+            if (_action.HasValue && _motion >= 0) _view.Motion(_action.Value, _motionStart ?? _state, _deck, _wrong, _motion);
             if (_wave >= 0) _view.Wave(_wave);
             if (_demo) RenderDemo();
         }
 
-        private void RenderBoard() => _view.RenderBoard(_state, _deck, !_demo && !_ended && !_action.HasValue,
+        private void RenderBoard() => _view.RenderBoard(_motionStart ?? _state, _deck, !_demo && !_ended && !_action.HasValue,
             _wrong || _motion < 0 ? null : _action);
 
         private bool AtComplexity => _cursor > _state.TotalSteps;
@@ -420,8 +433,8 @@ namespace AlgoVenture.Features.Learning
                     CollectionOperation.Pop => $"Thẻ ra từ {_deck[^1]} đến {_deck[0]}, ngược thứ tự lúc vào. Stack đã rỗng.",
                     CollectionOperation.Enqueue => $"Front là {_deck[0]}, Rear là {_deck[^1]}. Thẻ {_deck[0]} vào trước nên sẽ ra trước. Đó là FIFO.",
                     CollectionOperation.Dequeue => $"Thẻ ra theo thứ tự {string.Join(" → ", _deck)}, đúng thứ tự lúc vào (FIFO). Queue đã rỗng.",
-                    CollectionOperation.PeekFront => $"PEEK đọc được {_deck[_state.ReadIndex]}. Queue vẫn còn một thẻ vì PEEK chỉ đọc.",
-                    _ => $"PEEK đọc được {_deck[_state.ReadIndex]}. Stack vẫn còn một thẻ vì PEEK chỉ đọc."
+                    CollectionOperation.PeekFront => $"Đã PEEK và DEQUEUE đủ {_state.Size} thẻ từ Front. Hàng đợi đã rỗng.",
+                    _ => $"Đã PEEK và POP đủ {_state.Size} thẻ từ Top. Ngăn xếp đã rỗng."
                 };
 
             if (_action is not CollectionOperation action) return DemoResultNarration();
@@ -431,14 +444,14 @@ namespace AlgoVenture.Features.Learning
             {
                 CollectionOperation.Push when _state.Count == 0 => $"PUSH thẻ {value} vào Stack đang rỗng.",
                 CollectionOperation.Push => $"Thẻ {value} vào sau nên nằm trên thẻ {_deck[_state.ReadIndex]}.",
-                CollectionOperation.Pop when _lesson == CollectionOperation.Peek => $"Muốn xem thẻ bên dưới, trước hết phải POP thẻ {value}.",
+                CollectionOperation.Pop when _lesson == CollectionOperation.Peek => $"POP lấy thẻ {value} vừa xem ra khỏi ngăn xếp.",
                 CollectionOperation.Pop => $"Thẻ {value} được lấy trước vì đang nằm trên cùng.",
                 CollectionOperation.Enqueue when _state.Count == 0 => $"Thẻ {value} là thẻ đầu tiên vào hàng.",
                 CollectionOperation.Enqueue => $"Thẻ {value} đến sau {_deck[_state.LastIndex]} nên xếp ngay sau thẻ đó.",
-                CollectionOperation.Dequeue when _lesson == CollectionOperation.PeekFront => $"Muốn PEEK đọc thẻ kế tiếp, phải DEQUEUE thẻ {value} ở Front.",
+                CollectionOperation.Dequeue when _lesson == CollectionOperation.PeekFront => $"DEQUEUE lấy thẻ {value} vừa xem ra khỏi hàng đợi.",
                 CollectionOperation.Dequeue => $"Thẻ {value} đã chờ lâu nhất nên được lấy khỏi Front trước.",
-                CollectionOperation.PeekFront => $"PEEK đọc thẻ {value} ở Front. Thẻ này vẫn đứng đầu hàng.",
-                _ => $"PEEK đọc thẻ {value} ở Top. Thẻ này vẫn nằm trên cùng."
+                CollectionOperation.PeekFront => "PEEK lật thẻ ở Front. Thẻ này vẫn đứng đầu hàng.",
+                _ => "PEEK lật thẻ ở Top. Thẻ này vẫn nằm trên cùng."
             };
         }
 
@@ -448,9 +461,11 @@ namespace AlgoVenture.Features.Learning
             return _lastDemoAction switch
             {
                 CollectionOperation.Push => $"Top giờ là {end}. Đây là thẻ sẽ được POP trước.",
+                CollectionOperation.Pop when _lesson == CollectionOperation.Peek => "Thẻ kế tiếp đã ở Top. Dùng PEEK để xem giá trị.",
                 CollectionOperation.Pop => $"Top chuyển sang {end}, thẻ ngay dưới thẻ vừa lấy ra.",
                 CollectionOperation.Enqueue when _state.Count == 1 => $"Chỉ có thẻ {end}, nên nó vừa là Front (đầu hàng), vừa là Rear (cuối hàng).",
                 CollectionOperation.Enqueue => $"Rear đổi thành {_deck[_state.LastIndex]}. Thẻ {end} vẫn ở Front vì đã vào trước.",
+                CollectionOperation.Dequeue when _lesson == CollectionOperation.PeekFront => "Thẻ kế tiếp đã ở Front. Dùng PEEK để xem giá trị.",
                 CollectionOperation.Dequeue when _state.Count == 1 => $"Chỉ còn thẻ {end}, nên Front và Rear cùng chỉ thẻ này.",
                 CollectionOperation.Dequeue => $"Front chuyển sang {end}, thẻ chờ lâu nhất còn lại. Rear giữ nguyên.",
                 CollectionOperation.PeekFront => $"PEEK trả về {end}. Front giữ nguyên và Queue vẫn có {_state.Count} thẻ.",

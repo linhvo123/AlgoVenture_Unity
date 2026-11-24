@@ -125,7 +125,8 @@ namespace AlgoVenture.Core
             return earned;
         }
         public int CompletedCount => _snapshot.completedLessonIds.Count;
-        public int NextBubbleLevel => !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2;
+        public int NextBubbleLevel => LessonStartingDifficulty("bubble",
+            !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2);
         public BubbleNextAction BubbleNextAction => _snapshot.bubbleNextAction;
         public bool SelectionStarted => _snapshot.selectionStarted || IsSelectionLevelCompleted(0) ||
             IsSelectionLevelCompleted(1) || IsSelectionLevelCompleted(2) || IsCompleted("selection");
@@ -170,24 +171,37 @@ namespace AlgoVenture.Core
             for (int level = minimum; level < 3; level++)
             {
                 if (level == except) continue;
-                bool cleared = lessonId switch
-                {
-                    "bubble" => IsBubbleLevelCompleted(level),
-                    "selection" => IsSelectionLevelCompleted(level),
-                    "insertion" => IsInsertionLevelCompleted(level),
-                    "merge" => IsMergeLevelCompleted(level),
-                    "quick" => IsQuickLevelCompleted(level),
-                    "linear" => IsSearchLevelCompleted(SearchKind.Linear, level),
-                    "binary" => IsSearchLevelCompleted(SearchKind.Binary, level),
-                    "stack-mixed" => (_snapshot.mixedStackLevels & (1 << level)) != 0,
-                    "queue-mixed" => (_snapshot.mixedQueueLevels & (1 << level)) != 0,
-                    _ when GraphLessonData.TryGetLesson(lessonId, out var graph) => IsGraphLevelCompleted(graph, level),
-                    _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
-                };
-                if (!cleared) return level;
+                if (!DifficultyCleared(lessonId, level)) return level;
             }
             return null;
         }
+
+        public bool CanSelectDifficulty(string lessonId, int level)
+        {
+            int minimum = LessonDifficulty(lessonId, 0);
+            if (ChallengeProgression.ForLesson(lessonId) != ChallengeProgression.Kind.SelectableDifficulties ||
+                level < minimum || level > 2) return false;
+            if (level == minimum) return true;
+            // A recorded win also preserves replay access on older profiles that only retained higher-level wins.
+            for (int cleared = level - 1; cleared <= 2; cleared++)
+                if (DifficultyCleared(lessonId, cleared)) return true;
+            return false;
+        }
+
+        private bool DifficultyCleared(string lessonId, int level) => lessonId switch
+        {
+            "bubble" => IsBubbleLevelCompleted(level),
+            "selection" => IsSelectionLevelCompleted(level),
+            "insertion" => IsInsertionLevelCompleted(level),
+            "merge" => IsMergeLevelCompleted(level),
+            "quick" => IsQuickLevelCompleted(level),
+            "linear" => IsSearchLevelCompleted(SearchKind.Linear, level),
+            "binary" => IsSearchLevelCompleted(SearchKind.Binary, level),
+            "stack-mixed" => (_snapshot.mixedStackLevels & (1 << level)) != 0,
+            "queue-mixed" => (_snapshot.mixedQueueLevels & (1 << level)) != 0,
+            _ when GraphLessonData.TryGetLesson(lessonId, out var graph) => IsGraphLevelCompleted(graph, level),
+            _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
+        };
 
         public bool IsBubbleLevelCompleted(int level)
         {
@@ -279,8 +293,13 @@ namespace AlgoVenture.Core
             _ => fallback
         };
 
-        public int LessonStartingDifficulty(string id, int nextLevel) =>
-            IsCompleted(id) ? Math.Max(nextLevel, LessonDifficulty(id, nextLevel)) : nextLevel;
+        public int LessonStartingDifficulty(string id, int nextLevel)
+        {
+            int minimum = LessonDifficulty(id, 0);
+            if (nextLevel >= minimum || ChallengeProgression.ForLesson(id) != ChallengeProgression.Kind.SelectableDifficulties)
+                return nextLevel;
+            return FirstUnclearedDifficulty(id, minimum: minimum) ?? minimum;
+        }
 
         public int LessonTimeLimit(string id, int fallback, int difficulty = -1)
         {

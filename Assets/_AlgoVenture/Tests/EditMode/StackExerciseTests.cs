@@ -40,10 +40,10 @@ namespace AlgoVenture.Tests
             Assert.That(exercise.ReadIndex, Is.EqualTo(3));
             Assert.That(exercise.Reads, Is.EqualTo(1));
             while (!exercise.Finished) exercise.Apply(exercise.NextDemoOperation);
-            Assert.That(exercise.Count, Is.EqualTo(1));
+            Assert.That(exercise.Count, Is.Zero);
             Assert.That(exercise.Reads, Is.EqualTo(4));
-            Assert.That(exercise.Removed, Is.EqualTo(3));
-            Assert.That(exercise.Score, Is.EqualTo(675));
+            Assert.That(exercise.Removed, Is.EqualTo(4));
+            Assert.That(exercise.Score, Is.EqualTo(775));
         }
     }
 }

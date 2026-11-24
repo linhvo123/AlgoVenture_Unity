@@ -1,0 +1,146 @@
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using static AlgoVenture.UI.ProfileUi;
+
+namespace AlgoVenture.UI
+{
+    public sealed class ChallengeDifficultyPicker : MonoBehaviour
+    {
+        private readonly TaskCompletionSource<int?> _choice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Button[] _buttons = new Button[3];
+        private readonly RawImage[] _locks = new RawImage[3];
+        private Button _close;
+        private Canvas _canvas;
+        private ReferenceStage _layout;
+        private GameObject _previousSelection;
+        private ProgressService _progress;
+        private string _lessonId;
+
+        public static Task<int?> ChooseAsync(Transform parent, ProgressService progress, string lessonId,
+            TMP_FontAsset heading, TMP_FontAsset body)
+        {
+            var root = Rect(parent, "Challenge difficulty");
+            Fill(root);
+            root.gameObject.AddComponent<Image>().color = new Color32(34, 23, 59, 166);
+            var picker = root.gameObject.AddComponent<ChallengeDifficultyPicker>();
+            picker._progress = progress;
+            picker._lessonId = lessonId;
+            picker._previousSelection = EventSystem.current?.currentSelectedGameObject;
+            picker.Build(heading, body);
+            progress.Changed += picker.Refresh;
+            picker.Refresh();
+            foreach (var button in picker._buttons)
+                if (button.interactable) { button.Select(); break; }
+            return picker._choice.Task;
+        }
+
+        private void Build(TMP_FontAsset heading, TMP_FontAsset body)
+        {
+            var stage = Rect(transform, "Difficulty panel");
+            _canvas = GetComponentInParent<Canvas>().rootCanvas;
+            _layout = stage.gameObject.AddComponent<ReferenceStage>();
+            _layout.landscapeSize = _layout.portraitSize = new Vector2(362, 282);
+            FitToDisplay();
+            var card = Outline(stage, "Panel", Pale, Ink, 3, radius: 20, highlight: 3);
+            Depth(card, Plum, 5);
+            Fill(card.rectTransform, 8);
+
+            var caption = Text(stage, heading, "Chọn độ khó", 25, TextAlignmentOptions.MidlineLeft);
+            Place(caption.rectTransform, 27, 16, 244, 49);
+            _close = LessonIconButton.Create(stage, "Close difficulty", "icon-close", () => Finish(null));
+            Place((RectTransform)_close.transform, 294, 18, 44, 44);
+            LessonIconButton.FitArtwork(_close, 44);
+
+            string[] names = { "Dễ", "Thường", "Khó" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                int level = i;
+                var button = Action(stage, "Difficulty " + i, Gold, () =>
+                {
+                    if (_progress.CanSelectDifficulty(_lessonId, level)) Finish(level);
+                });
+                Place((RectTransform)button.transform, 24, 72 + i * 65, 314, 53);
+                var captionLevel = Text(button.transform, body, names[i], 23, TextAlignmentOptions.MidlineLeft);
+                captionLevel.fontStyle = FontStyles.Bold;
+                Place(captionLevel.rectTransform, 22, 0, 232, 53);
+                _buttons[i] = button;
+                _locks[i] = Art(button.transform, "Lock", "lock");
+                Place(_locks[i].rectTransform, 266, 13, 27, 27);
+            }
+        }
+
+        private void Refresh()
+        {
+            // Wire keyboard/controller navigation only to actions available in this dialog.
+            Button previous = _close;
+            for (int i = 0; i < _buttons.Length; i++)
+            {
+                bool available = _progress.CanSelectDifficulty(_lessonId, i);
+                var button = _buttons[i];
+                button.interactable = available;
+                _locks[i].gameObject.SetActive(!available);
+                button.transform.Find("Fill").GetComponent<Image>().color = available ? Gold : Lilac;
+                if (!available) continue;
+                Link(previous, button);
+                previous = button;
+            }
+            Link(previous, _close);
+        }
+
+        private static void Link(Button above, Button below)
+        {
+            var from = above.navigation;
+            from.mode = Navigation.Mode.Explicit;
+            from.selectOnDown = below;
+            above.navigation = from;
+            var to = below.navigation;
+            to.mode = Navigation.Mode.Explicit;
+            to.selectOnUp = above;
+            below.navigation = to;
+        }
+
+        private static void Place(RectTransform rect, float left, float top, float width, float height)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+            rect.anchoredPosition = new Vector2(left, -top);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        private void FitToDisplay()
+        {
+            float canvasScale = Mathf.Max(.01f, _canvas.scaleFactor);
+            float density = UnityEngine.Device.Application.isMobilePlatform && UnityEngine.Device.Screen.dpi > 0
+                ? UnityEngine.Device.Screen.dpi / 160f : Mathf.Max(1, canvasScale);
+            float scale = density / canvasScale;
+            if (Mathf.Approximately(_layout.maximumScale, scale)) return;
+            _layout.maximumScale = scale;
+            _layout.Refresh(true);
+        }
+
+        private void Update()
+        {
+            FitToDisplay();
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Finish(null);
+        }
+
+        private void Finish(int? level)
+        {
+            if (!_choice.TrySetResult(level)) return;
+            if (_previousSelection && _previousSelection.activeInHierarchy)
+                EventSystem.current?.SetSelectedGameObject(_previousSelection);
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+        }
+
+        private void OnDisable()
+        {
+            if (_progress != null) _progress.Changed -= Refresh;
+            _choice.TrySetResult(null);
+        }
+    }
+}

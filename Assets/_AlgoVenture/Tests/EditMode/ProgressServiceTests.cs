@@ -208,6 +208,59 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void SelectionStartsAndContinuesFromTheConfiguredMinimum()
+        {
+            var progress = new ProgressService(new Store());
+            var rule = new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Hard" };
+            progress.ApplyLessonRules(new[] { rule });
+            Assert.That(progress.LessonStartingDifficulty("selection", progress.NextSelectionLevel), Is.EqualTo(2));
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "selection", 2), Is.False);
+            progress.ApplyServerCompletions(new[] { "selection" });
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "selection", 2), Is.True);
+            Assert.That(ChallengeProgression.NextDifficulty(progress, "selection", 2, false), Is.Null);
+            Assert.That(progress.IsSelectionLevelCompleted(0), Is.False);
+
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Easy" } });
+            Assert.That(progress.LessonStartingDifficulty("selection", progress.NextSelectionLevel), Is.Zero);
+            Assert.That(progress.IsSelectionLevelCompleted(2), Is.True);
+
+            progress = new ProgressService(new Store());
+            rule.Difficulty = "Medium";
+            progress.ApplyLessonRules(new[] { rule });
+            Assert.That(progress.LessonStartingDifficulty("selection", progress.NextSelectionLevel), Is.EqualTo(1));
+            progress.CompleteSelectionLevel(1, guest: false);
+            Assert.That(progress.LessonStartingDifficulty("selection", progress.NextSelectionLevel), Is.EqualTo(2));
+            Assert.That(ChallengeProgression.NextDifficulty(progress, "selection", 1, false), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void DifficultyLocksSurviveReloadsAndRespectTheConfiguredMinimum()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            Assert.That(progress.CanSelectDifficulty("selection", 0), Is.True);
+            Assert.That(progress.CanSelectDifficulty("selection", 1), Is.False);
+            Assert.That(progress.CanSelectDifficulty("selection", 2), Is.False);
+            progress.CompleteSelectionLevel(0, guest: true);
+            progress = new ProgressService(store);
+            Assert.That(progress.CanSelectDifficulty("selection", 1), Is.True);
+            Assert.That(progress.CanSelectDifficulty("selection", 2), Is.False);
+            progress.CompleteSelectionLevel(1, guest: true);
+            progress.CompleteSelectionLevel(2, guest: true);
+            progress = new ProgressService(store);
+            for (int i = 0; i < 3; i++) Assert.That(progress.CanSelectDifficulty("selection", i), Is.True);
+
+            var fresh = new ProgressService(new Store());
+            fresh.ApplyLessonRules(new[] { new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Medium" } });
+            Assert.That(fresh.CanSelectDifficulty("selection", 0), Is.False);
+            Assert.That(fresh.CanSelectDifficulty("selection", 1), Is.True);
+            Assert.That(fresh.CanSelectDifficulty("selection", 2), Is.False);
+            fresh.CompleteSelectionLevel(1, guest: true);
+            Assert.That(fresh.CanSelectDifficulty("selection", 2), Is.True);
+            Assert.That(fresh.CanSelectDifficulty("queue-peek", 0), Is.False);
+        }
+
+        [Test]
         public void GuestNameIsValidatedAndTrimmed()
         {
             var progress = new ProgressService(new Store());

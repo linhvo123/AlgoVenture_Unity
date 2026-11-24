@@ -35,7 +35,7 @@ namespace AlgoVenture.Tests
         [TestCase(4)]
         [TestCase(6)]
         [TestCase(8)]
-        public void PeekPreservesFrontAndKeepsTheLastCard(int size)
+        public void PeekPreservesFrontUntilThePlayerDequeuesEachCard(int size)
         {
             var peek = new CollectionExercise(CollectionOperation.PeekFront, size);
             peek.Apply(CollectionOperation.Dequeue);
@@ -49,16 +49,14 @@ namespace AlgoVenture.Tests
                 peek.Apply(CollectionOperation.PeekFront);
                 Assert.That(peek.FirstIndex, Is.EqualTo(i));
                 Assert.That(peek.Reads, Is.EqualTo(i + 1));
-                if (!peek.Finished)
-                {
-                    Assert.That(peek.NextDemoOperation, Is.EqualTo(CollectionOperation.Dequeue));
-                    peek.Apply(CollectionOperation.Dequeue);
-                }
+                Assert.That(peek.Finished, Is.False);
+                Assert.That(peek.NextDemoOperation, Is.EqualTo(CollectionOperation.Dequeue));
+                peek.Apply(CollectionOperation.Dequeue);
             }
             peek.Apply(CollectionOperation.Dequeue);
-            Assert.That(peek.Count, Is.EqualTo(1));
-            Assert.That(peek.FirstIndex, Is.EqualTo(size - 1));
-            Assert.That(peek.Score, Is.EqualTo((2 * size - 1) * 100 - 25));
+            Assert.That(peek.Count, Is.Zero);
+            Assert.That(peek.FirstIndex, Is.EqualTo(-1));
+            Assert.That(peek.Score, Is.EqualTo(2 * size * 100 - 25));
         }
     }
 }

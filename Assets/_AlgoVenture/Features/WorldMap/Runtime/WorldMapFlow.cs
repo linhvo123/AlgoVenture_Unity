@@ -693,7 +693,7 @@ namespace AlgoVenture.Features.WorldMap
             details.text = text.ToString();
         }
 
-        private void AddCollectionRoutes()
+        public void AddCollectionRoutes()
         {
             if (!catalog || lessonButtons == null) return;
             var buttons = new List<Button>(lessonButtons);
@@ -824,6 +824,27 @@ namespace AlgoVenture.Features.WorldMap
                         _services.Navigation.IsLoading) return;
                 }
                 _services.Audio.PlayTap();
+                if (mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue && exercise == null &&
+                    ChallengeProgression.ForLesson(lesson.id) == ChallengeProgression.Kind.SelectableDifficulties)
+                {
+                    if (_lessonLoading) _lessonLoading.Hide();
+                    bool restorePopup = lessonPopup && lessonPopup.IsShowingLesson;
+                    if (restorePopup) lessonPopup.Hide();
+                    bubbleLevel = await ChallengeDifficultyPicker.ChooseAsync(transform, progress, lesson.id, HeadingFont, profile.font);
+                    if (!bubbleLevel.HasValue)
+                    {
+                        if (this && restorePopup && !_services.AccessRevoked && ReferenceEquals(progress, _services.Progress))
+                        {
+                            ShowLesson(lesson.id);
+                            if (lessonPopup.challenge.isActiveAndEnabled && lessonPopup.challenge.interactable)
+                                lessonPopup.challenge.Select();
+                        }
+                        return;
+                    }
+                    if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
+                        _services.Navigation.IsLoading || !_services.CanAccessLesson(lesson.id) || !catalog.CanPlayLesson(progress, lesson) ||
+                        !progress.CanSelectDifficulty(lesson.id, bubbleLevel.Value)) return;
+                }
                 if (exercise != null)
                 {
                     if (account?.IsSignedIn != true || !account.FeatureEnabled("practice") || !account.FeatureEnabled("adaptive"))

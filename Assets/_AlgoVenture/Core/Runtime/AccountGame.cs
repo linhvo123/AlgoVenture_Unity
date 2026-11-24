@@ -360,6 +360,7 @@ namespace AlgoVenture.Core
 
     public sealed class CollectionChallenge
     {
+        public int CollectionRulesVersion { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
         public string SortOrder { get; set; }

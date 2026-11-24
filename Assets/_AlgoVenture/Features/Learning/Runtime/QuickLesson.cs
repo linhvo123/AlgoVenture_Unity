@@ -72,7 +72,7 @@ namespace AlgoVenture.Features.Learning
                 BeginDemoLift();
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonStartingDifficulty("quick", _services.Progress.NextQuickLevel));
+            else StartChallenge(request.DifficultyLevel ?? services.Progress.LessonStartingDifficulty("quick", _services.Progress.NextQuickLevel));
         }
 
         private void Restart()
@@ -209,7 +209,7 @@ namespace AlgoVenture.Features.Learning
                     Play(_finish);
                     RenderTiles();
                     if (_demo) RenderDemoControls();
-                    else { SaveWin(); ShowResult(); }
+                    else ShowResult();
                 }
             }
             else if (_demo && DemoDone && _phase == Phase.Playing) BeginWave();
@@ -285,7 +285,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (DemoDone)
             {
-                if (_phase == Phase.Result) StartChallenge(_services.Progress.NextQuickLevel);
+                if (_phase == Phase.Result) LearningSceneEntry.StartDemoChallenge(this, _services.Progress.NextQuickLevel, StartChallenge);
                 return;
             }
             _playing = !_playing;
@@ -332,6 +332,7 @@ namespace AlgoVenture.Features.Learning
                     _phase = Phase.Settling;
                     _phaseTime = .65f;
                     _returningFinal = _model.WillFinish;
+                    if (_returningFinal) SaveWin();
                 }
                 PlanBoard(.30f);
                 return;
@@ -428,7 +429,7 @@ namespace AlgoVenture.Features.Learning
                 if (signedIn && expectOfficialResult)
                 {
                     _services.Account.QueueCompletion(_attempt, "quick", _challenge.AssignmentId,
-                        actions: _model.CopyActions());
+                        actions: _model.CopyCompletionActions());
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();

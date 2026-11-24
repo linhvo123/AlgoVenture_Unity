@@ -7,8 +7,8 @@ namespace AlgoVenture.Core
 
     public sealed class CollectionExercise
     {
-        private readonly GameplayTrace _trace = new();
-        private readonly bool _singleRead;
+        public const int DrainPeekRulesVersion = 2;
+        private GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
         public CollectionOperation Lesson { get; }
         public int Size { get; }
@@ -22,19 +22,26 @@ namespace AlgoVenture.Core
         public int LastIndex => Count == 0 ? -1 : FirstIndex + Count - 1;
         public int ReadIndex => IsQueue(Lesson) ? FirstIndex : LastIndex;
         public int Steps => Added + Removed + Reads;
-        public int TotalSteps => IsPeek(Lesson) ? (_singleRead ? 1 : Size * 2 - 1) : Size;
+        public int TotalSteps => IsPeek(Lesson) ? Size * 2 : Size;
         public bool Finished => Steps == TotalSteps;
         public int Score => Math.Max(0, Steps * 100 - Mistakes * 25);
         public CollectionOperation NextDemoOperation => IsPeek(Lesson) && EndWasRead ? Removal : Lesson;
         public bool RejectsRemoval => IsPeek(Lesson) && !EndWasRead;
         private CollectionOperation Removal => IsQueue(Lesson) ? CollectionOperation.Dequeue : CollectionOperation.Pop;
 
-        public CollectionExercise(CollectionOperation lesson, int size, bool singleRead = false)
+        public CollectionExercise(CollectionOperation lesson, int size)
         {
             if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
             Lesson = lesson;
             Size = size;
-            _singleRead = singleRead;
+        }
+
+        public CollectionExercise Snapshot()
+        {
+            var snapshot = (CollectionExercise)MemberwiseClone();
+            snapshot._trace = new GameplayTrace();
+            snapshot._trace.Restore(_trace);
+            return snapshot;
         }
 
         public static string LessonId(CollectionOperation operation) => operation switch
@@ -79,7 +86,7 @@ namespace AlgoVenture.Core
         public bool ContainsCard(int index) => Count > 0 && index >= FirstIndex && index <= LastIndex;
 
         public bool CanAttempt(CollectionOperation operation) =>
-            !Finished && (operation == Lesson || (!_singleRead && IsPeek(Lesson) && operation == Removal));
+            !Finished && (operation == Lesson && !EndWasRead || IsPeek(Lesson) && operation == Removal);
 
         public void Apply(CollectionOperation operation)
         {

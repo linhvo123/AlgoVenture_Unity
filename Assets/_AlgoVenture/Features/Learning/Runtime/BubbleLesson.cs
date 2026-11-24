@@ -63,7 +63,7 @@ namespace AlgoVenture.Features.Learning
         private float _lastCanvasScale;
         private float _width, _height, _tile, _pitch, _boardWidth;
         private bool _touchChallenge, _wrappedBoard;
-        private float _rowPitch;
+        private float _rowPitch, _singleRowFlightHeight;
         private int _cursor, _speedIndex, _level, _clockSeconds;
         private int? _demoTargetLevel;
         private BubbleReplay _demoReplay;
@@ -76,7 +76,7 @@ namespace AlgoVenture.Features.Learning
         private ArrayTileLift _demoLift;
         private int _movingA = -1, _movingB = -1, _from, _to, _drag = -1, _hoveredTile = -1, _dropSlot = -1;
         private bool _demo, _demoWave, _playing, _motionPaused, _incorrect, _focused = true, _applicationPaused, _finished, _timedOut;
-        private bool _waitingForChallenge, _requestingChallenge, _attemptPaused, _reportAccountWin;
+        private bool _waitingForChallenge, _requestingChallenge, _attemptPaused, _reportAccountWin, _winSaved;
         private bool _adaptiveWarmup;
         private int _waveSound;
         private Sprite _foxHappy, _foxEncouraging;
@@ -228,7 +228,7 @@ namespace AlgoVenture.Features.Learning
             _elapsed = 0;
             _timeLimit = _services.Progress.LessonTimeLimit(_lessonId, 300, _level);
             if (_preview?.TimeLimitSeconds is int previewLimit) _timeLimit = previewLimit;
-            _reportAccountWin = false;
+            _reportAccountWin = _winSaved = false;
             var account = _services.Account;
             bool signedIn = account?.IsSignedIn == true;
             BubbleChallenge challenge = null;
@@ -434,27 +434,24 @@ namespace AlgoVenture.Features.Learning
 
             if (_demo) _view.LayoutDemoFooter(_footer, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
             int count = _items.Count;
-            bool wrapped = _touchChallenge && (count == 8 || count * 56 + 16 > _width);
-            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _sortOrder, wrapped);
-            _wrappedBoard = wrapped;
-            int columns = _wrappedBoard ? 4 : count;
+            _singleRowFlightHeight = 0;
+            _wrappedBoard = false;
+            float availableHeight = _height - boardTop - 32;
             float gap;
             if (_touchChallenge)
-            {
-                gap = 8;
-                float rowRoom = (_height - boardTop - 12 - (_wrappedBoard ? 42 : 0)) / (_wrappedBoard ? 2 : 1);
-                _tile = Mathf.Clamp(Mathf.Min((_width - 24 - (columns - 1) * gap) / Mathf.Max(1, columns),
-                    rowRoom * 96 / 104), 48, 68);
-            }
+                _wrappedBoard = ArraySwapPath.LayoutTouchBoard(count, _width, availableHeight, out _tile, out gap, out _singleRowFlightHeight);
             else _tile = TileSize(_width, _height, count, compact, _demo, out gap);
+            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _sortOrder, _wrappedBoard);
+            int columns = _wrappedBoard ? 4 : count;
             _pitch = _tile + gap;
             _boardWidth = Mathf.Max(0, columns * _pitch - gap);
             float tileHeight = _tile * 104 / 96;
-            _rowPitch = tileHeight + 22;
+            _rowPitch = _wrappedBoard ? ArraySwapPath.WrappedRowPitch(tileHeight, availableHeight) : tileHeight;
             float boardHeight = tileHeight + (_wrappedBoard ? _rowPitch : 0);
             float boardCenter = _height / 2;
             if (_touchChallenge)
                 boardCenter = Mathf.Max(boardTop + boardHeight / 2 + (_wrappedBoard ? 20 : 0), (boardTop + _height) / 2);
+            if (_singleRowFlightHeight > 0) boardCenter = boardTop + 20 + _singleRowFlightHeight / 2;
             float boardScale = 1;
             if (_demo)
             {
@@ -503,7 +500,8 @@ namespace AlgoVenture.Features.Learning
                 {
                     label.fontSize = 13;
                     label.alpha = 1;
-                    Box(label.rectTransform, slot.x, -slot.y - 19, _tile, 18);
+                    float flightRoom = Mathf.Max(0, (_singleRowFlightHeight - _tile * 104 / 96) / 2);
+                    Box(label.rectTransform, slot.x, -slot.y - ArraySwapPath.LabelSpace - flightRoom, _tile, 18);
                     continue;
                 }
                 float delay = Mathf.Max(0, i - 1) * IndexRevealDelay;
@@ -659,7 +657,10 @@ namespace AlgoVenture.Features.Learning
         {
             if (_cursor == LastDemoStep)
             {
-                PlayReplay(_demoReplay, _demoTargetLevel ?? _services.Progress.NextBubbleLevel);
+                if (_demoReplay != null || _demoTargetLevel.HasValue)
+                    PlayReplay(_demoReplay, _demoTargetLevel ?? _services.Progress.NextBubbleLevel);
+                else
+                    LearningSceneEntry.StartDemoChallenge(this, _services.Progress.NextBubbleLevel, StartChallenge);
                 return;
             }
             _playing = !_playing;
@@ -789,7 +790,8 @@ namespace AlgoVenture.Features.Learning
             int other = _items[target].Id;
             var outcome = _attempt?.Move(_model, id, target, inputMethod, ElapsedMs) ?? _model.Move(id, target);
             if (outcome == BubbleMoveResult.Ignored) return;
-            CheckpointAttempt();
+            if (_model.Finished) SaveWin();
+            else CheckpointAttempt();
             bool wrong = outcome == BubbleMoveResult.Incorrect;
             if (wrong && LessonTiming.Expired(_elapsed, _timeLimit, _model.Mistakes))
             {
@@ -827,21 +829,17 @@ namespace AlgoVenture.Features.Learning
         {
             float progress = !_incorrect ? Mathf.Clamp01(time / FlightDuration) :
                 time < .8f ? Mathf.Clamp01(time / FlightDuration) : 1 - Mathf.Clamp01((time - .8f) / .56f);
-            ArraySwapPath.Sample(progress, Mathf.Abs(_to - _from), _tile, _board.rect.height, _height,
-                out float eased, out float arc, out float scale);
-            float direction = _to > _from ? 1 : -1;
             if (_wrappedBoard)
             {
-                Vector2 from = SlotPosition(_from), to = SlotPosition(_to);
-                Vector2 normal = new Vector2(from.y - to.y, to.x - from.x).normalized;
-                float clearance = from.y == to.y ? 19 : Mathf.Min(19, (_width - _boardWidth) / 2 - 2);
-                Vector2 offset = normal * Mathf.Min(arc, clearance);
-                Vector2 a = Vector2.Lerp(from, to, eased) + offset;
-                Vector2 b = Vector2.Lerp(to, from, eased) - offset;
-                PlaceTile(_tiles[_movingA], a.x, a.y, scale);
-                PlaceTile(_tiles[_movingB], b.x, b.y, scale);
+                ArraySwapPath.SampleWrapped(progress, _from, _to, _pitch, _rowPitch, _tile, _tile * 104 / 96,
+                    out Vector2 a, out Vector2 b, out float wrappedScale);
+                PlaceTile(_tiles[_movingA], a.x, -a.y, wrappedScale);
+                PlaceTile(_tiles[_movingB], b.x, -b.y, wrappedScale);
                 return;
             }
+            ArraySwapPath.Sample(progress, Mathf.Abs(_to - _from), _tile, _board.rect.height, _height,
+                out float eased, out float arc, out float scale, _singleRowFlightHeight);
+            float direction = _to > _from ? 1 : -1;
             PlaceTile(_tiles[_movingA], Mathf.Lerp(_from, _to, eased) * _pitch, arc * direction, scale);
             PlaceTile(_tiles[_movingB], Mathf.Lerp(_to, _from, eased) * _pitch, -arc * direction, scale);
         }
@@ -851,6 +849,13 @@ namespace AlgoVenture.Features.Learning
             if (_finished) return;
             _finished = true;
             ResetWave();
+            SaveWin();
+        }
+
+        private void SaveWin()
+        {
+            if (_winSaved) return;
+            _winSaved = true;
             _result.Note = "Bạn đã sắp xếp xong dãy số!";
             bool serverWin = _services.IsSignedIn && (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true)
                 && _attempt != null;
@@ -886,8 +891,7 @@ namespace AlgoVenture.Features.Learning
             if (!_reportAccountWin) return;
             string status = _services.Account.SyncStatus;
             bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(_level)
-                : Guid.TryParse(_attempt?.ClientAttemptId, out var attemptId)
-                    && _services.Account.IsAssignmentAttemptAccepted(attemptId);
+                : _services.Account.IsAssignmentAttemptAccepted(_officialResultAttempt);
             _result.Note = string.IsNullOrEmpty(status) && accepted
                 ? "Bạn đã sắp xếp xong dãy số!"
                 : status ?? "Chưa đồng bộ được tiến độ.";

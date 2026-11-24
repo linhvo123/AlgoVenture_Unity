@@ -673,7 +673,19 @@ namespace AlgoVenture.Features.WorldMap
                     var launch = replay.ToLaunch(title);
                     _services.SelectPracticeLesson(launch.PracticeExercise, launch.RecommendationId);
                 }
-                else _services.SelectLesson(lesson.id, title, mode);
+                else
+                {
+                    int? level = null;
+                    if (mode == LearningMode.Challenge &&
+                        ChallengeProgression.ForLesson(lesson.id) == ChallengeProgression.Kind.SelectableDifficulties)
+                    {
+                        level = await _view.ChooseDifficulty(progress, lesson.id);
+                        if (!level.HasValue || !this || _services.AccessRevoked || _services.Navigation.IsLoading ||
+                            !ReferenceEquals(progress, _services.Progress) || !_catalog.CanPlayLesson(progress, lesson) ||
+                            !progress.CanSelectDifficulty(lesson.id, level.Value)) return;
+                    }
+                    _services.SelectLesson(lesson.id, title, mode, bubbleLevel: level);
+                }
                 _services.SetClassroomReturn(_classroom.Id, _assignment.Id);
                 try { await _services.Navigation.NavigateAsync(AppScene.Learning); }
                 catch { _services.TakeClassroomReturn(); throw; }

@@ -15,6 +15,15 @@ namespace AlgoVenture.Core
             : new[] { QuickLane.Small, QuickLane.Equal, QuickLane.Large };
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
+
+        public GameplayAction[] CopyCompletionActions()
+        {
+            if (!WillFinish) return CopyActions();
+            // The last placement is final while the board is still showing its partition.
+            var completed = new QuickSort(this);
+            completed.CommitPartition();
+            return completed.CopyActions();
+        }
         private readonly List<(int Start, int Count)> _pending = new();
         private readonly int[][] _groups = { Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>() };
         private readonly QuickLane[] _locations;

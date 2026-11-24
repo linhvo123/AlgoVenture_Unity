@@ -864,19 +864,12 @@ namespace AlgoVenture.Tests
                     Set(map, "_services", null);
                     Object.DestroyImmediate(mapObject);
                 }
-                _screen = new GameObject("Learning scene", typeof(RectTransform), typeof(LearningSceneEntry));
+                _screen = new GameObject("Learning scene", typeof(RectTransform));
                 var rect = (RectTransform)_screen.transform;
                 rect.SetParent(_canvas.transform, false);
                 rect.anchorMax = Vector2.one;
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
-                var entry = _screen.GetComponent<LearningSceneEntry>();
-                Set(entry, "bubbleHeading", TMP_Settings.defaultFontAsset);
-                Set(entry, "bubbleBody", TMP_Settings.defaultFontAsset);
-                entry.Initialize(_services);
-                var content = Get<RectTransform>(entry, "_lessonContent");
-                Assert.That(content, Is.Not.Null, id + " did not open through LearningSceneEntry.");
-                _lesson = content.GetChild(0).GetComponents<MonoBehaviour>()
-                    .Single(component => component.GetType().Name.EndsWith("Lesson", StringComparison.Ordinal));
+                _lesson = OpenLearningScreen(_screen, _services);
                 yield return LessonReady(id);
             }
 

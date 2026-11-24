@@ -66,7 +66,8 @@ namespace AlgoVenture.Tests
                     rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
                     rect.offsetMin = rect.offsetMax = Vector2.zero;
                     yield return null;
-                    var lesson = Open(screen, id, services);
+                    services.SelectLesson(id, id, LearningMode.Challenge);
+                    var lesson = OpenLearningScreen(screen, services);
                     bool linked = id.StartsWith("linked-");
                     bool tree = TreeLessonRound.TryGetLesson(id, out _);
                     bool matrix = MatrixExercise.TryGetAlgorithm(id, out _);
@@ -167,7 +168,12 @@ namespace AlgoVenture.Tests
                                 yield return Wait(() => account.SyncStateFor(roundId) == AttemptSyncState.Confirmed,
                                     id + " " + level + " completion", account);
                                 if (level < 2)
-                                    Get<Button>(Get<object>(lesson, "_result"), "_next").onClick.Invoke();
+                                {
+                                    var next = Get<Button>(Get<object>(lesson, "_result"), "_next");
+                                    Assert.That(next.gameObject.activeInHierarchy && next.interactable, Is.True,
+                                        id + " did not offer the next difficulty after confirmation");
+                                    next.onClick.Invoke();
+                                }
                             }
                         }
                         else if (graph)
@@ -427,6 +433,18 @@ namespace AlgoVenture.Tests
                 Assert.That(point.x, Is.InRange(window.rect.xMin - .01f, window.rect.xMax + .01f));
                 Assert.That(point.y, Is.InRange(window.rect.yMin - .01f, window.rect.yMax + .01f));
             }
+        }
+
+        private static MonoBehaviour OpenLearningScreen(GameObject screen, ApplicationServices services)
+        {
+            var entry = screen.AddComponent<LearningSceneEntry>();
+            Set(entry, "bubbleHeading", TMP_Settings.defaultFontAsset);
+            Set(entry, "bubbleBody", TMP_Settings.defaultFontAsset);
+            entry.Initialize(services);
+            var content = Get<RectTransform>(entry, "_lessonContent");
+            Assert.That(content, Is.Not.Null, services.PendingLesson.LessonId + " did not open through LearningSceneEntry.");
+            return content.GetChild(0).GetComponents<MonoBehaviour>()
+                .Single(component => component.GetType().Name.EndsWith("Lesson", StringComparison.Ordinal));
         }
 
         internal static MonoBehaviour Open(GameObject screen, string id, ApplicationServices services, LessonLaunch launch = null)

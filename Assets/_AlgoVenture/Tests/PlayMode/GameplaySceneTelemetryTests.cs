@@ -571,7 +571,7 @@ namespace AlgoVenture.Tests
                 Call(controller, "StartChallenge");
                 var exercise = (CollectionExercise)Field(controller, "_state");
                 while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
-                if (operation == CollectionOperation.Peek) Assert.That(exercise.CopyActions().Length, Is.EqualTo(1));
+                if (operation == CollectionOperation.Peek) Assert.That(exercise.CopyActions().Length, Is.EqualTo(2 * deck.Length));
                 Assert.That(account.CompletedAssignment, Is.EqualTo(assignment));
                 progress.CompleteLesson(lesson);
                 var view = Field(controller, "_view");
@@ -1755,9 +1755,13 @@ namespace AlgoVenture.Tests
                 yield return null;
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == Controller(lesson));
                 ExerciseInput(controller, lesson);
-                // A single Peek completes the challenge after its animation. Keep it pending during scene unload.
-                if (CollectionExercise.OperationFor(lesson) is CollectionOperation operation && CollectionExercise.IsPeek(operation))
-                    controller.enabled = false;
+                if (lesson is "stack-peek" or "queue-peek")
+                {
+                    var collection = (CollectionExercise)Field(controller, "_state");
+                    Assert.That(collection.Finished, Is.False, lesson);
+                    Assert.That(collection.Reads, Is.EqualTo(1), lesson);
+                    Assert.That(collection.Count, Is.EqualTo(collection.Size), lesson);
+                }
                 yield return null;
                 if (lesson == "bubble")
                 {

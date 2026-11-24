@@ -19,7 +19,8 @@ namespace AlgoVenture.Core
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
         public AssignmentPreview Preview { get; }
-        public int? BubbleLevel { get; }
+        public int? DifficultyLevel { get; }
+        public int? BubbleLevel => DifficultyLevel;
         public bool AdaptiveBubbleWarmup { get; }
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
@@ -34,7 +35,7 @@ namespace AlgoVenture.Core
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
             Preview = preview;
-            BubbleLevel = bubbleLevel;
+            DifficultyLevel = bubbleLevel;
             AdaptiveBubbleWarmup = adaptiveBubbleWarmup;
         }
     }

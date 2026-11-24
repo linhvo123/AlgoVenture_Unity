@@ -348,9 +348,11 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             bool mixed = CollectionMixedExercise.Supports(lesson);
+            bool peek = lesson is "stack-peek" or "queue-peek";
             string requested = CollectionMixedExercise.Difficulty(mixed ? level : 0);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
             if (mixed) query += "&ordering=true";
+            if (peek) query += "&collectionRulesVersion=" + CollectionExercise.DrainPeekRulesVersion;
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
@@ -359,6 +361,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
             bool assigned = !string.IsNullOrEmpty(assignmentId);
             int issuedLevel = challenge.Difficulty == "hard" ? 2 : challenge.Difficulty == "medium" ? 1 : 0;
+            if (peek && challenge.CollectionRulesVersion != CollectionExercise.DrainPeekRulesVersion)
+                throw new GameServiceException("Máy chủ cần được cập nhật để cấp bài Peek và lấy từng thẻ.");
             bool validInput = mixed
                 ? (assigned || issuedLevel >= level) && CollectionMixedExercise.ValidInput(challenge.Input, issuedLevel)
                     && challenge.SortOrder is SortDirection.Ascending or SortDirection.Descending

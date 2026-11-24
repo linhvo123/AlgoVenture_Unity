@@ -36,11 +36,12 @@ namespace AlgoVenture.Features.WorldMap
         public bool CanPlayLesson(ProgressService progress, LessonDefinition lesson)
         {
             if (!lesson.hasPlayableContent || !progress.CanPlayLesson(lesson.id, lesson.prerequisites)) return false;
-            // Keep completed lessons available for replay on existing profiles.
+            // Replays stay available. For new lessons, only an earlier playable step can hold up the route.
             return progress.IsCompleted(lesson.id) || PlayableLessons
                 .TakeWhile(previous => previous.id != lesson.id)
                 .Where(previous => !CollectionMixedExercise.Supports(previous.id))
-                .All(previous => progress.IsCompleted(previous.id));
+                .All(previous => progress.IsCompleted(previous.id) ||
+                    !progress.CanPlayLesson(previous.id, previous.prerequisites));
         }
 
         public LessonLaunch NextPlayableLesson(ProgressService progress, string currentId)

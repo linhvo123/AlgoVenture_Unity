@@ -76,7 +76,7 @@ namespace AlgoVenture.Features.Learning
                 BeginDemoLift();
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonStartingDifficulty("merge", _progress.NextMergeLevel));
+            else StartChallenge(request.DifficultyLevel ?? services.Progress.LessonStartingDifficulty("merge", _progress.NextMergeLevel));
         }
 
         private static int[] RandomInput(int level)
@@ -207,7 +207,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (Done) { StartChallenge(_progress.NextMergeLevel); return; }
+            if (Done) { LearningSceneEntry.StartDemoChallenge(this, _progress.NextMergeLevel, StartChallenge); return; }
             _playing = !_playing;
             _pauseMotion = !_playing;
             if (!_playing) _audio.Stop();

@@ -55,13 +55,12 @@ namespace AlgoVenture.Editor
             }
             string[] prefabs = AssetDatabase.FindAssets("t:Prefab", new[] { root });
             int mapNodes = 0, audioCues = 0;
-            bool hasPortedMap = false;
             foreach (string guid in prefabs)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-                mapNodes += prefab.GetComponentsInChildren<MapLessonView>(true).Length;
-                hasPortedMap |= prefab.GetComponentsInChildren<MapJourneyLayout>(true).Length > 0;
+                if (prefab.GetComponentInChildren<MapJourneyLayout>(true))
+                    mapNodes += ValidateMapLessonNodes(path, ids, errors);
                 foreach(var popup in prefab.GetComponentsInChildren<MapLessonPopup>(true))
                     if(!popup.safeBounds||!popup.title||!popup.status||!popup.actions||!popup.demo||!popup.challenge||!popup.demoGroup||!popup.challengeGroup||!popup.infoClose)
                         errors.Add("Lesson popup is missing a required UI reference: " + path);
@@ -87,12 +86,31 @@ namespace AlgoVenture.Editor
                             errors.Add("Broken reference: " + path + " / " + iterator.propertyPath);
                 }
             }
-            if (hasPortedMap && mapNodes != ids.Count) errors.Add("Map lesson nodes do not match curriculum: " + mapNodes + " / " + ids.Count);
             var report = new Report { unityVersion = Application.unityVersion, utc = DateTime.UtcNow.ToString("O"), prefabCount = prefabs.Length, topicCount = catalog ? catalog.topics.Length : 0, lessonCount = ids.Count, mapLessonNodeCount = mapNodes, audioCueCount = audioCues, errors = errors.ToArray() };
             Directory.CreateDirectory("_Artifacts/Validation");
             File.WriteAllText("_Artifacts/Validation/ProjectValidation.json", JsonUtility.ToJson(report, true));
             if (errors.Count > 0) throw new InvalidOperationException(string.Join("\n", errors));
             Debug.Log($"AlgoVenture validation passed: {prefabs.Length} prefabs, {report.topicCount} topics, {ids.Count} lessons.");
+        }
+
+        private static int ValidateMapLessonNodes(string path, HashSet<string> curriculumIds, List<string> errors)
+        {
+            var map = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                foreach (var flow in map.GetComponentsInChildren<WorldMapFlow>(true)) flow.AddCollectionRoutes();
+                var nodes = map.GetComponentsInChildren<MapLessonView>(true);
+                var nodeIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var node in nodes)
+                {
+                    if (!nodeIds.Add(node.lessonId)) errors.Add($"Duplicate map lesson '{node.lessonId}' in {path}");
+                    if (!curriculumIds.Contains(node.lessonId)) errors.Add($"Unknown map lesson '{node.lessonId}' on {node.name} in {path}");
+                }
+                foreach (string id in curriculumIds.Except(nodeIds).OrderBy(id => id, StringComparer.Ordinal))
+                    errors.Add($"Missing map lesson '{id}' in {path}");
+                return nodes.Length;
+            }
+            finally { PrefabUtility.UnloadPrefabContents(map); }
         }
     }
 }

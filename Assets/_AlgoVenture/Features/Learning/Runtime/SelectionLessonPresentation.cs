@@ -29,7 +29,7 @@ namespace AlgoVenture.Features.Learning
         private Sprite _happy, _encouraging;
         private float _width, _height, _tile, _tileHeight, _pitch, _boardWidth, _flightStageHeight;
         private bool _touchLayout, _wrappedBoard, _touchShortDemo;
-        private float _rowPitch, _canvasScale, _deviceDpi;
+        private float _rowPitch, _canvasScale, _deviceDpi, _singleRowFlightHeight;
         private Canvas _canvas;
 
         private void Build(Sprite foxHappy, Sprite foxEncouraging, Action back)
@@ -163,6 +163,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             _touchShortDemo = false;
+            _singleRowFlightHeight = 0;
             bool portrait = _lastSize.x / _lastSize.y < .9f;
             _width = portrait ? 390 : Mathf.Clamp(Screen.width, 840, 1440);
             float minHeight = _demo ? (portrait ? 560 : 420) : (portrait ? 565 : 410);
@@ -233,17 +234,21 @@ namespace AlgoVenture.Features.Learning
             RenderClock();
             RenderLevelMarks();
             int count = _items.Count;
-            bool wrapped = !_demo && (count == 8 || count * 56 + 16 > _width);
+            float availableHeight = boardBottom - boardTop - 20;
+            float gap = 8;
+            bool wrapped = false;
+            _singleRowFlightHeight = 0;
+            if (_demo)
+                _tile = Mathf.Clamp(Mathf.Min((_width - 24 - (count - 1) * gap) / count, (boardBottom - boardTop) * 96 / 104), 32, 68);
+            else
+                wrapped = ArraySwapPath.LayoutTouchBoard(count, _width, availableHeight, out _tile, out gap, out _singleRowFlightHeight);
             int columns = wrapped ? 4 : count;
-            float rowRoom = (boardBottom - boardTop - (wrapped ? 42 : 0)) / (wrapped ? 2 : 1);
-            _tile = Mathf.Clamp(Mathf.Min((_width - 24 - (columns - 1) * 8) / columns, rowRoom * 96 / 104),
-                _demo ? 32 : 48, 68);
             _tileHeight = _tile * 104 / 96;
-            _pitch = _tile + 8;
-            _rowPitch = _tileHeight + 22;
-            _boardWidth = columns * _pitch - 8;
+            _pitch = _tile + gap;
+            _rowPitch = wrapped ? ArraySwapPath.WrappedRowPitch(_tileHeight, availableHeight) : _tileHeight;
+            _boardWidth = columns * _pitch - gap;
             float boardHeight = _tileHeight + (wrapped ? _rowPitch : 0);
-            float middle = (boardTop + boardBottom + (wrapped ? 20 : 0)) / 2;
+            float middle = (boardTop + boardBottom + (wrapped || _singleRowFlightHeight > 0 ? 20 : 0)) / 2;
             Center(_board, 0, _height / 2 - middle, _boardWidth, boardHeight);
             _board.localScale = Vector3.one;
             _flightStageHeight = 2 * Mathf.Min(middle, _height - middle);
@@ -267,7 +272,8 @@ namespace AlgoVenture.Features.Learning
                 _slotLabels[i].gameObject.SetActive(visible);
                 if (!visible) continue;
                 Vector2 position = SlotPosition(i);
-                Box(_slotLabels[i].rectTransform, position.x, position.y - 19, _tile, 18);
+                float flightRoom = Mathf.Max(0, (_singleRowFlightHeight - _tileHeight) / 2);
+                Box(_slotLabels[i].rectTransform, position.x, position.y - ArraySwapPath.LabelSpace - flightRoom, _tile, 18);
             }
         }
 

@@ -71,7 +71,7 @@ namespace AlgoVenture.Features.Learning
                 Layout();
                 ShowFrame(0, false);
             }
-            else StartChallenge(services.Progress.LessonStartingDifficulty("insertion", _progress.NextInsertionLevel));
+            else StartChallenge(request.DifficultyLevel ?? services.Progress.LessonStartingDifficulty("insertion", _progress.NextInsertionLevel));
         }
 
         private void Restart()
@@ -204,7 +204,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (DemoDone) { StartChallenge(_progress.NextInsertionLevel); return; }
+            if (DemoDone) { LearningSceneEntry.StartDemoChallenge(this, _progress.NextInsertionLevel, StartChallenge); return; }
             _playing = !_playing;
             _pauseMotion = !_playing;
             if (!_playing) _audio.Stop();

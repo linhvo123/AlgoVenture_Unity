@@ -100,7 +100,8 @@ namespace AlgoVenture.Tests
             foreach (CollectionOperation operation in Enum.GetValues(typeof(CollectionOperation)))
             {
                 var model = new CollectionExercise(operation, input.Length);
-                Emit(CollectionExercise.LessonId(operation), new { input }, log => {
+                int rulesVersion = CollectionExercise.IsPeek(operation) ? CollectionExercise.DrainPeekRulesVersion : 1;
+                Emit(CollectionExercise.LessonId(operation), new { input, collectionRulesVersion = rulesVersion }, log => {
                     if (CollectionExercise.IsPeek(operation))
                     {
                         var removal = CollectionExercise.IsQueue(operation) ? CollectionOperation.Dequeue : CollectionOperation.Pop;

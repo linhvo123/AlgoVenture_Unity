@@ -116,14 +116,17 @@ namespace AlgoVenture.Features.Learning
             _result = new LessonResultView(_ui, happy, encouraging, () => StartRound(_level), Next, back,
                 _demo ? "Tự mình thử" : "Tăng độ khó", fitContent: true, playDifficulty: PlayDifficulty);
             if (services.Account != null) services.Account.SyncChanged += RefreshNextLevel;
-            StartRound(_preview?.Level ?? LaunchLevel);
+            StartRound(_preview?.Level ?? launch.DifficultyLevel ?? LaunchLevel);
         }
 
         private void Next()
         {
             if (!_won || !_demo) return;
-            _demo = false;
-            StartRound(LaunchLevel);
+            LearningSceneEntry.StartDemoChallenge(this, _minimum, level =>
+            {
+                _demo = false;
+                StartRound(level);
+            });
         }
 
         private void PlayDifficulty(int level)

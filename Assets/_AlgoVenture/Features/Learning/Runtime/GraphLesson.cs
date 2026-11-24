@@ -82,7 +82,7 @@ namespace AlgoVenture.Features.Learning
                 _demoFrames = DemoComplexity.Append(GraphDemo.Create(lesson));
                 Layout();
             }
-            else StartChallenge(LaunchLevel);
+            else StartChallenge(request.DifficultyLevel ?? LaunchLevel);
         }
 
         internal void StartChallenge(int level)
@@ -510,7 +510,7 @@ namespace AlgoVenture.Features.Learning
             if (!_demo || Paused) return;
             if (DemoFinished)
             {
-                StartChallenge(LaunchLevel);
+                LearningSceneEntry.StartDemoChallenge(this, LaunchLevel, StartChallenge);
                 return;
             }
             _playing = !_playing;

@@ -39,7 +39,7 @@ namespace AlgoVenture.Features.Learning
         private float _wrongHighlightTime;
         private ArrayTileLift _demoLift;
         private float _demoLiftTime;
-        private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync;
+        private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync, _winSaved;
         private bool _focused = true, _background;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanAct => !_demo && !_finished && !Paused && _movingA < 0 && !_model.Finished;
@@ -75,7 +75,7 @@ namespace AlgoVenture.Features.Learning
                 ShowFrame(0, animate: false);
                 Layout();
             }
-            else StartChallenge(services.Progress.LessonStartingDifficulty("selection", _progress.NextSelectionLevel));
+            else StartChallenge(request.DifficultyLevel ?? services.Progress.LessonStartingDifficulty("selection", _progress.NextSelectionLevel));
         }
 
         private void Restart()
@@ -102,7 +102,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
-            _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = false;
+            _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = _winSaved = false;
             _level = level;
             _attemptId = attempt;
             _elapsed = 0;
@@ -233,7 +233,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (DemoComplete) { StartChallenge(0); return; }
+            if (DemoComplete) { LearningSceneEntry.StartDemoChallenge(this, 0, StartChallenge); return; }
             _playing = !_playing;
             _motionPaused = !_playing;
             if (_motionPaused) _audio.Stop();
@@ -357,6 +357,7 @@ namespace AlgoVenture.Features.Learning
             if (correct)
             {
                 _selected = _wrong = -1;
+                if (_model.Finished) SaveWin();
             }
             else
             {
@@ -402,20 +403,16 @@ namespace AlgoVenture.Features.Learning
             if (_movingA < 0) return;
             float progress = _incorrect && _flight >= .77f ? 1 - Mathf.Clamp01((_flight - .77f) / FlightDuration)
                 : Mathf.Clamp01(_flight / FlightDuration);
-            ArraySwapPath.Sample(progress, Mathf.Abs(_to - _from), _tile, _tileHeight, _flightStageHeight,
-                out float horizontal, out float arc, out float scale);
             if (_wrappedBoard)
             {
-                Vector2 from = SlotPosition(_from), to = SlotPosition(_to);
-                Vector2 normal = new Vector2(from.y - to.y, to.x - from.x).normalized;
-                float clearance = from.y == to.y ? 19 : Mathf.Min(19, (_width - _boardWidth) / 2 - 2);
-                Vector2 offset = normal * Mathf.Min(arc, clearance);
-                Vector2 a = Vector2.Lerp(from, to, horizontal) - offset;
-                Vector2 b = Vector2.Lerp(to, from, horizontal) + offset;
-                PlaceTile(_tiles[_movingA], a.x, a.y, scale);
-                PlaceTile(_tiles[_movingB], b.x, b.y, scale);
+                ArraySwapPath.SampleWrapped(progress, _from, _to, _pitch, _rowPitch, _tile, _tileHeight,
+                    out Vector2 a, out Vector2 b, out float wrappedScale);
+                PlaceTile(_tiles[_movingA], a.x, a.y, wrappedScale);
+                PlaceTile(_tiles[_movingB], b.x, b.y, wrappedScale);
                 return;
             }
+            ArraySwapPath.Sample(progress, Mathf.Abs(_to - _from), _tile, _tileHeight, _flightStageHeight,
+                out float horizontal, out float arc, out float scale, _singleRowFlightHeight);
             float direction = _to > _from ? 1 : -1;
             PlaceTile(_tiles[_movingA], Mathf.Lerp(_from, _to, horizontal) * _pitch, -arc * direction, scale);
             PlaceTile(_tiles[_movingB], Mathf.Lerp(_to, _from, horizontal) * _pitch, arc * direction, scale);
@@ -423,11 +420,17 @@ namespace AlgoVenture.Features.Learning
 
         private void Win()
         {
-            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
             if (_finished) return;
             _finished = true;
             StartWave();
+            SaveWin();
+        }
+
+        private void SaveWin()
+        {
+            if (_winSaved) return;
+            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
+            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
             bool signedIn = _services.Account?.IsSignedIn == true;
             try
             {
@@ -435,11 +438,16 @@ namespace AlgoVenture.Features.Learning
                 {
                     _services.Account.QueueCompletion(_attemptId, "selection", _challenge.AssignmentId,
                         actions: _model.CopyActions());
+                    _winSaved = true;
                     _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
                 }
-                else _progress.CompleteSelectionLevel(_level, !signedIn);
+                else
+                {
+                    _progress.CompleteSelectionLevel(_level, !signedIn);
+                    _winSaved = true;
+                }
             }
             catch (Exception error)
             {

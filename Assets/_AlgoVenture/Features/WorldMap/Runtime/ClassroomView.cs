@@ -41,6 +41,9 @@ namespace AlgoVenture.Features.WorldMap
         internal RectTransform Content { get; }
         internal bool Narrow { get; private set; }
         internal bool Short { get; private set; }
+        internal System.Threading.Tasks.Task<int?> ChooseDifficulty(AlgoVenture.Core.ProgressService progress, string lessonId) =>
+            ChallengeDifficultyPicker.ChooseAsync(_safe, progress, lessonId, _heading, _body);
+
         internal float ScrollPosition => Content.rect.height <= _scroll.viewport.rect.height + .5f
             ? 1
             : _scroll.verticalNormalizedPosition;

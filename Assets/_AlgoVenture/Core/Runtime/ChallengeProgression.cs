@@ -24,7 +24,7 @@ namespace AlgoVenture.Core
                 case Kind.SequentialStages:
                     return canContinueStage && playedLevel < 2 ? playedLevel + 1 : null;
                 case Kind.SelectableDifficulties:
-                    int minimum = MinimumDifficulty(progress, lessonId);
+                    int minimum = progress.LessonDifficulty(lessonId, 0);
                     return progress.FirstUnclearedDifficulty(lessonId, playedLevel, minimum) ??
                         (playedLevel < 2 ? (int?)System.Math.Max(minimum, playedLevel + 1) : null);
                 default:
@@ -38,11 +38,8 @@ namespace AlgoVenture.Core
                 Kind.SingleStage => playedLevel == 0 && progress.IsCompleted(lessonId),
                 Kind.SequentialStages => playedLevel == 2 && progress.IsCompleted(lessonId),
                 Kind.SelectableDifficulties => playedLevel == 2 &&
-                    !progress.FirstUnclearedDifficulty(lessonId, minimum: MinimumDifficulty(progress, lessonId)).HasValue,
+                    !progress.FirstUnclearedDifficulty(lessonId, minimum: progress.LessonDifficulty(lessonId, 0)).HasValue,
                 _ => false
             };
-
-        private static int MinimumDifficulty(ProgressService progress, string lessonId) =>
-            CollectionMixedExercise.Supports(lessonId) ? progress.LessonDifficulty(lessonId, 0) : 0;
     }
 }
