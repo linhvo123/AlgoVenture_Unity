@@ -14,10 +14,10 @@ namespace AlgoVenture.App
         public string worldMapScene = "Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity";
         public string learningScene = "Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity";
         public string guestSaveFile = "guest-progress.v1.json";
-        public string gameApiBaseUrl = "http://127.0.0.1:8081";
+        public string gameApiBaseUrl = "https://algoventure.vercel.app";
 
 #if UNITY_EDITOR
-        public static string ReadSharedBackendUrl(string assetsPath = null)
+        public static string ReadSharedBackendUrl(string assetsPath = null, bool useLocalPort = true)
         {
             var siblingRoot = Directory.GetParent(Path.GetFullPath(assetsPath ?? Application.dataPath))?.Parent;
             string path = FindBackendEnv(siblingRoot) ?? FindBackendEnv(siblingRoot?.Parent);
@@ -44,7 +44,7 @@ namespace AlgoVenture.App
                     throw new InvalidOperationException("BACKEND_URL must be an HTTP(S) base URL.");
                 return url;
             }
-            if (string.IsNullOrWhiteSpace(port)) return null;
+            if (!useLocalPort || string.IsNullOrWhiteSpace(port)) return null;
             if (!int.TryParse(port, out int number) || number < 1 || number > 65535)
                 throw new InvalidOperationException("PORT must be a valid Backend port.");
             return $"http://127.0.0.1:{number}";

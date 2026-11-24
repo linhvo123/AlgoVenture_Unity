@@ -17,4 +17,4 @@ MonoBehaviour:
   worldMapScene: Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity
   learningScene: Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity
   guestSaveFile: guest-progress.v1.json
-  gameApiBaseUrl: http://127.0.0.1:8081
+  gameApiBaseUrl: https://algoventure.vercel.app

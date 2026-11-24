@@ -40,10 +40,12 @@ namespace AlgoVenture.Tests
                 File.WriteAllText(Path.Combine(local, ".env"), "PORT=18081\n");
                 Environment.SetEnvironmentVariable("PORT", null);
                 WithBackendUrl(null, () => Assert.That(AppConfig.ReadSharedBackendUrl(assets), Is.EqualTo("http://127.0.0.1:18081")));
+                WithBackendUrl(null, () => Assert.That(AppConfig.ReadSharedBackendUrl(assets, useLocalPort: false), Is.Null));
 
                 Directory.CreateDirectory(canonical);
                 File.WriteAllText(Path.Combine(canonical, ".env"), "BACKEND_URL=https://backend.example.test\n");
                 WithBackendUrl(null, () => Assert.That(AppConfig.ReadSharedBackendUrl(assets), Is.EqualTo("https://backend.example.test")));
+                WithBackendUrl(null, () => Assert.That(AppConfig.ReadSharedBackendUrl(assets, useLocalPort: false), Is.EqualTo("https://backend.example.test")));
                 WithBackendUrl("http://127.0.0.1:18082",
                     () => Assert.That(AppConfig.ReadSharedBackendUrl(assets), Is.EqualTo("http://127.0.0.1:18082")));
             }

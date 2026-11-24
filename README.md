@@ -55,9 +55,9 @@ Home, Login và Map đã được bố trí theo bản web bằng asset Entry/Wo
 
 ### Đăng nhập và chơi các bài sắp xếp
 
-Clone `AlgoVenture_Backend` cạnh thư mục Unity. Trên Windows đã cài **JDK 21** và **PostgreSQL 18**, mở Backend trong IDE rồi Run **`AlgoVentureApplication`**: lần đầu tự tạo cấu hình, database và khởi động API; các lần sau giữ nguyên dữ liệu. Xem [README Backend](../AlgoVenture_Backend/README.md) cho yêu cầu công cụ, database ngoài và macOS/Linux. Khi `GET http://127.0.0.1:8081/api/health` trả thành công, chọn **Đăng nhập** trong Unity với tài khoản đã tạo ở Backend.
+Unity Editor và các bản build mặc định kết nối đến URL HTTPS trong trường `Game Api Base Url` của [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset). Game tự thêm các đường dẫn như `/api/game`. Tên miền cần phục vụ API cho ứng dụng bên ngoài Vercel. Có thể kiểm tra bằng cách mở `/api/health` trong cửa sổ ẩn danh.
 
-Khi Play hoặc build, Unity đọc `BACKEND_URL` hoặc cổng `PORT` từ `AlgoVenture_Backend/.env` hoặc `Backend/.env` trong workspace, kể cả khi project nằm trong thư mục `Unity`. Nếu cả hai biến đều trống, Unity dùng `Game Api Base Url` trong [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset), mặc định là `http://127.0.0.1:8081`. Dùng URL gốc, bỏ phần `/api` hoặc `/api/game`. Đặt `BACKEND_URL` thành địa chỉ HTTPS truy cập được từ thiết bị khi chuẩn bị bản phát hành. Build game lưu riêng URL đó, còn SMTP và OAuth vẫn do Backend quản lý.
+Để chơi với backend local trên cùng máy, chạy `AlgoVentureApplication` theo [README Backend](../AlgoVenture_Backend/README.md), rồi đặt `BACKEND_URL=http://127.0.0.1:8081` trong môi trường khởi chạy Unity. Unity cũng nhận `BACKEND_URL` từ `AlgoVenture_Backend/.env` hoặc `Backend/.env` cạnh project. Biến môi trường được ưu tiên. URL được lưu vào bản build khi build game.
 
 **Đăng ký** và **Quên mật khẩu** trong Unity cần SMTP và khóa OTP được cấu hình ở Backend để gửi và xác thực mã. Quên mật khẩu yêu cầu bật `PASSWORD_RESET_ENABLED` ở Backend. Sau khi đăng nhập, mở **Hồ sơ người chơi → Đổi mật khẩu**.
 

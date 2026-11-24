@@ -62,7 +62,7 @@ namespace AlgoVenture.App
                 audioService.Enabled = progress.SoundEnabled;
                 string backendUrl = string.IsNullOrEmpty(builtBackendUrl) ? config.gameApiBaseUrl : builtBackendUrl;
 #if UNITY_EDITOR
-                backendUrl = AppConfig.ReadSharedBackendUrl() ?? backendUrl;
+                backendUrl = AppConfig.ReadSharedBackendUrl(useLocalPort: false) ?? backendUrl;
 #endif
                 var account = new GameAccountService(backendUrl, Application.persistentDataPath);
                 account.RestoreConfiguration(progress);
