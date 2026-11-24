@@ -504,14 +504,15 @@ namespace AlgoVenture.Features.Learning
 
         private void UpdateControls() => _controls.interactable = _controls.blocksRaycasts = !_result.IsOpen && !_settings.gameObject.activeSelf;
 
-        private void Update()
+        private void Update() => Tick(Time.unscaledDeltaTime);
+
+        private void Tick(float delta)
         {
             if (_board == null) return;
             if (_lastSize != ((RectTransform)transform).rect.size || _scale != _canvas.scaleFactor) Layout();
             if (_settings.gameObject.activeSelf && Keyboard.current?.escapeKey.wasPressedThisFrame == true) ShowSettings(false);
             LayoutHighlights();
             if (Paused) return;
-            float delta = Time.unscaledDeltaTime;
             if (!_demo) AnimateChallengeFeedback(delta);
             if (_callout.gameObject.activeSelf)
             {

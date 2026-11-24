@@ -747,8 +747,9 @@ namespace AlgoVenture.Tests
             services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge);
             var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
             entry.Initialize(services);
-            yield return null;
             var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == "BubbleLesson");
+            // Solve all rounds at their starting time regardless of frame duration.
+            controller.enabled = false;
             for (int level = 0; level < 3; level++)
             {
                 Assert.That(Field(controller, "_level"), Is.EqualTo(level));
@@ -766,9 +767,13 @@ namespace AlgoVenture.Tests
             Assert.That(account.GuestBubbleAttempts.Count, Is.EqualTo(3));
             var guestTrial = progress.GuestBubbleTrialForRegistration();
             Assert.That(guestTrial.CompletedLevels, Is.EqualTo(7));
-            Assert.That(account.GuestBubbleAttempts.Values.All(attempt =>
-                attempt.Log.GuestTrialId == guestTrial.Id && attempt.Log.Events.Last().Kind == "completed"
-                && attempt.Log.Events.Last().ClientTimeScore == 1000), Is.True);
+            foreach (var attempt in account.GuestBubbleAttempts.Values)
+            {
+                var completed = attempt.Log.Events.Last();
+                Assert.That(attempt.Log.GuestTrialId, Is.EqualTo(guestTrial.Id));
+                Assert.That(completed.Kind, Is.EqualTo("completed"));
+                Assert.That(completed.ClientTimeScore, Is.EqualTo(1000));
+            }
         }
 
         [UnityTest]
@@ -820,10 +825,10 @@ namespace AlgoVenture.Tests
                 services.SelectLesson(lesson, lesson == "queue-mixed" ? "Queue · Tổng hợp" : "Stack · Tổng hợp", LearningMode.Challenge);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                 entry.Initialize(services);
-                yield return null;
-
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
                     .Single(component => component.GetType().Name == "CollectionMixedLesson");
+                controller.enabled = false;
+                yield return null;
                 Set(controller, "_focused", true);
                 var host = (RectTransform)controller.transform;
                 host.anchorMin = host.anchorMax = new Vector2(.5f, .5f);
@@ -855,6 +860,7 @@ namespace AlgoVenture.Tests
                 for (int level = 0; level < levels.Length; level++)
                 {
                     yield return null;
+                    Call(controller, "Tick", 0f);
                     var board = (CollectionMixedExercise)Field(controller, "_board");
                     Assert.That(board.Level, Is.EqualTo(level));
                     Assert.That(board.Cards, Has.Count.EqualTo(CollectionMixedExercise.InputSize(level)));
@@ -871,6 +877,7 @@ namespace AlgoVenture.Tests
                     {
                         host.sizeDelta = size;
                         yield return null;
+                        Call(controller, "Tick", 0f);
                         Assert.That(levels.All(mark => mark.rectTransform.rect.size == new Vector2(44, 12)), Is.True);
                         var tube = (Rect)Field(controller, board.Queue ? "_queueBounds" : "_stackBounds");
                         var active = cards.Where(card => card.gameObject.activeSelf).Select(card => BoundsOf(card.rectTransform)).ToArray();
@@ -894,11 +901,9 @@ namespace AlgoVenture.Tests
                         }
                     }
 
-                    Set(controller, "_elapsed", 1f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 1f);
                     Assert.That(clock.text, Does.Contain("<b>996 điểm</b>"));
-                    Set(controller, "_elapsed", 150f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 149f);
                     Assert.That(clock.text, Does.Contain("<b>500 điểm</b>"));
                     AllLessonsServerTests.SolveMixed(controller);
                     Assert.That(callout.gameObject.activeSelf, Is.True);
@@ -906,19 +911,18 @@ namespace AlgoVenture.Tests
                     Assert.That(next.gameObject.activeInHierarchy, Is.False);
                     float startY = callout.rectTransform.anchoredPosition.y;
                     Set(controller, "_calloutElapsed", .3f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 0f);
                     Assert.That(callout.rectTransform.anchoredPosition.y, Is.GreaterThan(startY));
                     Assert.That(callout.alpha, Is.GreaterThan(0));
                     Set(controller, "_calloutElapsed", .72f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 0f);
                     Assert.That(callout.gameObject.activeSelf, Is.False);
                     Assert.That(timeScore.gameObject.activeInHierarchy, Is.False);
                     Call(controller, "AnimateChallengeFeedback", 1f);
                     Call(controller, "AnimateChallengeFeedback", 2f);
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
                     Assert.That(((TMP_Text)Field(result, "_metric")).text, Is.Empty);
-                    Set(controller, "_elapsed", 200f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 50f);
                     Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
                     Assert.That(nextAlgorithm.gameObject.activeInHierarchy, Is.False);
                     progress.ApplyServerMixedLevels(new Dictionary<string, string[]>
@@ -1357,9 +1361,10 @@ namespace AlgoVenture.Tests
                     services.SelectLesson(lesson, lesson, LearningMode.Challenge);
                     var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                     entry.Initialize(services);
-                    yield return null;
                     var controller = entry.GetComponentsInChildren<MonoBehaviour>(true)
                         .Single(component => component.GetType().Name == "CollectionMixedLesson");
+                    controller.enabled = false;
+                    yield return null;
                     Set(controller, "_focused", true);
                     var board = (CollectionMixedExercise)Field(controller, "_board");
                     Call(controller, "Act", board.Add);
@@ -1368,10 +1373,9 @@ namespace AlgoVenture.Tests
                     Assert.That(callout.text, Is.EqualTo("Chưa đúng."));
                     Assert.That(((Image)Field(controller, "_rejectionTile")).gameObject.activeSelf, Is.False);
                     Set(controller, "_calloutElapsed", .72f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 0f);
                     Assert.That(callout.gameObject.activeSelf, Is.False);
-                    Set(controller, "_elapsed", 150f);
-                    Call(controller, "Update");
+                    Call(controller, "Tick", 150f);
                     AllLessonsServerTests.SolveMixed(controller);
                     var log = account.Attempts.Values.Single().Log;
                     Assert.That(log.Difficulty, Is.EqualTo(difficulty.ToLowerInvariant()));
