@@ -28,7 +28,7 @@ namespace AlgoVenture.Features.Entry
         private AccountVerificationView _verification;
         private IAccountGoogleLogin _google;
         private GoogleOnboardingView _googleOnboarding;
-        private Button _googleButton;
+        private Button _googleButtonToCheck;
         private CancellationTokenSource _googleAttempt;
         private bool _checkingGoogle;
         private TMP_Text _loginButtonText;
@@ -79,10 +79,12 @@ namespace AlgoVenture.Features.Entry
             if (actions.Count > 0)
             {
                 var buttons = login.AddActions(actions.ToArray());
-                if (_google != null)
+                // Windows fetches the desktop OAuth configuration when the player clicks.
+                // Keep that action visible even if the backend is slow or temporarily offline.
+                if (_google != null && Application.platform != RuntimePlatform.WindowsPlayer)
                 {
-                    _googleButton = buttons[^1];
-                    _googleButton.gameObject.SetActive(false);
+                    _googleButtonToCheck = buttons[^1];
+                    _googleButtonToCheck.gameObject.SetActive(false);
                 }
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
@@ -133,15 +135,15 @@ namespace AlgoVenture.Features.Entry
 
         private async void RefreshGoogleAvailability()
         {
-            if (!_googleButton || _checkingGoogle) return;
+            if (!_googleButtonToCheck || _checkingGoogle) return;
             _checkingGoogle = true;
             try
             {
                 bool available = await _google.IsGoogleLoginAvailableAsync(destroyCancellationToken);
-                if (_googleButton) _googleButton.gameObject.SetActive(available);
+                if (_googleButtonToCheck) _googleButtonToCheck.gameObject.SetActive(available);
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException) { if (_googleButton) _googleButton.gameObject.SetActive(false); }
+            catch (GameServiceException) { if (_googleButtonToCheck) _googleButtonToCheck.gameObject.SetActive(false); }
             finally { _checkingGoogle = false; }
         }
         private void ShowRegister()
