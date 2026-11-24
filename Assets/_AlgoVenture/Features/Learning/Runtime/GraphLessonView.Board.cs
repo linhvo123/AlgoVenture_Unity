@@ -156,6 +156,12 @@ namespace AlgoVenture.Features.Learning
                     _lesson.IsBasics ? _height - 12 : _height - (shortScreen ? 120 : narrow ? 160 : 198);
                 _railTop = _height - (shortScreen ? 80 : narrow ? 126 : 150);
                 _railStep = shortScreen ? 44 : narrow ? 75 : 88;
+                if (_lesson.DepthFirst)
+                {
+                    float footerSpace = shortScreen ? 22 : narrow ? 31 : 27;
+                    bottom -= footerSpace;
+                    _railTop -= footerSpace;
+                }
                 _graphHeight = Mathf.Max(65, bottom - top);
             }
             Box(_graph, 0, top, _width, _graphHeight);
@@ -1068,13 +1074,13 @@ namespace AlgoVenture.Features.Learning
         }
 
         private static int KeptStackCards(GraphFrame frame, GraphFrame before)
-            => Math.Min(frame.Waiting.Length, before.Waiting.Length - (frame.Visited.Length > before.Visited.Length ? 1 : 0));
+            => Math.Min(frame.Waiting.Length, before.Waiting.Length);
 
         internal void Transfer(GraphFrame frame, GraphFrame before, float elapsed, char[] route = null)
         {
             bool visit = frame.Visited.Length > before.Visited.Length;
             int queued = 0;
-            char from = frame.From;
+            char from = frame.DfsStack ? before.From : frame.From;
             char flowing = '\0';
             float flow = 0;
             int pendingCount = HasPendingRail ? frame.Waiting.Length : 0;
@@ -1103,7 +1109,7 @@ namespace AlgoVenture.Features.Learning
             {
                 int outputIndex = frame.Visited.Length - 1;
                 char id = frame.Visited[outputIndex];
-                int old = frame.DfsStack ? before.Waiting.Length - 1 : HasPendingRail ? Array.IndexOf(before.Waiting, id) : -1;
+                int old = !frame.DfsStack && HasPendingRail ? Array.IndexOf(before.Waiting, id) : -1;
                 Vector2 source = old >= 0 ? RailPoint(old, true) : _points[id] - Vector2.up * _graph.anchoredPosition.y;
                 float sourceSize = old >= 0 ? _pendingCell : _diameter;
                 MoveCard(_output[outputIndex], source, RailPoint(outputIndex, false), sourceSize, _cell, elapsed / MemoryFlight);

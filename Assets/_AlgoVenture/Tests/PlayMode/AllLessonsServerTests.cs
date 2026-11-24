@@ -558,7 +558,15 @@ namespace AlgoVenture.Tests
             else if (id is "bfs" or "dfs")
             {
                 var model = Get<GraphTraversalExercise>(lesson, "_traversal");
-                while (!model.Finished) { Assert.That(model.BeginVisit(model.Next), Is.True); while (model.HasDiscovery) model.DiscoverNext(); }
+                while (!model.Finished)
+                {
+                    if (model.TryBacktrack()) continue;
+                    char next = model.ManualDepthFirst
+                        ? (model.Current == '\0' ? 'A' : model.UnvisitedNeighbors.Min())
+                        : model.Next;
+                    Assert.That(model.BeginVisit(next), Is.True);
+                    while (model.HasDiscovery) model.DiscoverNext();
+                }
                 RecordProof(lesson, model.CopyActions());
             }
             else if (id == "dijkstra")
@@ -598,54 +606,44 @@ namespace AlgoVenture.Tests
         private static void PlayStackDfs(MonoBehaviour lesson)
         {
             var state = Get<GraphTraversalExercise>(lesson, "_traversal");
-            Assert.That(state.UsesDfsStack, Is.True);
-            int level = Get<int>(lesson, "_level");
-            Assert.That(state.ManualDiscovery, Is.EqualTo(level > 0));
+            Assert.That(state.ManualDepthFirst, Is.True);
             var view = Get<object>(lesson, "_view");
             var initial = new Dictionary<char, Vector2>(Get<Dictionary<char, Vector2>>(view, "_points"));
-            Button ButtonNamed(string name) => lesson.GetComponentsInChildren<Button>().Single(button => button.name == name);
-            var rails = lesson.GetComponentsInChildren<RectTransform>().Single(rect => rect.name == "Traversal rails");
-            var blue = new Color32(126, 207, 255, 255);
-            var gold = new Color32(255, 213, 42, 255);
-            var green = new Color32(60, 207, 133, 255);
+            Button ButtonNamed(string name) => lesson.GetComponentsInChildren<Button>(true).Single(button => button.name == name);
+            var pathAction = ButtonNamed("DFS path action");
+            int level = Get<int>(lesson, "_level");
             int actions = 0;
             while (!state.Finished)
             {
-                Assert.That(++actions, Is.LessThanOrEqualTo(state.Board.Vertices.Count + state.Board.Edges.Count));
+                Assert.That(++actions, Is.LessThanOrEqualTo(2 * state.Board.Vertices.Count - 1));
                 Assert.That(state.Waiting, Is.Unique);
-                Assert.That(state.Waiting.Intersect(state.Visited), Is.Empty);
-                bool visiting = !state.HasDiscovery;
-                var blueVertices = state.Board.Vertices.Where(vertex =>
-                    Get<Color32>(ButtonNamed("Vertex " + vertex.Id).targetGraphic, "_fill").Equals(blue)).Select(vertex => vertex.Id);
-                var expectedBlue = !visiting && level == 1
-                    ? state.Board.From(state.Current).Select(edge => edge.Other(state.Current)).Except(state.Waiting).Except(state.Visited)
-                    : Enumerable.Empty<char>();
-                Assert.That(blueVertices, Is.EquivalentTo(expectedBlue));
-                char id = visiting ? state.Next : state.DiscoveryCandidates.Last();
-                var button = ButtonNamed("Vertex " + id);
-                Assert.That(button.interactable && button.targetGraphic.raycastTarget, Is.True);
-                if (!visiting) button.onClick.Invoke();
+                Assert.That(state.Waiting.Except(state.Visited), Is.Empty);
+                Assert.That(pathAction.gameObject.activeSelf,
+                    Is.EqualTo(level == 0 || (level == 2 ? state.Waiting.Count > 1 : state.CanBacktrack)));
+                var frame = Get<GraphFrame>(lesson, "_frame");
+                var candidates = state.Current == '\0' ? new[] { 'A' } : state.UnvisitedNeighbors.ToArray();
+                Assert.That(frame.Focus, Is.EquivalentTo(level == 2 ? Array.Empty<char>() :
+                    level == 0 ? candidates.OrderBy(id => id).Take(1) : candidates));
+                if (state.CanBacktrack)
+                {
+                    int count = state.Waiting.Count;
+                    pathAction.onClick.Invoke();
+                    Assert.That(state.Waiting.Count, Is.EqualTo(count - 1));
+                }
                 else
                 {
-                    var card = rails.Find("Waiting " + (state.Waiting.Count - 1));
-                    Assert.That(card.GetComponentInChildren<Button>(true), Is.Null);
-                    Assert.That(card.GetComponentsInChildren<Graphic>(true).Any(graphic => graphic.raycastTarget), Is.False);
-                    Vector3 source = card.position;
-                    int visitedCount = state.Visited.Count + 1;
+                    char id = level == 0 ? candidates.Min() : candidates.Max();
+                    var button = level == 0 ? pathAction : ButtonNamed("Vertex " + id);
+                    Assert.That(button.interactable && button.targetGraphic.raycastTarget, Is.True);
                     button.onClick.Invoke();
                     Assert.That(state.Visited.Last(), Is.EqualTo(id));
-                    Assert.That(Get<Color32>(button.targetGraphic, "_fill"), Is.EqualTo(gold));
-                    var output = lesson.GetComponentsInChildren<TMP_Text>().Single(label => label.transform.parent.name == "Visited " + (state.Visited.Count - 1));
-                    Assert.That(Vector3.Distance(source, output.transform.parent.position), Is.LessThan(.1f));
-                    button.onClick.Invoke();
-                    Assert.That(state.Visited.Count, Is.EqualTo(visitedCount));
+                    Assert.That(state.Waiting.Last(), Is.EqualTo(id));
                 }
                 FinishTraversalAnimation(lesson);
-                if (visiting) Assert.That(Get<Color32>(button.targetGraphic, "_fill"), Is.EqualTo(green));
             }
             Assert.That(Get<bool>(lesson, "_won"), Is.True);
-            Assert.That(state.Waiting, Is.Empty);
-            Assert.That(state.CopyActions().Count(step => step.Action == "push"), Is.EqualTo(level > 0 ? state.Visited.Count - 1 : 0));
+            Assert.That(pathAction.gameObject.activeSelf, Is.False);
+            Assert.That(state.CopyActions().All(step => step.Action is "visit" or "backtrack"), Is.True);
             Assert.That(Get<Dictionary<char, Vector2>>(view, "_points"), Is.EquivalentTo(initial));
         }
 

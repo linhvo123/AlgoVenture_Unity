@@ -299,23 +299,47 @@ namespace AlgoVenture.Tests
             Assert.That(run.Waiting, Is.Empty);
         }
 
+        [TestCase('C')]
+        [TestCase('D')]
+        public void PathDfsMustExploreUnvisitedNeighborsBeforeBacktracking(char branch)
+        {
+            var layout = GraphLessonData.Challenge(GraphLessonKind.Dfs, 2);
+            var edges = "AB AC AD AE AG DE DF EF CF".Split(' ')
+                .Select(edge => new GraphEdge(edge[0], edge[1])).ToArray();
+            var run = new GraphTraversalExercise(new GraphBoard(layout.Vertices, edges, layout.Style),
+                depthFirst: true, manualDiscovery: true);
+
+            foreach (char vertex in "AEF") Assert.That(run.BeginVisit(vertex), Is.True);
+            Assert.That(run.Waiting, Is.EqualTo("AEF".ToCharArray()));
+            Assert.That(run.UnvisitedNeighbors, Is.EquivalentTo(new[] { 'C', 'D' }));
+            Assert.That(run.BeginVisit('G'), Is.False);
+            Assert.That(run.TryBacktrack(), Is.False);
+
+            Assert.That(run.BeginVisit(branch), Is.True);
+            Assert.That(run.TryBacktrack(), Is.True);
+            Assert.That(run.Current, Is.EqualTo('F'));
+            Assert.That(run.Visited, Does.Contain(branch));
+            Assert.That(run.BeginVisit(branch == 'C' ? 'D' : 'C'), Is.True);
+        }
+
         [Test]
-        public void DfsDemoMovesThePreviousStackTopIntoVisited()
+        public void DfsDemoStackTracksTheActivePath()
         {
             var frames = GraphDemo.Create(GraphLessonKind.Dfs);
             Assert.That(frames.Select(frame => frame.Operations), Is.Ordered);
-            Assert.That(frames.Count(frame => frame.Teaching == GraphTeachingCue.Question), Is.EqualTo(2));
-            Assert.That(frames[0].Waiting, Is.EqualTo("A".ToCharArray()));
+            Assert.That(frames[0].Waiting, Is.Empty);
             foreach (var (before, after) in frames.Zip(frames.Skip(1), (before, after) => (before, after)))
             {
                 Assert.That(after.DfsStack, Is.True);
                 Assert.That(after.Waiting, Is.Unique);
-                Assert.That(after.Waiting.Intersect(after.Visited), Is.Empty);
+                Assert.That(after.Waiting.Except(after.Visited), Is.Empty);
                 if (after.Visited.Length > before.Visited.Length)
-                    Assert.That(after.Visited.Last(), Is.EqualTo(before.Waiting.Last()));
+                    Assert.That(after.Waiting, Is.EqualTo(before.Waiting.Append(after.Visited.Last())));
+                else if (after.Waiting.Length < before.Waiting.Length)
+                    Assert.That(after.Waiting, Is.EqualTo(before.Waiting.Take(before.Waiting.Length - 1)));
             }
-            Assert.That(frames.Last().Visited, Is.EqualTo("ABDEGFC".ToCharArray()));
-            Assert.That(frames.Last().Waiting, Is.Empty);
+            Assert.That(frames.Any(frame => frame.Route.Length == 2), Is.True);
+            Assert.That(frames.Last().Visited, Is.EquivalentTo(frames.Last().Board.Vertices.Select(vertex => vertex.Id)));
         }
 
         private static void FinishEdges(DijkstraExercise run)

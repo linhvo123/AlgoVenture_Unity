@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.Learning
         private readonly RectTransform _footer, _settings;
         private readonly LessonResultView _result;
         private readonly TextMeshProUGUI _title, _notice, _clock, _stats, _complexity, _position;
-        private readonly UnityEngine.UI.Button _back, _restart, _gear, _previous, _play, _next, _speed;
+        private readonly UnityEngine.UI.Button _back, _restart, _gear, _previous, _play, _next, _speed, _dfsAction;
         private readonly UnityEngine.UI.Image _track, _fill, _nextIcon;
         private readonly UnityEngine.UI.Image[] _levels = new UnityEngine.UI.Image[3];
         private readonly Sprite _levelOn, _levelOff;
@@ -47,6 +47,11 @@ namespace AlgoVenture.Features.Learning
             _levelOff = _ui.Sprite("level");
             for (int i = 0; i < _levels.Length; i++) _levels[i] = Line(stage, "Difficulty mark " + i);
             BuildBoard(stage);
+            if (lesson.DepthFirst)
+            {
+                _dfsAction = _ui.Action(stage, "DFS path action", "Quay lui", null, lesson.DfsPathAction);
+                _dfsAction.gameObject.SetActive(false);
+            }
 
             _footer = Rect(stage, "Demo controls");
             _stats = _ui.Text(_footer, "Step count", "", 14);
@@ -98,6 +103,11 @@ namespace AlgoVenture.Features.Learning
             else
                 header = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
                     _levels, _clock, _notice, touchControls: true).InstructionBottom;
+            if (!demo && _dfsAction)
+            {
+                float buttonHeight = shortScreen ? 30 : 38;
+                Box((RectTransform)_dfsAction.transform, (_width - 138) / 2, _height - buttonHeight - 8, 138, buttonHeight);
+            }
             LayoutBoard(demo, narrow, shortScreen, header, captionBottom, level);
         }
 
@@ -115,6 +125,15 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
+        internal void DfsAction(bool visible, bool interactable, bool advance)
+        {
+            if (!_dfsAction) return;
+            _dfsAction.gameObject.SetActive(visible);
+            if (!visible) return;
+            _dfsAction.interactable = interactable;
+            Label(_dfsAction).text = advance ? "Đi tiếp" : "Quay lui";
+        }
+
         internal void Notice(string text) => _notice.text = text;
         internal void Sync(string text) => _result.Sync = text;
 

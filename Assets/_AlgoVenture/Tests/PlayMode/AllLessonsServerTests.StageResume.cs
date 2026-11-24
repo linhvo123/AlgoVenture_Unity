@@ -279,8 +279,11 @@ namespace AlgoVenture.Tests
                 string psql = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PSQL");
                 string seed = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_SEED");
                 Assert.That(File.Exists(psql) && File.Exists(seed), Is.True, "Missing stage audit seed tools.");
+                string pgPort = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGPORT") ?? "55475";
+                string pgDatabase = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGDATABASE") ?? "postgres";
+                string pgUser = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGUSER") ?? "postgres";
                 using var process = Process.Start(new ProcessStartInfo(psql,
-                    $"-X -q -h 127.0.0.1 -p 55475 -U postgres -d postgres -v ON_ERROR_STOP=1 " +
+                    $"-X -q -h 127.0.0.1 -p {pgPort} -U {pgUser} -d {pgDatabase} -v ON_ERROR_STOP=1 " +
                     $"-v qa_user={accountId} -v qa_target={id} -v qa_prerequisites={string.Join(",", prior)} -f \"{seed}\"")
                 {
                     UseShellExecute = false,
@@ -701,31 +704,107 @@ namespace AlgoVenture.Tests
                     Guid attempt = CurrentAttempt(id);
                     if (stage == 2)
                     {
-                        char wrong = traversal.Board.Vertices.First(vertex => vertex.Id != traversal.Next).Id;
+                        Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex A"));
+                        FinishTraversalAnimation(_lesson);
+                        Set(_lesson, "_elapsed", 1_000_000f);
+                        Invoke(_lesson, "Update");
+                        yield return Wait(() => ResultOpen, id + " timeout result", _account);
+                        Assert.That(Get<TMP_Text>(Result, "_title").text, Does.StartWith("Hết"));
+                        var timeoutIssues = new List<string>();
+                        _evidence = "The attempt timed out after visiting A.";
+                        yield return CheckSavedLog(attempt, "timed_out", timeoutIssues);
+                        Assert.That(timeoutIssues, Is.Empty);
+                        Write(id, stage, "timeout", "PASS", Stage, _evidence);
+                        yield return Wait(() => ResultButton("_retry").interactable, id + " retry", _account);
+                        LessonConfirmationSceneTests.Confirm(ResultButton("_retry"));
+                        yield return LessonReady(id);
+                        Assert.That(Stage, Is.EqualTo(stage));
+                        var retryAttempt = CurrentAttempt(id);
+                        Assert.That(retryAttempt, Is.Not.EqualTo(attempt));
+                        traversal = Get<GraphTraversalExercise>(_lesson, "_traversal");
+                        Assert.That(traversal.Visited, Is.Empty);
+                        Assert.That(traversal.Waiting, Is.Empty);
+                        attempt = retryAttempt;
+                        Write(id, stage, "retry", "PASS", Stage, $"A new attempt was issued with empty Stack and Visited ({attempt:D}).");
+                        char wrong = traversal.Board.Vertices.First(vertex => vertex.Id != 'A').Id;
                         Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex " + wrong));
                         Assert.That(traversal.Visited, Is.Empty);
-                        Assert.That(traversal.Waiting, Is.EqualTo(new[] { 'A' }));
+                        Assert.That(traversal.Waiting, Is.Empty);
+                        Assert.That(Get<int>(_lesson, "_mistakes"), Is.EqualTo(1));
+                        FinishTraversalAnimation(_lesson);
+                    }
+                    if (stage == 3)
+                    {
+                        Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex A"));
+                        FinishTraversalAnimation(_lesson);
+                        char next = traversal.UnvisitedNeighbors.First(vertex => traversal.Board.From(vertex)
+                            .Any(edge => edge.Other(vertex) != 'A'));
+                        Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "Vertex " + next));
+                        FinishTraversalAnimation(_lesson);
+                        var before = traversal.Visited.ToArray();
+                        Click(content.GetComponentsInChildren<Button>().Single(button => button.name == "DFS path action"));
+                        Assert.That(traversal.Visited, Is.EqualTo(before));
+                        Assert.That(traversal.Current, Is.EqualTo(next));
                         Assert.That(Get<int>(_lesson, "_mistakes"), Is.EqualTo(1));
                         FinishTraversalAnimation(_lesson);
                     }
                     PlayStackDfs(_lesson);
+                    AssertDfsResult(traversal);
                     FinishTraversalAnimation(_lesson);
                     yield return Wait(() => ResultOpen, id + " result", _account);
                     var rails = content.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "Traversal rails");
                     Assert.That(rails.Find("Memory label").GetComponent<TMP_Text>().text, Is.EqualTo("Stack"));
                     Assert.That(rails.Find("Output label").GetComponent<TMP_Text>().text, Is.EqualTo("Visited"));
-                    Assert.That(content.GetComponentsInChildren<Button>(true).Any(button => button.name == "Backtrack"), Is.False);
+                    Assert.That(content.GetComponentsInChildren<Button>(true).Any(button => button.name == "DFS path action" && button.gameObject.activeSelf), Is.False);
                     Assert.That(rails.GetComponentsInChildren<RectTransform>().Count(rect => rect.name.StartsWith("Visited ", StringComparison.Ordinal)),
                         Is.EqualTo(traversal.Visited.Count));
                     var issues = new List<string>();
-                    _evidence = "Graph vertices drive the traversal. Cards in Stack are read-only and fall from Top to Visited.";
+                    _evidence = "Graph vertices extend the active path. The backtrack button pops an exhausted vertex.";
                     yield return CheckSavedLog(attempt, "completed", issues);
                     Assert.That(issues, Is.Empty);
+                    yield return CheckDfsActionLog(attempt, traversal, stage != 1);
                     if (stage == 3)
                         Assert.That(_account.SyncStateFor(attempt), Is.EqualTo(AttemptSyncState.Confirmed));
                     Write(id, stage, "stack-and-visited", "PASS", Stage, _evidence);
                     if (stage < 3) yield return AdvanceAfterWin(id, stage);
                 }
+            }
+
+            private void AssertDfsResult(GraphTraversalExercise traversal)
+            {
+                var visits = traversal.Visited.ToArray();
+                var expected = new List<GameplayAction>();
+                var seen = new HashSet<char>();
+                void Walk(char vertex)
+                {
+                    seen.Add(vertex);
+                    expected.Add(new GameplayAction { Action = "visit", Index = vertex - 'A' });
+                    foreach (char next in visits)
+                        if (!seen.Contains(next) && traversal.Board.From(vertex).Any(edge => edge.Other(vertex) == next))
+                            Walk(next);
+                    if (seen.Count < visits.Length)
+                        expected.Add(new GameplayAction { Action = "backtrack", Index = vertex - 'A' });
+                }
+
+                Assert.That(visits, Is.EquivalentTo(traversal.Board.Vertices.Select(vertex => vertex.Id)));
+                Walk('A');
+                Assert.That(traversal.CopyActions().Select(action => (action.Action, action.Index)),
+                    Is.EqualTo(expected.Select(action => (action.Action, action.Index))));
+            }
+
+            private IEnumerator CheckDfsActionLog(Guid attempt, GraphTraversalExercise traversal, bool expectedRejected)
+            {
+                using var request = UnityWebRequest.Get(_api + "/api/game/me/learning-attempts/" + attempt.ToString("D"));
+                request.SetRequestHeader("Authorization", "Bearer " + Get<AuthSession>(_account, "_session").AccessToken);
+                yield return request.SendWebRequest();
+                Assert.That(request.result, Is.EqualTo(UnityWebRequest.Result.Success));
+                var actions = JObject.Parse(request.downloadHandler.text)["events"].Select(entry => entry["event"])
+                    .Where(entry => (string)entry["kind"] == "action").ToArray();
+                var accepted = actions.Where(entry => (string)entry["clientOutcome"] == "accepted");
+                Assert.That(accepted.Select(entry => ((string)entry["action"], (int?)entry["index"])),
+                    Is.EqualTo(traversal.CopyActions().Select(action => (action.Action, (int?)action.Index))));
+                Assert.That(actions.Count(entry => (string)entry["clientOutcome"] == "rejected"), Is.EqualTo(expectedRejected ? 1 : 0));
+                _evidence += $" Log: {actions.Length} actions; Visited: {string.Join(" → ", traversal.Visited)}.";
             }
 
             private void AssertMatrixReveal()

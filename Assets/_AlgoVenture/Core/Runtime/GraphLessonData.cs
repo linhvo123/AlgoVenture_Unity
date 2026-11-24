@@ -12,7 +12,7 @@ namespace AlgoVenture.Core
         public IssuedGraphEdge[] Edges { get; set; }
         public int Budget { get; set; }
         public bool ManualDiscovery { get; set; }
-        public const int CurrentDfsStackVersion = 2;
+        public const int CurrentDfsStackVersion = 3;
         public int? DfsStackVersion { get; set; }
     }
 

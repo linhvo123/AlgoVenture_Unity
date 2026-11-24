@@ -84,8 +84,10 @@ namespace AlgoVenture.Core
         public bool ManualDiscovery { get; }
         public bool UsesDfsStack { get; }
         public bool ManualDepthFirst => DepthFirst && ManualDiscovery && !UsesDfsStack;
-        public bool HasUnvisitedNeighbor => Current != '\0' &&
-            Board.From(Current).Any(edge => !_visited.Contains(edge.Other(Current)));
+        public IEnumerable<char> UnvisitedNeighbors => Current == '\0' ? Enumerable.Empty<char>() :
+            Board.From(Current).Select(edge => edge.Other(Current)).Where(id => !_visited.Contains(id));
+        public bool HasUnvisitedNeighbor => UnvisitedNeighbors.Any();
+        public bool CanBacktrack => ManualDepthFirst && !Finished && _waiting.Count > 1 && !HasUnvisitedNeighbor;
         private readonly List<char> _waiting = new() { 'A' }, _visited = new();
         private readonly Dictionary<char, char> _parent = new();
         private readonly List<char> _discovering = new();
@@ -203,7 +205,7 @@ namespace AlgoVenture.Core
 
         public bool TryBacktrack()
         {
-            if (!ManualDepthFirst || Finished || _waiting.Count < 2 || HasUnvisitedNeighbor) return false;
+            if (!CanBacktrack) return false;
             _trace.Add("backtrack", Current - 'A');
             _waiting.RemoveAt(_waiting.Count - 1);
             Current = _waiting[_waiting.Count - 1];

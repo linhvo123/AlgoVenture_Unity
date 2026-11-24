@@ -44,45 +44,37 @@ namespace AlgoVenture.Core
         private static IReadOnlyList<GraphFrame> DepthFirst()
         {
             var board = Challenge(GraphLessonKind.Dfs, 2);
-            var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true, useDfsStack: true);
+            var run = new GraphTraversalExercise(board, depthFirst: true, manualDiscovery: true);
             var frames = new List<GraphFrame>();
-            void Add(string text, char pushed = '\0', GraphTeachingCue teaching = GraphTeachingCue.None)
+            void Add(string text, char[] route = null)
             {
                 frames.Add(new GraphFrame
                 {
                     Board = board, DfsStack = true, Waiting = run.Waiting.ToArray(), Visited = run.Visited.ToArray(),
-                    Narration = text, From = run.Current, To = pushed, Highlight = run.DiscoveryEdges(),
-                    Seconds = teaching == GraphTeachingCue.Question ? 5 : 2.9f,
-                    Teaching = teaching, Operations = run.Operations
+                    Narration = text, From = run.Current, Route = route ?? Array.Empty<char>(),
+                    Highlight = run.DiscoveryEdges(), Seconds = 2.9f, Operations = run.Operations
                 });
             }
-            Add("Bắt đầu với A trên Stack. Thẻ đưa vào sau cùng nằm ở Top và được lấy ra trước.");
-            bool explainedWaiting = false;
+
+            Add("Stack giữ đường đi hiện tại. Bắt đầu tại đỉnh A.");
+            run.BeginVisit('A');
+            Add("Đánh dấu A đã thăm và đưa A lên Stack.");
             while (!run.Finished)
             {
-                char next = run.Next;
-                run.BeginVisit(next);
-                Add($"Lấy {next} ở Top và ghi vào Visited.");
-                if (!explainedWaiting && board.From(next).Any(edge => run.Waiting.Contains(edge.Other(next))))
+                char from = run.Current;
+                if (run.TryBacktrack())
                 {
-                    Add("Một đỉnh kề đã có thẻ trong Stack. Có cần đưa đỉnh đó vào Stack lần nữa không?",
-                        teaching: GraphTeachingCue.Question);
-                    Add("Giữ thẻ đó ở vị trí cũ. Chỉ thêm đỉnh chưa có trong Stack hoặc Visited.",
-                        teaching: GraphTeachingCue.Answer);
-                    explainedWaiting = true;
+                    Add($"{from} hết đỉnh kề chưa thăm. Lấy {from} khỏi Stack để quay về {run.Current}.",
+                        new[] { from, run.Current });
                 }
-                while (run.HasDiscovery)
+                else
                 {
-                    char pushed = run.DiscoverNext();
-                    Add($"Đỉnh {pushed} kề {next} và chưa được phát hiện. Đưa {pushed} lên Top.", pushed);
-                }
-                if (run.Visited.Count == 1 && run.Waiting.Count > 1)
-                {
-                    Add("Nhìn Top của Stack. Thẻ nào sẽ được lấy ra tiếp theo?", teaching: GraphTeachingCue.Question);
-                    Add($"Lấy {run.Next} tiếp theo vì thẻ này nằm ở Top.", teaching: GraphTeachingCue.Answer);
+                    char next = from == 'A' ? run.UnvisitedNeighbors.Max() : run.UnvisitedNeighbors.Min();
+                    run.BeginVisit(next);
+                    Add($"Đi từ {from} đến {next}. Đánh dấu {next} đã thăm và đưa lên Stack.");
                 }
             }
-            Add("Mỗi đỉnh vào Stack một lần, rồi chuyển sang Visited khi được lấy ở Top.");
+            Add("Đã thăm tất cả các đỉnh. Visited lưu thứ tự thăm, Stack giữ nhánh cuối cùng.");
             return frames;
         }
 

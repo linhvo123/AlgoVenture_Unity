@@ -46,7 +46,9 @@ namespace AlgoVenture.Features.Learning
         internal bool IsDijkstra => _lesson == GraphLessonKind.Dijkstra;
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
-        internal int DfsStackCapacity => (_demo ? _demoFrames[0].Board : _traversal.Board).Edges.Count;
+        private bool AutoDfsStep => DepthFirst && _level == 0;
+        private bool GuideDfs => DepthFirst && _level < 2;
+        internal int DfsStackCapacity => (_demo ? _demoFrames[0].Board : _traversal.Board).Vertices.Count;
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
             _services.Progress.LessonStartingDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
@@ -114,7 +116,7 @@ namespace AlgoVenture.Features.Learning
                 else
                 {
                     bool manual = challenge?.Graph.ManualDiscovery ?? level > 0;
-                    _traversal = new GraphTraversalExercise(board, DepthFirst, manual, useDfsStack: DepthFirst);
+                    _traversal = new GraphTraversalExercise(board, DepthFirst, DepthFirst || manual);
                 }
             }
             var snapshotBoard = IsBasics ? _roads.Board : IsDijkstra ? _dijkstra.Board : _traversal.Board;
@@ -122,7 +124,7 @@ namespace AlgoVenture.Features.Learning
                 ? snapshotBoard.Vertices.SelectMany(v => snapshotBoard.Vertices.Where(w => v.Id < w.Id).Select(w => new { from = v.Id - 'A', to = w.Id - 'A', weight = _roads.RoadCost(v.Id, w.Id) })).Where(edge => edge.weight > 0).ToArray()
                 : snapshotBoard.Edges.Select(edge => new { from = edge.From - 'A', to = edge.To - 'A', weight = edge.Weight }).ToArray();
             object snapshot = DepthFirst
-                ? new { edges, budget = 0, manualDiscovery = _traversal.ManualDiscovery, dfsStackVersion = IssuedGraphBoard.CurrentDfsStackVersion }
+                ? new { edges, budget = 0, manualDiscovery = _level > 0, dfsStackVersion = IssuedGraphBoard.CurrentDfsStackVersion }
                 : new { edges, budget = IsBasics ? _roads.Budget : 0, manualDiscovery = IsTraversal && _traversal.ManualDiscovery };
             _telemetry.Begin(GraphLessonData.LessonId(_lesson), level, 1, _assignmentId, _attempt, snapshot, serverIssued: challenge != null);
             ClearWire();
@@ -246,14 +248,42 @@ namespace AlgoVenture.Features.Learning
             bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
             var before = ChallengeFrame();
             _moving = id;
-            _route = discovering || DepthFirst ? Array.Empty<char>() : _traversal.RouteTo(id);
+            _route = discovering ? Array.Empty<char>() : _traversal.RouteTo(id);
             bool accepted = discovering ? _traversal.TryDiscover(id) : _traversal.BeginVisit(id);
-            _telemetry.Action(discovering ? (DepthFirst ? "push" : "enqueue") : "visit", id - 'A', null, accepted);
+            _telemetry.Action(discovering ? "enqueue" : "visit", id - 'A', null, accepted);
             if (!accepted) { Reject(); return; }
 
             _visitBefore = before;
             if (!_traversal.ManualDiscovery)
                 while (_traversal.HasDiscovery) _traversal.DiscoverNext();
+            Animate(Activity.Visit);
+            Sound(_moveClip);
+        }
+
+        internal void DfsPathAction()
+        {
+            if (!CanAct || !DepthFirst) return;
+            if (AutoDfsStep && !_traversal.CanBacktrack)
+            {
+                Traverse(_traversal.Current == '\0' ? 'A' : _traversal.UnvisitedNeighbors.Min());
+                return;
+            }
+
+            char from = _traversal.Current;
+            if (_traversal.Waiting.Count < 2) return;
+            var before = ChallengeFrame();
+            bool accepted = _traversal.TryBacktrack();
+            _telemetry.Action("backtrack", from - 'A', null, accepted);
+            if (!accepted)
+            {
+                _moving = from;
+                Reject();
+                return;
+            }
+
+
+            _visitBefore = before;
+            _route = new[] { from, _traversal.Current };
             Animate(Activity.Visit);
             Sound(_moveClip);
         }
@@ -519,6 +549,9 @@ namespace AlgoVenture.Features.Learning
         {
             _frame = _demo ? _demoFrames[_cursor] : ChallengeFrame();
             _view.Board(_frame, Interactive, !_demo && IsBasics);
+            bool showDfsAction = !_demo && DepthFirst && !_won && !_ended && (AutoDfsStep ||
+                (GuideDfs ? _traversal.CanBacktrack : _traversal.Waiting.Count > 1));
+            _view.DfsAction(showDfsAction, Interactive, showDfsAction && AutoDfsStep && !_traversal.CanBacktrack);
             _view.Notice(_demo && _cursor == _demoFrames.Count - 1
                 ? DemoComplexity.Text(GraphLessonData.LessonId(_lesson)) : _frame.Narration);
             _view.Wallet(!_demo && IsBasics ? _roads.Cost : 0, 0, !_demo && IsBasics);
@@ -546,11 +579,12 @@ namespace AlgoVenture.Features.Learning
             {
                 bool discovering = _traversal.ManualDiscovery && _traversal.HasDiscovery;
                 char[] focus = Array.Empty<char>();
-                if (discovering)
-                {
-                    if (!DepthFirst) focus = new[] { _traversal.Current };
-                    else if (_level == 1 && _activity == Activity.Idle) focus = _traversal.DiscoveryCandidates.ToArray();
-                }
+                if (GuideDfs && _activity == Activity.Idle && !_traversal.Finished)
+                    focus = _traversal.Current == '\0' ? new[] { 'A' } :
+                        AutoDfsStep ? _traversal.UnvisitedNeighbors.OrderBy(id => id).Take(1).ToArray() :
+                        _traversal.UnvisitedNeighbors.ToArray();
+                else if (discovering)
+                    focus = new[] { _traversal.Current };
                 return new GraphFrame { Board = _traversal.Board,
                     Waiting = _traversal.Waiting.ToArray(), Visited = _traversal.Visited.ToArray(), Rejected = rejected,
                     Focus = focus,
@@ -569,9 +603,16 @@ namespace AlgoVenture.Features.Learning
 
         private string TraversalNotice(bool discovering)
         {
-            if (DepthFirst) return _traversal.Finished ? "Đã duyệt hết đồ thị." :
-                discovering ? $"Chạm các đỉnh kề {_traversal.Current} chưa có trong Stack hoặc Visited để đưa vào Stack." :
-                "Chạm đỉnh trên đồ thị tương ứng với thẻ Top của Stack.";
+            if (DepthFirst)
+            {
+                if (_traversal.Finished) return "Đã duyệt hết đồ thị.";
+                if (!GuideDfs) return "Duyệt theo chiều sâu từ A.";
+                if (_traversal.CanBacktrack)
+                    return $"Đỉnh {_traversal.Current} đã hết đỉnh kề chưa thăm. Chọn Quay lui.";
+                if (AutoDfsStep) return "Bấm Đi tiếp để game chọn đỉnh và đưa vào ngăn xếp.";
+                return _traversal.Current == '\0' ? "Chạm A để bắt đầu duyệt." :
+                    $"Chọn một đỉnh kề chưa thăm của {_traversal.Current} để đi sâu.";
+            }
             if (discovering) return "Chọn các đỉnh kề chưa phát hiện để đưa vào cuối hàng đợi.";
             return "Chạm đỉnh ở đầu Queue để duyệt theo chiều rộng.";
         }
