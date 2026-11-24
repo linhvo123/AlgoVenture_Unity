@@ -18,7 +18,7 @@ namespace AlgoVenture.Features.Learning
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
         private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
-        private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle, _demoPosition;
+        private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle, _demoPosition, _complexity;
         private readonly Image[] _marks = new Image[3], _outlines = new Image[16], _pathLines = new Image[32];
         private readonly Button[] _cells = new Button[16], _cards = new Button[16];
         private readonly TextMeshProUGUI[] _rowLabels = new TextMeshProUGUI[4], _columnLabels = new TextMeshProUGUI[4];
@@ -124,6 +124,7 @@ namespace AlgoVenture.Features.Learning
             _demoHand.gameObject.SetActive(false);
 
             _demoControls = Rect(stage, "Demo controls");
+            _complexity = _ui.Text(_demoControls, "Complexity", "", 17);
             _previous = _ui.Action(_demoControls, "Previous demo step", null, "icon-previous", () => lesson.StepDemo(-1));
             _play = _ui.Action(_demoControls, "Play demo", "Bắt đầu", "icon-play", lesson.PlayDemo);
             _play.image.sprite = _ui.Sprite("button-primary");
@@ -211,7 +212,8 @@ namespace AlgoVenture.Features.Learning
                 demoHeader = header;
                 _prompt.fontWeight = FontWeight.Regular;
                 header = _ui.LayoutLessonCopy(_prompt, 16, header + 5, width - 32, narrationHeight);
-                _ui.LayoutDemoFooter(_demoControls, null, null, _demoPosition, _track, _previous, _play, _next, _speed);
+                _complexity.text = round.IsWalk ? "Độ phức tạp: <b>O(V + E)</b>" : "Độ phức tạp: <b>O(hàng × cột)</b>";
+                _ui.LayoutDemoFooter(_demoControls, null, _complexity, _demoPosition, _track, _previous, _play, _next, _speed);
                 if (compactDemo && !mobile)
                     _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width * .42f - 32, 96);
 
@@ -719,15 +721,11 @@ namespace AlgoVenture.Features.Learning
             return -1;
         }
         internal void Settings(bool open) { _settings.gameObject.SetActive(open); InputState(); }
-        internal void ShowResult(string title, float elapsed, int stars, int correct, int mistakes, string note, bool next = false, int stage = 0)
+        internal void ShowResult(string title, float elapsed, int stars, int mistakes, bool next = false, int stage = 0)
         {
             ClearTileTaps();
-            int total = correct + mistakes;
-            float accuracy = total == 0 ? 0 : 100f * correct / total;
             _result.SetChallenge(stage);
-            _result.Show(title, elapsed, stars, next, $"Độ chính xác: {accuracy:0.#}%", note,
-                ("Bước đã thực hiện", total.ToString()),
-                ("Bước đúng / sai", $"{correct} / {mistakes}"));
+            _result.Show(title, elapsed, stars, next, mistakes);
             InputState();
         }
         internal void HideResult() { _result.Hide(); InputState(); }

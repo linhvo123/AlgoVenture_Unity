@@ -27,38 +27,38 @@ namespace AlgoVenture.Features.Learning
             int compactColumns = compact && area.height >= 460 && capacity > 4 ? 3 : 4;
             int columns = area.width < 660 ? Mathf.Min(compactColumns, capacity) : capacity;
             int rows = (capacity + columns - 1) / columns;
-            float feedbackHeight = _demo ? (compact ? 38 : 26) : 0;
+            float feedbackHeight = _demo ? (compact ? 54 : 36) : 0;
             _stackEndLabelWidth = compact ? 30 : 54;
-            float minimumTrayWidth = compact ? 160 : 300;
+            float minimumTrayWidth = compact ? 145 : 270;
             float roomForCards = area.width - _stackEndLabelWidth - 5 - 2 * (StackPadding + StackClearance);
             float stackWidthPerCard = Mathf.Min((roomForCards - (columns - 1) * CardGap) / (columns + 2),
                 (roomForCards - minimumTrayWidth) / 2);
-            float stackHeightPerCard = (area.height - StackLabelRoom - 2 * StackPadding - (capacity - 1) * StackCardGap - StackClearance) / (capacity + 1);
+            float stackHeightPerCard = (area.height - StackLabelRoom - 2 * StackPadding - (capacity - 1) * StackCardGap - StackClearance) / (CollectionLessonView.StackCardAspect * (capacity + 1));
             float trayFixedHeight = TrayChromeHeight + buttonHeight + feedbackHeight + MaxTrayLift + StackClearance + (rows - 1) * 2 * CardGap;
-            float trayHeightPerCard = (area.height - trayFixedHeight) / (2 * rows);
-            _cardTile = Mathf.Max(1, Mathf.Min(96, stackWidthPerCard, stackHeightPerCard, trayHeightPerCard));
+            float trayHeightPerCard = (area.height - trayFixedHeight) / (CollectionLessonView.StackCardAspect * 2 * rows);
+            _cardTile = Mathf.Max(1, Mathf.Min(124, stackWidthPerCard, stackHeightPerCard, trayHeightPerCard));
 
             float trayWidth = Mathf.Max(minimumTrayWidth, columns * _cardTile + (columns - 1) * CardGap);
             float tubeWidth = _cardTile + 2 * StackPadding;
-            float tubeHeight = capacity * _cardTile + (capacity - 1) * StackCardGap + 2 * StackPadding;
+            float tubeHeight = capacity * CardHeight + (capacity - 1) * StackCardGap + 2 * StackPadding;
             float passageWidth = _cardTile + 2 * StackClearance;
             float contentWidth = trayWidth + passageWidth + tubeWidth + 5 + _stackEndLabelWidth;
             float left = area.center.x - contentWidth / 2;
             _stackPassageX = left + trayWidth + passageWidth / 2;
-            float aboveTube = _cardTile + StackClearance;
+            float aboveTube = CardHeight + StackClearance;
             float tubeTop = area.y + aboveTube + Mathf.Max(0, (area.height - aboveTube - tubeHeight - StackLabelRoom) / 2);
             _stackBounds = new Rect(left + trayWidth + passageWidth, tubeTop, tubeWidth, tubeHeight);
             _stackTube.Layout(_stackBounds, 3, 4);
-            _stackTop.fontSize = _stackBottom.fontSize = compact ? 12 : 15;
+            _stackTop.fontSize = _stackBottom.fontSize = compact ? 15 : 18;
             Box(_stackBottom.rectTransform, _stackBounds.center.x - 40, _stackBounds.yMax + 3, 80, 18);
 
-            float aboveTray = _cardTile + MaxTrayLift + StackClearance;
-            float trayHeight = _cardTile + (rows - 1) * TrayRowPitch + TrayChromeHeight + buttonHeight + feedbackHeight;
+            float aboveTray = CardHeight + MaxTrayLift + StackClearance;
+            float trayHeight = CardHeight + (rows - 1) * TrayRowPitch + TrayChromeHeight + buttonHeight + feedbackHeight;
             float trayTop = area.y + aboveTray + Mathf.Max(0, (area.height - aboveTray - trayHeight) / 2);
             float actionTop = LayoutTray(left, trayTop, trayWidth, columns);
             float actionsWidth = Mathf.Min(504, trayWidth);
             LayoutActions(left + (trayWidth - actionsWidth) / 2, actionTop, actionsWidth, buttonHeight);
-            if (_demo) Box(_feedback.rectTransform, left, actionTop + buttonHeight, trayWidth, feedbackHeight);
+            if (_demo) LayoutFeedbackCaption(left, actionTop + buttonHeight, trayWidth, feedbackHeight);
         }
 
         private void LayoutStackCards()
@@ -68,11 +68,11 @@ namespace AlgoVenture.Features.Learning
             // Anchor the bottom card to the base. Push and pop only move the top of the stack.
             Vector2 topCard = StackTopCenter(count);
             for (int i = 0; i < count; i++)
-                BoxCard(_cards[i], _numbers[i], topCard + new Vector2(0, i * (_cardTile + StackCardGap)));
+                BoxCard(_cards[i], _numbers[i], topCard + new Vector2(0, i * (CardHeight + StackCardGap)));
             Box(_stackTop.rectTransform, _stackBounds.xMax + 5, topCard.y - 10, _stackEndLabelWidth, 20);
         }
 
         private Vector2 StackTopCenter(int count) => new(_stackBounds.center.x,
-            _stackBounds.yMax - StackPadding - _cardTile / 2 - Mathf.Max(0, count - 1) * (_cardTile + StackCardGap));
+            _stackBounds.yMax - StackPadding - CardHeight / 2 - Mathf.Max(0, count - 1) * (CardHeight + StackCardGap));
     }
 }

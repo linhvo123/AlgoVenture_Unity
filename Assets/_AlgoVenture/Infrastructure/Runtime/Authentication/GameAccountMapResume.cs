@@ -13,24 +13,24 @@ namespace AlgoVenture.Infrastructure.Authentication
     {
         private readonly Dictionary<Guid, string> _prioritizedMapWins = new();
         private long _mapWinPriorityVersion;
-        private Dictionary<string, int> _mapCourseStages;
 
         public bool CanResumeMapCourse(string lessonId) =>
-            IsSignedIn && SupportsMapCourse(lessonId) && _mapCourseStages?.ContainsKey(lessonId) == true;
+            IsSignedIn && SupportsMapCourse(lessonId) && _progress?.HasMapCourse(lessonId) == true;
 
         public int ClearedMapCourseStages(string lessonId) =>
-            _mapCourseStages != null && _mapCourseStages.TryGetValue(lessonId, out int stage) ? stage : 0;
+            _progress?.ClearedMapCourseStages(lessonId) ?? 0;
 
-        public async Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation)
+        public async Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation, int? stage = null)
         {
             if (!SupportsMapCourse(lessonId)) throw new ArgumentException("Unsupported map course.", nameof(lessonId));
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             await ResolvePendingMapWinsAsync(lessonId, cancellation);
-            var challenge = await SendAsync<LessonChallenge>("POST",
-                "/me/map-course-challenges?lessonId=" + Uri.EscapeDataString(lessonId), session, null, cancellation);
+            string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
+            if (stage.HasValue) query += "&stage=" + stage.Value;
+            var challenge = await SendAsync<LessonChallenge>("POST", "/me/map-course-challenges" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (!ValidMapCourseChallenge(lessonId, challenge))
+            if (!ValidMapCourseChallenge(lessonId, challenge) || stage.HasValue && challenge.MapStage != stage.Value)
                 throw new GameServiceException("Đề chặng trả về không hợp lệ.");
             return challenge;
         }
@@ -73,7 +73,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var sync = SyncAsync();
                 // Stop waiting as soon as this lesson's writes are resolved. Other uploads can continue.
                 while (ReferenceEquals(_session, session) && wins.Any(StillPending) && !sync.IsCompleted)
-                    await Task.WhenAny(sync, Task.Delay(50, cancellation));
+                    await UnityEngine.Awaitable.NextFrameAsync(cancellation);
 
                 cancellation.ThrowIfCancellationRequested();
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();

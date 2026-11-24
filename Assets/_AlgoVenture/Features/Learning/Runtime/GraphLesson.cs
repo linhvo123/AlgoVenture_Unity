@@ -424,34 +424,11 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowResult()
         {
-            if (_timeout)
-            {
-                _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), 0, _level,
-                    "Đã hết thời gian làm bài. Bạn nhận 0 sao.", LessonResultView.MistakeStat(_mistakes));
-                return;
-            }
-            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
-            bool next = _assignmentId == null && _level < 2;
-            if (IsBasics)
-                _view.ShowResult(next ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level,
-                    "Từ A đã đi được tới mọi đỉnh.", ("Đỉnh đã nối", _roads.Board.Vertices.Count.ToString()),
-                    ("Số cạnh", _roads.Board.Edges.Count.ToString()), ("Chi phí", $"{_roads.Cost}/{RoadBudget} xu"),
-                    LessonResultView.MistakeStat(_mistakes));
-            else if (IsDijkstra)
-            {
-                _view.ShowResult("Đường ngắn nhất!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level,
-                    string.Join(" → ", _dijkstra.FinalPath()), ("Tổng trọng số", _dijkstra.Distance['G'].ToString()),
-                    ("Đỉnh đã chốt", _dijkstra.Settled.Count.ToString()), ("Lần chọn sai", _mistakes.ToString()));
-            }
-            else
-            {
-                string summary = string.Join(" → ", _traversal.Visited);
-                if (!DepthFirst && _level == 2)
-                    summary += "\nĐường ít cạnh nhất: " + string.Join(" → ", _traversal.PathFromStart('G'));
-                int visited = _traversal.Visited.Count;
-                _view.ShowResult("Đã duyệt hết đồ thị!", LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level, summary,
-                    ("Đỉnh đã duyệt", visited.ToString()), ("Lần chọn sai", _mistakes.ToString()));
-            }
+            string title = _timeout ? "Hết giờ!" : IsBasics
+                ? (_assignmentId == null && _level < 2 ? $"Hoàn thành chặng {_level + 1}!" : "Hoàn thành Graph Basics!")
+                : IsDijkstra ? "Đường ngắn nhất!" : "Đã duyệt hết đồ thị!";
+            int stars = _timeout ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _mistakes);
+            _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _mistakes), stars, _level, _mistakes);
         }
 
         internal void Restart()

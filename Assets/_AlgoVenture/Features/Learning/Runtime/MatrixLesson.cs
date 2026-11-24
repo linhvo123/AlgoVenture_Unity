@@ -418,9 +418,7 @@ namespace AlgoVenture.Features.Learning
             _selected = _wrong = _recent = -1;
             _feedbackTime = 0;
             Render();
-            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, StageMistakes), 0, _round.CompletedActions,
-                StageMistakes,
-                "Thử lại để hoàn thành trong thời gian quy định.");
+            _view.ShowResult("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, StageMistakes), 0, StageMistakes);
         }
 
         private void UpdateFlight(float delta)
@@ -602,8 +600,7 @@ namespace AlgoVenture.Features.Learning
             float elapsed = LessonTiming.Charged(_elapsed, _timeLimit, StageMistakes);
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, StageMistakes);
             string title = final ? $"Hoàn thành bài {_round.Title}!" : $"Hoàn thành chặng {_round.Stage + 1}!";
-            string note = final ? "Bạn đã hoàn thành cả ba chặng." : null;
-            _view.ShowResult(title, elapsed, stars, _round.CompletedActions, StageMistakes, note, !final, _round.Stage);
+            _view.ShowResult(title, elapsed, stars, StageMistakes, !final, _round.Stage);
             if (IsMapCourse) RenderSync();
         }
 

@@ -825,7 +825,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 _services.Audio.PlayTap();
                 if (mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue && exercise == null &&
-                    ChallengeProgression.ForLesson(lesson.id) == ChallengeProgression.Kind.SelectableDifficulties)
+                    progress.OffersDifficultyChoice(lesson.id))
                 {
                     if (_lessonLoading) _lessonLoading.Hide();
                     bool restorePopup = lessonPopup && lessonPopup.IsShowingLesson;

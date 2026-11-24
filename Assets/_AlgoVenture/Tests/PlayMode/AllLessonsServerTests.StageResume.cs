@@ -483,7 +483,7 @@ namespace AlgoVenture.Tests
                         Invoke(_lesson, "Tick", 0f);
                         Assert.That(Get<TMP_Text>(Result, "_title").text, Is.EqualTo("Hết giờ!"));
                         AssertResultTiming((int)limit);
-                        Assert.That(ResultStatistic("Bước đúng / sai"), Is.EqualTo("0 / 1"), id);
+                        Assert.That(Get<TMP_Text>(Result, "_mistakes").text, Is.EqualTo("Số lỗi: 1"), id);
                         Write(id, stage, "timeout-timing", "PASS", Stage, "Only the current stage's mistake is displayed.");
                         LessonConfirmationSceneTests.Confirm(ResultButton("_retry"));
                         yield return LessonReady(id);
@@ -512,13 +512,7 @@ namespace AlgoVenture.Tests
                     int penaltyPercent = errors == 0 ? 0 : errors == 1 ? 5 : 15;
                     int seconds = (int)(activeSeconds + limit * penaltyPercent / 100);
                     AssertResultTiming(seconds);
-                    if (linked) Assert.That(ResultStatistic("Lỗi cần sửa"), Is.EqualTo(errors.ToString()), id);
-                    else
-                    {
-                        int correct = Get<MatrixExercise>(_lesson, "_round").CompletedActions;
-                        Assert.That(ResultStatistic("Bước đúng / sai"), Is.EqualTo($"{correct} / {errors}"), id);
-                        Assert.That(ResultStatistic("Bước đã thực hiện"), Is.EqualTo((correct + errors).ToString()), id);
-                    }
+                    Assert.That(Get<TMP_Text>(Result, "_mistakes").text, Is.EqualTo($"Số lỗi: {errors}"), id);
                     Write(id, stage, "win-timing", "PASS", Stage, $"{seconds}s, {errors} mistakes, backend confirmed {attempt:D}.");
                     if (stage < 3) yield return AdvanceAfterWin(id, stage);
                 }
@@ -539,9 +533,6 @@ namespace AlgoVenture.Tests
 
             private void AssertResultTiming(int seconds) => Assert.That(Get<TMP_Text>(Result, "_time").text,
                 Is.EqualTo($"Thời gian: {seconds / 60:00}:{seconds % 60:00}"));
-
-            private string ResultStatistic(string label) => Get<List<(TextMeshProUGUI Label, TextMeshProUGUI Value)>>(Result, "_rows")
-                .Single(row => row.Label.text == label).Value.text;
 
             public IEnumerator AuditResultPanels(string id)
             {
@@ -646,25 +637,16 @@ namespace AlgoVenture.Tests
                     issues.Add($"{used}, expected {expectedUsed}s used.");
                 if (remaining != limit - expectedUsed)
                     issues.Add($"Clock {remaining}s, expected {limit - expectedUsed}s remaining.");
-                int errorsShown = CheckResultMistakes(expectedMistakes, issues);
-                _evidence = $"{used}; {remaining}s on clock; error rows={errorsShown}; expected local errors={expectedMistakes}.";
+                CheckResultMistakes(expectedMistakes, issues);
+                _evidence = $"{used}; {remaining}s on clock; expected mistakes={expectedMistakes}.";
                 return issues;
             }
 
-            private int CheckResultMistakes(int expectedMistakes, List<string> issues)
+            private void CheckResultMistakes(int expectedMistakes, List<string> issues)
             {
-                int errorsShown = 0;
-                var rows = Get<List<(TextMeshProUGUI Label, TextMeshProUGUI Value)>>(Result, "_rows");
-                foreach (var row in rows.Take(Get<int>(Result, "_rowCount")))
-                {
-                    if (!Regex.IsMatch(row.Label.text, "lỗi|sai|lần thử lại", RegexOptions.IgnoreCase)) continue;
-                    errorsShown++;
-                    string value = row.Value.text.Split('/').Last().Trim();
-                    if (value != expectedMistakes.ToString())
-                        issues.Add($"{row.Label.text} = {row.Value.text}, expected {expectedMistakes} errors.");
-                }
-                if (errorsShown != 1) issues.Add($"Expected one error row, found {errorsShown}.");
-                return errorsShown;
+                var label = Get<TMP_Text>(Result, "_mistakes");
+                if (!label.gameObject.activeInHierarchy || label.text != $"Số lỗi: {expectedMistakes}")
+                    issues.Add($"Expected a visible count of {expectedMistakes} mistakes, displayed {label.text}.");
             }
 
             private IEnumerator CheckSavedLog(Guid attempt, string status, List<string> issues)
@@ -850,10 +832,28 @@ namespace AlgoVenture.Tests
                 var map = mapObject.GetComponent<WorldMapFlow>();
                 Set(map, "catalog", _catalog);
                 Set(map, "_services", _services);
+                var topic = new GameObject("Topic", typeof(RectTransform), typeof(Button));
+                topic.transform.SetParent(map.transform, false);
+                var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+                label.transform.SetParent(topic.transform, false);
+                Set(map, "topicButtons", new[] { topic.GetComponent<Button>() });
+                Set(map, "profile", label.GetComponent<TMP_Text>());
                 try
                 {
                     var open = (Task)typeof(WorldMapFlow).GetMethod("OpenLesson", Fields).Invoke(map,
                         new object[] { definition, LearningMode.Challenge, null, false, null, null });
+                    if (_services.Progress.OffersDifficultyChoice(id))
+                    {
+                        yield return Wait(() => open.IsCompleted || map.GetComponentInChildren<AlgoVenture.UI.ChallengeDifficultyPicker>(),
+                            id + " difficulty picker", _account);
+                        var picker = map.GetComponentInChildren<AlgoVenture.UI.ChallengeDifficultyPicker>();
+                        if (picker)
+                        {
+                            var choices = picker.GetComponentsInChildren<Button>().Where(button =>
+                                button.name.StartsWith("Difficulty ", StringComparison.Ordinal) && button.interactable);
+                            choices.OrderBy(button => button.name).Last().onClick.Invoke();
+                        }
+                    }
                     yield return Wait(() => open.IsCompleted, id + " map route", _account);
                     open.GetAwaiter().GetResult();
                     Assert.That(_destination, Is.EqualTo(AppScene.Learning), id + " was not opened by the map.");

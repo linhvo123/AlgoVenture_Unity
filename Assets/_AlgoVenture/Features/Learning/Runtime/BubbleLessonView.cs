@@ -99,9 +99,9 @@ namespace AlgoVenture.Features.Learning
         internal float LayoutLessonCopy(TMP_Text label, float x, float y, float width, float reservedHeight)
         {
             var (unit, narrow, shortScreen) = LessonTextMetrics();
-            float size = narrow ? 16 : shortScreen ? 17 : 19;
-            float height = Mathf.Max(reservedHeight, (narrow ? 68 : shortScreen ? 42 : 44) * unit);
-            FitLessonText(label, size * unit, 14 * unit);
+            float size = narrow ? 21 : shortScreen ? 23 : 25;
+            float height = Mathf.Max(reservedHeight, (narrow ? 76 : shortScreen ? 50 : 58) * unit);
+            FitLessonText(label, size * unit, (narrow ? 16 : 18) * unit);
             Box(label.rectTransform, x, y, width, height);
             return y + height;
         }
@@ -148,17 +148,17 @@ namespace AlgoVenture.Features.Learning
             const float gap = 8, playHeight = 48, positionWidth = 66;
             float arrow = touch ? 48 : 44;
             float speedHeight = touch ? 48 : 42;
-            float playY = compact || touch ? 24 : 45;
+            float playY = compact || touch ? 26 : 31;
             float progressY = inline ? playY + (playHeight - speedHeight) / 2
                 : playY + playHeight + (compact || touch ? gap : 11);
-            float height = compact || touch ? progressY + speedHeight : 150;
-            float bottom = (compact || touch ? 8 : 19) * unit;
+            float height = progressY + speedHeight;
+            float bottom = (compact || touch ? 8 : 12) * unit;
             float stageInset = (Stage.rect.height - bounds.y * unit) / 2;
 
             Box(footer, (Stage.rect.width - width * unit) / 2,
                 Stage.rect.height - stageInset - height * unit - bottom, width, height);
             footer.localScale = Vector3.one * unit;
-            if (stats) LayoutDemoSummary(stats, complexity, width, portrait || compact || touch, 24);
+            LayoutDemoSummary(stats, complexity, width, portrait || compact || touch, playY - 2);
 
             float playbackWidth = inline ? 224 : width;
             float arrowY = playY + (playHeight - arrow) / 2;
@@ -195,7 +195,8 @@ namespace AlgoVenture.Features.Learning
         {
             float scale = UnityEngine.Device.Application.isMobilePlatform
                 ? TouchStageScale(canvasScale)
-                : Mathf.Min(1 / canvasScale, Mathf.Min(available.x / 320, available.y / 400));
+                : Mathf.Min(Mathf.Max(1, Mathf.Min(available.x * canvasScale / 960, available.y * canvasScale / 600)) / canvasScale,
+                    Mathf.Min(available.x / 320, available.y / 400));
             Center(Stage, 0, 0, available.x / scale, available.y / scale);
             Stage.localScale = Vector3.one * scale;
             return scale;
@@ -338,9 +339,14 @@ namespace AlgoVenture.Features.Learning
 
         internal static void LayoutDemoSummary(TextMeshProUGUI stats, TextMeshProUGUI complexity, float width, bool compact, float height)
         {
-            stats.fontSize = complexity.fontSize = compact ? 11 : 14;
-            Box(stats.rectTransform, 0, 0, width / 2, height);
-            Box(complexity.rectTransform, width / 2, 0, width / 2, height);
+            float split = stats ? width * .46f : 0;
+            if (stats)
+            {
+                FitDemoLabel(stats, compact ? 15 : 17, 12);
+                Box(stats.rectTransform, 0, 0, split, height);
+            }
+            FitDemoLabel(complexity, compact ? 15 : 17, 12);
+            Box(complexity.rectTransform, split, 0, width - split, height);
         }
 
         internal void WebDemoPlay(Button button, string label, bool playing, bool finished)

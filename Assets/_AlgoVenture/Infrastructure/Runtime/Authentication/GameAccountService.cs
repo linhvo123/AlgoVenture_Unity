@@ -28,7 +28,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         };
 
         private readonly string _apiBase, _saveRoot, _configurationCache;
-        private readonly SemaphoreSlim _stateGate = new SemaphoreSlim(1, 1);
+        private readonly LinkedList<CancellationToken> _stateRequests = new();
         private readonly HashSet<Guid> _acceptedAssignmentAttempts = new();
         private AuthSession _session, _syncSession;
         private ProgressService _progress;
@@ -142,7 +142,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             _directory = directory;
             _progress = progress;
             _prioritizedMapWins.Clear();
-            _mapCourseStages = state.MapCourseStages;
             RegisteredGuestTrialId = state.GuestBubbleTrialId;
             _session = session;
             _acceptedAssignmentAttempts.Clear();
@@ -179,7 +178,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session;
             _session = null;
             _prioritizedMapWins.Clear();
-            _mapCourseStages = null;
             RegisteredGuestTrialId = null;
             ResetResults();
             _acceptedAssignmentAttempts.Clear();
@@ -799,10 +797,29 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
         }
 
+        // These requests all use UnityWebRequest on the main thread. Resume queued requests in
+        // arrival order on the player loop, including in single-threaded WebGL builds.
+        private async Awaitable WaitForStateTurnAsync(CancellationToken cancellation = default)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var turn = _stateRequests.AddLast(cancellation);
+            try
+            {
+                while (_stateRequests.First != turn)
+                    await Awaitable.NextFrameAsync(cancellation);
+                cancellation.ThrowIfCancellationRequested();
+            }
+            catch
+            {
+                _stateRequests.Remove(turn);
+                throw;
+            }
+        }
+
         public async Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation)
         {
             var session = _session;
-            await _stateGate.WaitAsync(cancellation);
+            await WaitForStateTurnAsync(cancellation);
             try
             {
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
@@ -811,7 +828,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 progress.ApplyLessonRules(rules);
                 WriteCache("lessons", rules);
             }
-            finally { _stateGate.Release(); }
+            finally { _stateRequests.RemoveFirst(); }
         }
 
         public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation)
@@ -984,7 +1001,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
             {
                 // Old outbox entries can still upload to an older backend.
-                await _stateGate.WaitAsync();
+                await WaitForStateTurnAsync();
                 try
                 {
                     if (!ReferenceEquals(_session, session)) return;
@@ -992,7 +1009,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     if (ReferenceEquals(_session, session)) _progress.SetBubbleNextAction(next);
                 }
                 catch (GameServiceException error) when (error.StatusCode == 404) { }
-                finally { _stateGate.Release(); }
+                finally { _stateRequests.RemoveFirst(); }
             }
         }
 
@@ -1044,6 +1061,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 construction ?? Array.Empty<int>(), traversal ?? Array.Empty<int>(), linkedSearch ?? Array.Empty<int>(),
                 linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>(),
                 state.BubbleDifficulties);
+            progress.ApplyServerCourseStages(state.MapCourseStages);
             progress.ApplyServerMixedLevels(state.MixedDifficulties);
             if (state.BubbleDifficulties != null)
             {
@@ -1057,14 +1075,13 @@ namespace AlgoVenture.Infrastructure.Authentication
             CancellationToken cancellation = default)
         {
             // Apply profile edits and progress responses in request order.
-            await _stateGate.WaitAsync(cancellation);
+            await WaitForStateTurnAsync(cancellation);
             try
             {
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 var state = await SendAsync<GameState>(method, path, session, body, cancellation);
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 ApplyState(_progress, state);
-                _mapCourseStages = state.MapCourseStages;
                 if (state.LeaderboardEnabled.HasValue) SetLeaderboardEnabled(state.LeaderboardEnabled.Value);
                 var awards = state.Achievements == null ? null : AchievementCatalog.FromServer(state.Achievements);
                 bool awardsChanged = awards != null &&
@@ -1076,7 +1093,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (awardsChanged) SyncChanged?.Invoke();
                 return state;
             }
-            finally { _stateGate.Release(); }
+            finally { _stateRequests.RemoveFirst(); }
         }
 
         private void SetProfile(ProfileResponse response)

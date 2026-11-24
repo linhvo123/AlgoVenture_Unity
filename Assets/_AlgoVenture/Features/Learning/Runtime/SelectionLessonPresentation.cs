@@ -444,17 +444,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false,
-                    note: "Đã hết thời gian làm bài. Bạn nhận 0 sao.", statistics: new[] { LessonResultView.MistakeStat(_mistakes) });
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, _mistakes);
                 return;
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
             _result.SetChallenge(_level);
-            _result.Show("Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false,
-                null, "Bạn đã sắp xếp xong dãy số!",
-                ("Lượt sắp xếp", _model.Rounds.ToString()),
-                ("Lần đổi chỗ", _model.Swaps.ToString()),
-                ("Lần thử lại", _mistakes.ToString()));
+            _result.Show("Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false, _mistakes);
         }
 
     }

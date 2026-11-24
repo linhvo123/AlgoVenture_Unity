@@ -156,7 +156,7 @@ namespace AlgoVenture.Features.Learning
                 if (cancellation.IsCancellationRequested || !this) return;
                 _loadingChallenge = false;
                 _timeout = true;
-                _result.Show("Chưa tải được lượt chơi", 0, 0, false,
+                _result.ShowLoadError("Chưa tải được lượt chơi",
                     note: error is GameServiceException ? error.Message : "Hãy chọn Chơi lại để thử kết nối lại.");
                 Render();
             }
@@ -206,8 +206,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.End("timed_out", activeSeconds: _elapsed);
             CancelDrag();
             Sound(_retry);
-            _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false,
-                note: "Thử lại để hoàn thành trong thời gian quy định.", statistics: new[] { LessonResultView.MistakeStat(_round.Mistakes) });
+            _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, _round.Mistakes);
             Render();
         }
 
@@ -328,10 +327,7 @@ namespace AlgoVenture.Features.Learning
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
             _result.SetChallenge(_round.Stage - 1);
             _result.Show(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!",
-                LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3,
-                note: string.Join(" → ", _round.Values) + " → NULL",
-                statistics: new[] { (_round.Explore ? "Thành phần đã khám phá" : "Thẻ đúng", _round.Found.ToString()),
-                    ("Lỗi cần sửa", _round.Mistakes.ToString()) });
+                LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, _round.Mistakes);
             SyncResult();
         }
 

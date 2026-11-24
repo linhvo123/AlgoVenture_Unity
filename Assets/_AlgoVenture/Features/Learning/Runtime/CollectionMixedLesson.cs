@@ -11,7 +11,8 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class CollectionMixedLesson : MonoBehaviour
     {
-        private const float CardGap = 7, ButtonGap = 7, TrayChromeHeight = 40, MaxTrayLift = 7;
+        private const float CardGap = 6, ButtonGap = 7, MaxTrayLift = 7;
+        private float TrayChromeHeight => _demo && _ui.Stage.rect.width < 660 ? 62 : 40;
         private const float CalloutDuration = .72f;
         private static readonly int CardSlots = CollectionMixedExercise.InputSize(2);
         private readonly Image[] _levels = new Image[3];
@@ -29,7 +30,7 @@ namespace AlgoVenture.Features.Learning
         private Canvas _canvas;
         private CanvasGroup _controls;
         private Button _back, _restart, _gear;
-        private TextMeshProUGUI _title, _goal, _status, _supply, _feedback, _callout, _rejectionNumber;
+        private TextMeshProUGUI _title, _goal, _status, _supply, _feedback, _complexity, _callout, _rejectionNumber;
         private Sprite _levelOn, _levelOff;
         private Image _trayRail, _rejectionTile, _rejectedCard;
         private string _lesson, _assignment;
@@ -67,9 +68,6 @@ namespace AlgoVenture.Features.Learning
             _controls = stage.gameObject.AddComponent<CanvasGroup>();
             _title = _ui.Text(stage, "Lesson title", launch.Title, 26, true);
             _goal = _ui.Text(stage, "Round goal", "", 16);
-            _goal.enableAutoSizing = true;
-            _goal.fontSizeMin = 13;
-            _goal.fontSizeMax = 16;
             _status = _ui.Text(stage, "Progress and time", "", 15);
             _status.enableAutoSizing = true;
             _status.fontSizeMin = 11;
@@ -77,7 +75,9 @@ namespace AlgoVenture.Features.Learning
             _status.textWrappingMode = TextWrappingModes.NoWrap;
             _supply = _ui.Text(stage, "Incoming cards", "", 15);
             _supply.fontWeight = FontWeight.SemiBold;
-            _feedback = _ui.Text(stage, "Demo instruction", "", 16, true);
+            _feedback = _ui.Text(stage, "Demo instruction", "", 21, true);
+            _complexity = _ui.Text(stage, "Complexity", "Độ phức tạp: <b>O(1)</b> mỗi thao tác", 17);
+            _complexity.gameObject.SetActive(_demo);
             _back = _ui.HeaderButton("Back to map", "icon-back", back);
             _restart = _ui.HeaderButton("Restart round", "icon-replay", () => StartRound(_level));
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
@@ -93,8 +93,8 @@ namespace AlgoVenture.Features.Learning
                 BindHover(button);
                 var caption = Label(button);
                 caption.enableAutoSizing = true;
-                caption.fontSizeMin = 10;
-                caption.fontSizeMax = 16;
+                caption.fontSizeMin = 12;
+                caption.fontSizeMax = 19;
                 caption.textWrappingMode = TextWrappingModes.NoWrap;
             }
             BuildDemoControls(stage);
@@ -114,7 +114,7 @@ namespace AlgoVenture.Features.Learning
             BuildChallengeFeedback(stage);
             _settings = _ui.CreateSettings(services, () => ShowSettings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => StartRound(_level), Next, back,
-                _demo ? "Tự mình thử" : "Tăng độ khó", fitContent: true, playDifficulty: PlayDifficulty);
+                _demo ? "Tự mình thử" : "Tăng độ khó", playDifficulty: PlayDifficulty);
             if (services.Account != null) services.Account.SyncChanged += RefreshNextLevel;
             StartRound(_preview?.Level ?? launch.DifficultyLevel ?? LaunchLevel);
         }
@@ -306,10 +306,8 @@ namespace AlgoVenture.Features.Learning
         {
             int stars = LessonTiming.Stars(_elapsed, _limit, _board.Mistakes);
             if (!_demo) _result.SetChallenge(_level);
-            _result.Show(_won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes), _won ? stars : 0,
-                _won && _demo, _won && !_demo ? $"{_board.Score} điểm" : null,
-                note: _won && _demo ? DemoComplexity.Text(_lesson) : null,
-                statistics: new[] { ("Bước hợp lệ", _board.Steps.ToString()), ("Lần thử sai", _board.Mistakes.ToString()) });
+            _result.Show(_won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes),
+                _won ? stars : 0, _won && _demo, _board.Mistakes, _won && _demo ? DemoComplexity.Text(_lesson) : null);
             RefreshNextLevel();
             UpdateControls();
         }
@@ -365,7 +363,7 @@ namespace AlgoVenture.Features.Learning
             _ui.FitWebStage(_lastSize, _scale);
             var size = _ui.Stage.rect.size;
             float top = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
-            float width = Mathf.Min(1120, size.x - 24);
+            float width = size.x - 20;
             float left = (size.x - width) / 2;
             if (!_demo)
             {
@@ -374,9 +372,17 @@ namespace AlgoVenture.Features.Learning
                 top += 24;
             }
             float goalHeight = width < (_demo ? 560 : 680) ? 47 : 24;
-            Box(_status.rectTransform, left, top, width, 24);
-            Box(_goal.rectTransform, left, top + 24, width, goalHeight);
-            top += goalHeight + 28;
+            if (width >= 720)
+            {
+                const float statusWidth = 236;
+                Box(_status.rectTransform, left + width - statusWidth, top, statusWidth, 48);
+                top = _ui.LayoutLessonCopy(_goal, left, top, width - statusWidth - 8, goalHeight) + 4;
+            }
+            else
+            {
+                Box(_status.rectTransform, left, top, width, 24);
+                top = _ui.LayoutLessonCopy(_goal, left, top + 24, width, goalHeight) + 4;
+            }
 
             var area = new Rect(left, top, width, size.y - 12 - top);
             float buttonHeight = size.y < 450 ? 38 : 45;
@@ -448,16 +454,26 @@ namespace AlgoVenture.Features.Learning
             RenderTray();
         }
 
-        private float TrayRowPitch => _queue ? _cardTile + CardGap : 2 * _cardTile + 2 * CardGap;
+        private float CardHeight => _queue ? _cardTile : _cardTile * CollectionLessonView.StackCardAspect;
+        private float TrayRowPitch => _queue ? CardHeight + CardGap : 2 * (CardHeight + CardGap);
         private float TrayLift(int id) => Mathf.Min(MaxTrayLift, _cardTile * .16f) * _trayLift[id];
 
         private float LayoutTray(float left, float top, float width, int columns)
         {
-            _trayCenter = new Vector2(left + width / 2, top + _cardTile / 2);
+            _trayCenter = new Vector2(left + width / 2, top + CardHeight / 2);
             _trayColumns = columns;
-            float cardsHeight = _cardTile + (_board.Capacity - 1) / columns * TrayRowPitch;
+            float cardsHeight = CardHeight + (_board.Capacity - 1) / columns * TrayRowPitch;
             Box(_trayRail.rectTransform, left, top + cardsHeight + 3, width, 3);
-            Box(_supply.rectTransform, left, top + cardsHeight + 8, width, 22);
+            float labelTop = top + cardsHeight + 7;
+            bool inline = _demo && _ui.Stage.rect.width >= 660;
+            float supplyWidth = inline ? Mathf.Min(105, width * .32f) : width;
+            Box(_supply.rectTransform, left, labelTop, supplyWidth, 24);
+            if (_demo)
+            {
+                FitDemoLabel(_complexity, 17, 13);
+                Box(_complexity.rectTransform, inline ? left + supplyWidth : left, inline ? labelTop : labelTop + 23,
+                    inline ? width - supplyWidth : width, 24);
+            }
             return top + cardsHeight + TrayChromeHeight;
         }
 
@@ -484,8 +500,8 @@ namespace AlgoVenture.Features.Learning
 
         private void BoxCard(Image card, TextMeshProUGUI number, Vector2 center)
         {
-            Box(card.rectTransform, center.x - _cardTile / 2, center.y - _cardTile / 2, _cardTile, _cardTile);
-            number.fontSize = Mathf.Min(46, _cardTile * .5f);
+            Box(card.rectTransform, center.x - _cardTile / 2, center.y - CardHeight / 2, _cardTile, CardHeight);
+            number.fontSize = Mathf.Min(54, CardHeight * .57f);
         }
 
         private void LayoutActions(float left, float top, float width, float buttonHeight)

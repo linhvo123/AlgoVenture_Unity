@@ -24,15 +24,15 @@ namespace AlgoVenture.Features.Learning
         {
             bool compact = area.width < 560;
             bool shortScreen = area.height < 260;
-            float padding = compact ? 17 : 26;
+            float padding = compact ? 12 : 18;
             float tubePadding = shortScreen ? 16 : 24;
             _queueGap = compact ? 5 : 10;
             int capacity = _board.Capacity;
             float tileWidth = (area.width - 2 * (padding + QueueClearance) - (capacity - 1) * _queueGap) / (capacity + 2);
-            float feedbackHeight = _demo ? 30 : 0;
+            float feedbackHeight = _demo ? (compact ? 48 : 34) : 0;
             float chrome = QueueLabelHeight + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
             float tileHeight = (area.height - chrome) / 3;
-            _cardTile = Mathf.Max(1, Mathf.Min(96, tileWidth, tileHeight));
+            _cardTile = Mathf.Max(1, Mathf.Min(124, tileWidth, tileHeight));
 
             float tubeWidth = capacity * _cardTile + (capacity - 1) * _queueGap + 2 * padding;
             float tubeHeight = _cardTile + tubePadding;
@@ -41,14 +41,14 @@ namespace AlgoVenture.Features.Learning
             float contentTop = area.y + Mathf.Max(0, (area.height - contentHeight) / 2);
             _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + QueueLabelHeight, tubeWidth, tubeHeight);
             Box(_queueTube.rectTransform, _queueBounds.x, _queueBounds.y, tubeWidth, tubeHeight);
-            _queueFront.fontSize = _queueRear.fontSize = compact ? 13 : 15;
+            _queueFront.fontSize = _queueRear.fontSize = compact ? 15 : 18;
 
             float left = area.center.x - trayWidth / 2;
             _queuePassageY = _queueBounds.yMax + QueueClearance + _cardTile / 2;
             float actionTop = LayoutTray(left, _queuePassageY + _cardTile / 2 + QueueClearance + MaxTrayLift, trayWidth, capacity);
             float actionsWidth = Mathf.Min(504, area.width);
             LayoutActions(area.center.x - actionsWidth / 2, actionTop, actionsWidth, buttonHeight);
-            if (_demo) Box(_feedback.rectTransform, left, actionTop + buttonHeight, trayWidth, feedbackHeight);
+            if (_demo) LayoutFeedbackCaption(left, actionTop + buttonHeight, trayWidth, feedbackHeight);
         }
 
         private void LayoutQueueCards()

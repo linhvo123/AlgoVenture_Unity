@@ -22,6 +22,7 @@ namespace AlgoVenture.Features.Learning
         private TreeLessonKind _lesson;
         private string _id;
         private string _assignmentId;
+        private int? _selectedStage;
         private LessonChallenge _challenge;
         private IMapCourseAccount _courseAccount;
         private readonly GameplayAction[][] _roundProof = new GameplayAction[3][];
@@ -66,6 +67,8 @@ namespace AlgoVenture.Features.Learning
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             if (request.AssignmentId == null && request.Preview == null && request.PracticeExercise == null)
                 _courseAccount = services.Account as IMapCourseAccount;
+            if (_courseAccount?.CanResumeMapCourse(_id) == true && request.DifficultyLevel.HasValue)
+                _selectedStage = request.DifficultyLevel.Value + 1;
             _demo = request.Mode == LearningMode.Demo;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -107,8 +110,9 @@ namespace AlgoVenture.Features.Learning
                         ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_id, 300);
                     _attempt = challenge?.AttemptId ?? Guid.NewGuid();
                     Array.Clear(_roundProof, 0, _roundProof.Length);
+                    if (IsMapCourse) _selectedStage = challenge.MapStage;
                     BeginRound(IsMapCourse ? challenge.MapStage - 1 : round, resetClock);
-                }, _courseAccount?.CanResumeMapCourse(_id) == true ? token => _courseAccount.IssueMapCourseChallengeAsync(_id, token) : null);
+                }, _courseAccount?.CanResumeMapCourse(_id) == true ? token => _courseAccount.IssueMapCourseChallengeAsync(_id, token, _selectedStage) : null);
             else BeginRound(round, resetClock);
         }
 
@@ -440,11 +444,8 @@ namespace AlgoVenture.Features.Learning
             string title = _timeout ? "Hết giờ!" : Traversal && !FinalRound ? $"Hoàn thành {_state.Title.Split('·')[0].Trim()}!" :
                 FinalRound && (IsBasics || Traversal) ? $"Hoàn thành {(_lesson == TreeLessonKind.Bfs ? "Tree BFS" : IsBasics ? "Tree Basics" : "Tree DFS")}!" :
                 $"Hoàn thành màn {_round + 1}!";
-            string note = _timeout ? "Đã hết thời gian làm bài. Bạn nhận 0 sao." :
-                Traversal ? string.Join(" → ", _state.Output) : _lesson == TreeLessonKind.Delete ? "Cây vẫn giữ đúng quy tắc BST." :
-                IsBasics ? "Bạn đã hoàn thành màn này!" : "Bạn đã hoàn thành thao tác BST!";
             _view.ShowResult(title, LessonTiming.Used(_elapsed, _timeLimit, _mistakes), _mistakes,
-                stars, !_timeout && !FinalRound, _round + 1, _state.Output.Count, note);
+                stars, !_timeout && !FinalRound, _round + 1);
             if (IsMapCourse) RenderSync();
         }
 
@@ -458,7 +459,11 @@ namespace AlgoVenture.Features.Learning
         {
             if (_demo || !_state.Finished || FinalRound) return;
             if (!IsMapCourse) StartRound(_round + 1, resetClock: false);
-            else if (CourseStageAccepted) StartRound(0, resetClock: true);
+            else if (CourseStageAccepted)
+            {
+                _selectedStage = _round + 2;
+                StartRound(0, resetClock: true);
+            }
         }
 
         internal void Play()
@@ -471,8 +476,18 @@ namespace AlgoVenture.Features.Learning
                     StartDemoStep(_demoSteps.Count + 1);
                     return;
                 }
-                _demo = false;
-                StartRound(0, resetClock: true);
+                if (_services.Progress.OffersDifficultyChoice(_id))
+                    LearningSceneEntry.StartDemoChallenge(this, _round, level =>
+                    {
+                        _selectedStage = level + 1;
+                        _demo = false;
+                        StartRound(0, resetClock: true);
+                    });
+                else
+                {
+                    _demo = false;
+                    StartRound(0, resetClock: true);
+                }
                 return;
             }
             _autoplay = !_autoplay;

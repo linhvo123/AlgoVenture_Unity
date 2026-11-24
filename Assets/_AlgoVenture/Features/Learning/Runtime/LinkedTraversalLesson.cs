@@ -142,8 +142,7 @@ namespace AlgoVenture.Features.Learning
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _turning = _wrong = -1;
                     Sound(_retry);
-                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false,
-                        note: "Thử lại để hoàn thành trong thời gian quy định.", statistics: new[] { LessonResultView.MistakeStat(_round.Mistakes) });
+                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, _round.Mistakes);
                     Render();
                     return;
                 }
@@ -225,13 +224,10 @@ namespace AlgoVenture.Features.Learning
         {
             _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
             Sound(_finish);
-            string route = string.Join(" → ", _round.Values) + " → NULL";
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
             _result.SetChallenge(_round.Stage - 1);
-            _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, metric: route,
-                note: IsSearch ? $"Kính lúp đã đi từ HEAD tới số {_round.Target}, ở chỉ số {_round.Endpoint}."
-                    : $"Đã duyệt đủ {_round.Values.Count} nút từ HEAD theo next.",
-                statistics: new[] { ("Lỗi cần sửa", _round.Mistakes.ToString()) });
+            _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!",
+                LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, _round.Mistakes);
 
             try
             {

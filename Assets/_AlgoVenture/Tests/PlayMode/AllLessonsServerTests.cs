@@ -230,7 +230,7 @@ namespace AlgoVenture.Tests
                             "Insertion waiting for a connection", account);
                         Invoke(lesson, "ShowResult");
                         var result = Get<object>(lesson, "_result");
-                        Assert.That(Get<TMP_Text>(result, "_metric").text, Is.Empty, "Unconfirmed score was displayed");
+                        Assert.That(Get<TMP_Text>(result, "_note").text, Does.Contain("gửi lại"), "Pending result must explain why it is provisional");
                         Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".completion.pending.json",
                             SearchOption.AllDirectories), Has.Length.EqualTo(1));
                         Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".gameplay.pending.json",
@@ -278,10 +278,8 @@ namespace AlgoVenture.Tests
                             SearchOption.AllDirectories), Is.Empty);
                         Set(lesson, "_account", account);
                         Invoke(lesson, "ShowResult");
-                        Assert.That(Get<TMP_Text>(result, "_timeScore").text, Does.Contain(official.AttemptScore.TimeScore.ToString()));
-                        var stars = Get<Image[]>(result, "_stars");
-                        Assert.That(stars.Count(star => !star.sprite.name.Contains("empty", StringComparison.OrdinalIgnoreCase)),
-                            Is.EqualTo(official.AttemptScore.Stars));
+                        Assert.That(Get<TMP_Text>(result, "_timeScore").text, Is.EqualTo($"Điểm: {official.AttemptScore.TimeScore}"));
+                        Assert.That(Get<TMP_Text>(result, "_mistakes").text, Is.EqualTo("Số lỗi: 1"));
                     }
                     yield return Wait(() => services.Progress.IsCompleted(id) && string.IsNullOrEmpty(account.SyncStatus),
                         id + " completion and synchronization", account);

@@ -303,29 +303,17 @@ namespace AlgoVenture.Features.Learning
             _restart.interactable = true;
             bool won = _round.Found >= 0;
             RenderSync();
-            if (_timeout)
+            if (_timeout || !won)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, "0 điểm",
-                    "Thử lại để tìm số trong thời gian quy định.", LessonResultView.MistakeStat(_round.Mistakes));
-                return;
-            }
-            if (!won)
-            {
-                _result.Show("Chưa đạt", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, "0 điểm", null,
-                    ("Số cần tìm", _round.Target.ToString()), ("Lần so sánh", _round.Comparisons.ToString()));
+                _result.Show(_timeout ? "Hết giờ!" : "Chưa đạt", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes),
+                    0, false, _round.Mistakes);
                 return;
             }
             string title = _level == 2 ? "Hoàn thành " + _title.text + "!" :
                 Linear ? "Tìm đúng lá rồi!" : "Tìm đúng số rồi!";
             int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
-            var found = ("Số đã tìm thấy", _round.Target.ToString());
-            var comparisons = ("Lần so sánh", _round.Comparisons.ToString());
-            var stats = Linear ? new[] { found, comparisons, ("Màn hoàn thành", (_level + 1).ToString()),
-                    LessonResultView.MistakeStat(_round.Mistakes) }
-                : new[] { found, comparisons, ("Lần chọn sai", _round.Mistakes.ToString()) };
             _result.SetChallenge(_level);
-            _result.Show(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, false, null, "Bạn đã tìm thấy số cần tìm!",
-                stats);
+            _result.Show(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, false, _round.Mistakes);
         }
 
         private void RenderSync()

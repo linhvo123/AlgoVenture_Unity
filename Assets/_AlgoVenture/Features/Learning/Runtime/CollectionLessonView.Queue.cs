@@ -14,10 +14,10 @@ namespace AlgoVenture.Features.Learning
         {
             bool lowDemo = demo && _height < 450;
             bool touch = UnityEngine.Device.Application.isMobilePlatform;
-            float gap = narrow ? (_size == 4 ? 10 : 6) : shortScreen ? (_size == 4 ? 16 : 6) : 18;
-            float trayPadding = narrow ? 22 : shortScreen ? 34 : 40;
+            float gap = narrow || shortScreen ? 6 : 12;
+            float trayPadding = narrow ? 16 : shortScreen ? 22 : 28;
             const float rimOverhang = 20;
-            float tubePadding = lowDemo ? 16 : shortScreen ? 24 : 34;
+            float tubePadding = lowDemo ? 12 : shortScreen ? 17 : 22;
             float passagePadding = shortScreen ? 8 : 16;
             const float railOffset = 4;
             const float actionOffset = 29;
@@ -33,8 +33,7 @@ namespace AlgoVenture.Features.Learning
             float fixedHeight = labelRoom + tubePadding + passagePadding + actionOffset + actionHeight;
             if (touch && (!demo || lowDemo)) fixedHeight -= actionOffset + actionHeight;
             float heightLimit = (boardBottom - boardTop - fixedHeight) / 3;
-            float cardLimit = shortScreen ? (_size == 4 ? 40 : 42) :
-                narrow ? Mathf.Clamp(_width * .14f, 28, 62) : _size == 4 ? 78 : 76;
+            float cardLimit = shortScreen ? 60 : narrow ? 76 : 104;
             _tile = Mathf.Max(1, Mathf.Min(cardLimit * _boardScale, widthLimit, heightLimit));
             _pitch = _tile + gap;
             _tubeX = _width / 2;
@@ -63,7 +62,7 @@ namespace AlgoVenture.Features.Learning
                 if (_remove) Box(RectOf(_remove), _width - 128, boardTop + 56, 120, 48);
             }
 
-            _top.fontSize = _bottom.fontSize = (narrow || shortScreen ? 11 : 13) * _boardScale;
+            _top.fontSize = _bottom.fontSize = (narrow || shortScreen ? 13 : 16) * _boardScale;
             _top.alignment = _bottom.alignment = TextAlignmentOptions.Center;
         }
 

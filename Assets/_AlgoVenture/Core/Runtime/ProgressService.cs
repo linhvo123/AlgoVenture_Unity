@@ -176,8 +176,32 @@ namespace AlgoVenture.Core
             return null;
         }
 
+        private IReadOnlyDictionary<string, int> _mapCourseStages;
+
+        public void ApplyServerCourseStages(IReadOnlyDictionary<string, int> stages)
+        {
+            bool changed = _mapCourseStages?.Count != stages?.Count;
+            if (!changed && stages != null)
+                foreach (var pair in stages)
+                    if (!_mapCourseStages.TryGetValue(pair.Key, out int old) || old != pair.Value) { changed = true; break; }
+            _mapCourseStages = stages;
+            if (changed) Changed?.Invoke();
+        }
+
+        public bool HasMapCourse(string lessonId) => _mapCourseStages?.ContainsKey(lessonId) == true;
+
+        public int ClearedMapCourseStages(string lessonId) =>
+            _mapCourseStages != null && _mapCourseStages.TryGetValue(lessonId, out int stages) ? stages : 0;
+
+        public bool OffersDifficultyChoice(string lessonId) =>
+            ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties ||
+            TreeLessonRound.TryGetLesson(lessonId, out _) && HasMapCourse(lessonId);
+
         public bool CanSelectDifficulty(string lessonId, int level)
         {
+            if (TreeLessonRound.TryGetLesson(lessonId, out _))
+                return HasMapCourse(lessonId) && level is >= 0 and <= 2 &&
+                    (IsCompleted(lessonId) || level <= ClearedMapCourseStages(lessonId));
             int minimum = LessonDifficulty(lessonId, 0);
             if (ChallengeProgression.ForLesson(lessonId) != ChallengeProgression.Kind.SelectableDifficulties ||
                 level < minimum || level > 2) return false;

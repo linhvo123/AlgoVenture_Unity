@@ -920,10 +920,10 @@ namespace AlgoVenture.Tests
                     Assert.That(timeScore.gameObject.activeInHierarchy, Is.False);
                     Call(controller, "AnimateChallengeFeedback", 1f);
                     Call(controller, "AnimateChallengeFeedback", 2f);
-                    Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
-                    Assert.That(((TMP_Text)Field(result, "_metric")).text, Is.Empty);
+                    Assert.That(timeScore.text, Is.EqualTo("Điểm: 500"));
+                    Assert.That(((TMP_Text)Field(result, "_mistakes")).text, Is.EqualTo($"Số lỗi: {board.Mistakes}"));
                     Call(controller, "Tick", 50f);
-                    Assert.That(timeScore.text, Is.EqualTo("Điểm thời gian: 500"));
+                    Assert.That(timeScore.text, Is.EqualTo("Điểm: 500"));
                     Assert.That(nextAlgorithm.gameObject.activeInHierarchy, Is.False);
                     progress.ApplyServerMixedLevels(new Dictionary<string, string[]>
                     {
@@ -1031,7 +1031,8 @@ namespace AlgoVenture.Tests
                     foreach (var card in occupied)
                     {
                         Assert.That(card.width, Is.EqualTo(size).Within(.02f), context);
-                        Assert.That(card.height, Is.EqualTo(size).Within(.02f), context);
+                        float aspect = lesson == "stack-mixed" ? CollectionLessonView.StackCardAspect : 1f;
+                        Assert.That(card.height, Is.EqualTo(size * aspect).Within(.02f), context);
                         Assert.That(card.xMin >= -.02f && card.yMin >= -.02f && card.xMax <= stage.width + .02f &&
                             card.yMax <= stage.height + .02f, Is.True, $"{context} offstage: {card}");
                         Assert.That(obstacles.Any(card.Overlaps), Is.False, $"{context} control collision: {card}");
@@ -1132,7 +1133,9 @@ namespace AlgoVenture.Tests
                     Call(controller, "StartChallenge");
                     var state = (CollectionExercise)Field(controller, "_state");
                     var deck = (int[])Field(controller, "_deck");
-                    float size = cards[0].rectTransform.rect.width;
+                    Vector2 size = cards[0].rectTransform.rect.size;
+                    Assert.That(size.y / size.x, Is.EqualTo(lesson.StartsWith("stack-", StringComparison.Ordinal)
+                        ? CollectionLessonView.StackCardAspect : 1f).Within(.001f), lesson);
                     var stage = ((RectTransform)ghost.transform.parent).rect;
                     string context = $"{lesson} {viewport}";
                     while (!state.Finished)
@@ -1141,7 +1144,7 @@ namespace AlgoVenture.Tests
                         Call(view, "RenderBoard", state, deck, true, operation);
                         var still = cards.Where(card => card.gameObject.activeSelf).Select(card => BoundsOf(card.rectTransform)).ToArray();
                         Rect button = BoundsOf((RectTransform)action.transform), tray = BoundsOf(rail.rectTransform);
-                        Assert.That(still.All(card => Mathf.Abs(card.width - size) < .02f && !card.Overlaps(button) && !card.Overlaps(tray)),
+                        Assert.That(still.All(card => Vector2.Distance(card.size, size) < .02f && !card.Overlaps(button) && !card.Overlaps(tray)),
                             Is.True, context);
                         for (int i = 0; i < still.Length; i++)
                             for (int j = i + 1; j < still.Length; j++)
@@ -1152,7 +1155,7 @@ namespace AlgoVenture.Tests
                             if (CollectionExercise.IsPeek(operation)) continue;
                             Assert.That(ghost.gameObject.activeSelf, Is.True, context);
                             var moving = BoundsOf(ghost.rectTransform);
-                            Assert.That(moving.size, Is.EqualTo(new Vector2(size, size)), context);
+                            Assert.That(Vector2.Distance(moving.size, size), Is.LessThan(.02f), context);
                             Assert.That(moving.xMin >= -.02f && moving.yMin >= -.02f && moving.xMax <= stage.width + .02f &&
                                 moving.yMax <= stage.height + .02f, Is.True, $"{context} offstage: {moving}");
                             Assert.That(still.Any(moving.Overlaps) || moving.Overlaps(button) || moving.Overlaps(tray), Is.False,

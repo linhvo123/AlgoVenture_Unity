@@ -248,10 +248,10 @@ namespace AlgoVenture.Features.WorldMap
 
         private void SelectPeriod(LeaderboardPeriod period)
         {
+            _services.Audio.PlayTap();
             if (period == _period) return;
             _period = period;
             _page = 0;
-            _services.Audio.Play(AudioCue.IslandSelect);
             _ = LoadAsync();
         }
 

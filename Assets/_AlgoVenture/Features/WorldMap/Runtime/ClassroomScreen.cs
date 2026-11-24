@@ -677,7 +677,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     int? level = null;
                     if (mode == LearningMode.Challenge &&
-                        ChallengeProgression.ForLesson(lesson.id) == ChallengeProgression.Kind.SelectableDifficulties)
+                        progress.OffersDifficultyChoice(lesson.id))
                     {
                         level = await _view.ChooseDifficulty(progress, lesson.id);
                         if (!level.HasValue || !this || _services.AccessRevoked || _services.Navigation.IsLoading ||

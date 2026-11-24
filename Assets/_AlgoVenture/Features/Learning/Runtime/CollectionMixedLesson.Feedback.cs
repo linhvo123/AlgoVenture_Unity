@@ -144,8 +144,8 @@ namespace AlgoVenture.Features.Learning
 
         private Vector2 StackTravel(Vector2 tray, float trayRowY, Vector2 tube, float progress)
         {
-            float aboveRow = trayRowY - _cardTile - MaxTrayLift - StackClearance;
-            float aboveTube = _stackBounds.yMin - _cardTile / 2 - StackClearance;
+            float aboveRow = trayRowY - CardHeight - MaxTrayLift - StackClearance;
+            float aboveTube = _stackBounds.yMin - CardHeight / 2 - StackClearance;
             float leg = progress * 5;
             var aboveTray = new Vector2(tray.x, aboveRow);
             var besideTray = new Vector2(_stackPassageX, aboveRow);

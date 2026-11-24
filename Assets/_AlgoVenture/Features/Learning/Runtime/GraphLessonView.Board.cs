@@ -127,8 +127,8 @@ namespace AlgoVenture.Features.Learning
         {
             _demoBoard = demo;
             _traversalUsesLayers = demo || level == 0;
-            _sideTraversalRails = _lesson.IsTraversal && ShortLandscape && _width >= 600;
-            float railPanelWidth = _sideTraversalRails ? Mathf.Clamp(_width * .36f, 226, 304) : 0;
+            _sideTraversalRails = _lesson.IsTraversal && _width >= 600 && (ShortLandscape || _width >= 840 && _width / _height >= 1.45f);
+            float railPanelWidth = _sideTraversalRails ? Mathf.Clamp(_width * .38f, 228, 375) : 0;
             _graphWidth = _width - railPanelWidth;
             float top;
             if (_lesson.IsTraversal)
@@ -168,7 +168,7 @@ namespace AlgoVenture.Features.Learning
             {
                 float panelWidth = _width - _graphWidth;
                 float frontSpace = _lesson.DepthFirst ? 0 : FrontLabelWidth + FrontLabelGap;
-                _pendingCell = _cell = Mathf.Min(26, (panelWidth - 24 - frontSpace - (slots - 1) * RailGap) / slots);
+                _pendingCell = _cell = Mathf.Min(42, (panelWidth - 24 - frontSpace - (slots - 1) * RailGap) / slots);
                 float railWidth = slots * (_cell + RailGap) - RailGap;
                 _pendingLeft = _railLeft = _graphWidth + (panelWidth - railWidth + frontSpace) / 2;
                 _railStep = _cell + 38;
@@ -178,7 +178,7 @@ namespace AlgoVenture.Features.Learning
             }
 
             float labelWidth = narrow ? 74 : 94;
-            float cardLimit = shortScreen ? 25 : narrow ? 30 : 36;
+            float cardLimit = shortScreen ? 30 : narrow ? 38 : 47;
             float availableWidth = _width - (narrow ? 20 : 36);
             _pendingCell = _cell = Mathf.Min(cardLimit, (availableWidth - labelWidth - (slots - 1) * RailGap) / slots);
             float width = labelWidth + slots * (_cell + RailGap) - RailGap;
@@ -280,13 +280,13 @@ namespace AlgoVenture.Features.Learning
                 BuildTraversalPositions(board);
             }
 
-            const float nodeSize = 64;
+            const float nodeSize = 76;
             float halfWidth = _traversalPositions.Values.Max(point => Mathf.Abs(point.x));
             float lastRow = _traversalPositions.Values.Max(point => point.y);
-            float widthScale = Mathf.Min(_graphWidth - 32, 700) / (2 * halfWidth + nodeSize);
+            float widthScale = Mathf.Min(_graphWidth - 24, 850) / (2 * halfWidth + nodeSize);
             float heightScale = (_graphHeight - 12) / (lastRow + nodeSize);
             _graphScale = Mathf.Min(widthScale, heightScale);
-            _diameter = Mathf.Min(86, nodeSize * _graphScale);
+            _diameter = Mathf.Min(112, nodeSize * _graphScale);
             float laneScale = Mathf.Min(widthScale, (_traversalUsesLayers ? 2f : 1.35f) * _graphScale);
             foreach (var (id, point) in _traversalPositions)
                 _points[id] = new Vector2(
@@ -405,10 +405,10 @@ namespace AlgoVenture.Features.Learning
             _curveY = padding - 10 * _graphScale;
         }
 
-        private void EnlargeMobileVertices()
+        private void FitVertexDiameter()
         {
             const float edgePadding = 6, gap = 12;
-            float target = DefaultNodeDiameter(_width <= 650, _height <= 500);
+            float target = DefaultNodeDiameter(_width <= 650, _height <= 500) * (_lesson.IsDijkstra ? 1 : 1.20f);
             foreach (var vertex in _points)
             {
                 Vector2 point = vertex.Value;
@@ -425,8 +425,8 @@ namespace AlgoVenture.Features.Learning
         internal void Board(GraphFrame frame, bool interactive, bool roads)
         {
             PlaceVertices(frame.Board);
-            if (UnityEngine.Device.Application.isMobilePlatform)
-                EnlargeMobileVertices();
+            if (!_lesson.IsDijkstra || UnityEngine.Device.Application.isMobilePlatform)
+                FitVertexDiameter();
             if (_lesson.IsDijkstra && UnityEngine.Device.Application.isMobilePlatform &&
                 frame.Board.Edges.Any(edge => edge.Id == "AG"))
             {

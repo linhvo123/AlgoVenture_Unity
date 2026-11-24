@@ -160,7 +160,7 @@ namespace AlgoVenture.Core
     {
         bool CanResumeMapCourse(string lessonId);
         int ClearedMapCourseStages(string lessonId);
-        Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation);
+        Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation, int? stage = null);
         void QueueMapCourseWin(Guid attemptId, string lessonId, int stage);
     }
 

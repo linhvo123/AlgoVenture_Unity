@@ -856,7 +856,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_winSaved) return;
             _winSaved = true;
-            _result.Note = "Bạn đã sắp xếp xong dãy số!";
+            _result.Note = null;
             bool serverWin = _services.IsSignedIn && (_level == 2 || _assignmentId != null || _attempt?.ServerIssuedDifficulty == true)
                 && _attempt != null;
             CaptureResultAction(completed: true);
@@ -893,7 +893,7 @@ namespace AlgoVenture.Features.Learning
             bool accepted = _assignmentId == null ? _services.Progress.IsBubbleLevelCompleted(_level)
                 : _services.Account.IsAssignmentAttemptAccepted(_officialResultAttempt);
             _result.Note = string.IsNullOrEmpty(status) && accepted
-                ? "Bạn đã sắp xếp xong dãy số!"
+                ? null
                 : status ?? "Chưa đồng bộ được tiến độ.";
         }
 
@@ -956,7 +956,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     _finished = true;
                     EndAttempt("abandoned", "restart");
-                    _result.Show("Bắt đầu lượt mới", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), 0, false,
+                    _result.Show("Bắt đầu lượt mới", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), 0, false, _model?.Mistakes ?? 0,
                         note: "Lượt chơi quá dài. Nhật ký đã được giữ lại. Bấm Chơi lại để tiếp tục.");
                 }
             }
@@ -1002,7 +1002,7 @@ namespace AlgoVenture.Features.Learning
             RenderTiles();
             _audio.Stop();
             Sound("retry");
-            _result.Note = "Thử lại để hoàn thành dãy trong thời gian quy định.";
+            _result.Note = null;
             ShowResult();
         }
 
@@ -1010,13 +1010,8 @@ namespace AlgoVenture.Features.Learning
         {
             int stars = _timedOut ? 0 : LessonTiming.Stars(_elapsed, _timeLimit, _model.Mistakes);
             _result.SetChallenge(_level);
-            _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), stars,
-                false,
-                "Độ chính xác: " + (_model.Accuracy * 100).ToString("0.#") + "%", _result.Note,
-                ("Bước đã thực hiện", _model.Steps.ToString()),
-                ("Bước đúng / sai", $"{_model.Swaps} / {_model.Mistakes}"),
-                ("Cặp đã so sánh", _model.Comparisons.ToString()),
-                ("Lượt so sánh", _model.PassesCompared.ToString()));
+            _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!",
+                LessonTiming.Used(_elapsed, _timeLimit, _model.Mistakes), stars, false, _model.Mistakes, _result.Note);
             if (!_timedOut) _result.WatchOfficialResult(_services.Account, _officialResultAttempt);
             RenderRecommendation();
         }

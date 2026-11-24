@@ -36,6 +36,14 @@ namespace AlgoVenture.Features.Learning
             _demoActions[2] = _ui.Action(stage, "Next step", null, "icon-next", () => StepDemo(1));
         }
 
+        private void LayoutFeedbackCaption(float left, float top, float width, float height)
+        {
+            _feedback.enableAutoSizing = true;
+            _feedback.fontSizeMin = 15;
+            _feedback.fontSizeMax = 21;
+            Box(_feedback.rectTransform, left, top, width, height);
+        }
+
         private void ConfigureModeControls()
         {
             foreach (var button in _actions) button.gameObject.SetActive(!_demo);

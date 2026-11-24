@@ -106,8 +106,8 @@ namespace AlgoVenture.Features.Learning
         private bool DfsDemo => _demo && _lesson.Kind == TreeLessonKind.Dfs;
         private bool TraversalDemo => _demo && _lesson.Traversal;
         private bool CompactTraversalDemo => TraversalDemo && _height <= 600;
-        private float DemoNodeDiameter => _shortScreen ? 56 : _narrow ? 68 : 88;
-        private float DemoTextSize => _notice.fontSize;
+        private float DemoNodeDiameter => _shortScreen ? 68 : _narrow ? 82 : 108;
+        private float DemoTextSize => _shortScreen || _narrow ? 17 : 20;
         private float DemoTextHeight => Mathf.Ceil(DemoTextSize * 1.25f);
         private const float RailGap = 4;
         private bool SideInsertionSupply => InsertionDemo && (_width >= 700 || _shortScreen && _width >= 480);
@@ -304,10 +304,10 @@ namespace AlgoVenture.Features.Learning
             string pendingLabel = _demo ? round.PendingName.Split('·')[0].Trim() :
                 _lesson.Kind == TreeLessonKind.Bfs ? "Hàng đợi · Front" : round.ManualTraversal ? "Stack · Top →" : "Stack";
             if (InsertionDemo) LayoutInsertionDock();
-            float railWidth = Mathf.Min(700, _width - 24), railLabel = _narrow ? 72 : 108;
+            float railWidth = Mathf.Min(820, _width - 24), railLabel = _narrow ? 72 : 108;
             _railLeft = (_width - railWidth) / 2 + railLabel;
-            _railSize = Mathf.Min(_shortScreen ? 32 : _narrow ? 37 : 64, (railWidth - railLabel - 5) / Mathf.Max(1, round.Nodes.Count) - 4);
-            if (_demo) _railSize = Mathf.Min(_railSize, _shortScreen ? 23 : 33);
+            _railSize = Mathf.Min(_shortScreen ? 37 : _narrow ? 42 : 72, (railWidth - railLabel - 5) / Mathf.Max(1, round.Nodes.Count) - 4);
+            if (_demo) _railSize = Mathf.Min(_railSize, _shortScreen ? 29 : 42);
             _pendingSize = _railSize;
             _pendingLeft = _railLeft;
             if (TraversalDemo) LayoutTraversalDemoRails(round.Nodes.Count, pendingLabel);
@@ -354,7 +354,7 @@ namespace AlgoVenture.Features.Learning
                 node.Face.raycastPadding = UnityEngine.Device.Application.isMobilePlatform
                     ? Vector4.one * ((_nodeSize - NodeTouchSize(slot)) / 2) : Vector4.zero;
                 node.Number.text = !exists && findingReplacement ? string.Empty : NodeText(round, slot);
-                node.Number.fontSize = _nodeSize * (_demo && _lesson.Traversal ? .32f : .36f);
+                node.Number.fontSize = _nodeSize * (_demo && _lesson.Traversal ? .42f : .46f);
                 bool role = DfsDemo && !CompactTraversalDemo && slot < 3;
                 bool emptyRoot = _lesson.IsBasics && slot == 0 && !exists && !_demo;
                 DrawNodeLabel(node, concepts[slot], role ? (slot == 0 ? "Gốc" : slot == 1 ? "Trái" : "Right") : emptyRoot ? "Gốc" : "", emptyRoot);
@@ -464,7 +464,7 @@ namespace AlgoVenture.Features.Learning
             float span = Mathf.Min(_lesson.IsBasics ? 936 : 840, _width * .90f);
             float centerX = _width / 2;
             float top, bottom;
-            float diameter = DefaultNodeDiameter(_narrow, _shortScreen);
+            float diameter = DefaultNodeDiameter(_narrow, _shortScreen) * 1.20f;
             int layers = depth;
             if (_demo)
             {
@@ -497,7 +497,7 @@ namespace AlgoVenture.Features.Learning
             }
             else if (_lesson.Traversal)
             {
-                diameter = _shortScreen ? 72 : _narrow ? 84 : 110;
+                diameter = _shortScreen ? 84 : _narrow ? 100 : 132;
                 span = Mathf.Min(900, _width * .94f);
                 top = _shortScreen ? 126 : _narrow ? 193 : 186;
                 bottom = _railY - _railStep - (_shortScreen ? 48 : _narrow ? 115 : 119);
@@ -514,7 +514,7 @@ namespace AlgoVenture.Features.Learning
             {
                 float boardWidth = _demo ? 880 : Mathf.Lerp(928, 1080, Mathf.InverseLerp(2, 4, depth));
                 span = Mathf.Min(boardWidth, _width * .96f, _width - 2 * BstSideSpace);
-                diameter = _demo ? (_shortScreen ? 70 : _narrow ? 82 : 104) : (_shortScreen ? 78 : _narrow ? 90 : 118);
+                diameter = _demo ? (_shortScreen ? 84 : _narrow ? 98 : 124) : (_shortScreen ? 92 : _narrow ? 108 : 140);
             }
             if (SideInsertionSupply)
                 span = Mathf.Min(720, 2 * (_insertDockBounds.xMin - InsertionDockGap - centerX));
@@ -1477,14 +1477,10 @@ namespace AlgoVenture.Features.Learning
             Label(_speed).text = speed;
         }
 
-        internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round, int visited, string note)
+        internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round)
         {
             _result.SetChallenge(round - 1);
-            if (stars == 0) _result.Show(title, elapsed, 0, false, note: note, statistics: new[] { LessonResultView.MistakeStat(mistakes) });
-            else if (_lesson.Traversal) _result.Show(title, elapsed, stars, next, null, note,
-                ("Nút đã duyệt", visited.ToString()), LessonResultView.MistakeStat(mistakes));
-            else _result.Show(title, elapsed, stars, next, null, note,
-                ("Chặng hoàn thành", round.ToString()), ("Lần thử sai", mistakes.ToString()));
+            _result.Show(title, elapsed, stars, next, mistakes);
             StageInput();
         }
 

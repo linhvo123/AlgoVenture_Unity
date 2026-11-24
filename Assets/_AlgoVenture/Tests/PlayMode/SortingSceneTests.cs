@@ -2,6 +2,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using AlgoVenture.Features.WorldMap;
@@ -506,6 +508,53 @@ namespace AlgoVenture.Tests
             var bubble = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "BubbleLesson");
             var field = bubble.GetType().GetField("_level", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.That(field.GetValue(bubble), Is.EqualTo(1));
+        }
+
+        private sealed class TreeCourseAccount : GameplaySceneTelemetryTests.TestAccount, IMapCourseAccount
+        {
+            public bool CanResumeMapCourse(string id) => id == "tree-basics";
+            public int ClearedMapCourseStages(string id) => 1;
+            public async Task<LessonChallenge> IssueMapCourseChallengeAsync(string id, CancellationToken cancellation, int? stage = null)
+            {
+                var challenge = await IssueLessonChallengeAsync(id, 0, null, cancellation);
+                challenge.MapStage = stage ?? 1;
+                return challenge;
+            }
+            public void QueueMapCourseWin(System.Guid attemptId, string id, int stage) => Assert.Fail("Unexpected win.");
+            public IReadOnlyList<EarnedAchievement> Achievements => System.Array.Empty<EarnedAchievement>();
+            public ServerAttemptResult RecentResult => null;
+            public ServerAttemptResult ResultFor(System.Guid attemptId) => null;
+            public AttemptSyncState SyncStateFor(System.Guid attemptId) => AttemptSyncState.Unknown;
+        }
+
+        [UnityTest]
+        public IEnumerator TreeMapDifficultyLoadsTheSelectedServerStage()
+        {
+            var progress = new ProgressService(new MemoryProgress(new ProgressSnapshot()));
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "tree-basics", Published = true } });
+            progress.ApplyServerCourseStages(new Dictionary<string, int> { ["tree-basics"] = 1 });
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+            var services = new ApplicationServices(progress, navigation, new TreeCourseAccount(), new SilentAudio());
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            Object.FindAnyObjectByType<WorldMapFlow>().Initialize(services);
+            ButtonNamed("Topic_tree").onClick.Invoke();
+            yield return null;
+            ButtonNamed("Lesson_tree-basics").onClick.Invoke();
+            Object.FindAnyObjectByType<MapLessonPopup>().challenge.onClick.Invoke();
+            Assert.That(ButtonNamed("Difficulty 0").interactable, Is.True);
+            Assert.That(ButtonNamed("Difficulty 1").interactable, Is.True);
+            var hard = ButtonNamed("Difficulty 2");
+            Assert.That(hard.interactable, Is.False);
+            Assert.That(hard.transform.Find("Lock").gameObject.activeSelf, Is.True);
+            ButtonNamed("Difficulty 1").onClick.Invoke();
+            for (int i = 0; i < 180 && SceneManager.GetActiveScene().path != LearningScene; i++) yield return null;
+            Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(1));
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+            var tree = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "TreeLesson");
+            var round = tree.GetType().GetField("_round", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(round.GetValue(tree), Is.EqualTo(1));
         }
 
         [UnityTest]

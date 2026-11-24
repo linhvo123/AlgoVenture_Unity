@@ -260,6 +260,30 @@ namespace AlgoVenture.Tests
             Assert.That(fresh.CanSelectDifficulty("queue-peek", 0), Is.False);
         }
 
+        [TestCase("tree-basics")]
+        [TestCase("tree-dfs")]
+        [TestCase("tree-bfs")]
+        [TestCase("bst-search")]
+        [TestCase("bst-insert")]
+        [TestCase("bst-delete")]
+        public void TreeChoicesFollowVerifiedStagesAndPreserveFinalCompletions(string id)
+        {
+            var progress = new ProgressService(new Store());
+            Assert.That(progress.OffersDifficultyChoice(id), Is.False);
+            for (int cleared = 0; cleared <= 2; cleared++)
+            {
+                progress.ApplyServerCourseStages(new Dictionary<string, int> { [id] = cleared });
+                Assert.That(progress.OffersDifficultyChoice(id), Is.True);
+                for (int level = 0; level < 3; level++)
+                    Assert.That(progress.CanSelectDifficulty(id, level), Is.EqualTo(level <= cleared));
+            }
+            progress.CompleteLesson(id);
+            progress.ApplyServerCourseStages(new Dictionary<string, int> { [id] = 0 });
+            Assert.That(progress.CanSelectDifficulty(id, 2), Is.True);
+            Assert.That(progress.CanSelectDifficulty(id, 3), Is.False);
+            Assert.That(progress.OffersDifficultyChoice("stack-peek"), Is.False);
+        }
+
         [Test]
         public void GuestNameIsValidatedAndTrimmed()
         {

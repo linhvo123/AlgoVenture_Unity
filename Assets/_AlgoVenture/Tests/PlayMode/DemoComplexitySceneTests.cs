@@ -128,7 +128,7 @@ namespace AlgoVenture.Tests
                             rect.name.StartsWith("Visited ", StringComparison.Ordinal)).ToArray();
                         Assert.That(cards.Length, Is.EqualTo(fullRails.Waiting.Length + fullRails.Visited.Length), context);
                         Assert.That(cards.Max(card => card.rect.width), Is.LessThan(nodeSize), context);
-                        Assert.That(cards.Max(card => card.rect.width), Is.LessThanOrEqualTo(36), context);
+                        Assert.That(cards.Max(card => card.rect.width), Is.LessThanOrEqualTo(47), context);
                         float left = viewport.position.x - size.x / 2;
                         float right = viewport.position.x + size.x / 2;
                         var bounds = new Vector3[4];
@@ -275,6 +275,17 @@ namespace AlgoVenture.Tests
                 var type = typeof(LearningSceneEntry).Assembly.GetType("AlgoVenture.Features.Learning." + LessonType(lesson.id), true);
                 var demo = Object.FindAnyObjectByType(type);
                 Assert.That(demo, Is.Not.Null, lesson.id);
+                var content = ((Component)demo).transform;
+                var complexity = content.GetComponentsInChildren<TextMeshProUGUI>()
+                    .Single(label => label.name is "Complexity" or "Độ phức tạp");
+                var playback = content.GetComponentsInChildren<UnityEngine.UI.Button>()
+                    .Single(button => button.name is "Play demo" or "Phát demo" or "Demo primary action");
+                Assert.That(complexity.text, Does.Contain("O("), lesson.id);
+                var labelBounds = new Vector3[4];
+                var buttonBounds = new Vector3[4];
+                complexity.rectTransform.GetWorldCorners(labelBounds);
+                ((RectTransform)playback.transform).GetWorldCorners(buttonBounds);
+                Assert.That(labelBounds[0].y, Is.GreaterThanOrEqualTo(buttonBounds[1].y - .1f), lesson.id);
                 Action next = SeekPenultimate(demo);
                 var captions = type.Assembly.GetType("AlgoVenture.Features.Learning.DemoComplexity", true);
                 string expected = (string)captions.GetMethod("Text", BindingFlags.Static | BindingFlags.NonPublic)

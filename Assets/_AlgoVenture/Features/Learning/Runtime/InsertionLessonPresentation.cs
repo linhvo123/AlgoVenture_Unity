@@ -446,9 +446,8 @@ namespace AlgoVenture.Features.Learning
             var state = accountResults?.SyncStateFor(_attempt) ?? AttemptSyncState.LocalPending;
             var confirmed = accountResults?.ResultFor(_attempt);
             bool accepted = state == AttemptSyncState.Confirmed;
-            var names = confirmed?.NewAchievements;
             string message = accepted
-                ? confirmed?.AttemptScore == null ? "Đã lưu tiến độ. Lượt này chưa có điểm chính thức." : "Máy chủ đã xác nhận."
+                ? confirmed?.AttemptScore == null ? "Đã lưu tiến độ. Lượt này chưa có điểm chính thức." : null
                 : state switch
                 {
                     AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
@@ -456,8 +455,6 @@ namespace AlgoVenture.Features.Learning
                     AttemptSyncState.Rejected => _account.SyncStatus ?? "Máy chủ từ chối xác nhận lượt này.",
                     _ => "Đang chờ đồng bộ kết quả…"
                 };
-            if (_account.FeatureEnabled("badges") && names?.Length > 0)
-                message += "\nThành tựu mới: " + string.Join(", ", Array.ConvertAll(names, item => item.Name));
             _result.SetChallenge(_level);
             _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
                 LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, state, message, _mistakes);
@@ -469,8 +466,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false,
-                    note: "Thử lại để hoàn thành trong thời gian quy định.", statistics: new[] { LessonResultView.MistakeStat(_mistakes) });
+                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, _mistakes);
                 return;
             }
             if (_reportSync)
@@ -480,11 +476,7 @@ namespace AlgoVenture.Features.Learning
             }
             int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
             _result.SetChallenge(_level);
-            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false,
-                null, "Bạn đã sắp xếp xong dãy số!",
-                ("Bước đã thực hiện", _state.Moves.ToString()),
-                ("Lần dịch số", _state.Shifts.ToString()),
-                ("Lần thử lại", _mistakes.ToString()));
+            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false, _mistakes);
         }
 
     }
