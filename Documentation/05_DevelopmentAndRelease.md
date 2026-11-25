@@ -9,6 +9,12 @@
 
 Các lệnh Unity CLI được dùng trong lần thiết lập có thể điều khiển Editor đang mở thông qua package Pipeline. Không mở thêm một Unity batchmode cùng project khi Editor đó đang giữ project lock.
 
+### Lưu hồ sơ khách trên WebGL
+
+1. Chạy bản **AlgoVenture → Build → Web** qua HTTP cục bộ trong hồ sơ trình duyệt mới. Chọn **Chơi ngay**, nhập tên khách rồi vào bản đồ.
+2. Tải lại cùng tab và chọn **Chơi ngay**. Game phải vào thẳng bản đồ với tên vừa nhập.
+3. Tắt âm thanh trong **Cài đặt**, tải lại lần nữa và kiểm tra âm thanh vẫn tắt. Trong DevTools, mở IndexedDB → `/idbfs` → `FILE_DATA` để kiểm tra tệp `guest-progress.v1.json` và bản sao `.bak`.
+
 ## Git
 
 Commit `Assets` cùng `.meta`, `Packages` (gồm manifest và lock file), `ProjectSettings`, Documentation, Tools và các file cấu hình gốc. `.gitignore` bỏ cache Unity, Library/Temp/Logs/UserSettings, build, `_Artifacts`, file IDE sinh tự động, cache Python và thông tin ký ứng dụng/bí mật cục bộ. `.gitattributes` chuẩn hóa file văn bản về LF và đánh dấu asset nhị phân để Git không đổi nội dung.
