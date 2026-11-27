@@ -256,13 +256,13 @@ namespace AlgoVenture.Features.Learning
                 }
                 catch (GameServiceException error)
                 {
-                    if (_loadingScreen) _loadingScreen.ShowError(error.Message, () => StartChallenge(_level));
+                    if (_loadingScreen) _loadingScreen.ShowError(error.Message, _assignmentId == null ? () => StartChallenge(_level) : null);
                     return;
                 }
                 catch (Exception error)
                 {
                     Debug.LogWarning("Could not load Bubble challenge (" + error.GetType().Name + ").");
-                    if (_loadingScreen) _loadingScreen.ShowError("Chưa tải được lượt chơi. Hãy thử lại.", () => StartChallenge(_level));
+                    if (_loadingScreen) _loadingScreen.ShowError("Chưa tải được lượt chơi.", _assignmentId == null ? () => StartChallenge(_level) : null);
                     return;
                 }
                 finally
@@ -957,7 +957,8 @@ namespace AlgoVenture.Features.Learning
                     _finished = true;
                     EndAttempt("abandoned", "restart");
                     _result.Show("Bắt đầu lượt mới", LessonTiming.Used(_elapsed, _timeLimit, _model?.Mistakes ?? 0), 0, false, _model?.Mistakes ?? 0,
-                        note: "Lượt chơi quá dài. Nhật ký đã được giữ lại. Bấm Chơi lại để tiếp tục.");
+                        note: _assignmentId == null ? "Lượt chơi quá dài. Nhật ký đã được giữ lại. Bấm Chơi lại để tiếp tục."
+                            : "Lượt chơi quá dài. Nhật ký đã được giữ lại.");
                 }
             }
             catch (Exception error) { Debug.LogWarning("Could not checkpoint Bubble attempt (" + error.GetType().Name + ")."); }

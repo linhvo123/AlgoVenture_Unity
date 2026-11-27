@@ -140,7 +140,7 @@ namespace AlgoVenture.Core
         bool IsAssignmentAttemptAccepted(Guid attemptId);
         Task SyncAsync(bool refresh = false);
         Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation);
-        Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation);
+        Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true);
         Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
         Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation);
         Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation);
@@ -190,6 +190,7 @@ namespace AlgoVenture.Core
         public string ClassroomId { get; set; }
         public string Description { get; set; }
         public string DueAt { get; set; }
+        public bool PreciseDeadline { get; set; }
         public string[] LessonIds { get; set; }
         public string[] CompletedLessonIds { get; set; }
         public Dictionary<string, PreviewLessonConfiguration> LessonConfigs { get; set; }
@@ -198,6 +199,11 @@ namespace AlgoVenture.Core
         public bool IsUnarchivedQuiz => Kind == "quiz" && ArchivedAt == null;
 
         public Dictionary<string, int[]> LinkedLevels { get; set; }
+        public Dictionary<string, int[]> StartedLessonStages { get; set; }
+
+        public bool HasStartedLesson(string lessonId) =>
+            StartedLessonStages?.TryGetValue(lessonId, out var stages) == true &&
+            stages != null && Array.IndexOf(stages, NextLinkedStage(lessonId)) >= 0;
 
         public int NextLinkedStage(string lessonId)
         {

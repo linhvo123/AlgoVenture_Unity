@@ -27,12 +27,14 @@ namespace AlgoVenture.Features.Learning
         internal RectTransform Stage { get; }
         internal int? VisibleTimeScore => _scoredClock && _scoredClock.gameObject.activeInHierarchy ? _timeScore : null;
         internal bool ConfirmationOpen => _confirmation && _confirmation.IsOpen;
+        internal bool AllowsRestart { get; }
 
         internal BubbleLessonView(RectTransform parent, TMP_FontAsset heading, TMP_FontAsset body, IAudioService audio, string lesson = "Bubble")
         {
             _heading = heading;
             _body = body ? body : heading;
             _audio = audio;
+            AllowsRestart = parent.GetComponentInParent<LearningSceneEntry>()?.IsAssignedChallenge != true;
             var backdrop = Rect(parent, lesson + " Background");
             Stretch(backdrop);
             var color = backdrop.gameObject.AddComponent<Image>();
@@ -425,16 +427,21 @@ namespace AlgoVenture.Features.Learning
         internal RectTransform CreateSettings(ApplicationServices services, Action close) =>
             AlgoVenture.UI.GameSettingsDialog.Create((RectTransform)Stage.parent, services, _heading, _body, close).RectTransform;
 
-        internal Button HeaderButton(string name, string icon, Action action) =>
-            LessonIconButton.Create(Stage, name, icon, icon switch
+        internal Button HeaderButton(string name, string icon, Action action)
+        {
+            var button = LessonIconButton.Create(Stage, name, icon, icon switch
             {
                 "icon-back" => () => ConfirmAction(false, action),
                 "icon-replay" => () => ConfirmAction(true, action),
                 _ => action
             });
+            if (icon == "icon-replay" && !AllowsRestart) button.gameObject.SetActive(false);
+            return button;
+        }
 
         internal void ConfirmAction(bool restart, Action action)
         {
+            if (restart && !AllowsRestart) return;
             if (!_confirmation)
                 _confirmation = LessonActionConfirmation.Create((RectTransform)Stage.parent, _heading, _audio);
             _confirmation.Show(restart, action);

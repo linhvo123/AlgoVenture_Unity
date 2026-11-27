@@ -640,6 +640,8 @@
     {"source":"Hủy","text":"Cancel"},
     {"source":"Chơi lại lượt này?","text":"Restart this run?"},
     {"source":"Rời bài học?","text":"Leave this lesson?"},
+    {"source":"Mỗi màn hoặc chặng chỉ có một lượt. Rời giữa chừng vẫn tính lượt.","text":"Each level or stage has one start. Leaving early uses it."},
+    {"source":"Bạn chỉ có thể nộp bài này một lần.","text":"You can submit this quiz once."},
     {"source":"Rời bài","text":"Leave lesson"},
     {"source":"Hủy thiết lập","text":"Cancel settings"},
     {"source":"Khay nhận","text":"Output tray"},

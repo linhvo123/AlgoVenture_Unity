@@ -157,7 +157,7 @@ namespace AlgoVenture.Features.Learning
                 _loadingChallenge = false;
                 _timeout = true;
                 _result.ShowLoadError("Chưa tải được lượt chơi",
-                    note: error is GameServiceException ? error.Message : "Hãy chọn Chơi lại để thử kết nối lại.");
+                    note: error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.");
                 Render();
             }
             finally

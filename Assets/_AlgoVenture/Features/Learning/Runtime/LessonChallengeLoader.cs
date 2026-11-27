@@ -38,7 +38,8 @@ namespace AlgoVenture.Features.Learning
             owner.enabled = false;
             loader.ShowOverlay();
             _ = loader.LoadAsync(request ?? (cancellation => account.IssueLessonChallengeAsync(lesson, level, assignment, cancellation)),
-                ready, () => Run(owner, account, lesson, level, assignment, required, ready, request), loader._request.Token);
+                ready, assignment == null ? () => Run(owner, account, lesson, level, assignment, required, ready, request) : null,
+                loader._request.Token);
         }
 
         private async Task LoadAsync(Func<CancellationToken, Task<LessonChallenge>> request, Action<LessonChallenge> ready,
@@ -57,7 +58,7 @@ namespace AlgoVenture.Features.Learning
             catch (Exception error)
             {
                 if (cancellation.IsCancellationRequested || !this) return;
-                _overlay.ShowError(error is GameServiceException ? error.Message : "Chưa tải được lượt chơi. Hãy thử lại.", retry);
+                _overlay.ShowError(error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.", retry);
             }
         }
 

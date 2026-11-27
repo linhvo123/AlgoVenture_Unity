@@ -292,14 +292,13 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator ChallengeFeedbackOpensDemoAndPersonalAiReplayAfterGrading()
+        public IEnumerator ChallengeFeedbackKeepsDemoAndHidesReplayAfterGrading()
         {
             string file = Environment.GetEnvironmentVariable("ALGOVENTURE_CHALLENGE_FEEDBACK_FIXTURE");
-            if (string.IsNullOrEmpty(file) ||
-                Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != "http://127.0.0.1:18081")
-                Assert.Ignore("Requires a disposable Challenge Set on the isolated Backend at 18081.");
+            if (string.IsNullOrEmpty(file))
+                Assert.Ignore("Requires a disposable Challenge Set on the isolated Backend at 28132.");
             var fixture = JsonUtility.FromJson<ChallengeFixture>(File.ReadAllText(file));
-            var account = new GameAccountService("http://127.0.0.1:18081",
+            var account = new GameAccountService("http://127.0.0.1:28132",
                 Path.Combine(Path.GetTempPath(), "av-cf-" + Guid.NewGuid().ToString("N").Substring(0, 8)));
             var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, new Audio());
             var login = account.LoginAsync(fixture.email, fixture.password, CancellationToken.None);
@@ -329,40 +328,20 @@ namespace AlgoVenture.Tests
             var screen = (Component)type.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
                 new object[] { _canvas.transform, services, catalog, TMP_Settings.defaultFontAsset,
                     TMP_Settings.defaultFontAsset, (Action)(() => { }) });
-            yield return Until(() => Field<BubbleReplay>(screen, "_challengeReplay")?.IsPlayable == true &&
+            yield return Until(() => Field<ChallengeSetFeedback>(screen, "_challengeFeedback") != null &&
                 !Field<bool>(screen, "_busy"), "returned Challenge Set feedback");
             var feedback = Field<ChallengeSetFeedback>(screen, "_challengeFeedback");
             Assert.That(feedback.CompletedLessons, Is.EqualTo(1));
             Assert.That(feedback.Lessons.Single().IncorrectFirstResponses, Is.EqualTo(1));
             Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text.Contains("Chúc mừng")), Is.True);
-            var replay = Field<BubbleReplay>(screen, "_challengeReplay");
+            Assert.That(screen.GetComponentsInChildren<Button>().Any(button =>
+                button.name == "Review challenge minigame" || button.name == "Assigned lesson"), Is.False);
             Button("Review challenge demo").onClick.Invoke();
             yield return Until(() => services.PendingLesson?.Mode == LearningMode.Demo && !Field<bool>(screen, "_busy"), "review demo");
             Assert.That(services.PendingLesson.AssignmentId, Is.Null);
-            Button("Review challenge minigame").onClick.Invoke();
-            yield return Until(() => services.PendingLesson?.RecommendationId == replay.recommendationId, "personal AI replay");
-            var launch = services.PendingLesson;
-            Assert.That(launch.AssignmentId, Is.Null);
-            Assert.That(launch.PracticeExercise.Input, Is.EqualTo(replay.input));
-            ReplaceCanvas();
-            var practice = AllLessonsServerTests.Open(Child("Personal replay"), "bubble", services, launch);
-            var replayAttempt = Field<BubbleAttempt>(practice, "_attempt");
-            Assert.That(replayAttempt.Log.AssignmentId, Is.Null);
-            Assert.That(replayAttempt.Log.RecommendationId, Is.EqualTo(replay.recommendationId));
-            yield return Solve(practice, replayAttempt);
-            var sync = account.SyncAsync();
-            yield return Until(() => sync.IsCompleted, "saved personal replay");
-            sync.GetAwaiter().GetResult();
-            Assert.That(account.SyncStatus, Is.Null.Or.Empty);
-            File.WriteAllLines(Path.GetFullPath(".runtime/adaptive-unity/challenge-feedback-e2e.txt"), new[]
-            {
-                "Assignment: " + fixture.assignmentId + "; submitted attempt: " + assigned.ClientAttemptId,
-                "Challenge feedback: completed 1/1, one graded first-response error, congratulations shown.",
-                "Demo and personal minigame launched without assignment ID.",
-                "AI model: " + replay.modelVersion + "; policy: " + replay.policyVersion + "; exercise: " + replay.exerciseId,
-                "Recommendation: " + replay.recommendationId + "; replay attempt: " + replayAttempt.ClientAttemptId,
-                "Unity finished and synced the exact selected board."
-            });
+            var close = account.CloseAsync();
+            yield return Until(() => close.IsCompleted, "close isolated game session");
+            close.GetAwaiter().GetResult();
             Object.Destroy(catalog);
         }
 

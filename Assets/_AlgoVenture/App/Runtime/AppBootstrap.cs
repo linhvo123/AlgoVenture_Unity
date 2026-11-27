@@ -214,7 +214,7 @@ namespace AlgoVenture.App
                     : launch.PracticeExercise != null && !account.FeatureEnabled("practice") ? "Tính năng luyện tập đang tắt." : null;
                 if (notice == null && launch.AssignmentId != null)
                 {
-                    try { await account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken); }
+                    try { await account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken, starting: false); }
                     catch (GameServiceException error) when (error.StatusCode is 400 or 404 or 409) { notice = error.Message; }
                 }
                 if (notice != null && ReferenceEquals(_services.PendingLesson, launch) && !_services.Navigation.IsLoading)

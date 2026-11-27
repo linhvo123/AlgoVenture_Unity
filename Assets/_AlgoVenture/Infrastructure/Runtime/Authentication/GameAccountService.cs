@@ -831,11 +831,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             finally { _stateRequests.RemoveFirst(); }
         }
 
-        public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation)
+        public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để mở bài giao.", 401);
             var query = "?assignmentId=" + Uri.EscapeDataString(launch.AssignmentId) +
-                "&lessonId=" + Uri.EscapeDataString(launch.LessonId);
+                "&lessonId=" + Uri.EscapeDataString(launch.LessonId) + "&stage=" + launch.AssignmentStage;
+            if (starting) query += "&starting=true";
             await SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
         }
