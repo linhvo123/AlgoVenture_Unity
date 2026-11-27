@@ -17,7 +17,7 @@ using UnityEngine.Networking;
 namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges,
-        IChallengeFeedbackAccount, IGuestBubbleTransfers
+        IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private const string GuestBubbleSuffix = ".guest-bubble.pending.json";
@@ -195,6 +195,33 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
             IssueBubbleChallenge(cancellation, assignmentId, null);
 
+        private string BubbleRequestFile(string assignmentId) =>
+            Path.Combine(_directory, "bubble-" + Uri.EscapeDataString(assignmentId) + ".request");
+
+        public bool HasPendingBubbleChallenge(string assignmentId) =>
+            _directory != null && !string.IsNullOrEmpty(assignmentId) && File.Exists(BubbleRequestFile(assignmentId));
+
+        private static Guid GetOrCreateBubbleRequest(string path)
+        {
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temporary = Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName());
+                try
+                {
+                    var id = Guid.NewGuid();
+                    File.WriteAllText(temporary, id.ToString("D"));
+                    try { File.Move(temporary, path); return id; }
+                    catch (IOException) when (File.Exists(path)) { } // A concurrent launch saved its key first.
+                }
+                finally { File.Delete(temporary); }
+            }
+            return Guid.Parse(File.ReadAllText(path));
+        }
+
+        private static bool RejectedBubbleRequest(GameServiceException error) =>
+            error.StatusCode is 400 or 403 or 404 or 409 or 410 or 422;
+
         public Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false)
         {
             if (level is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(level));
@@ -209,10 +236,19 @@ namespace AlgoVenture.Infrastructure.Authentication
             string query = assignmentId == null ? "" : "?assignmentId=" + Uri.EscapeDataString(assignmentId);
             if (level.HasValue) query = "?difficulty=" + BubbleNextAction.DifficultyKey(level.Value);
             if (adaptiveWarmup) query += "&adaptiveWarmup=true";
-            var challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation);
+            string pending = assignmentId == null ? null : BubbleRequestFile(assignmentId);
+            if (pending != null) query += "&clientRequestId=" + GetOrCreateBubbleRequest(pending);
+            BubbleChallenge challenge;
+            try { challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation); }
+            catch (GameServiceException error) when (pending != null && RejectedBubbleRequest(error))
+            {
+                File.Delete(pending);
+                throw;
+            }
+            cancellation.ThrowIfCancellationRequested();
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             int size = level == 0 ? 5 : level == 1 ? 7 : 8;
-            if (challenge.SortOrder is not (null or "ascending" or "descending") ||
+            if (challenge == null || challenge.SortOrder is not (null or "ascending" or "descending") ||
                 (adaptiveWarmup && challenge.SortOrder != SortDirection.Ascending) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Input == null || challenge.TimeLimitSeconds is < 10 or > 86400 || (assignmentId == null
@@ -222,8 +258,10 @@ namespace AlgoVenture.Infrastructure.Authentication
                     : challenge.Input.Length < 2 || challenge.Input.Length > 8 ||
                         challenge.Input.Any(value => value < -99 || value > 99) ||
                         challenge.Difficulty is not ("easy" or "medium" or "hard") ||
-                        challenge.TimeLimitSeconds == null))
+                        challenge.TimeLimitSeconds == null || challenge.ElapsedSinceIssueMs < 0 ||
+                        challenge.ElapsedSinceIssueMs >= challenge.TimeLimitSeconds.Value * 1000))
                 throw new GameServiceException("Đề Bubble Sort trả về không hợp lệ.");
+            if (pending != null) File.Delete(pending);
             return challenge;
         }
 
@@ -836,8 +874,16 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để mở bài giao.", 401);
             var query = "?assignmentId=" + Uri.EscapeDataString(launch.AssignmentId) +
                 "&lessonId=" + Uri.EscapeDataString(launch.LessonId) + "&stage=" + launch.AssignmentStage;
-            if (starting) query += "&starting=true";
-            await SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation);
+            string pending = starting && launch.LessonId == "bubble" && HasPendingBubbleChallenge(launch.AssignmentId)
+                ? BubbleRequestFile(launch.AssignmentId) : null;
+            // An ambiguous issue may already count as a start. The keyed POST verifies whether it can be recovered.
+            if (starting && pending == null) query += "&starting=true";
+            try { await SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation); }
+            catch (GameServiceException error) when (pending != null && RejectedBubbleRequest(error))
+            {
+                File.Delete(pending);
+                throw;
+            }
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
         }
 

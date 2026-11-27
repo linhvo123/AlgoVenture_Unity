@@ -159,6 +159,8 @@ namespace AlgoVenture.Tests
                 {
                     FindButton("Challenge tab").onClick.Invoke();
                     Assignment("Matrix enrollment challenge").onClick.Invoke();
+                    Assert.IsNull(FindButton("Assigned lesson"), "The lesson must be disabled while refreshing access.");
+                    await WaitUntilAsync(() => FindButton("Assigned lesson"), cancellation);
                     FindButton("Assigned lesson").onClick.Invoke();
                     await WaitUntilAsync(() => services.PendingLesson?.AssignmentId == fixture.challengeId, cancellation);
                     Assert.AreEqual("matrix-transpose", services.PendingLesson.LessonId);

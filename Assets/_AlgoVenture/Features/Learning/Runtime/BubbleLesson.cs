@@ -256,13 +256,14 @@ namespace AlgoVenture.Features.Learning
                 }
                 catch (GameServiceException error)
                 {
-                    if (_loadingScreen) _loadingScreen.ShowError(error.Message, _assignmentId == null ? () => StartChallenge(_level) : null);
+                    bool retryable = _assignmentId == null || error.StatusCode is 0 or 408 or 429 or >= 500;
+                    if (_loadingScreen) _loadingScreen.ShowError(error.Message, retryable ? () => StartChallenge(_level) : null);
                     return;
                 }
                 catch (Exception error)
                 {
                     Debug.LogWarning("Could not load Bubble challenge (" + error.GetType().Name + ").");
-                    if (_loadingScreen) _loadingScreen.ShowError("Chưa tải được lượt chơi.", _assignmentId == null ? () => StartChallenge(_level) : null);
+                    if (_loadingScreen) _loadingScreen.ShowError("Chưa tải được lượt chơi.", () => StartChallenge(_level));
                     return;
                 }
                 finally
@@ -275,7 +276,11 @@ namespace AlgoVenture.Features.Learning
             {
                 _level = challenge.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
             }
-            if (challenge != null) _timeLimit = challenge.TimeLimitSeconds ?? 300;
+            if (challenge != null)
+            {
+                _timeLimit = challenge.TimeLimitSeconds ?? 300;
+                _elapsed = challenge.ElapsedSinceIssueMs / 1000f;
+            }
             _waitingForChallenge = false;
             if (_loadingScreen) _loadingScreen.Hide();
             if (_practice != null) _level = _practice.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
@@ -292,6 +297,8 @@ namespace AlgoVenture.Features.Learning
             if (signedIn || trackGuest)
             {
                 _attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _level, input);
+                if (challenge?.ElapsedSinceIssueMs > 0)
+                    _attempt.Log.StartedAt = DateTime.UtcNow.AddMilliseconds(-challenge.ElapsedSinceIssueMs).ToString("O");
                 _attempt.ServerIssuedDifficulty = difficultyChallenges != null && challenge != null;
                 if (signedIn) _attempt.OwnerUserId = _services.Account.AccountId;
                 else

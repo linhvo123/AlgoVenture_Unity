@@ -232,7 +232,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 bool quiz = item.Kind == "quiz";
                 var copy = _view.Record(Content, "Assignment card", quiz ? ClassroomSymbol.Quiz : ClassroomSymbol.Layers,
-                    quiz ? Honey : Tint, quiz ? Amber : Purple, item.Title, () => OpenAssignment(item));
+                    quiz ? Honey : Tint, quiz ? Amber : Purple, item.Title, () => OpenAssignment(item), interactable: !_busy);
                 _view.IconText(copy, Deadline(item), ClassroomSymbol.Clock, IsOverdue(item) ? Berry : Muted);
                 if (quiz)
                 {
@@ -269,12 +269,12 @@ namespace AlgoVenture.Features.WorldMap
             {
                 _lessons.TryGetValue(id, out var lesson);
                 bool completed = _challengeFeedback?.CompletedLessonIds?.Contains(id) ?? Completed(_assignment, id);
-                bool used = !IsPreview && _assignment.HasStartedLesson(id);
+                bool used = !IsPreview && HasUsedAttempt(_assignment, id);
                 bool canPlay = lesson != null && !ReadOnly(_assignment) && (IsPreview || !completed && !used);
                 var copy = _view.Record(Content, "Assigned lesson", completed ? ClassroomSymbol.Check :
                     canPlay ? ClassroomSymbol.Play : ClassroomSymbol.Lock, completed ? Leaf : Tint,
                     completed ? Forest : Purple, _services.Progress.LessonName(id, lesson?.title ?? id),
-                    canPlay ? () => _ = OpenLessonAsync(lesson) : null);
+                    canPlay ? () => _ = OpenLessonAsync(lesson) : null, interactable: !_busy);
                 string status;
                 if (completed) status = "Đã hoàn thành";
                 else if (ReadOnly(_assignment)) status = "Chỉ xem";
@@ -377,7 +377,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     DrawChallengeProgress(overview, assignment);
                     if (!ReadOnly(assignment) && LessonIds(assignment).Any(id =>
-                        !Completed(assignment, id) && !assignment.HasStartedLesson(id)))
+                        !Completed(assignment, id) && !HasUsedAttempt(assignment, id)))
                         _view.Label(overview, "Mỗi màn hoặc chặng chỉ có một lượt. Rời giữa chừng vẫn tính lượt.",
                             20, false, Muted);
                 }
@@ -907,6 +907,10 @@ namespace AlgoVenture.Features.WorldMap
             button.interactable = !_busy;
             return button;
         }
+
+        private bool HasUsedAttempt(ClassroomAssignment assignment, string lessonId) =>
+            assignment.HasStartedLesson(lessonId) && !(lessonId == "bubble" &&
+                Account is IPendingBubbleChallenge pending && pending.HasPendingBubbleChallenge(assignment.Id));
 
         private bool CanStartQuiz(ClassroomAssignment assignment)
         {

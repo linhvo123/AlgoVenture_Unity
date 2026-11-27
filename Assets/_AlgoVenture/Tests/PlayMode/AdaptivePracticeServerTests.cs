@@ -2,7 +2,10 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
@@ -25,6 +28,76 @@ namespace AlgoVenture.Tests
         public void Setup() => new LinkedConstructionServerTests().Setup();
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
         [UnityTearDown] public IEnumerator TearDown() { if (_canvas) Object.Destroy(_canvas); yield return null; }
+
+        [UnityTest]
+        public IEnumerator AssignedBubbleRecoversTheSameRequestAfterTheClientIsReopened()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            string endpoint = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
+            string directory = Path.Combine(Path.GetTempPath(), "av-issue-" + Guid.NewGuid().ToString("N"));
+            string assignment = Guid.NewGuid().ToString(), id = Guid.NewGuid().ToString();
+            var requests = new string[4];
+            var server = Task.Run(async () =>
+            {
+                for (int i = 0; i < requests.Length; i++)
+                {
+                    using var connection = await listener.AcceptTcpClientAsync();
+                    using var stream = connection.GetStream();
+                    using var reader = new StreamReader(stream);
+                    requests[i] = (await reader.ReadLineAsync()).Split(' ')[1];
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+                    string status = i == 0 ? "503 Service Unavailable" : i == 3 ? "409 Conflict" : "200 OK";
+                    string json = i == 2 ? "{\"clientAttemptId\":\"" + id + "\",\"input\":[4,1,3,2,5],\"difficulty\":\"easy\","
+                        + "\"sortOrder\":\"ascending\",\"timeLimitSeconds\":60,\"elapsedSinceIssueMs\":5000}" : "{}";
+                    byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n"
+                        + "Content-Length: " + json.Length + "\r\nConnection: close\r\n\r\n" + json);
+                    await stream.WriteAsync(response, 0, response.Length);
+                }
+            });
+            GameAccountService Client(string accountDirectory)
+            {
+                var service = new GameAccountService(endpoint, directory);
+                typeof(GameAccountService).GetField("_session", Fields).SetValue(service, new AuthSession("learner", "Test", "test-token"));
+                typeof(GameAccountService).GetField("_directory", Fields).SetValue(service, accountDirectory);
+                return service;
+            }
+            async Task Exercise()
+            {
+                var first = Client(directory);
+                try { await first.IssueBubbleChallengeAsync(CancellationToken.None, assignment); Assert.Fail("Expected failed delivery"); }
+                catch (GameServiceException e) { Assert.AreEqual(503, e.StatusCode); }
+                var reopened = Client(directory);
+                Assert.IsTrue(reopened.HasPendingBubbleChallenge(assignment));
+                Assert.IsFalse(Client(Path.Combine(directory, "other")).HasPendingBubbleChallenge(assignment));
+                Assert.IsFalse(reopened.HasPendingBubbleChallenge(Guid.NewGuid().ToString()));
+                await reopened.CheckAssignmentLessonAccessAsync(new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, assignment),
+                    CancellationToken.None);
+                var result = await reopened.IssueBubbleChallengeAsync(CancellationToken.None, assignment);
+                Assert.AreEqual(id, result.ClientAttemptId);
+                Assert.AreEqual(5000, result.ElapsedSinceIssueMs);
+                Assert.IsFalse(reopened.HasPendingBubbleChallenge(assignment));
+                try { await reopened.IssueBubbleChallengeAsync(CancellationToken.None, assignment); Assert.Fail("Expected used start"); }
+                catch (GameServiceException e) { Assert.AreEqual(409, e.StatusCode); }
+                Assert.IsFalse(reopened.HasPendingBubbleChallenge(assignment));
+            }
+            try
+            {
+                var exercise = Exercise();
+                yield return Until(() => exercise.IsCompleted, "recover assigned Bubble after delivery failed");
+                exercise.GetAwaiter().GetResult();
+                server.GetAwaiter().GetResult();
+                Assert.That(requests[0], Does.Contain("&clientRequestId="));
+                Assert.That(requests[2], Is.EqualTo(requests[0]));
+                Assert.That(requests[1], Does.Not.Contain("starting=true"));
+                Assert.That(requests[3], Is.Not.EqualTo(requests[0]));
+            }
+            finally
+            {
+                listener.Stop();
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+        }
 
         [UnityTest]
         public IEnumerator MinigameHistoryFlowsThroughRealSimpleKtToPlayableRecommendationAndTelemetry()

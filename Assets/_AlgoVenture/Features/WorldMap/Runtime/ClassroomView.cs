@@ -274,7 +274,7 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         internal RectTransform Record(Transform parent, string name, ClassroomSymbol symbol, Color badge,
-            Color accent, string title, Action open = null, bool authored = true)
+            Color accent, string title, Action open = null, bool authored = true, bool interactable = true)
         {
             var face = Plate(parent, name, Paper, Dark, 18, raised: true);
             var row = Horizontal(face.transform, Narrow ? 11 : 16, Narrow ? 13 : 16);
@@ -286,7 +286,7 @@ namespace AlgoVenture.Features.WorldMap
             Label(copy, title, Narrow ? 24 : 28, true, Dark, !authored);
             if (open != null)
             {
-                Clickable(face, open);
+                Clickable(face, open).interactable = interactable;
                 Badge(face, ClassroomSymbol.Next, Sunshine, Dark, Narrow ? 38 : 44);
             }
             return copy;

@@ -30,6 +30,11 @@ namespace AlgoVenture.Core
         Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false);
     }
 
+    public interface IPendingBubbleChallenge
+    {
+        bool HasPendingBubbleChallenge(string assignmentId);
+    }
+
     [Serializable]
     public sealed class BubbleNextAction
     {
@@ -353,6 +358,7 @@ namespace AlgoVenture.Core
         public int[] Input { get; set; }
         public string Difficulty { get; set; }
         public int? TimeLimitSeconds { get; set; }
+        public int ElapsedSinceIssueMs { get; set; }
     }
 
     public sealed class SearchChallenge
