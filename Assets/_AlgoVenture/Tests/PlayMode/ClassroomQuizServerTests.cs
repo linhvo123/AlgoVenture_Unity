@@ -42,7 +42,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator PublishedQuizSubmitsAndRetriesWhileDraftAndClosedQuizzesAreUnavailable()
+        public IEnumerator PublishedQuizAcceptsOneSubmissionAndRetriesReturnTheSameReceipt()
         {
             var file = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_QUIZ_FIXTURE");
             if (string.IsNullOrWhiteSpace(file)) Assert.Ignore("The isolated quiz fixture has not been configured.");
@@ -94,6 +94,9 @@ namespace AlgoVenture.Tests
                 await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, fixture.closedId, cancellation), 409);
 
                 var newSubmission = new ClassroomQuizAttempt(quiz).PrepareSubmission();
+                await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, quiz.Id, cancellation), 409);
+                await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(quiz.Id, newSubmission, cancellation), 409);
+                Assert.AreEqual(1, (await account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation)).Length);
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(fixture.draftId, newSubmission, cancellation), 404);
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(fixture.closedId, newSubmission, cancellation), 409);
                 if (!string.IsNullOrEmpty(fixture.inviteCode))
@@ -169,12 +172,9 @@ namespace AlgoVenture.Tests
                 FindButton("Start quiz").onClick.Invoke();
                 await WaitUntilAsync(() => FindButton("Quiz option"), cancellation);
                 FindButton("Quiz option").onClick.Invoke();
-                FindButton("Submit quiz").onClick.Invoke();
+                FindButton("Classroom back").onClick.Invoke();
                 FindButton("Confirm quiz action").onClick.Invoke();
-                await WaitUntilAsync(() => HasMessage("Đã nộp bài!"), cancellation);
-                Assert.IsTrue(HasMessage("100%"));
-                FindButton("Return to quiz").onClick.Invoke();
-                Assert.IsTrue(HasMessage("Điểm cao nhất: 100%"));
+                Assert.IsNotNull(FindButton("Start quiz"));
             }
             finally
             {

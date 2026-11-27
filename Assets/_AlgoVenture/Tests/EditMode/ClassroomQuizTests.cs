@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AlgoVenture.Core;
 using NUnit.Framework;
 
@@ -56,6 +57,29 @@ namespace AlgoVenture.Tests
             invalid.Questions[2].Id = invalid.Questions[0].Id;
             Assert.Throws<GameServiceException>(() => new ClassroomQuizAttempt(invalid));
             Assert.Throws<ArgumentOutOfRangeException>(() => new ClassroomQuizAttempt(Quiz()).Select(0, 2));
+        }
+
+        [Test]
+        public void ConsumesOnlyTheIssuedLessonOrNextLinkedStage()
+        {
+            var assignment = new ClassroomAssignment();
+            Assert.IsFalse(assignment.HasStartedLesson("linear"));
+
+            assignment.StartedLessonStages = new Dictionary<string, int[]>
+            {
+                ["linear"] = new[] { 1 },
+                ["linked-traversal"] = new[] { 1 }
+            };
+            Assert.IsTrue(assignment.HasStartedLesson("linear"));
+            Assert.IsFalse(assignment.HasStartedLesson("binary"));
+            Assert.IsTrue(assignment.HasStartedLesson("linked-traversal"));
+
+            assignment.LinkedLevels = new Dictionary<string, int[]> { ["linked-traversal"] = new[] { 1 } };
+            Assert.AreEqual(2, assignment.NextLinkedStage("linked-traversal"));
+            Assert.IsFalse(assignment.HasStartedLesson("linked-traversal"));
+
+            assignment.StartedLessonStages["linked-traversal"] = new[] { 1, 2 };
+            Assert.IsTrue(assignment.HasStartedLesson("linked-traversal"));
         }
 
         private static ClassroomAssignment Quiz() => new()

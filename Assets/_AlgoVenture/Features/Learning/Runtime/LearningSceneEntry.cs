@@ -101,6 +101,8 @@ namespace AlgoVenture.Features.Learning
             _lessonLoading.Show(FoxLoadingScreen.LessonMessage);
         }
 
+        internal bool IsAssignedChallenge => _services?.PendingLesson?.AssignmentId != null;
+
         internal void TrackResult(LessonResultView result) => _result = result;
 
         private LessonLaunch MapLesson => _services?.PendingLesson is { AssignmentId: null, PracticeExercise: null,

@@ -2059,7 +2059,7 @@ namespace AlgoVenture.Tests
             public bool IsAssignmentAttemptAccepted(Guid attemptId) => CompletedAssignment != null;
             public Task SyncAsync(bool refresh = false) => Task.CompletedTask;
             public virtual Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation) => Task.CompletedTask;
-            public Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation) => Task.CompletedTask;
+            public Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true) => Task.CompletedTask;
             public Task UpdateProfileAsync(string name, string avatarImage, CancellationToken cancellation) => Task.CompletedTask;
             public Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) => throw new NotSupportedException();

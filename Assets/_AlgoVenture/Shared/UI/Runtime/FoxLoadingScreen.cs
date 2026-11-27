@@ -124,14 +124,14 @@ namespace AlgoVenture.UI
             _artwork.gameObject.SetActive(false);
             _progress.gameObject.SetActive(false);
             _errorPanel.gameObject.SetActive(true);
-            _retry.gameObject.SetActive(true);
+            _retry.gameObject.SetActive(retry != null);
             _message.enableAutoSizing = true;
             _message.fontSizeMin = 15;
             _message.fontSizeMax = 22;
             _message.text = message;
             Place(_message.rectTransform, 0, 47, 382, 99);
             Place((RectTransform)_retry.transform, _back ? 86 : 0, -54, 158, 54);
-            if (_back) Place((RectTransform)_back.transform, -86, -54, 158, 54);
+            if (_back) Place((RectTransform)_back.transform, retry == null ? 0 : -86, -54, 158, 54);
             FitContent();
         }
 

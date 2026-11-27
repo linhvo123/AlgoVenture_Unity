@@ -312,7 +312,10 @@ namespace AlgoVenture.Features.Learning
                     }
                 }
             }
-            float heightWithActions = buttonsTop + 154;
+            bool showRetry = _ui.AllowsRestart;
+            bool showActionRow = showRetry || showAlgorithm || showNext || recommendationInRow;
+            float backTop = buttonsTop + (showActionRow ? 63 : 0);
+            float heightWithActions = backTop + 91;
             Center(_panel, 0, 0, width, heightWithActions);
             _panel.localScale = Vector3.one * (scale * Mathf.Min(1, (layoutHeight - 24) / heightWithActions));
             float buttonWidth = width - 2 * edge;
@@ -320,19 +323,25 @@ namespace AlgoVenture.Features.Learning
             float right = edge + half + 12;
             if (_algorithm) _algorithm.gameObject.SetActive(showAlgorithm);
             _next.gameObject.SetActive(showNext);
-            Label(_retry).text = won ? "Chơi lại" : "Thử lại";
-            LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51);
+            _retry.gameObject.SetActive(showRetry);
+            if (showRetry)
+            {
+                Label(_retry).text = won ? "Chơi lại" : "Thử lại";
+                LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51);
+            }
+            float nextX = showRetry ? right : edge;
+            float nextWidth = showRetry ? half : buttonWidth;
             if (showAlgorithm)
-                LayoutButton(_algorithm, right, buttonsTop, half, 51, allowWrapping: true);
+                LayoutButton(_algorithm, nextX, buttonsTop, nextWidth, 51, allowWrapping: true);
             if (showNext)
             {
                 Label(_next).text = difficulty is int level ? DifficultyLabel(level) : _nextLabel;
-                LayoutButton(_next, right, buttonsTop, half, 51);
+                LayoutButton(_next, nextX, buttonsTop, nextWidth, 51);
             }
             if (recommendationInRow)
-                LayoutButton(_nextActionPrimary, right, buttonsTop, half, 51);
-            Label(_map).text = challengeWin || showRecommendation ? "Để sau" : "Về bản đồ";
-            LayoutButton(_map, edge, buttonsTop + 63, buttonWidth, 56, leftAligned: true);
+                LayoutButton(_nextActionPrimary, nextX, buttonsTop, nextWidth, 51);
+            Label(_map).text = !showRetry ? "Về lớp học" : challengeWin || showRecommendation ? "Để sau" : "Về bản đồ";
+            LayoutButton(_map, edge, backTop, buttonWidth, 56, leftAligned: true);
         }
 
         private static float LayoutMessage(TextMeshProUGUI label, float x, float y, float width, float minimumHeight = 24)
