@@ -24,7 +24,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private static bool SupportsAndroidGoogle(AndroidGoogleOptions options) =>
             !string.IsNullOrWhiteSpace(options.ClientId) &&
             Uri.TryCreate(options.RedirectUri, UriKind.Absolute, out var redirect) &&
-            redirect.Scheme == Uri.UriSchemeHttps && redirect.AbsolutePath == "/google-callback.html" &&
+            (redirect.Scheme == Uri.UriSchemeHttps || (redirect.Scheme == Uri.UriSchemeHttp && redirect.IsLoopback)) &&
+            redirect.AbsolutePath == "/google-callback.html" &&
             string.IsNullOrEmpty(redirect.UserInfo) && string.IsNullOrEmpty(redirect.Query) &&
             string.IsNullOrEmpty(redirect.Fragment);
 

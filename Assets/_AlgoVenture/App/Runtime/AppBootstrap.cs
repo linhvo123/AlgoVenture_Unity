@@ -65,7 +65,7 @@ namespace AlgoVenture.App
 #else
                 string backendUrl = string.IsNullOrEmpty(builtBackendUrl) ? config.gameApiBaseUrl : builtBackendUrl;
 #if UNITY_EDITOR
-                backendUrl = AppConfig.ReadSharedBackendUrl(useLocalPort: false) ?? backendUrl;
+                backendUrl = AppConfig.ReadSharedBackendUrl() ?? backendUrl;
 #endif
 #endif
                 var account = new GameAccountService(backendUrl, Application.persistentDataPath);

@@ -32,7 +32,6 @@ namespace AlgoVenture.Editor
                 if (report.summary.result != BuildResult.Succeeded)
                     throw new InvalidOperationException("Web build failed: " + report.summary.result);
 
-                File.Copy("Tools/WebGL/vercel.json", Path.Combine(outputPath, "vercel.json"), overwrite: true);
                 File.Copy("Tools/WebGL/google-callback.html", Path.Combine(outputPath, "google-callback.html"), overwrite: true);
                 File.AppendAllText(Path.Combine(outputPath, "TemplateData", "style.css"),
                     Environment.NewLine + File.ReadAllText("Tools/WebGL/responsive.css"));

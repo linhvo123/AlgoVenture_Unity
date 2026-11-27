@@ -41,7 +41,7 @@ namespace AlgoVenture.Editor
                 var bootstrap = root.GetComponentInChildren<AppBootstrap>(true);
                 if (bootstrap == null) continue;
                 var serialized = new SerializedObject(bootstrap);
-                serialized.FindProperty("builtBackendUrl").stringValue = AppConfig.ReadSharedBackendUrl(useLocalPort: false) ?? "";
+                serialized.FindProperty("builtBackendUrl").stringValue = AppConfig.ReadSharedBackendUrl() ?? "";
                 serialized.ApplyModifiedPropertiesWithoutUndo();
             }
         }

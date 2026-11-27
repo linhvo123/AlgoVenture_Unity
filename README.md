@@ -55,9 +55,17 @@ Home, Login và Map đã được bố trí theo bản web bằng asset Entry/Wo
 
 ### Đăng nhập và chơi các bài sắp xếp
 
-Unity Editor và các bản build mặc định kết nối đến URL HTTPS trong trường `Game Api Base Url` của [AppConfig_Default.asset](Assets/_AlgoVenture/App/Config/AppConfig_Default.asset). Game tự thêm các đường dẫn như `/api/game`. Tên miền cần phục vụ API cho ứng dụng bên ngoài Vercel. Có thể kiểm tra bằng cách mở `/api/health` trong cửa sổ ẩn danh.
+Chạy Backend theo [README Backend](../AlgoVenture_Backend/README.md) và kiểm tra [API local](http://127.0.0.1:8081/api/health). Unity Editor và bản desktop mặc định gọi Backend tại `http://127.0.0.1:8081`. Để đổi địa chỉ, đặt `BACKEND_URL` trong môi trường khởi chạy Unity hoặc trong `AlgoVenture_Backend/.env` hay `Backend/.env` cạnh project. Unity ưu tiên biến môi trường và lưu địa chỉ vào bản build. Khi chỉ đặt `PORT`, Unity dùng cổng đó trên `127.0.0.1`.
 
-Để chơi với backend local trên cùng máy, chạy `AlgoVentureApplication` theo [README Backend](../AlgoVenture_Backend/README.md), rồi đặt `BACKEND_URL=http://127.0.0.1:8081` trong môi trường khởi chạy Unity. Unity cũng nhận `BACKEND_URL` từ `AlgoVenture_Backend/.env` hoặc `Backend/.env` cạnh project. Biến môi trường được ưu tiên. URL được lưu vào bản build khi build game.
+**WebGL.** Chọn **AlgoVenture → Build → Web** để tạo `_Builds/Web`. Sau khi cài dependency của Admin UI, từ thư mục gốc repo Unity chạy lệnh sau rồi mở [game WebGL local](http://localhost:5175). Server phục vụ game và chuyển các request `/api` tới Backend. Nếu Backend dùng cổng khác, đặt `BACKEND_URL` trong terminal chạy server.
+
+```sh
+node ../AlgoVenture_AdminUI/algoventure-admin/node_modules/vite/bin/vite.js preview --config Tools/WebGL/vite.config.mjs
+```
+
+Để dùng **Đăng nhập bằng Google** trên WebGL, đăng ký chính xác `http://localhost:5175/google-callback.html` làm Authorized redirect URI trong Google Cloud và đặt `GOOGLE_GAME_WEB_REDIRECT_URI` của Backend thành cùng giá trị. Mở game bằng tên máy `localhost` để cửa sổ đăng nhập trả về cùng origin.
+
+**Android.** Với emulator hoặc điện thoại nối USB đã bật USB debugging, chạy `adb reverse tcp:8081 tcp:8081` để game dùng địa chỉ API mặc định. Khi dùng Google, chạy thêm `adb reverse tcp:5175 tcp:5175` và bật server WebGL ở trên để trình duyệt trên thiết bị mở callback local. Với Android Development Build qua Wi-Fi, đặt `SERVER_ADDRESS` của Backend thành IP LAN của máy và khởi động lại Backend. Đặt `BACKEND_URL` thành `http://<IP-LAN>:8081` trong môi trường build Unity. Android Emulator cũng có thể dùng `http://10.0.2.2:8081` trong Development Build khi Backend chạy trên loopback của máy chủ.
 
 **Đăng ký** và **Quên mật khẩu** trong Unity cần SMTP và khóa OTP được cấu hình ở Backend để gửi và xác thực mã. Quên mật khẩu yêu cầu bật `PASSWORD_RESET_ENABLED` ở Backend. Sau khi đăng nhập, mở **Hồ sơ người chơi → Đổi mật khẩu**.
 

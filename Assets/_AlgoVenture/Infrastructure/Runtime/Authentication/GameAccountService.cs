@@ -1117,10 +1117,10 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             if (!Uri.TryCreate(_apiBase, UriKind.Absolute, out var address) ||
                 (address.Scheme != Uri.UriSchemeHttps &&
-                    !(address.Scheme == Uri.UriSchemeHttp && (Application.isEditor || Debug.isDebugBuild))) ||
+                    !(address.Scheme == Uri.UriSchemeHttp && (address.IsLoopback || Application.isEditor || Debug.isDebugBuild))) ||
                 !string.IsNullOrEmpty(address.UserInfo) || !string.IsNullOrEmpty(address.Query) ||
                 !string.IsNullOrEmpty(address.Fragment))
-                throw new GameServiceException("Hãy cấu hình địa chỉ máy chủ HTTPS trong AppConfig.");
+                throw new GameServiceException("Hãy cấu hình địa chỉ máy chủ HTTPS hoặc localhost trong AppConfig.");
             using var request = new UnityWebRequest(_apiBase + apiPrefix + path, method)
             {
                 downloadHandler = new DownloadHandlerBuffer(),
