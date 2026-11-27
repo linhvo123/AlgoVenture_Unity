@@ -190,6 +190,9 @@ namespace AlgoVenture.Core
         public string ClassroomId { get; set; }
         public string Description { get; set; }
         public string DueAt { get; set; }
+        public bool PreciseDeadline { get; set; }
+        public int? MaxAttempts { get; set; }
+        public bool? AllowRetake { get; set; }
         public string[] LessonIds { get; set; }
         public string[] CompletedLessonIds { get; set; }
         public Dictionary<string, PreviewLessonConfiguration> LessonConfigs { get; set; }

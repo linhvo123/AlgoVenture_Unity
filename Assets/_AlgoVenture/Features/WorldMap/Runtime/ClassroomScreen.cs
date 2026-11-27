@@ -272,7 +272,8 @@ namespace AlgoVenture.Features.WorldMap
             {
                 _lessons.TryGetValue(id, out var lesson);
                 bool completed = _challengeFeedback?.CompletedLessonIds?.Contains(id) ?? Completed(_assignment, id);
-                bool canPlay = lesson != null && !ReadOnly(_assignment);
+                bool replayAllowed = !completed || (_assignment.AllowRetake != false && _assignment.MaxAttempts != 1);
+                bool canPlay = lesson != null && !ReadOnly(_assignment) && replayAllowed;
                 var copy = _view.Record(Content, "Assigned lesson", completed ? ClassroomSymbol.Check :
                     canPlay ? ClassroomSymbol.Play : ClassroomSymbol.Lock, completed ? Leaf : Tint,
                     completed ? Forest : Purple, _services.Progress.LessonName(id, lesson?.title ?? id),
@@ -343,7 +344,7 @@ namespace AlgoVenture.Features.WorldMap
         private void DrawQuiz()
         {
             var intro = DrawAssignmentIntro(ClassroomSymbol.Quiz, "Trắc nghiệm", _assignment);
-            if (!ReadOnly(_assignment))
+            if (CanStartQuiz(_assignment))
             {
                 string label = IsPreview ? "Làm thử" : _history?.Length > 0 ? "Làm lại" : "Làm bài";
                 var start = ActionButton(ActionRail(intro), "Start quiz", label, ClassroomSymbol.Play,
@@ -351,6 +352,8 @@ namespace AlgoVenture.Features.WorldMap
                 if (!_view.Narrow) Width(start.transform, 220);
             }
             if (IsPreview) return;
+            if (!ReadOnly(_assignment) && _history != null && !CanStartQuiz(_assignment))
+                _view.Label(intro, GameLanguage.IsEnglish ? "No quiz attempts remaining." : "Bạn đã hết lượt làm quiz.", 20, false, Muted, localize: false);
             _view.Label(Content, "Lịch sử làm bài", _view.Narrow ? 27 : 31, true, Dark);
             if (_history == null)
             {
@@ -402,7 +405,11 @@ namespace AlgoVenture.Features.WorldMap
                     localize: false, align: TextAlignmentOptions.Center);
                 _view.Label(score, $"Đúng {_submitted.CorrectCount}/{_submitted.Total} câu", 23, true, Purple,
                     align: TextAlignmentOptions.Center);
-                var back = ActionButton(ActionRail(summary), "Return to quiz", "Về bài trắc nghiệm", ClassroomSymbol.Back,
+                var actions = ActionRail(summary);
+                if (!IsPreview && CanStartQuiz(quiz))
+                    ActionButton(actions, "Retake submitted quiz", "Làm lại", ClassroomSymbol.Play,
+                        () => _ = StartQuizAsync(), Sunshine);
+                var back = ActionButton(actions, "Return to quiz", "Về bài trắc nghiệm", ClassroomSymbol.Back,
                     () => Switch(Screen.Quiz), Sunshine);
                 if (!_view.Narrow) Width(back.transform, 245);
                 return;
@@ -707,6 +714,8 @@ namespace AlgoVenture.Features.WorldMap
                 throw new GameServiceException("Bài trắc nghiệm không còn trong lớp này.");
             _assignment = quiz;
             if (ReadOnly(quiz)) throw new GameServiceException("Bài giao đã quá hạn.");
+            if (!CanStartQuiz(quiz)) throw new GameServiceException("No quiz attempts remaining.");
+            _submitted = null;
             _attempt = new ClassroomQuizAttempt(quiz);
             _question = 0;
             _quizBlocked = false;
@@ -925,6 +934,14 @@ namespace AlgoVenture.Features.WorldMap
             return button;
         }
 
+        private bool CanStartQuiz(ClassroomAssignment assignment)
+        {
+            if (ReadOnly(assignment)) return false;
+            if (IsPreview) return true;
+            int? limit = assignment.AllowRetake == false ? 1 : assignment.MaxAttempts;
+            return !limit.HasValue || (_history != null && _history.Length < limit.Value);
+        }
+
         private bool IsArchived(ClassroomAssignment assignment) =>
             _classroom.ArchivedAt != null || assignment.ArchivedAt != null;
         private bool ReadOnly(ClassroomAssignment assignment) => IsArchived(assignment) || (!IsPreview && IsOverdue(assignment));
@@ -934,8 +951,13 @@ namespace AlgoVenture.Features.WorldMap
             DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
         private static string Deadline(ClassroomAssignment assignment) =>
             Due(assignment.DueAt) is DateTimeOffset due
-                ? $"Hạn nộp: {FormatDate(due.AddTicks(-1).ToLocalTime())}"
+                ? $"Hạn nộp: {FormatDeadline(assignment, due)}"
                 : "Không có hạn nộp";
+        private static string FormatDeadline(ClassroomAssignment assignment, DateTimeOffset cutoff) =>
+            assignment.PreciseDeadline
+                ? FormatDate(cutoff.ToOffset(TimeSpan.FromHours(7))) + " (UTC+7)"
+                : FormatDate(cutoff.AddTicks(-1).ToLocalTime());
+
         private static string FormatDate(DateTimeOffset date) =>
             date.ToString(GameLanguage.IsEnglish ? "g" : "dd/MM/yyyy HH:mm", GameLanguage.Culture);
         private static string[] LessonIds(ClassroomAssignment assignment) =>
