@@ -158,7 +158,7 @@ namespace AlgoVenture.Tests
             }
             yield return null;
         }
-        private static T Get<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
+        private static T Get<T>(object value, string name) => (T)LessonMember.Get(value, name);
         private static void Invoke(object value, string method, params object[] args) =>
             value.GetType().GetMethods(Fields).Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(value, args);
         private sealed class MemoryStore : IProgressStore

@@ -25,7 +25,7 @@ namespace AlgoVenture.Core
         }
     }
 
-    public sealed class InsertionSort
+    public sealed class InsertionSort : ILessonBoard
     {
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
@@ -40,6 +40,7 @@ namespace AlgoVenture.Core
         public int Cursor { get; private set; } = 1;
         public int Hole { get; private set; } = 1;
         public BubbleItem? Key { get; private set; }
+        public int Mistakes { get; private set; }
         public int Moves { get; private set; }
         public int Shifts { get; private set; }
         public int Insertions { get; private set; }
@@ -70,6 +71,7 @@ namespace AlgoVenture.Core
             _items = (BubbleItem?[])source._items.Clone();
             _finalIds = source._finalIds;
             Items = Array.AsReadOnly(_items);
+            Mistakes = source.Mistakes;
             Restore(source);
         }
 
@@ -84,7 +86,21 @@ namespace AlgoVenture.Core
         public bool IsSettled(int index) => index >= 0 && index < (Key.HasValue ? Hole : Cursor) &&
             _items[index]?.Id == _finalIds[index];
 
-        public InsertionMoveResult Move(int id, int? target = null)
+        public InsertionMoveResult Move(int id, int? target = null) => Move(id, target, out _);
+
+        public InsertionMoveResult Move(int id, int? target, out LessonMoveEvent move)
+        {
+            string action = !Key.HasValue ? "lift" : NeedsShift ? "shift" : "insert";
+            string previous = _trace.LastAction;
+            var result = ApplyMove(id, target);
+            if (result == InsertionMoveResult.Rejected) Mistakes++;
+            move = new LessonMoveEvent(result == InsertionMoveResult.Undone ? previous ?? action : action, id, target,
+                result switch { InsertionMoveResult.Undone => "undone", InsertionMoveResult.Applied => "accepted",
+                    InsertionMoveResult.Ignored => "ignored", _ => "rejected" });
+            return result;
+        }
+
+        private InsertionMoveResult ApplyMove(int id, int? target)
         {
             if (Finished) return InsertionMoveResult.Ignored;
             int from = Position(id);

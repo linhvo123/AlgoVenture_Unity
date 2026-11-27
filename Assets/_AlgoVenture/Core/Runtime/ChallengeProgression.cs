@@ -1,8 +1,26 @@
+using System;
+
 namespace AlgoVenture.Core
 {
     public static class ChallengeProgression
     {
         public enum Kind { Unknown, SingleStage, SequentialStages, SelectableDifficulties }
+
+        public static bool ExpectsOfficialResult(int level, string assignmentId, bool issuedDifficulty = false) =>
+            level == 2 || assignmentId != null || issuedDifficulty;
+
+        public static bool SaveDifficultyWin(int level, string lesson, string assignmentId, Guid attempt, IAccountGame account,
+            Func<GameplayAction[]> actions, Action<int, bool> completeLevel)
+        {
+            bool signedIn = account?.IsSignedIn == true;
+            if (signedIn && ExpectsOfficialResult(level, assignmentId))
+            {
+                account.QueueCompletion(attempt, lesson, assignmentId, actions: actions());
+                return true;
+            }
+            completeLevel(level, !signedIn);
+            return false;
+        }
 
         public static Kind ForLesson(string lessonId)
         {

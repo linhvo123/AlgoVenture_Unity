@@ -64,6 +64,14 @@ namespace AlgoVenture.Core
             return true;
         }
 
+        internal void ReplayInto(TreeLessonRound snapshot)
+        {
+            foreach (TreeMove move in _acceptedMoves) snapshot.TryApply(move);
+        }
+
+        public bool IsLeaf(int slot) => !Nodes.ContainsKey(BinaryTreeSlots.Left(slot)) &&
+            !Nodes.ContainsKey(BinaryTreeSlots.Right(slot));
+
         public virtual GameplayAction[] CopyActions(int round)
         {
             bool traversal = this is TreeTraversalRound;

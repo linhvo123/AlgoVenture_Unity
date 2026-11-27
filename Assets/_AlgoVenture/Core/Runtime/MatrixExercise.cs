@@ -90,6 +90,8 @@ namespace AlgoVenture.Core
         public int? RequiredActions => IsDepthFirst ? (PhaseComplete ? CompletedActions : null) : PlannedActions;
         private int PlannedActions => Phase == MatrixPhase.Locate ? 3 : Phase == MatrixPhase.Place ? CardCount : _order.Count;
         public int Mistakes { get; private set; }
+        public int PreviousMistakes { get; private set; }
+        public int StageMistakes => Mistakes - PreviousMistakes;
         public bool PhaseComplete => UsesBranchStack ? _done[Goal] :
             IsDepthFirst ? _done[Goal] || _depthWaiting.Length == 0 : CompletedActions == PlannedActions;
         public bool Finished => PhaseComplete && (_demo || Stage == 2);
@@ -404,9 +406,16 @@ namespace AlgoVenture.Core
             graph = Graph == null ? null : new { slots = Graph.Slots, links = Graph.Links }
         };
 
+        public static MatrixExercise ForLesson(MatrixAlgorithm algorithm, LessonChallenge challenge, bool demo)
+        {
+            if (challenge != null) return new MatrixExercise(algorithm, challenge.Boards, Math.Max(0, challenge.MapStage - 1));
+            return demo ? MatrixDemo.NewRound(algorithm) : new MatrixExercise(new Random().Next(1, int.MaxValue), algorithm);
+        }
+
         public bool Advance()
         {
             if (!PhaseComplete || Finished) return false;
+            PreviousMistakes = Mistakes;
             Stage++; SetupStage(); return true;
         }
         public void StepCorrect()

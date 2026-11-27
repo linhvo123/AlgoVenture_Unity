@@ -9,6 +9,32 @@ namespace AlgoVenture.Tests
     public sealed class SandboxChallengeTests
     {
         [Test]
+        public void SkippingReviewingAndSubmittingUseTheSameRoundState()
+        {
+            var run = new SandboxChallengeRun(new SandboxChallengeDeck("bubble", new Random(2)));
+            Assert.That(run.Attempts[0].Submit(), Is.False);
+            for (int i = 1; i < run.Questions.Count; i++)
+            {
+                run.GoTo(i);
+                run.Attempts[i].Select(run.Questions[i].Answer);
+                Assert.That(run.Attempts[i].Submit(), Is.True);
+            }
+            run.GoTo(run.Questions.Count);
+            Assert.That(run.Finished, Is.True);
+            Assert.That(run.EligibleAchievements, Is.Zero);
+            run.GoTo(run.ReviewIndex());
+            var answer = run.Attempts[run.Index];
+            answer.Select(run.Questions[0].Answer);
+            Assert.That(answer.Submit(), Is.True);
+            answer.Select(run.Questions[0].Choices.First(choice => choice != answer.Answer));
+            Assert.That(answer.Submit(), Is.False);
+            Assert.That(run.Correct, Is.EqualTo(run.Questions.Count));
+            run.GoTo(run.Questions.Count);
+            Assert.That(run.EligibleAchievements, Is.Not.Zero);
+            Assert.That(run.NextRound().Correct, Is.Zero);
+        }
+
+        [Test]
         public void EveryAlgorithmHasMultipleScenariosAndFourDistinctChoicesPerQuestion()
         {
             foreach (var algorithm in SandboxModel.Algorithms)

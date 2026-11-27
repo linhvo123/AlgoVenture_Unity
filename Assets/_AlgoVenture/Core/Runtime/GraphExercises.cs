@@ -17,8 +17,13 @@ namespace AlgoVenture.Core
         public int Budget { get; }
         public GraphBoard Board { get; }
         public int Cost => _roads.Sum(edge => edge.Weight);
+        internal static int EdgeIndex(char first, char second)
+        {
+            int from = Math.Min(first, second) - 'A', to = Math.Max(first, second) - 'A';
+            return to * (to - 1) / 2 + from;
+        }
         public GameplayAction[] CopyActions() => _roads.Select(edge => new GameplayAction
-            { Action = "build", Index = (edge.To - 'A') * (edge.To - 'A' - 1) / 2 + edge.From - 'A' }).ToArray();
+            { Action = "build", Index = EdgeIndex(edge.From, edge.To) }).ToArray();
         public bool Finished { get; private set; }
 
         public GraphRoadMission(int level = 0)

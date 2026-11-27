@@ -33,6 +33,56 @@ namespace AlgoVenture.Core
         }
     }
 
+    public sealed class SandboxChallengeAnswer
+    {
+        private readonly SandboxChallengeQuestion _question;
+        internal SandboxChallengeAnswer(SandboxChallengeQuestion question) => _question = question;
+        public string Answer { get; private set; }
+        public bool Submitted { get; private set; }
+        public bool Correct => Submitted && Answer == _question.Answer;
+        public bool Ready => !Submitted && Answer != null;
+
+        public void Select(string choice)
+        {
+            if (!Submitted && _question.Choices.Contains(choice)) Answer = choice;
+        }
+
+        public bool Submit()
+        {
+            if (!Ready) return false;
+            Submitted = true;
+            return true;
+        }
+    }
+
+    public sealed class SandboxChallengeRun
+    {
+        private readonly SandboxChallengeDeck _deck;
+        public IReadOnlyList<SandboxChallengeQuestion> Questions { get; }
+        public IReadOnlyList<SandboxChallengeAnswer> Attempts { get; }
+        public int Index { get; private set; }
+        public bool Finished => Index == Questions.Count;
+        public int Correct => Attempts.Count(attempt => attempt.Correct);
+        public long EligibleAchievements => Finished ? AchievementCatalog.EligibleSandbox(Questions.Count,
+            Attempts.Count(attempt => attempt.Submitted), Correct) : 0;
+
+        public SandboxChallengeRun(SandboxChallengeDeck deck)
+        {
+            _deck = deck;
+            Questions = deck.NextRound();
+            Attempts = Array.AsReadOnly(Questions.Select(question => new SandboxChallengeAnswer(question)).ToArray());
+        }
+
+        public void GoTo(int index) => Index = Math.Clamp(index, 0, Questions.Count);
+        public SandboxChallengeRun NextRound() => new SandboxChallengeRun(_deck);
+        public int ReviewIndex()
+        {
+            for (int i = 0; i < Attempts.Count; i++)
+                if (!Attempts[i].Correct) return i;
+            return 0;
+        }
+    }
+
     public sealed class SandboxChallengeDeck
     {
         private const int QuestionsPerTopic = 5;

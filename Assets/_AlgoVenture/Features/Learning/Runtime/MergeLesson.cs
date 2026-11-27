@@ -13,12 +13,12 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class MergeLesson : MonoBehaviour
     {
         private GameplayTelemetry _telemetry;
-        private readonly SortLessonChallenge _challenge = new();
+        private readonly SortLessonSetup _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .36f;
         private const float LayerPanTime = .3f;
         private const float IntroTime = 2.5f;
-        private static readonly int[] DemoInput = { 7, 4, 2, 1, 3, 6, 5 };
+        private static readonly IReadOnlyList<int> DemoInput = SortLessonSetup.DemoInput("merge");
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private readonly Dictionary<string, AudioClip> _sounds = new();
         private BubbleLessonView _view;
@@ -33,13 +33,16 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _lastSize, _grab;
         private int _level, _cursor, _speed, _clockSeconds;
         private int _hover = -1, _drag = -1, _pointerId, _selected = -1, _wrong = -1;
-        private int _pendingSplit = -1;
+        private bool _splitAnimating;
         private (int Group, int Slot) _over = (-1, -1);
-        private float _elapsed, _frameTime, _motion = -1, _wave = -1, _errorTime;
+        private LessonRoundSession _session;
+        private float _elapsed { get => _session?.Elapsed ?? 0; set => _session.Elapsed = value; }
+        private bool _timedOut => _session?.TimedOut == true;
+        private float _frameTime, _motion = -1, _wave = -1, _errorTime;
         private readonly int[] _demoLiftSlots = new int[MaxTiles];
         private ArrayTileLift _demoLift;
         private float _demoLiftTime;
-        private bool _demo, _playing, _pauseMotion, _timedOut, _celebrated, _reportSync, _focused = true, _background;
+        private bool _demo, _playing, _pauseMotion, _celebrated, _reportSync, _focused = true, _background;
         private bool _rebuildAfterLanding, _movingLayers;
         private float MotionTime => _movingLayers ? LayerPanTime : MoveTime;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
@@ -71,25 +74,12 @@ namespace AlgoVenture.Features.Learning
             {
                 _demo = true;
                 _model = new MergeSort(DemoInput);
-            _frames = DemoComplexity.Append(MergeSort.Demonstrate(DemoInput));
+                _frames = DemoComplexity.Append(MergeSort.Demonstrate(DemoInput));
                 _frameTime = IntroTime;
                 BeginDemoLift();
                 Layout();
             }
             else StartChallenge(request.DifficultyLevel ?? services.Progress.LessonStartingDifficulty("merge", _progress.NextMergeLevel));
-        }
-
-        private static int[] RandomInput(int level)
-        {
-            var values = new int[19];
-            for (int i = 0; i < values.Length; i++) values[i] = i + 1;
-            for (int i = values.Length - 1; i > 0; i--)
-            {
-                int j = UnityEngine.Random.Range(0, i + 1);
-                (values[i], values[j]) = (values[j], values[i]);
-            }
-            Array.Resize(ref values, level == 0 ? 7 : level == 1 ? 8 : 10);
-            return values;
         }
 
         private void Restart()
@@ -101,20 +91,21 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level) =>
-            _challenge.Start(this, _account, "merge", level, RandomInput, BeginChallenge);
+            _challenge.Start(this, _account, "merge", level, BeginChallenge);
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("merge", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
-            _demo = _playing = _pauseMotion = _timedOut = _celebrated = _reportSync = false;
+            _demo = _playing = _pauseMotion = _celebrated = _reportSync = false;
             _level = level;
             _attempt = attempt;
             _model = new MergeSort(input, _challenge.SortOrder);
-            _elapsed = _errorTime = 0;
+            _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
+            _errorTime = 0;
             _motion = _wave = -1;
-            _pendingSplit = -1;
+            _splitAnimating = false;
             _rebuildAfterLanding = _movingLayers = false;
             _hover = _selected = _wrong = -1;
             ClearDrag();
@@ -136,11 +127,11 @@ namespace AlgoVenture.Features.Learning
             }
             if (Paused) return;
             float delta = Time.unscaledDeltaTime;
-            if (!_demo && !_timedOut && !_model.Finished)
+            if (!_demo && !_session.Ended)
             {
-                _elapsed = Mathf.Min(_elapsed + delta, TimeLimit);
+                bool expired = _session.Advance(delta);
                 RenderClock();
-                if (LessonTiming.Expired(_elapsed, TimeLimit, _model.Mistakes)) { Timeout(); return; }
+                if (expired) { Timeout(); return; }
             }
             if (_motion >= 0)
             {
@@ -217,10 +208,10 @@ namespace AlgoVenture.Features.Learning
         private void EndMotion()
         {
             _motion = -1;
-            if (_pendingSplit >= 0 || _rebuildAfterLanding)
+            if (_splitAnimating || _rebuildAfterLanding)
             {
                 RenderTiles();
-                CommitPendingSplit();
+                FinishSplitAnimation();
                 if (_rebuildAfterLanding) PlayPlacementSound();
                 _rebuildAfterLanding = false;
                 RebuildBoard(true);
@@ -257,30 +248,25 @@ namespace AlgoVenture.Features.Learning
             var group = _model.Groups[groupId];
             if (!CanMove || _drag >= 0 || !_model.CanSplit(group)) return;
             _selected = _wrong = -1;
-            _pendingSplit = groupId;
             foreach (var item in _model.Input) _origins[item.Id] = _positions[item.Id];
-            foreach (var item in group.Items)
+            int before = _model.Actions.Count;
+            if (!_model.Split(group)) return;
+            foreach (var action in _model.Actions.Skip(before))
             {
-                if (_model.Owner(item.Id) != group) continue;
-                var child = item.Id < group.Right.Start ? group.Left : group.Right;
-                _positions[item.Id] = SlotPosition(child.Id, item.Id - child.Start);
+                int childId = action.Target.Value;
+                _positions[action.Index] = SlotPosition(childId, action.Index - _model.Groups[childId].Start);
+                _telemetry.Action(action.Action, action.Index, childId, true, new { gesture = "split-group", group = groupId });
             }
+            _splitAnimating = true;
             _motion = 0;
             RenderTiles();
         }
 
-        private void CommitPendingSplit()
+        private void FinishSplitAnimation()
         {
-            if (_pendingSplit < 0) return;
-            int group = _pendingSplit;
-            _pendingSplit = -1;
-            int before = _model.Actions.Count;
-            if (_model.Split(_model.Groups[group]))
-            {
-                foreach (var action in _model.Actions.Skip(before)) _telemetry.Action(action.Action, action.Index, action.Target, true, new { gesture = "split-group", group });
-                Sound("correct");
-            }
-            else _telemetry.Action("split-group", group, null, false);
+            if (!_splitAnimating) return;
+            _splitAnimating = false;
+            Sound("correct");
         }
 
         private void SelectTile(int id)
@@ -294,11 +280,9 @@ namespace AlgoVenture.Features.Learning
         {
             var from = _drag == id ? Position(_ghost.rectTransform) : Position(_tiles[id].rectTransform);
             ClearDrag();
-            string action = _model.Phase == MergePhase.Split ? "split" : "merge";
-            int previousOwner = _model.Owner(id).Id;
-            var outcome = _model.Place(id, target.Group, target.Slot);
-            if (outcome != MergeMove.Ignored) _telemetry.Action(action, id, outcome == MergeMove.Undone ? previousOwner : target.Group,
-                outcome == MergeMove.Undone ? "undone" : outcome == MergeMove.Placed ? "accepted" : "rejected", new { slot = target.Slot, destination = target.Group });
+            var outcome = _model.Place(id, target.Group, target.Slot, out var move);
+            if (outcome != MergeMove.Ignored)
+                _telemetry.Action(move.Action, move.Index, move.Target, move.Outcome, new { slot = target.Slot, destination = target.Group });
             _selected = -1;
             if (outcome == MergeMove.Rejected)
             {
@@ -386,20 +370,17 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
-            bool signedIn = _account?.IsSignedIn == true;
+            bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
             try
             {
-                if (signedIn && expectOfficialResult)
+                _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "merge", _challenge.AssignmentId, _attempt, _account,
+                    _model.CopyActions, _progress.CompleteMergeLevel);
+                if (_reportSync)
                 {
-                    _account.QueueCompletion(_attempt, "merge", _challenge.AssignmentId,
-                        actions: _model.CopyActions());
-                    _reportSync = true;
                     RenderSync();
                     _ = _account.SyncAsync();
                 }
-                else _progress.CompleteMergeLevel(_level, !signedIn);
             }
             catch (Exception error)
             {
@@ -411,9 +392,8 @@ namespace AlgoVenture.Features.Learning
         private void Timeout()
         {
             _telemetry.End("timed_out", activeSeconds: _elapsed);
-            _timedOut = true;
             _motion = -1;
-            _pendingSplit = -1;
+            _splitAnimating = false;
             _rebuildAfterLanding = _movingLayers = false;
             CancelPointer();
             RebuildBoard(false);

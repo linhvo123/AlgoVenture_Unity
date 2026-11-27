@@ -83,7 +83,7 @@ namespace AlgoVenture.Tests
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
 
-        private static T Get<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
+        private static T Get<T>(object value, string name) => (T)LessonMember.Get(value, name);
         private sealed class CountingStore : IProgressStore
         {
             public int Writes;

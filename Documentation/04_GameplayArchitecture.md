@@ -13,21 +13,15 @@ ResultView                           trình bày Win/Lose/Retry
 ProgressService                      ghi đúng một completion đã được chấp nhận
 ```
 
-Ví dụ Bubble Sort: Model giữ mảng và luật swap; BoardView hiện các ô; Controller đổi model khi người chơi kéo/bấm; View chạy animation phản ánh thay đổi; Controller kiểm tra hoàn thành rồi mới gọi CompleteLesson("bubble"). Khi chạy online, hoàn thành cần qua API/luật chấp nhận từ server theo thiết kế backend hiện tại; local progress không thay thế server.
+Mô hình thuật toán và `LessonRoundSession` nằm trong `AlgoVenture.Core` (`noEngineReferences: true`). Mỗi bài nhận thao tác theo dữ liệu miền như chỉ số ô, đỉnh hoặc nút. Adapter Unity đổi thao tác chạm/kéo thành lệnh và truyền thời gian đã trôi cho lượt chơi khi hoạt động. Core quyết định thao tác hợp lệ, điểm, hết giờ và hoàn thành. Khi người chơi chốt một đỉnh trong Dijkstra, Core cập nhật các khoảng cách và trả về các trạng thái trung gian để Unity phát hoạt ảnh. Lượt chơi có thể chạy ngay cả khi không vẽ khung hình nào.
 
-## Dữ liệu curriculum
+Có thể biên dịch cùng bộ mã nguồn thành thư viện .NET Standard 2.1 bằng lệnh `dotnet build Standalone/AlgoVenture.Core.csproj`. Một client C# khác có thể tham chiếu project này để dùng các mô hình và luật chơi.
 
-`Features/WorldMap/Data/Curriculum_Main.asset` có 6 chủ đề / 29 lesson ID và prerequisite được copy từ catalog map hiện tại. `CurriculumSeed.json` chỉ là nguồn tạo lần đầu; khi asset đã tồn tại, menu Setup không ghi đè dữ liệu designer chỉnh trong Inspector.
+## Thêm bài vào curriculum
 
-Tất cả lesson bắt đầu với `hasPlayableContent = false`. Bản đồ starter chỉ cho xem danh mục và hiển thị Sắp ra mắt, chưa có nút chơi từng bài. Khi triển khai một lesson thật, thêm controller/prefab/config, nối selection/navigation của map rồi mới bật cờ. Không chỉ bật cờ mà kỳ vọng gameplay tự có.
-
-## Cách thêm Bubble Sort
-
-1. Tạo `Learning/Runtime/Algorithms/Bubble` cho controller/view. Đặt model thuần C# vào Core khi nó cần kiểm thử độc lập hoặc dùng lại ở demo/challenge.
-2. Tạo prefab Board/HUD/Result ở `Learning/Prefabs/Bubble`, sprite riêng ở `Learning/Art/Bubble`, config ScriptableObject ở `Learning/Data/Bubble`.
-3. Gắn lesson controller vào Learning scene hoặc tạo scene riêng nếu bài cần không gian khác. Khi dùng một Learning scene cho nhiều bài, thêm `LessonLaunchRequest` chứa lessonId/mode/difficulty qua một contract; không giữ lựa chọn bằng string static rải rác.
-4. Nối input bằng Input System và event của Button. Dùng layout/animation unscaled cho menu; pause gameplay có thể dùng state riêng thay vì chỉ đổi Time.timeScale.
-5. Kiểm thử luật thắng, các bước sai, Retry, tạm dừng/tiếp tục, và ghi completion lặp. Sau đó mới bật entry trên map.
+1. Định nghĩa trạng thái, bước, lệnh và điều kiện kết thúc trong Core. Kiểm thử thao tác đúng/sai, hết giờ và bước cuối bằng dữ liệu đầu vào cùng thời gian truyền vào.
+2. Tạo controller và view trong `Features/Learning`. Controller gọi Core khi nhận lệnh, chuyển kết quả sang giao diện và phát các hiệu ứng. Ghi kết quả lượt khi Core xác nhận hoàn thành để việc rời màn hình trong lúc phát hoạt ảnh vẫn giữ được kết quả.
+3. Nối bài vào `LearningSceneEntry` và catalog `Features/WorldMap/Data/Curriculum_Main.asset`. Luồng online dùng phiên thử thách và kết quả xác nhận từ backend. Kiểm tra cả luồng chơi từ bản đồ và từ bài giao nếu bài hỗ trợ cả hai.
 
 ## Ranh giới mở rộng
 

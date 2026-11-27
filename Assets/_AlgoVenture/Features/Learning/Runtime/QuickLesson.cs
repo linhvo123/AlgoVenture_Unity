@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -13,19 +12,19 @@ namespace AlgoVenture.Features.Learning
     {
         private GameplayTelemetry _telemetry;
         private enum Phase { Playing, Settling, Returning, Entering, Centering, Wave, Result }
-        private readonly SortLessonChallenge _challenge = new();
+        private readonly SortLessonSetup _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float WaveStep = .15f, WavePulse = .52f;
-        private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
-        private static readonly int[] LevelCounts = { 5, 7, 8 };
+        private static readonly IReadOnlyList<int> DemoInput = SortLessonSetup.DemoInput("quick");
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private ApplicationServices _services;
         private AudioSource _audio;
         private AudioClip _scan, _retryAudio, _finish, _waveAudio, _pivotAudio, _dropAudio;
-        private QuickSort _model;
+        private QuickSort _model, _settlingBoard;
+        private QuickSort DisplayBoard => _settlingBoard ?? _model;
         private IReadOnlyList<QuickDemoFrame> _frames;
         private QuickDemoFrame Frame => _frames[_cursor];
-        private bool _demo, _playing, _demoMotionPaused, _timeout, _focused = true, _background, _returningFinal;
+        private bool _demo, _playing, _demoMotionPaused, _focused = true, _background, _returningFinal;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanInteract => !_demo && !Paused && !_timeout && _phase == Phase.Playing;
         private bool CanMove => CanInteract && _motion <= 0;
@@ -33,12 +32,16 @@ namespace AlgoVenture.Features.Learning
         private Phase _phase;
         private Guid _attempt;
         private bool _reportSync;
-        private int _level, _cursor, _speed, _mistakes, _waveCount;
+        private int _level, _cursor, _speed, _waveCount;
         private int _hover = -1, _selected = -1, _drag = -1, _pointerId, _wrong = -1;
         private QuickLane? _over, _previewLane;
         private Rect _previewOriginHit;
         private Vector2 _grab;
-        private float _elapsed, _frameTime, _phaseTime, _motion, _motionDuration, _errorTime;
+        private int _mistakes => _model?.Mistakes ?? 0;
+        private LessonRoundSession _session;
+        private float _elapsed { get => _session?.Elapsed ?? 0; set => _session.Elapsed = value; }
+        private bool _timeout => _session?.TimedOut == true;
+        private float _frameTime, _phaseTime, _motion, _motionDuration, _errorTime;
         private ArrayTileLift _demoLift;
         private float _demoLiftTime;
 
@@ -67,7 +70,7 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-            _frames = DemoComplexity.Append(QuickSort.Demonstrate(DemoInput));
+                _frames = DemoComplexity.Append(QuickSort.Demonstrate(DemoInput));
                 _model = Frame.Board;
                 BeginDemoLift();
                 Layout();
@@ -84,32 +87,22 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge(int level) =>
-            _challenge.Start(this, _services.Account, "quick", level, RandomInput, BeginChallenge);
-
-        private static int[] RandomInput(int level)
-        {
-            var pool = Enumerable.Range(1, 19).ToArray();
-            for (int i = pool.Length - 1; i > 0; i--)
-            {
-                int j = UnityEngine.Random.Range(0, i + 1);
-                (pool[i], pool[j]) = (pool[j], pool[i]);
-            }
-            return pool.Take(LevelCounts[level]).ToArray();
-        }
+            _challenge.Start(this, _services.Account, "quick", level, BeginChallenge);
 
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("quick", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _level = level;
+            _settlingBoard = null;
             _model = new QuickSort(input, _challenge.SortOrder);
+            _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
             _title.text = _services.Progress.LessonName("quick", "Quick Sort") + " · " +
                 (SortDirection.IsDescending(_challenge.SortOrder) ? "Lớn đến nhỏ" : "Nhỏ đến lớn");
             _attempt = attempt;
-            _demo = _playing = _timeout = _returningFinal = _reportSync = false;
+            _demo = _playing = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
-            _elapsed = _motion = _errorTime = 0;
-            _mistakes = 0;
+            _motion = _errorTime = 0;
             _wrong = -1;
             Array.Clear(_settled, 0, _settled.Length);
             CancelPointer();
@@ -131,13 +124,12 @@ namespace AlgoVenture.Features.Learning
             }
             if (Paused || _timeout) return;
             float delta = Time.unscaledDeltaTime;
-            if (!_demo && !_returningFinal && !_model.Finished)
+            if (!_demo && !_session.Ended)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
+                bool expired = _session.Advance(delta);
                 RenderClock();
-                if (LessonTiming.Expired(_elapsed, TimeLimit, _mistakes))
+                if (expired)
                 {
-                    _timeout = true;
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _motion = _errorTime = 0;
                     CancelPointer();
@@ -187,7 +179,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (_phase == Phase.Settling && (_phaseTime -= delta) <= 0)
             {
-                _model.CommitPartition();
+                _settlingBoard = null;
                 _phase = Phase.Returning;
                 PlanBoard(.56f);
             }
@@ -310,28 +302,24 @@ namespace AlgoVenture.Features.Learning
             if (!CanInteract) return;
             _selected = -1;
             var from = _model.Location(id);
-            string action = _model.Pivot < 0 && destination == QuickLane.Equal ? "pivot" : destination.ToString().ToLowerInvariant();
-            string undoneAction = _model.Pivot == id ? "pivot" : from.ToString().ToLowerInvariant();
-            var error = _model.MoveError(id, destination);
-            if (error != null) _telemetry.Action(action, id, null, false, new { destination = (int)destination, reason = error });
+            bool moved = _model.Place(id, destination, out var move, out string error, out _settlingBoard);
             if (error != null)
             {
-                _mistakes++;
+                _telemetry.Action(move.Action, move.Index, move.Target, move.Outcome, new { destination = (int)destination, reason = error });
                 _wrong = id;
                 _errorTime = .42f;
                 Play(_retryAudio);
             }
-            else if (_model.Move(id, destination))
+            else if (moved)
             {
-                _telemetry.Action(destination == QuickLane.Source ? undoneAction : action, id, null,
-                    destination == QuickLane.Source ? "undone" : "accepted", new { destination = (int)destination, from = (int)from });
+                _telemetry.Action(move.Action, move.Index, move.Target, move.Outcome, new { destination = (int)destination, from = (int)from });
                 _errorTime = 0;
-                Play(_model.Pivot == id ? _pivotAudio : _dropAudio);
-                if (_model.Ready)
+                Play(DisplayBoard.Pivot == id ? _pivotAudio : _dropAudio);
+                if (_settlingBoard != null)
                 {
                     _phase = Phase.Settling;
                     _phaseTime = .65f;
-                    _returningFinal = _model.WillFinish;
+                    _returningFinal = _model.Finished;
                     if (_returningFinal) SaveWin();
                 }
                 PlanBoard(.30f);
@@ -421,20 +409,17 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
-            bool signedIn = _services.Account?.IsSignedIn == true;
+            bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
             try
             {
-                if (signedIn && expectOfficialResult)
+                _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "quick", _challenge.AssignmentId, _attempt, _services.Account,
+                    _model.CopyActions, _services.Progress.CompleteQuickLevel);
+                if (_reportSync)
                 {
-                    _services.Account.QueueCompletion(_attempt, "quick", _challenge.AssignmentId,
-                        actions: _model.CopyCompletionActions());
-                    _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
                 }
-                else _services.Progress.CompleteQuickLevel(_level, !signedIn);
             }
             catch (Exception error)
             {

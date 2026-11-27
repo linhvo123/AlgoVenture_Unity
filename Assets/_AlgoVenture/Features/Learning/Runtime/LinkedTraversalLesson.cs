@@ -12,7 +12,9 @@ namespace AlgoVenture.Features.Learning
         private GameplayTelemetry _telemetry;
         private const float FlipDuration = .32f, RevealTime = .12f, HideWrongAt = .9f, FinishDelay = .38f;
         private const float WaveGap = .15f, WavePulse = .52f;
-        private float _timeLimit = 300;
+        private LessonRoundSession _session;
+        private float _timeLimit => _session.TimeLimit;
+        private float _elapsed { get => _session.Elapsed; set => _session.Elapsed = value; }
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
         private ProgressService _progress;
@@ -24,23 +26,23 @@ namespace AlgoVenture.Features.Learning
         private LinkedTraversal _round;
         private IReadOnlyList<(TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note)> _frames;
         private Guid _attempt;
-        private bool _demo, _playing, _demoMotionPaused, _focused = true, _appPaused, _timedOut, _queued;
+        private bool _demo, _playing, _demoMotionPaused, _focused = true, _appPaused;
         private int _step, _speed, _clockSeconds, _turning, _wrong, _waveTone;
-        private float _elapsed, _frameTime, _turnTime, _pulseTime, _waveTime;
+        private float _frameTime, _turnTime, _pulseTime, _waveTime;
         private float _cursorFrom;
         private AudioSource _audio;
         private AudioClip _visit, _retry, _wave, _finish, _reset;
 
+        private bool _timedOut => _session?.TimedOut == true;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _appPaused || _settings.gameObject.activeSelf || _ui.ConfirmationOpen;
         private bool CanVisit => !_demo && !IntroActive && !Paused && !_timedOut && !_round.Finished;
         private bool Interactive => CanVisit && _turning < 0;
         private bool DemoDone => _demo && _step == _frames.Count - 1;
         private bool IsSearch => _lessonId == LinkedTraversal.SearchLessonId;
-        private int _assignmentStage;
-        private int LaunchStage => _assignmentId == null ? _progress.NextLinkedStage(_lessonId) : _assignmentStage;
-        private bool StageAccepted => _assignmentId == null
-            ? _progress.IsLinkedStageCompleted(_lessonId, _round.Stage)
-            : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
+        private LinkedLessonProgress _stages;
+        private int LaunchStage => _stages.LaunchStage;
+        private bool _queued => _stages.ResultFor(_session) == LinkedStageSave.Queued;
+        private bool StageAccepted => _stages.Accepted(_round.Stage, _queued, _attempt);
         private float WaveDuration => _round.Endpoint * WaveGap + WavePulse;
         private (TraversalPhase Phase, int Cursor, int Revealed, int Operations, string Note) Frame => _frames[_step];
         private float DemoSeconds => Frame.Phase switch
@@ -59,13 +61,12 @@ namespace AlgoVenture.Features.Learning
         {
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back);
-            _timeLimit = _progress.LessonTimeLimit(launch.LessonId, 300);
             _gameAudio = services.Audio;
             _account = services.Account;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
             _lessonId = launch.LessonId;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
-            _assignmentStage = launch.AssignmentStage;
+            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignmentId, launch.AssignmentStage);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -89,20 +90,18 @@ namespace AlgoVenture.Features.Learning
         {
             _audio.Stop();
             _demo = demo;
-            _round = challenge != null
-                ? new LinkedTraversal(stage, challenge.Input, IsSearch ? challenge.Target : null)
-                : new LinkedTraversal(stage, IsSearch);
+            _round = LinkedTraversal.FromChallenge(stage, IsSearch, challenge);
             _frames = demo ? DemoComplexity.Append(_round.Demo()) : null;
-            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
-                _progress.LessonTimeLimit(_lessonId, 300, stage - 1);
+            int limit = LessonChallenge.TimeLimitOr(challenge, () => _progress.LessonTimeLimit(_lessonId, 300, stage - 1));
+            _session = LessonRoundSession.ForBoard(limit, () => _round);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
-                new { stage, values = _round.Values, target = _round.Target },
+                _round.InputSnapshot(),
                 demo, serverIssued: challenge != null);
-            _playing = _demoMotionPaused = _timedOut = _queued = false;
+            _playing = _demoMotionPaused = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;
-            _elapsed = _frameTime = _turnTime = _pulseTime = _waveTime = _cursorFrom = 0;
+            _frameTime = _turnTime = _pulseTime = _waveTime = _cursorFrom = 0;
             _introTime = IsSearch && !demo ? 0 : IntroDuration;
             _result.Hide();
             _result.Sync = "";
@@ -134,15 +133,14 @@ namespace AlgoVenture.Features.Learning
 
             if (!_round.Finished)
             {
-                _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
+                bool expired = _session.Advance(dt);
                 RenderClock();
-                if (LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
+                if (expired)
                 {
-                    _timedOut = true;
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _turning = _wrong = -1;
                     Sound(_retry);
-                    _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, _round.Mistakes);
+                    _result.Show("Hết giờ!", _session.Used, 0, false, _round.Mistakes);
                     Render();
                     return;
                 }
@@ -170,10 +168,10 @@ namespace AlgoVenture.Features.Learning
         private void Visit(int index)
         {
             if (!Interactive) return;
-            bool claiming = IsSearch && index < _round.Visited;
-            var visit = _round.Visit(index);
-            if (visit != TraversalVisit.Ignored) _telemetry.Action(claiming ? "claim" : "visit", index, null, visit is TraversalVisit.Revealed or TraversalVisit.Confirmed, new { outcome = visit.ToString() });
+            var visit = _round.Visit(index, out string action);
             if (visit == TraversalVisit.Ignored) return;
+            _telemetry.Action(action, index, null, LinkedTraversal.Accepted(visit), new { outcome = visit.ToString() });
+            if (LinkedTraversal.Accepted(visit)) CommitWin();
             if (visit == TraversalVisit.Confirmed)
             {
                 Render();
@@ -220,37 +218,21 @@ namespace AlgoVenture.Features.Learning
             Render();
         }
 
+        private void CommitWin() =>
+            _telemetry.CompleteLinked(_stages, _session, _round.Stage, _attempt, _round.CopyActions);
+
         private void ShowWin()
         {
-            _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
+            CommitWin();
             Sound(_finish);
-            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
-            _result.SetChallenge(_round.Stage - 1);
-            _result.Show(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!",
-                LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, _round.Mistakes);
-
-            try
-            {
-                if (_account?.IsSignedIn == true)
-                {
-                    _account.QueueCompletion(_attempt, _lessonId, _assignmentId, _round.Stage, _round.CopyActions());
-                    _queued = true;
-                    _ = _account.SyncAsync();
-                }
-                else if (string.IsNullOrEmpty(_assignmentId)) _progress.CompleteGuestLinkedStage(_lessonId, _round.Stage);
-                else _result.Sync = "Đăng nhập lại để gửi kết quả bài được giao.";
-            }
-            catch (Exception error)
-            {
-                Debug.LogWarning($"Could not save {_lessonId} progress ({error.GetType().Name}).");
-                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
-            }
+            _result.ShowLinkedWin(IsSearch ? "Đã tìm thấy!" : "Đường đi đã sáng!", _session,
+                _round.Stage, _round.Mistakes, _stages.ResultFor(_session));
             SyncResult();
         }
 
         private void NextStage()
         {
-            if (_round.Finished && !_timedOut && _round.Stage < 3 && StageAccepted)
+            if (_round.Finished && !_timedOut && LinkedLessonProgress.HasNext(_round.Stage) && StageAccepted)
                 Begin(_round.Stage + 1);
         }
 

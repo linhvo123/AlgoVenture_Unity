@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
 using UnityEngine;
@@ -8,26 +9,11 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class CollectionMixedLesson
     {
-        private static readonly int[] DemoValues = { 8, 14, 15, 10 };
-        private static readonly (CollectionOperation Operation, int? Card)[] StackDemoMoves =
-            BuildDemoMoves(CollectionOperation.Peek, CollectionOperation.Pop, CollectionOperation.Push);
-        private static readonly (CollectionOperation Operation, int? Card)[] QueueDemoMoves =
-            BuildDemoMoves(CollectionOperation.PeekFront, CollectionOperation.Dequeue, CollectionOperation.Enqueue);
-
-        private static (CollectionOperation Operation, int? Card)[] BuildDemoMoves(CollectionOperation peek,
-            CollectionOperation remove, CollectionOperation add) => new (CollectionOperation, int?)[]
-        {
-            (peek, null), (remove, null), (peek, null), (remove, null),
-            (peek, null), (remove, null), (peek, null), (remove, null),
-            (add, 2), (add, 1), (add, 3), (add, 0)
-        };
-
         private readonly Button[] _demoActions = new Button[3];
         private int _demoStep;
         private float _demoDelay;
         private bool _demoPlaying;
-        private string DemoOrder => _queue ? SortDirection.Descending : SortDirection.Ascending;
-        private (CollectionOperation Operation, int? Card)[] DemoMoves => _queue ? QueueDemoMoves : StackDemoMoves;
+        private IReadOnlyList<(CollectionOperation Operation, int? Card)> DemoMoves => CollectionMixedDemo.Moves(_queue);
 
         private void BuildDemoControls(Transform stage)
         {
@@ -64,13 +50,11 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_demo || _ended || Paused) return;
             var moves = DemoMoves;
-            int next = Mathf.Clamp(_demoStep + direction, 0, moves.Length);
+            int next = Mathf.Clamp(_demoStep + direction, 0, moves.Count);
             if (next == _demoStep) return;
             if (direction < 0) _demoPlaying = false;
             _demoStep = next;
-            _board = new CollectionMixedExercise(_queue, 0, DemoValues, DemoOrder);
-            for (int i = 0; i < next; i++)
-                _board.Apply(moves[i].Operation, moves[i].Card);
+            _round.SeekMixedDemo(next);
 
             _services.Audio.PlayTap();
             _demoDelay = 2.3f;
@@ -80,7 +64,7 @@ namespace AlgoVenture.Features.Learning
                 _selectedTray = null;
                 _feedback.text = "Dãy thẻ đã đúng thứ tự.";
                 Render();
-                Finish(true);
+                Finish();
                 return;
             }
             RenderDemoCue();

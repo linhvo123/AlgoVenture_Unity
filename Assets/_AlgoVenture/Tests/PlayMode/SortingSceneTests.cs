@@ -506,8 +506,7 @@ namespace AlgoVenture.Tests
             entry.Initialize(services);
             yield return null;
             var bubble = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "BubbleLesson");
-            var field = bubble.GetType().GetField("_level", BindingFlags.NonPublic | BindingFlags.Instance);
-            Assert.That(field.GetValue(bubble), Is.EqualTo(1));
+            Assert.That(LessonMember.Get(bubble, "_level"), Is.EqualTo(1));
         }
 
         private sealed class TreeCourseAccount : GameplaySceneTelemetryTests.TestAccount, IMapCourseAccount
@@ -553,8 +552,7 @@ namespace AlgoVenture.Tests
             entry.Initialize(services);
             yield return null;
             var tree = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "TreeLesson");
-            var round = tree.GetType().GetField("_round", BindingFlags.NonPublic | BindingFlags.Instance);
-            Assert.That(round.GetValue(tree), Is.EqualTo(1));
+            Assert.That(LessonMember.Get(tree, "_round"), Is.EqualTo(1));
         }
 
         [UnityTest]
@@ -615,7 +613,7 @@ namespace AlgoVenture.Tests
                 entry.Initialize(services);
                 yield return null;
                 var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(component => component.GetType().Name == controller);
-                var played = (int)lesson.GetType().GetField("_level", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(lesson);
+                var played = (int)LessonMember.Get(lesson, "_level");
                 Assert.That(played, Is.EqualTo(level), id);
                 if (account.LastIssued?.Difficulty != null)
                     Assert.That(account.LastIssued.Difficulty, Is.EqualTo(BubbleNextAction.DifficultyKey(level)), id);
@@ -684,7 +682,7 @@ namespace AlgoVenture.Tests
             const BindingFlags nonPublic = BindingFlags.NonPublic | BindingFlags.Instance;
             var type = typeof(LearningSceneEntry).Assembly.GetType("AlgoVenture.Features.Learning.SelectionLesson", true);
             var lesson = Object.FindAnyObjectByType(type);
-            var model = (SelectionSort)type.GetField("_model", nonPublic).GetValue(lesson);
+            var model = (SelectionSort)LessonMember.Get(lesson, "_model");
             int first = model.SettledCount;
             var unsettled = model.Items.Skip(first).ToArray();
             int wrong = unsettled.Skip(1).First(item => unsettled.Any(other =>

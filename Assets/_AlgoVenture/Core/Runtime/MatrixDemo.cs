@@ -1,26 +1,25 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using AlgoVenture.Core;
 
-namespace AlgoVenture.Features.Learning
+namespace AlgoVenture.Core
 {
-    internal enum MatrixDemoFocus
+    public enum MatrixDemoFocus
     {
         None, Matrix, Row, Column, Coordinate, RowCell,
         TransposeShape, TransposeCell, SpiralBorder, SpiralTop, SpiralRight, SpiralBottom, SpiralLeft,
         GridNeighbors, WalkStart, BreadthParents, WalkCell, DeadEnd, BreadthTrace
     }
 
-    internal readonly struct MatrixDemoFrame
+    public readonly struct MatrixDemoFrame
     {
-        internal readonly int Actions, Cell;
-        internal readonly MatrixDemoFocus Focus;
-        internal readonly string Caption;
-        internal readonly int[] ComparisonPath;
-        internal readonly bool Teaching;
+        public readonly int Actions, Cell;
+        public readonly MatrixDemoFocus Focus;
+        public readonly string Caption;
+        public readonly int[] ComparisonPath;
+        public readonly bool Teaching;
 
-        internal MatrixDemoFrame(int actions, MatrixDemoFocus focus, string caption, int cell = -1,
+        public MatrixDemoFrame(int actions, MatrixDemoFocus focus, string caption, int cell = -1,
             int[] comparisonPath = null, bool teaching = false)
         {
             Actions = actions;
@@ -32,12 +31,12 @@ namespace AlgoVenture.Features.Learning
         }
     }
 
-    internal static class MatrixDemo
+    public static class MatrixDemo
     {
-        internal const int Seed = 42;
+        public const int Seed = 42;
 
         // Show the index swap with an off-diagonal cell before placing the rest in row order.
-        internal static int Card(MatrixExercise round) => round.CompletedActions switch
+        public static int Card(MatrixExercise round) => round.CompletedActions switch
         {
             0 => 1,
             1 => 0,
@@ -45,9 +44,24 @@ namespace AlgoVenture.Features.Learning
         };
 
         // The default 3×3 walk graph has real dead ends and different BFS/DFS path lengths.
-        internal static MatrixExercise NewRound(MatrixAlgorithm algorithm) => new(Seed, algorithm, demo: true);
+        public static MatrixExercise NewRound(MatrixAlgorithm algorithm) => new(Seed, algorithm, demo: true);
 
-        internal static MatrixDemoFrame[] Create(MatrixAlgorithm algorithm, MatrixWalkGraph graph)
+        public static MatrixExercise Seek(MatrixAlgorithm algorithm, MatrixWalkGraph graph, int actions)
+        {
+            var round = new MatrixExercise(Seed, algorithm, demo: true, demoGraph: graph);
+            while (round.CompletedActions < actions && !round.PhaseComplete)
+            {
+                if (round.IsTranspose)
+                {
+                    int card = Card(round);
+                    round.Place(card, round.CardCell(card));
+                }
+                else round.StepCorrect();
+            }
+            return round;
+        }
+
+        public static MatrixDemoFrame[] Create(MatrixAlgorithm algorithm, MatrixWalkGraph graph)
         {
             var round = new MatrixExercise(Seed, algorithm, demo: true, demoGraph: graph);
             var frames = algorithm switch

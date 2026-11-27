@@ -7,7 +7,7 @@ namespace AlgoVenture.Core
     public enum QuickLane { Source, Small, Equal, Large }
     public enum QuickDemoStep { Intro, Pivot, Compare, Direct, Place, Return, Settled, Next, Done }
 
-    public sealed class QuickSort
+    public sealed class QuickSort : ILessonBoard
     {
         public string OrderDirection { get; }
         private QuickLane[] OrderedLanes => SortDirection.IsDescending(OrderDirection)
@@ -34,6 +34,7 @@ namespace AlgoVenture.Core
         public int Start { get; private set; }
         public int Count { get; private set; }
         public int Pivot { get; private set; } = -1;
+        public int Mistakes { get; private set; }
         public int Partitions { get; private set; }
         public bool Finished => Count == 0;
         public bool Ready => Pivot >= 0 && _groups.Skip(1).Sum(group => group.Length) == Count;
@@ -80,6 +81,7 @@ namespace AlgoVenture.Core
             Count = source.Count;
             Pivot = source.Pivot;
             Partitions = source.Partitions;
+            Mistakes = source.Mistakes;
         }
 
         public string MoveError(int id, QuickLane destination)
@@ -95,10 +97,22 @@ namespace AlgoVenture.Core
             return Compare(id) == destination ? null : "Số này không thỏa điều kiện của nhóm đã chọn.";
         }
 
-        public bool Move(int id, QuickLane destination)
+        public bool Move(int id, QuickLane destination) => Move(id, destination, out _, out _);
+
+        public bool Move(int id, QuickLane destination, out LessonMoveEvent move, out string error)
         {
-            if (MoveError(id, destination) != null) return false;
+            error = MoveError(id, destination);
+            string action = Pivot < 0 && destination == QuickLane.Equal ? "pivot" : destination.ToString().ToLowerInvariant();
+            if (error != null)
+            {
+                Mistakes++;
+                move = new LessonMoveEvent(action, id, null, "rejected");
+                return false;
+            }
             QuickLane from = Location(id);
+            if (destination == QuickLane.Source)
+                action = Pivot == id ? "pivot" : from.ToString().ToLowerInvariant();
+            move = new LessonMoveEvent(action, id, null, from == destination ? "ignored" : destination == QuickLane.Source ? "undone" : "accepted");
             if (from == destination) return false;
             if (from != QuickLane.Source)
                 _groups[(int)from] = Group(from).Where(item => item != id).ToArray();
@@ -111,6 +125,19 @@ namespace AlgoVenture.Core
                 Pivot = id;
             }
             _locations[id] = destination;
+            return true;
+        }
+
+        public bool Place(int id, QuickLane destination, out LessonMoveEvent move, out string error, out QuickSort partition)
+        {
+            partition = null;
+            if (!Move(id, destination, out move, out error)) return false;
+            if (Ready)
+            {
+                // Keep the completed lanes for playback while the game immediately enters the next partition.
+                partition = new QuickSort(this);
+                CommitPartition();
+            }
             return true;
         }
 

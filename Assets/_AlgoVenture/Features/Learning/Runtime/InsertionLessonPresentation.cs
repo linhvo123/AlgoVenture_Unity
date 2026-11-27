@@ -420,7 +420,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
+            int seconds = Mathf.CeilToInt(_session?.Remaining ?? TimeLimit);
             if (seconds == _lastSecond) return;
             _lastSecond = seconds;
             _view.UpdateChallengeClock(_clock, seconds, TimeLimit);
@@ -457,7 +457,7 @@ namespace AlgoVenture.Features.Learning
                 };
             _result.SetChallenge(_level);
             _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
-                LessonTiming.Used(_elapsed, TimeLimit, _mistakes), confirmed?.AttemptScore, state, message, _mistakes);
+                _session.Used, confirmed?.AttemptScore, state, message, _mistakes);
         }
 
 
@@ -466,7 +466,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, _mistakes);
+                _result.Show("Hết giờ!", _session.Used, 0, false, _mistakes);
                 return;
             }
             if (_reportSync)
@@ -474,9 +474,9 @@ namespace AlgoVenture.Features.Learning
                 ShowOfficialResult();
                 return;
             }
-            int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
+            int stars = _session.Stars;
             _result.SetChallenge(_level);
-            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false, _mistakes);
+            _result.Show("Xếp xong rồi!", _session.Used, stars, false, _mistakes);
         }
 
     }

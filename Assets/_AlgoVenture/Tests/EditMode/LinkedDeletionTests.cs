@@ -48,6 +48,7 @@ namespace AlgoVenture.Tests
                 Assert.That(game.Slots, Is.EqualTo(remaining));
             }
 
+            Assert.That(game.Mistakes, Is.EqualTo(stage * 4));
             Assert.That(game.Head, Is.EqualTo(remaining[0]));
             Assert.That(game.Destination(6), Is.Null);
             Assert.That(game.Finished, Is.True);

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace AlgoVenture.Core
 {
-    public sealed class LinkedReversal
+    public sealed class LinkedReversal : ILessonBoard
     {
         public const string LessonId = "linked-reversal";
         private static readonly int[] Original = { 8, 3, 6, 1, 5 };
@@ -16,6 +16,9 @@ namespace AlgoVenture.Core
             public readonly Pointer? Card;
             public readonly int Source;
             public readonly int? Target;
+
+            public string Action => Card.HasValue ? "pointer" : "link";
+            public int Index => Card.HasValue ? (int)Card.Value : Source;
 
             public Move(Pointer card, int target)
             {
@@ -71,6 +74,8 @@ namespace AlgoVenture.Core
         private readonly Dictionary<int, int?> _links;
         private int _cursor;
         public IReadOnlyList<int> Values { get; }
+        public int Stage { get; }
+        public int Mistakes { get; private set; }
         public int? Current => At(Pointer.Curr);
         public int Head { get; private set; }
         public bool Finished { get; private set; }
@@ -78,6 +83,7 @@ namespace AlgoVenture.Core
         public LinkedReversal(int stage, IReadOnlyList<int> values = null)
         {
             if (stage is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            Stage = stage;
             Values = Array.AsReadOnly(values?.ToArray() ?? Original[..(stage + 2)]);
             _links = new Dictionary<int, int?>(Values.Count);
             for (int i = 0; i < Values.Count; i++)
@@ -87,12 +93,16 @@ namespace AlgoVenture.Core
 
         private LinkedReversal(LinkedReversal before)
         {
+            Stage = before.Stage;
             Values = before.Values;
+            Mistakes = before.Mistakes;
             Head = before.Head;
             Finished = before.Finished;
             _links = new Dictionary<int, int?>(before._links);
             _cursor = before._cursor;
         }
+
+        public object InputSnapshot() => new { stage = Stage, values = Values, head = Head, links = Values.ToDictionary(value => value, Link) };
 
         public int? Link(int value) => _links[value];
         public GameplayAction[] CopyActions() => Finished ? Values.Select(value => new GameplayAction
@@ -120,6 +130,13 @@ namespace AlgoVenture.Core
                 }
                 return null;
             }
+        }
+
+        public Attempt Play(Move move)
+        {
+            var attempt = Try(move);
+            if (attempt.Error != null) Mistakes++;
+            return attempt;
         }
 
         public Attempt Try(Move move)

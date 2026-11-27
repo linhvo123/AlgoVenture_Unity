@@ -13,12 +13,12 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class SelectionLesson : MonoBehaviour
     {
         private GameplayTelemetry _telemetry;
-        private readonly SortLessonChallenge _challenge = new();
+        private readonly SortLessonSetup _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float FlightDuration = .55f;
         private const float WrongHighlightDuration = .55f;
         private const float MinimumTransferTime = .43f;
-        private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
+        private static readonly IReadOnlyList<int> DemoInput = SortLessonSetup.DemoInput("selection");
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
 
         private ApplicationServices _services;
@@ -32,14 +32,18 @@ namespace AlgoVenture.Features.Learning
         private SelectionStep Frame => _frames[_cursor];
         private Guid _attemptId;
         private Vector2 _lastSize, _grabOffset;
-        private int _level, _cursor, _speedIndex, _landed, _mistakes, _clockSeconds;
+        private int _level, _cursor, _speedIndex, _landed, _clockSeconds;
         private int _selected = -1, _wrong = -1, _hover = -1, _drag = -1, _dragPointer, _over = -1;
         private int _movingA = -1, _movingB, _from, _to, _waveSound;
-        private float _elapsed, _flight, _frameTime, _wave = -1;
+        private int _mistakes => _model?.Mistakes ?? 0;
+        private LessonRoundSession _session;
+        private float _elapsed { get => _session?.Elapsed ?? 0; set => _session.Elapsed = value; }
+        private bool _timedOut => _session?.TimedOut == true;
+        private float _flight, _frameTime, _wave = -1;
         private float _wrongHighlightTime;
         private ArrayTileLift _demoLift;
         private float _demoLiftTime;
-        private bool _demo, _playing, _motionPaused, _incorrect, _finished, _timedOut, _reportSync, _winSaved;
+        private bool _demo, _playing, _motionPaused, _incorrect, _finished, _reportSync, _winSaved;
         private bool _focused = true, _background;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanAct => !_demo && !_finished && !Paused && _movingA < 0 && !_model.Finished;
@@ -71,7 +75,7 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-            _frames = DemoComplexity.Append(SelectionSort.Demonstrate(DemoInput));
+                _frames = DemoComplexity.Append(SelectionSort.Demonstrate(DemoInput));
                 ShowFrame(0, animate: false);
                 Layout();
             }
@@ -91,7 +95,7 @@ namespace AlgoVenture.Features.Learning
         private void LoadChallenge(int level, bool playStartSound)
         {
             if (!_demo && _model?.Finished == true && !_finished) Win();
-            _challenge.Start(this, _services.Account, "selection", level, CreateInput,
+            _challenge.Start(this, _services.Account, "selection", level,
                 (issuedLevel, input, attempt) => BeginChallenge(issuedLevel, input, attempt, playStartSound));
         }
 
@@ -102,14 +106,13 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
-            _demo = _playing = _motionPaused = _finished = _timedOut = _reportSync = _winSaved = false;
+            _demo = _playing = _motionPaused = _finished = _reportSync = _winSaved = false;
             _level = level;
             _attemptId = attempt;
-            _elapsed = 0;
-            _mistakes = 0;
             _movingA = -1;
             _wave = -1;
             _model = new SelectionSort(input, _challenge.SortOrder);
+            _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
             _items = _model.Items;
             _landed = _model.Finished ? _model.SettledCount : 0;
             _selected = _wrong = _hover = -1;
@@ -121,24 +124,6 @@ namespace AlgoVenture.Features.Learning
             Layout();
             if (_model.Finished) Win();
             else if (playStartSound) Sound("tap");
-        }
-
-        private static int[] CreateInput(int level)
-        {
-            var pool = new int[19];
-            for (int i = 0; i < pool.Length; i++) pool[i] = i + 1;
-            for (int i = pool.Length - 1; i > 0; i--)
-            {
-                int j = UnityEngine.Random.Range(0, i + 1);
-                (pool[i], pool[j]) = (pool[j], pool[i]);
-            }
-            Array.Resize(ref pool, level == 0 ? 5 : level == 1 ? 7 : 8);
-            for (int i = 1; i < pool.Length; i++)
-                if (pool[i - 1] > pool[i]) return pool;
-
-            // A random challenge must offer at least one move.
-            (pool[0], pool[1]) = (pool[1], pool[0]);
-            return pool;
         }
 
         private void Update()
@@ -167,11 +152,11 @@ namespace AlgoVenture.Features.Learning
                 if (_playing && (_frameTime -= delta) <= 0 && _movingA < 0)
                     ShowFrame(_cursor + 1, animate: true);
             }
-            else if (!_finished && !_model.Finished)
+            else if (!_session.Ended)
             {
-                _elapsed = Mathf.Min(TimeLimit, _elapsed + delta);
+                bool expired = _session.Advance(delta);
                 RenderClock();
-                if (LessonTiming.Expired(_elapsed, TimeLimit, _mistakes)) Timeout();
+                if (expired) Timeout();
             }
             UpdateFlight(delta);
             if (_wrong >= 0 && _movingA < 0 && (_wrongHighlightTime -= delta) <= 0)
@@ -345,15 +330,10 @@ namespace AlgoVenture.Features.Learning
         {
             int from = _model.IndexOf(id);
             int other = _items[target].Id;
-            int firstUnsorted = _model.SettledCount;
-            SelectionPlacement result = _model.Place(id, target);
+            SelectionPlacement result = _model.Place(id, target, out var move);
             if (result == SelectionPlacement.Ignored) return;
             bool correct = result == SelectionPlacement.Correct;
-            // Replay records the chosen card and its destination, independent of drag direction.
-            bool reversed = correct && from == firstUnsorted;
-            int selected = reversed ? other : id;
-            int destination = reversed ? from : target;
-            _telemetry.Action("select", selected, destination, correct, new { target = destination, drag });
+            _telemetry.Action(move.Action, move.Index, move.Target, move.Outcome, new { target = move.Target, drag });
             if (correct)
             {
                 _selected = _wrong = -1;
@@ -361,7 +341,6 @@ namespace AlgoVenture.Features.Learning
             }
             else
             {
-                _mistakes++;
                 _wrong = id;
                 _wrongHighlightTime = WrongHighlightDuration;
             }
@@ -429,24 +408,17 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             if (_winSaved) return;
-            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
-            bool signedIn = _services.Account?.IsSignedIn == true;
+            bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
             try
             {
-                if (signedIn && expectOfficialResult)
+                _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "selection", _challenge.AssignmentId, _attemptId, _services.Account,
+                    _model.CopyActions, _progress.CompleteSelectionLevel);
+                _winSaved = true;
+                if (_reportSync)
                 {
-                    _services.Account.QueueCompletion(_attemptId, "selection", _challenge.AssignmentId,
-                        actions: _model.CopyActions());
-                    _winSaved = true;
-                    _reportSync = true;
                     RenderSync();
                     _ = _services.Account.SyncAsync();
-                }
-                else
-                {
-                    _progress.CompleteSelectionLevel(_level, !signedIn);
-                    _winSaved = true;
                 }
             }
             catch (Exception error)
@@ -467,7 +439,7 @@ namespace AlgoVenture.Features.Learning
         private void Timeout()
         {
             _telemetry.End("timed_out", activeSeconds: _elapsed);
-            _finished = _timedOut = true;
+            _finished = true;
             _movingA = -1;
             CancelSelection();
             _audio.Stop();

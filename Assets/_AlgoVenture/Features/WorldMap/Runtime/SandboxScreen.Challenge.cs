@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
 using TMPro;
@@ -16,42 +15,19 @@ namespace AlgoVenture.Features.WorldMap
 {
     internal sealed partial class SandboxScreen
     {
-        private sealed class ChallengeRun
-        {
-            internal readonly SandboxChallengeDeck Deck;
-            internal readonly IReadOnlyList<SandboxChallengeQuestion> Questions;
-            internal readonly Attempt[] Attempts;
-            internal int Index;
-
-            internal ChallengeRun(SandboxChallengeDeck deck)
-            {
-                Deck = deck;
-                Questions = deck.NextRound();
-                Attempts = new Attempt[Questions.Count];
-                for (int i = 0; i < Attempts.Length; i++) Attempts[i] = new Attempt();
-            }
-        }
-
-        private sealed class Attempt
-        {
-            internal string Answer;
-            internal bool Submitted, Correct;
-            internal bool Ready => !Submitted && Answer != null;
-        }
-
         private static readonly Color32 CorrectInk = new(17, 99, 59, 255);
         private static readonly Color32 RetryInk = new(125, 26, 49, 255);
-        private readonly Dictionary<string, ChallengeRun> _challengeRuns = new();
-        private Attempt _shownAttempt;
+        private readonly Dictionary<string, SandboxChallengeRun> _challengeRuns = new();
+        private SandboxChallengeAnswer _shownAttempt;
         private ScrollRect _challengeScroll;
         private Button _challengeSubmit;
         private Sprite _challengeSelected, _challengeUnselected;
         private readonly List<(Button Button, string Choice)> _answerButtons = new();
 
-        private ChallengeRun GetChallengeRun(string algorithm)
+        private SandboxChallengeRun GetChallengeRun(string algorithm)
         {
             if (_challengeRuns.TryGetValue(algorithm, out var run)) return run;
-            return _challengeRuns[algorithm] = new ChallengeRun(new SandboxChallengeDeck(algorithm));
+            return _challengeRuns[algorithm] = new SandboxChallengeRun(new SandboxChallengeDeck(algorithm));
         }
 
         private static string Topic(SandboxChallengeQuestion question) =>
@@ -60,8 +36,8 @@ namespace AlgoVenture.Features.WorldMap
         private void BuildChallenge(bool showFeedback = false)
         {
             var run = GetChallengeRun(_algorithm);
-            int total = run.Attempts.Length;
-            bool finished = run.Index == total;
+            int total = run.Questions.Count;
+            bool finished = run.Finished;
             var attempt = finished ? null : run.Attempts[run.Index];
             float offset = _challengeScroll && attempt != null && attempt == _shownAttempt
                 ? _challengeScroll.content.anchoredPosition.y : 0;
@@ -120,7 +96,7 @@ namespace AlgoVenture.Features.WorldMap
             float y = BuildChallengeQuestion(content, width, run, attempt);
             Box(content, 0, 0, width, Mathf.Max(viewport.rect.height, y + 8));
             FooterButton(0, "Câu trước", () => MoveChallenge(run, run.Index - 1), false, run.Index > 0);
-            FooterButton(1, "Kiểm tra", () => SubmitChallenge(run.Questions[run.Index], attempt), !attempt.Submitted, attempt.Ready);
+            FooterButton(1, "Kiểm tra", () => SubmitChallenge(attempt), !attempt.Submitted, attempt.Ready);
             string next = run.Index + 1 == total ? "Kết quả" : attempt.Submitted ? "Câu tiếp" : "Bỏ qua";
             FooterButton(2, next, () => MoveChallenge(run, run.Index + 1), attempt.Submitted);
 
@@ -131,7 +107,7 @@ namespace AlgoVenture.Features.WorldMap
                 showFeedback ? 0 : 1 - Mathf.Clamp01(offset / overflow);
         }
 
-        private void BuildChallengeResult(ChallengeRun run, string algorithm, RectTransform viewport, RectTransform content,
+        private void BuildChallengeResult(SandboxChallengeRun run, string algorithm, RectTransform viewport, RectTransform content,
             float left, float width)
         {
             const float gap = 10, rowHeight = 50;
@@ -143,10 +119,7 @@ namespace AlgoVenture.Features.WorldMap
             AddChallengeText(card.rectTransform, "Kết quả thử thách", _heading, width < 360 ? 23 : 28, inset, inner, ref y);
             var subtitle = AddChallengeText(card.rectTransform, algorithm, _body, 16, inset, inner, ref y);
             subtitle.color = Plum;
-            int correct = 0;
-            foreach (var attempt in run.Attempts)
-                if (attempt.Correct) correct++;
-            AddChallengeText(card.rectTransform, $"Đúng {correct}/{run.Attempts.Length} câu", _heading, 18, inset, inner, ref y);
+            AddChallengeText(card.rectTransform, $"Đúng {run.Correct}/{run.Questions.Count} câu", _heading, 18, inset, inner, ref y);
             y += 6;
 
             for (int i = 0; i < run.Questions.Count; i++)
@@ -184,16 +157,15 @@ namespace AlgoVenture.Features.WorldMap
             float buttonWidth = (width - gap - 4) / 2;
             var restart = ChallengeButton(_challenge, "Bộ câu mới", "Bộ câu mới", () =>
             {
-                _challengeRuns[_algorithm] = new ChallengeRun(run.Deck);
+                _challengeRuns[_algorithm] = run.NextRound();
                 BuildChallenge();
             }, false);
             Box((RectTransform)restart.transform, left + 2, buttonY, buttonWidth, TouchTarget);
-            int reviewIndex = Array.FindIndex(run.Attempts, attempt => !attempt.Correct);
-            var review = ChallengeButton(_challenge, "Xem lại", "Xem lại", () => MoveChallenge(run, Mathf.Max(0, reviewIndex)), true);
+            var review = ChallengeButton(_challenge, "Xem lại", "Xem lại", () => MoveChallenge(run, run.ReviewIndex()), true);
             Box((RectTransform)review.transform, left + 2 + buttonWidth + gap, buttonY, buttonWidth, TouchTarget);
         }
 
-        private float BuildChallengeQuestion(RectTransform content, float width, ChallengeRun run, Attempt attempt)
+        private float BuildChallengeQuestion(RectTransform content, float width, SandboxChallengeRun run, SandboxChallengeAnswer attempt)
         {
             const float inset = 12;
             float bodyWidth = width - 2 * inset;
@@ -219,8 +191,7 @@ namespace AlgoVenture.Features.WorldMap
                 string caption = $"{(char)('A' + i)}.  {GameLanguage.Text(choice)}";
                 var button = ChallengeButton(content, $"Option {i + 1}", caption, () =>
                 {
-                    if (attempt.Submitted) return;
-                    attempt.Answer = choice;
+                    attempt.Select(choice);
                     UpdateChallengeAnswer(attempt);
                 }, choice == attempt.Answer, localize: false);
 
@@ -302,7 +273,7 @@ namespace AlgoVenture.Features.WorldMap
             if (rule != null) AddChallengeText(panel, rule, _body, 15, x, width, ref y);
         }
 
-        private void UpdateChallengeAnswer(Attempt attempt)
+        private void UpdateChallengeAnswer(SandboxChallengeAnswer attempt)
         {
             foreach (var (button, choice) in _answerButtons)
             {
@@ -333,14 +304,12 @@ namespace AlgoVenture.Features.WorldMap
             return text;
         }
 
-        private void MoveChallenge(ChallengeRun run, int index)
+        private void MoveChallenge(SandboxChallengeRun run, int index)
         {
-            run.Index = Mathf.Clamp(index, 0, run.Attempts.Length);
-            if (run.Index == run.Attempts.Length)
+            run.GoTo(index);
+            if (run.Finished)
             {
-                long eligible = AchievementCatalog.EligibleSandbox(run.Attempts.Length,
-                    run.Attempts.Count(attempt => attempt.Submitted), run.Attempts.Count(attempt => attempt.Correct));
-                try { _services.RecordLocalAchievements(eligible); }
+                try { _services.RecordLocalAchievements(run.EligibleAchievements); }
                 catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
                 {
                     Debug.LogWarning("Could not save Sandbox achievements (" + error.GetType().Name + ").");
@@ -349,11 +318,9 @@ namespace AlgoVenture.Features.WorldMap
             BuildChallenge();
         }
 
-        private void SubmitChallenge(SandboxChallengeQuestion question, Attempt attempt)
+        private void SubmitChallenge(SandboxChallengeAnswer attempt)
         {
-            if (!attempt.Ready) return;
-            attempt.Submitted = true;
-            attempt.Correct = attempt.Answer == question.Answer;
+            if (!attempt.Submit()) return;
             Cue(attempt.Correct ? "correct" : "retry");
             BuildChallenge(showFeedback: true);
         }

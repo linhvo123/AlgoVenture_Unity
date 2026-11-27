@@ -287,9 +287,7 @@ namespace AlgoVenture.Tests
                 ((RectTransform)playback.transform).GetWorldCorners(buttonBounds);
                 Assert.That(labelBounds[0].y, Is.GreaterThanOrEqualTo(buttonBounds[1].y - .1f), lesson.id);
                 Action next = SeekPenultimate(demo);
-                var captions = type.Assembly.GetType("AlgoVenture.Features.Learning.DemoComplexity", true);
-                string expected = (string)captions.GetMethod("Text", BindingFlags.Static | BindingFlags.NonPublic)
-                    .Invoke(null, new object[] { lesson.id });
+                string expected = DemoComplexity.Text(lesson.id);
                 Assert.That(expected, Does.Contain("O("), lesson.id);
                 bool ShowsSummary() => Object.FindObjectsByType<TextMeshProUGUI>().Any(label => label.text == expected);
                 Assert.That(ShowsSummary(), Is.False, lesson.id);
@@ -320,10 +318,10 @@ namespace AlgoVenture.Tests
         private static Action SeekPenultimate(Object demo)
         {
             var type = demo.GetType();
-            object Get(string name) => type.GetField(name, Members).GetValue(demo);
+            object Get(string name) => LessonMember.Get(demo, name);
             int Count(string name) => ((ICollection)Get(name)).Count;
             object Property(string name) => type.GetProperty(name, Members).GetValue(demo);
-            void Set(string name, object value) => type.GetField(name, Members).SetValue(demo, value);
+            void Set(string name, object value) => LessonMember.Set(demo, name, value);
             void Call(string name, params object[] args) => type.GetMethod(name, Members).Invoke(demo, args);
 
             switch (type.Name)

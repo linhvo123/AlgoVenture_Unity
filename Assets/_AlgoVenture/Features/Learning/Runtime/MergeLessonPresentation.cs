@@ -223,7 +223,7 @@ namespace AlgoVenture.Features.Learning
             _clockSeconds = -1;
             RenderClock();
             ClearDrag();
-            CommitPendingSplit();
+            FinishSplitAnimation();
             _rebuildAfterLanding = false;
             RebuildBoard(false);
             _result.Layout();
@@ -514,7 +514,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_tile <= 0) return;
             float progress = _motion < 0 ? 1 : Mathf.Clamp01(_motion / MotionTime);
-            float ease = _pendingSplit >= 0 && progress < 1
+            float ease = _splitAnimating && progress < 1
                 ? 1 - Mathf.Exp(-7 * progress) * Mathf.Cos(11 * progress)
                 : 1 - Mathf.Pow(1 - progress, 3);
             for (int id = 0; id < MaxTiles; id++)
@@ -606,7 +606,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _model.Mistakes));
+            int seconds = Mathf.CeilToInt(_session?.Remaining ?? TimeLimit);
             if (seconds == _clockSeconds) return;
             _clockSeconds = seconds;
             _view.UpdateChallengeClock(_clock, seconds, TimeLimit);
@@ -635,12 +635,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _model.Mistakes), 0, false, _model.Mistakes);
+                _result.Show("Hết giờ!", _session.Used, 0, false, _model.Mistakes);
                 return;
             }
-            int stars = LessonTiming.Stars(_elapsed, TimeLimit, _model.Mistakes);
+            int stars = _session.Stars;
             _result.SetChallenge(_level);
-            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _model.Mistakes), stars, false, _model.Mistakes);
+            _result.Show("Xếp xong rồi!", _session.Used, stars, false, _model.Mistakes);
         }
 
     }

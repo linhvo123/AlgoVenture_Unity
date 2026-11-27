@@ -7,6 +7,7 @@ namespace AlgoVenture.Core
     public sealed class GameplayTrace
     {
         private readonly List<GameplayAction> _actions = new();
+        internal string LastAction => _actions.Count == 0 ? null : _actions[_actions.Count - 1].Action;
         public void Add(string action, int index, int? target = null) =>
             _actions.Add(new GameplayAction { Action = action, Index = index, Target = target });
         public void UndoLast(int index)

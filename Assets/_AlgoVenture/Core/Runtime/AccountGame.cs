@@ -293,6 +293,12 @@ namespace AlgoVenture.Core
         public int PreviousErrors { get; set; }
         public Guid AttemptId => Guid.Parse(ClientAttemptId);
 
+        public static int LevelOr(LessonChallenge challenge, int fallback) => challenge == null ? fallback :
+            challenge.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
+
+        public static int TimeLimitOr(LessonChallenge challenge, Func<int> fallback) =>
+            challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds : fallback();
+
         public int TimeLimitForStage(int stage) => StageTimeLimits == null ? TimeLimitSeconds : StageTimeLimits[stage];
     }
 

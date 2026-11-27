@@ -122,6 +122,18 @@ namespace AlgoVenture.Features.Learning
             WatchTelemetryResult();
         }
 
+        internal void ShowLinkedWin(string title, LessonRoundSession round, int stage, int mistakes, LinkedStageSave? saved)
+        {
+            string note = saved switch
+            {
+                LinkedStageSave.Failed => "Đã thắng màn. Chưa lưu được tiến độ.",
+                LinkedStageSave.NeedsSignIn => "Đăng nhập lại để gửi kết quả bài được giao.",
+                _ => null
+            };
+            SetChallenge(stage - 1);
+            Show(title, round.Used, round.Stars, LinkedLessonProgress.HasNext(stage), mistakes, note);
+        }
+
         internal void ShowLoadError(string title, string note) =>
             Render(title, 0, 0, false, false, null, note, null);
 

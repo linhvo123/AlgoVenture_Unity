@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Entry;
+using AlgoVenture.Features.Learning;
 using Newtonsoft.Json.Linq;
 using TMPro;
 using AlgoVenture.Infrastructure.Authentication;
@@ -181,13 +182,18 @@ namespace AlgoVenture.Tests
                 if (!string.IsNullOrEmpty(fixtureTimes))
                     Assert.That(limits, Is.EqualTo(fixtureTimes.Split(',').Select(int.Parse).ToArray()));
                 var screen = Screen(canvas.transform, "Bubble guest");
-                var bubble = AllLessonsServerTests.Open(screen, "bubble", services);
+                var entry = screen.AddComponent<LearningSceneEntry>();
+                LessonMember.Set(entry, "bubbleHeading", TMP_Settings.defaultFontAsset);
+                LessonMember.Set(entry, "bubbleBody", TMP_Settings.defaultFontAsset);
+                services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge);
+                entry.Initialize(services);
                 yield return null;
+                var bubble = entry.GetComponentsInChildren<MonoBehaviour>().Single(component => component.GetType().Name == "BubbleLesson");
                 Assert.That(Field<int>(bubble, "_level"), Is.Zero);
                 Assert.That(Field<float>(bubble, "_timeLimit"), Is.EqualTo(limits[0]));
                 Guid easy = PlayBubble(bubble);
                 Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(1));
-                Field<Button>(Field<object>(bubble, "_result"), "_nextActionPrimary").onClick.Invoke();
+                bubble.GetComponentsInChildren<Button>().Single(button => button.name == "Tăng độ khó").onClick.Invoke();
                 yield return null;
                 Assert.That(Field<int>(bubble, "_level"), Is.EqualTo(1));
                 Assert.That(Field<float>(bubble, "_timeLimit"), Is.EqualTo(limits[1]));
@@ -353,7 +359,7 @@ namespace AlgoVenture.Tests
         }
 
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic;
-        private static T Field<T>(object owner, string name) => (T)owner.GetType().GetField(name, Members).GetValue(owner);
+        private static T Field<T>(object owner, string name) => (T)LessonMember.Get(owner, name);
         private static void Call(object owner, string method, params object[] arguments) =>
             owner.GetType().GetMethod(method, Members).Invoke(owner, arguments);
 

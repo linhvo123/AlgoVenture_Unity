@@ -41,6 +41,29 @@ namespace AlgoVenture.Tests
             Assert.That(round.Comparisons, Is.EqualTo(2));
         }
 
+        [Test]
+        public void LinearTapReportsItsActionAndFreezesTheClockOnAMissedClaim()
+        {
+            var round = new SearchRound(SearchKind.Linear, new[] { 4, 7, 3 }, 7);
+            var play = new LessonRoundSession(60, () => round.Won, () => round.Mistakes, () => round.Missed >= 0);
+            play.Advance(3);
+            Assert.That(round.Tap(0, out var action), Is.EqualTo(SearchAction.Reveal));
+            Assert.That(action, Is.EqualTo("scan"));
+            Assert.That(round.AdvanceReveal(1.5f), Is.False);
+            Assert.That(round.IsOpen(0), Is.True);
+            Assert.That(round.AdvanceReveal(.5f), Is.True);
+            Assert.That(round.IsOpen(0), Is.False);
+            Assert.That(round.Tap(0, out action), Is.EqualTo(SearchAction.Reveal));
+            Assert.That(action, Is.EqualTo("reveal"));
+            Assert.That(round.Tap(0, out action), Is.EqualTo(SearchAction.Missed));
+            Assert.That(action, Is.EqualTo("claim"));
+            Assert.That(play.Failed, Is.True);
+            Assert.That(play.Won, Is.False);
+            Assert.That(play.Stars, Is.Zero);
+            play.Advance(10);
+            Assert.That(play.Elapsed, Is.EqualTo(3));
+        }
+
         [TestCase(2)]
         [TestCase(3)]
         public void BinaryAcceptsEitherMiddleAndRequiresTheExactBoundaryMove(int middle)

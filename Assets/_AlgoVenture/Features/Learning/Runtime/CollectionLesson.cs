@@ -31,8 +31,12 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _lastSize;
         private float _lastCanvasScale;
         private int _cursor, _speed, _clockSeconds, _waveSound, _timeLimit;
-        private float _elapsed, _motion, _demoDelay, _wave = -1;
-        private bool _demo, _playing, _motionPaused, _wrong, _ended, _syncQueued;
+        private CollectionLessonRound _round;
+        private LessonRoundSession _session => _round?.Session;
+        private float _elapsed { get => _session?.Elapsed ?? 0; set => _session.Elapsed = value; }
+        private bool _ended => _session?.Ended == true;
+        private float _motion, _demoDelay, _wave = -1;
+        private bool _demo, _playing, _motionPaused, _wrong, _syncQueued;
         private bool _focused = true, _background;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool Queue => CollectionExercise.IsQueue(_lesson);
@@ -94,18 +98,17 @@ namespace AlgoVenture.Features.Learning
         private void BeginChallenge(LessonChallenge challenge)
         {
             _audio.Stop();
-            _demo = _playing = _motionPaused = _ended = _syncQueued = false;
-            _timeLimit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
-                ? challenge.TimeLimitSeconds : _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit, 0));
+            _demo = _playing = _motionPaused = _syncQueued = false;
+            _round = CollectionLessonRound.ForOperation(_lesson, _preview, challenge,
+                () => _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit, 0));
+            _timeLimit = (int)_session.TimeLimit;
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
-            _deck = _preview?.Input != null ? (int[])_preview.Input.Clone() : challenge?.Input ?? CreateDeck(4);
-            _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1,
-                _assignmentId, _attemptId, new { input = _deck, collectionRulesVersion = CollectionExercise.IsPeek(_lesson) ? CollectionExercise.DrainPeekRulesVersion : 1 },
-                serverIssued: challenge != null);
-            _state = new CollectionExercise(_lesson, _deck.Length);
+            _deck = _round.Deck;
+            _state = _round.Single;
+            _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1, _assignmentId, _attemptId,
+                _round.InputSnapshot(), serverIssued: challenge != null);
             _action = null;
             _motionStart = null;
-            _elapsed = 0;
             _clockSeconds = -1;
             _wave = -1;
             _view.Sync("");
@@ -113,19 +116,6 @@ namespace AlgoVenture.Features.Learning
             Layout();
             RenderClock();
             Notice();
-        }
-
-        internal static int[] CreateDeck(int count)
-        {
-            var values = new int[19];
-            for (int i = 0; i < values.Length; i++) values[i] = i + 1;
-            for (int i = 0; i < count; i++)
-            {
-                int j = UnityEngine.Random.Range(i, values.Length);
-                (values[i], values[j]) = (values[j], values[i]);
-            }
-            Array.Resize(ref values, count);
-            return values;
         }
 
         private void Update()
@@ -143,18 +133,17 @@ namespace AlgoVenture.Features.Learning
             float delta = Time.unscaledDeltaTime;
             if (!_demo && !_ended)
             {
-                _elapsed = Mathf.Min(_timeLimit, _elapsed + delta);
+                bool expired = _session.Advance(delta);
                 RenderClock();
-                if (LessonTiming.Expired(_elapsed, _timeLimit, _state.Mistakes))
+                if (expired)
                 {
-                    _ended = true;
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
                     _action = null;
                     _motionStart = null;
                     _audio.Stop();
                     Sound(_errorClip);
                     RenderBoard();
-                    _view.ShowResult(_state, LessonTiming.Used(_elapsed, _timeLimit, _state.Mistakes), 0, false);
+                    _view.ShowResult(_state, _session.Used, 0, false);
                     return;
                 }
             }
@@ -191,7 +180,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     Sound(_finishClip);
                     if (_demo) RenderDemo();
-                    else _view.ShowResult(_state, LessonTiming.Used(_elapsed, _timeLimit, _state.Mistakes), LessonTiming.Stars(_elapsed, _timeLimit, _state.Mistakes),
+                    else _view.ShowResult(_state, _session.Used, _session.Stars,
                         false);
                 }
             }
@@ -208,12 +197,13 @@ namespace AlgoVenture.Features.Learning
         private void BeginAction(CollectionOperation action)
         {
             _action = action;
-            _wrong = CollectionExercise.IsRemoval(action) && _state.RejectsRemoval;
+            _wrong = false;
             if (!_demo)
             {
-                _telemetry.Action(CollectionExercise.ActionName(action), _state.CardIndex(action), null, !_wrong);
                 _motionStart = _state.Snapshot();
-                ApplyAction(action);
+                _wrong = !_round.Play(action, null, out var move);
+                _telemetry.Action(move);
+                if (_session.Won) SaveWin();
             }
             _motion = _demo ? -DemoApproachDuration / MotionDuration(action) : 0;
             RenderBoard();
@@ -237,19 +227,9 @@ namespace AlgoVenture.Features.Learning
             return Queue ? 1.1f : .72f;
         }
 
-        private void ApplyAction(CollectionOperation action)
-        {
-            _state.Apply(action);
-            if (!_demo && !_ended && _state.Finished)
-            {
-                _ended = true;
-                SaveWin();
-            }
-        }
-
         private void Land(CollectionOperation action)
         {
-            if (_motionStart == null) ApplyAction(action);
+            if (_demo) _state.Apply(action);
             _motionStart = null;
             _action = null;
             RenderBoard();
@@ -271,15 +251,9 @@ namespace AlgoVenture.Features.Learning
         {
             try
             {
-                var account = _services.Account;
-                bool signedIn = account?.IsSignedIn == true;
-                if (signedIn)
-                {
-                    account.QueueCompletion(_attemptId, CollectionExercise.LessonId(_lesson), _assignmentId, actions: _state.CopyActions());
-                    _syncQueued = true;
-                    RenderSync();
-                }
-                else if (_assignmentId == null) _progress.CompleteLesson(CollectionExercise.LessonId(_lesson), recordGuestPractice: true);
+                _syncQueued = LessonCompletion.SaveCollection(_services, _attemptId, CollectionExercise.LessonId(_lesson),
+                    _assignmentId, 0, _state.CopyActions);
+                if (_syncQueued) RenderSync();
             }
             catch (Exception error)
             {
@@ -288,7 +262,7 @@ namespace AlgoVenture.Features.Learning
             }
             finally
             {
-                _telemetry.Complete(_elapsed, _view.VisibleTimeScore);
+                _telemetry.Complete(_elapsed, _session.TimeScore);
                 if (_syncQueued) _ = _services.Account.SyncAsync();
             }
         }
@@ -358,13 +332,7 @@ namespace AlgoVenture.Features.Learning
             _action = null;
             _lastDemoAction = null;
             _wave = -1;
-            _state = new CollectionExercise(_lesson, _deck.Length);
-            for (int i = 0; i < step; i++)
-            {
-                var action = _state.NextDemoOperation;
-                _state.Apply(action);
-                _lastDemoAction = action;
-            }
+            _state = CollectionExercise.DemoAt(_lesson, _deck.Length, step, out _lastDemoAction);
         }
 
         private void CycleSpeed()
@@ -487,7 +455,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _state.Mistakes));
+            int seconds = Mathf.CeilToInt(_session.Remaining);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _view.Clock(seconds, _timeLimit);

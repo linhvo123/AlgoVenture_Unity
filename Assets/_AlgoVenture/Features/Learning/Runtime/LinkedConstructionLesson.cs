@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,63 +17,38 @@ namespace AlgoVenture.Features.Learning
     {
         private GameplayTelemetry _telemetry;
         private static readonly string[] Names = { "Node", "data", "next", "HEAD", "TAIL", "NULL" };
-        private enum ConstructionDemoStep
-        {
-            Overview, Node, Data, Next, Head, Tail, Null, Storage,
-            AccessHead, AccessNext, AccessTarget, BeforeRemoval, Bypass, Removed,
-            PrepareInsert, Inserted, MemoryCost, Summary
-        }
-
-        private static readonly (ConstructionDemoStep Step, string Caption)[] DemoFrames =
-        {
-            (ConstructionDemoStep.Overview, "Danh sách liên kết đơn gồm các nút nối qua next. Các liên kết xác định thứ tự của danh sách."),
-            (ConstructionDemoStep.Node, "Mỗi nút chứa data và next. next lưu địa chỉ của nút kế tiếp."),
-            (ConstructionDemoStep.Data, "Data lưu giá trị của nút. Nút đầu trong ví dụ này có data bằng 8."),
-            (ConstructionDemoStep.Next, "next của nút 8 trỏ tới nút 3. Vì vậy, nút 3 đứng sau nút 8 trong danh sách."),
-            (ConstructionDemoStep.Head, "HEAD trỏ tới nút đầu. Ta bắt đầu tại HEAD rồi duyệt lần lượt theo next."),
-            (ConstructionDemoStep.Tail, "Ở đây, TAIL trỏ tới nút cuối. Giữ TAIL giúp xác định ngay nơi nối thêm nút ở cuối danh sách."),
-            (ConstructionDemoStep.Null, "next của nút cuối bằng NULL, cho biết danh sách đã kết thúc."),
-            (ConstructionDemoStep.Storage, "Các nút có thể nằm ở những vùng nhớ khác nhau. Thứ tự 8, 3, 6, 1 vẫn do các liên kết next xác định."),
-            (ConstructionDemoStep.AccessHead, "Muốn tìm nút có giá trị 6, bắt đầu tại HEAD. Danh sách liên kết đơn cần duyệt lần lượt qua next."),
-            (ConstructionDemoStep.AccessNext, "Sau nút 8, duyệt nút 3 theo liên kết next. Mỗi lần duyệt chỉ biết nút kế tiếp qua liên kết này."),
-            (ConstructionDemoStep.AccessTarget, "Theo 3.next để đến nút 6. Tìm một vị trí có thể cần duyệt tối đa n nút, tức O(n)."),
-            (ConstructionDemoStep.BeforeRemoval, "Để xóa nút 3, cần biết nút đứng trước là 8. Nút kế tiếp của 3 là 6."),
-            (ConstructionDemoStep.Bypass, "Cập nhật 8.next = 6 để danh sách bỏ qua nút 3. Các giá trị data được giữ nguyên."),
-            (ConstructionDemoStep.Removed, "Sau khi tháo nút 3, các nút 6 và 1 giữ nguyên vị trí. Mảng lưu liền thường phải dồn phần tử để lấp chỗ trống."),
-            (ConstructionDemoStep.PrepareInsert, "Chèn lại nút 3 giữa 8 và 6. Trước hết gán 3.next = 6 để giữ liên kết với phần sau."),
-            (ConstructionDemoStep.Inserted, "Gán 8.next = 3 để nối lại nút 3. Khi đã biết nút đứng trước, cập nhật liên kết để chèn hoặc xóa tốn O(1)."),
-            (ConstructionDemoStep.MemoryCost, "Mỗi nút cần thêm bộ nhớ cho next. Khi chèn nút mới, ta cấp phát thêm một nút và cập nhật liên kết."),
-            (ConstructionDemoStep.Summary, DemoComplexity.Text("linked-list"))
-        };
+        private static readonly IReadOnlyList<(ConstructionDemoStep Step, string Caption)> DemoFrames = LinkedConstruction.DemoFrames;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
-        private float _timeLimit = 300;
+        private LessonRoundSession _session;
+        private float _timeLimit => _session.TimeLimit;
+        private float _elapsed { get => _session.Elapsed; set => _session.Elapsed = value; }
         private ApplicationServices _services;
         private IAccountGame _account;
         private string _assignmentId;
-        private int _assignmentStage;
-        private int LaunchStage => _assignmentId == null ? _services.Progress.NextLinkedConstructionStage : _assignmentStage;
-        private bool StageAccepted => _assignmentId == null
-            ? _services.Progress.IsLinkedConstructionStageCompleted(_round.Stage)
-            : _queued && _account.IsAssignmentAttemptAccepted(_attempt);
+        private LinkedLessonProgress _stages;
+        private int LaunchStage => _stages.LaunchStage;
+        private bool _queued => _stages.ResultFor(_session) == LinkedStageSave.Queued;
+        private bool StageAccepted => _stages.Accepted(_round.Stage, _queued, _attempt);
         private BubbleLessonView _ui;
         private LessonResultView _result;
         private LinkedConstruction _round;
         private Guid _attempt;
         private CancellationTokenSource _challengeCancellation;
-        private bool _loadingChallenge;
+        private bool _loadingChallenge, _challengeFailed;
         private FoxLoadingScreen _loadingScreen;
-        private bool _demo, _auto, _demoPaused, _focused = true, _timeout, _queued;
+        private bool _demo, _auto, _demoPaused, _focused = true;
         private int _step, _speed, _clockSeconds, _dragPointer = int.MinValue;
-        private float _elapsed, _beat, _feedbackFor, _celebration;
+        private float _beat, _feedbackFor, _celebration;
         private LinkedConcept? _selected, _dragged;
         private Target _highlight, _wrong;
         private AudioSource _audio;
         private AudioClip _tap, _correct, _retry, _wave;
 
+        private bool _timeout => _challengeFailed || _session?.TimedOut == true;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf || _ui.ConfirmationOpen;
         private bool Interactive => !_demo && !_loadingChallenge && !Paused && !_timeout && !_round.Finished;
-        private bool DemoDone => _step == DemoFrames.Length - 1;
+        private bool DemoDone => _step == DemoFrames.Count - 1;
         private ConstructionDemoStep DemoStep => DemoFrames[_step].Step;
         private float DemoReadingTime => Mathf.Clamp(3 + DemoFrames[_step].Caption.Length * .025f, 4.5f, 7);
         private bool DemoBypassesSecond => _demo && DemoStep is ConstructionDemoStep.Bypass or
@@ -83,10 +59,9 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
-            _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
-            _assignmentStage = launch.AssignmentStage;
+            _stages = new LinkedLessonProgress(_services.Progress, _account, "linked-list", _assignmentId, launch.AssignmentStage);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Linked List");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -111,10 +86,10 @@ namespace AlgoVenture.Features.Learning
             _loadingChallenge = !_demo && _account?.IsSignedIn == true;
             _attempt = _loadingChallenge ? Guid.Empty : Guid.NewGuid();
             if (!_loadingChallenge) BeginTelemetry(_round, serverIssued: false);
-            _auto = _demoPaused = _timeout = _queued = false;
+            _auto = _demoPaused = _challengeFailed = false;
             _step = 0;
-            _timeLimit = _services.Progress.LessonTimeLimit("linked-list", 300, stage - 1);
-            _elapsed = _beat = _celebration = _feedbackFor = 0;
+            _session = LessonRoundSession.ForBoard(_services.Progress.LessonTimeLimit("linked-list", 300, stage - 1), () => _round);
+            _beat = _celebration = _feedbackFor = 0;
             _clockSeconds = -1;
             _selected = null;
             _highlight = _wrong = null;
@@ -133,7 +108,7 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginTelemetry(LinkedConstruction round, bool serverIssued)
             => _telemetry.Begin("linked-list", round.Stage - 1, round.Stage, _assignmentId, _attempt,
-                new { stage = round.Stage, values = round.Values }, _demo, serverIssued);
+                round.InputSnapshot(), _demo, serverIssued);
 
         private async Task LoadChallengeAsync(LinkedConstruction round, CancellationToken cancellation)
         {
@@ -144,7 +119,7 @@ namespace AlgoVenture.Features.Learning
                 if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
                 _round = new LinkedConstruction(round.Stage, challenge.Input);
                 _attempt = challenge.AttemptId;
-                if (challenge.TimeLimitSeconds > 0) _timeLimit = challenge.TimeLimitSeconds;
+                if (challenge.TimeLimitSeconds > 0) _session.StartStage(challenge.TimeLimitSeconds, resetAttempt: true);
                 RenderClock();
                 _loadingChallenge = false;
                 BeginTelemetry(_round, serverIssued: true);
@@ -155,7 +130,7 @@ namespace AlgoVenture.Features.Learning
             {
                 if (cancellation.IsCancellationRequested || !this) return;
                 _loadingChallenge = false;
-                _timeout = true;
+                _challengeFailed = true;
                 _result.ShowLoadError("Chưa tải được lượt chơi",
                     note: error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.");
                 Render();
@@ -194,19 +169,18 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
+            bool expired = _session.Advance(dt);
             RenderClock();
             if (_feedbackFor > 0 && (_feedbackFor -= dt) <= 0)
             {
                 _highlight = _wrong = null;
                 Render();
             }
-            if (!LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes)) return;
-            _timeout = true;
+            if (!expired) return;
             _telemetry.End("timed_out", activeSeconds: _elapsed);
             CancelDrag();
             Sound(_retry);
-            _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), 0, false, _round.Mistakes);
+            _result.Show("Hết giờ!", _session.Used, 0, false, _round.Mistakes);
             Render();
         }
 
@@ -222,7 +196,7 @@ namespace AlgoVenture.Features.Learning
         {
             _auto = keepPlaying;
             _demoPaused = false;
-            _step = Mathf.Clamp(_step + delta, 0, DemoFrames.Length - 1);
+            _step = Mathf.Clamp(_step + delta, 0, DemoFrames.Count - 1);
             _beat = 0;
             if (DemoDone) _auto = false;
             if (_step > 0 && !DemoDone) Sound(_tap);
@@ -245,6 +219,7 @@ namespace AlgoVenture.Features.Learning
             {
                 bool discovered = _round.Discover(target.Concept);
                 _telemetry.Action("discover", (int)target.Concept, null, discovered);
+                if (discovered) CommitWin();
                 _highlight = target;
                 _feedbackFor = 1.1f;
                 Sound(_tap);
@@ -259,6 +234,7 @@ namespace AlgoVenture.Features.Learning
             _selected = null;
             bool correct = _round.Place(tag, target.Concept, target.Index);
             _telemetry.Action("label", (int)tag, target.Index, correct, new { concept = (int)target.Concept });
+            if (correct) CommitWin();
             _wrong = correct ? null : target;
             _highlight = correct ? target : null;
             _feedbackFor = .65f;
@@ -304,36 +280,21 @@ namespace AlgoVenture.Features.Learning
             if (_dragBadge) _dragBadge.gameObject.SetActive(false);
         }
 
+        private void CommitWin() =>
+            _telemetry.CompleteLinked(_stages, _session, _round.Stage, _attempt, _round.CopyActions);
+
         private void ShowWin()
         {
-            _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
+            CommitWin();
             Sound(_wave);
-            try
-            {
-                if (_account?.IsSignedIn == true)
-                {
-                    _account.QueueCompletion(_attempt, "linked-list", _assignmentId, _round.Stage, _round.CopyActions());
-                    _queued = true;
-                    _ = _account.SyncAsync();
-                }
-                else _services.Progress.CompleteGuestLinkedConstructionStage(_round.Stage);
-            }
-            catch (Exception error)
-            {
-                Debug.LogWarning("Could not save Linked List progress (" + error.GetType().Name + ").");
-                _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
-            }
-
-            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
-            _result.SetChallenge(_round.Stage - 1);
-            _result.Show(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!",
-                LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, _round.Stage < 3, _round.Mistakes);
+            _result.ShowLinkedWin(_round.Explore ? "Đã khám phá cấu trúc!" : "Bạn đã hiểu cấu trúc!", _session,
+                _round.Stage, _round.Mistakes, _stages.ResultFor(_session));
             SyncResult();
         }
 
         private void NextStage()
         {
-            if (_round.Stage < 3 && StageAccepted)
+            if (LinkedLessonProgress.HasNext(_round.Stage) && StageAccepted)
                 Begin(_round.Stage + 1);
         }
 

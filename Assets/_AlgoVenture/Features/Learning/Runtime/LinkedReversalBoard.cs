@@ -198,9 +198,8 @@ namespace AlgoVenture.Features.Learning
             var move = _pick == Pick.Pointer ? new Move((Pointer)_selection, PointerTarget(key))
                 : new Move(_selection, key < 0 ? null : key);
             ClearInput();
-            var attempt = _reversal.Try(move);
-            _telemetry.Action(move.Card.HasValue ? "pointer" : "link", move.Card.HasValue ? (int)move.Card.Value : move.Source,
-                move.Target ?? 0, attempt.Error == null, new { reason = attempt.Error });
+            var attempt = _reversal.Play(move);
+            _telemetry.Action(move.Action, move.Index, move.Target ?? 0, attempt.Error == null, new { reason = attempt.Error });
             if (attempt.Error != null)
             {
                 _lossTime = 0;
@@ -209,6 +208,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             _reversal = attempt.State;
+            CommitWin();
             Sound(_placeSound);
             Render();
         }

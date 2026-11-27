@@ -22,7 +22,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _trayCards = new Image[CardSlots];
         private readonly TextMeshProUGUI[] _trayNumbers = new TextMeshProUGUI[CardSlots];
         private ApplicationServices _services;
-        private CollectionMixedExercise _board;
+        private CollectionLessonRound _round;
+        private CollectionMixedExercise _board => _round?.Mixed;
         private GameplayTelemetry _telemetry;
         private BubbleLessonView _ui;
         private LessonResultView _result;
@@ -38,10 +39,14 @@ namespace AlgoVenture.Features.Learning
         private Guid _attempt;
         private CollectionOperation _calloutOperation;
         private Vector2 _lastSize, _trayCenter;
-        private float _elapsed, _scale, _cardTile, _calloutElapsed;
+        private LessonRoundSession _session => _round?.Session;
+        private float _elapsed { get => _session?.Elapsed ?? 0; set => _session.Elapsed = value; }
+        private bool _ended => _session?.Ended == true;
+        private bool _won => _session?.Won == true;
+        private float _scale, _cardTile, _calloutElapsed;
         private int _level, _limit, _seconds, _minimum, _trayColumns;
         private int? _selectedTray;
-        private bool _queue, _demo, _ended, _won, _focused = true, _background;
+        private bool _queue, _demo, _focused = true, _background;
         private bool IsMapChallenge => !_demo && _assignment == null && _preview == null;
         private int LaunchLevel => IsMapChallenge ? _services.Progress.NextMixedCollectionLevel(_lesson, _minimum) : _minimum;
         private bool ReadyForNextLevel => _services.Account is not IAttemptResults results ||
@@ -152,36 +157,19 @@ namespace AlgoVenture.Features.Learning
 
         private void Begin(int requestedLevel, LessonChallenge challenge)
         {
-            _level = _demo ? 0 : _preview?.Level ?? (challenge?.Difficulty switch
-            {
-                "easy" => 0, "medium" => 1, "hard" => 2, _ => requestedLevel
-            });
+            _round = CollectionLessonRound.ForMixed(_queue, _demo, requestedLevel, _preview, challenge,
+                level => _services.Progress.LessonTimeLimit(_lesson, 300, level));
+            _level = _board.Level;
+            _limit = (int)_session.TimeLimit;
             if (IsMapChallenge && _level > requestedLevel) _minimum = _level;
-            _limit = _preview?.TimeLimitSeconds ?? (challenge?.TimeLimitSeconds > 0
-                ? challenge.TimeLimitSeconds : _services.Progress.LessonTimeLimit(_lesson, 300, _level));
-            int[] values = _demo ? DemoValues : _preview?.Input ?? challenge?.Input
-                ?? CollectionLesson.CreateDeck(CollectionMixedExercise.InputSize(_level));
-            string order = _demo ? DemoOrder : challenge?.SortOrder;
-            if (!_demo && challenge == null)
-            {
-                order = SortDirection.Resolve(_preview?.SortOrder, UnityEngine.Random.Range(0, 2) == 0);
-                if (CollectionMixedExercise.InOrder(_queue, order, values))
-                {
-                    values = (int[])values.Clone();
-                    (values[0], values[1]) = (values[1], values[0]);
-                }
-            }
-            _board = new CollectionMixedExercise(_queue, _level, values, order);
             _selectedTray = null;
             _demoStep = 0;
             _demoPlaying = false;
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_lesson, _level, 1, _assignment, _attempt,
-                new { input = values, difficulty = CollectionMixedExercise.Difficulty(_level), sortOrder = order },
+                _round.InputSnapshot(),
                 demo: _demo, serverIssued: challenge != null);
-            _elapsed = 0;
             _seconds = _limit;
-            _ended = _won = false;
             _result.Hide();
             _result.Sync = "";
             ConfigureModeControls();
@@ -199,8 +187,8 @@ namespace AlgoVenture.Features.Learning
             bool adding = operation == _board.Add;
             int traySlot = adding ? FindTraySlot(index) : -1;
             float departureLift = traySlot >= 0 ? TrayLift(index) : 0;
-            bool accepted = _board.Apply(operation, _selectedTray);
-            _telemetry.Action(CollectionExercise.ActionName(operation), index, null, accepted);
+            bool accepted = _round.Play(operation, _selectedTray, out var move);
+            _telemetry.Action(move);
             if (accepted && adding)
             {
                 _trayLift[index] = 0;
@@ -212,15 +200,14 @@ namespace AlgoVenture.Features.Learning
                 _queueLeavingFront = _queue && !adding;
             }
 
-            _seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _limit, _board.Mistakes));
+            _seconds = Mathf.CeilToInt(_session.Remaining);
             Render();
             PulseAction(adding ? 0 : operation == _board.Remove ? 1 : 2);
             if (!accepted) Sound(_wrongSound);
             else if (CollectionExercise.IsPeek(operation)) Sound(_peekSound);
             else StartCardMotion(adding, departureLift);
             StartFeedback(operation, index, accepted);
-            if (LessonTiming.Expired(_elapsed, _limit, _board.Mistakes)) Finish(false);
-            else if (_board.Finished) Finish(true);
+            if (_session.Ended) Finish();
         }
 
         private void StartFeedback(CollectionOperation operation, int index, bool accepted)
@@ -278,18 +265,14 @@ namespace AlgoVenture.Features.Learning
             BoxCard(_rejectionTile, _rejectionNumber, CardBounds(_rejectedCard.rectTransform).center);
         }
 
-        private void Finish(bool won)
+        private void Finish()
         {
-            _ended = true;
-            _won = won;
+            bool won = _session.Won;
             if (won && !_demo)
             {
                 try
                 {
-                    if (_services.Account?.IsSignedIn == true)
-                        _services.Account.QueueCompletion(_attempt, _lesson, _assignment);
-                    else if (_level == 2 && _assignment == null)
-                        _services.Progress.CompleteLesson(_lesson, recordGuestPractice: true);
+                    LessonCompletion.SaveCollection(_services, _attempt, _lesson, _assignment, _level);
                 }
                 catch (Exception error)
                 {
@@ -297,16 +280,16 @@ namespace AlgoVenture.Features.Learning
                     _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
                 }
             }
-            if (won) _telemetry.Complete(_elapsed, _ui.VisibleTimeScore);
+            if (won) _telemetry.Complete(_elapsed, _session.TimeScore);
             else _telemetry.End("timed_out", activeSeconds: _elapsed);
             if (_demo || (!won && !_callout.gameObject.activeSelf)) ShowResult();
         }
 
         private void ShowResult()
         {
-            int stars = LessonTiming.Stars(_elapsed, _limit, _board.Mistakes);
+            int stars = _session.Stars;
             if (!_demo) _result.SetChallenge(_level);
-            _result.Show(_won ? "Hoàn thành!" : "Hết giờ!", LessonTiming.Used(_elapsed, _limit, _board.Mistakes),
+            _result.Show(_won ? "Hoàn thành!" : "Hết giờ!", _session.Used,
                 _won ? stars : 0, _won && _demo, _board.Mistakes, _won && _demo ? DemoComplexity.Text(_lesson) : null);
             RefreshNextLevel();
             UpdateControls();
@@ -348,7 +331,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_demo)
             {
-                _status.text = $"Bước {_demoStep}/{DemoMoves.Length}";
+                _status.text = $"Bước {_demoStep}/{DemoMoves.Count}";
                 return;
             }
             string progress = GameLanguage.Text($"{_board.Steps} thao tác");
@@ -559,10 +542,10 @@ namespace AlgoVenture.Features.Learning
                 if (_demoPlaying && (_demoDelay -= delta) <= 0) StepDemo(1);
                 return;
             }
-            _elapsed = Mathf.Min(_limit, _elapsed + delta);
-            int remaining = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _limit, _board.Mistakes));
+            bool expired = _session.Advance(delta);
+            int remaining = Mathf.CeilToInt(_session.Remaining);
             if (_seconds != remaining) { _seconds = remaining; RenderStatus(); }
-            if (LessonTiming.Expired(_elapsed, _limit, _board.Mistakes)) Finish(false);
+            if (expired) Finish();
         }
 
         private void OnApplicationFocus(bool focused) => _focused = focused;

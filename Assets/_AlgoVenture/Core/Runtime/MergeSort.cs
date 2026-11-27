@@ -48,7 +48,7 @@ namespace AlgoVenture.Core
         public int Steps { get; internal set; }
     }
 
-    public sealed class MergeSort
+    public sealed class MergeSort : ILessonBoard
     {
         public string Order { get; }
         private readonly GameplayTrace _trace = new();
@@ -122,6 +122,17 @@ namespace AlgoVenture.Core
         private static BubbleItem? Head(MergeGroup group) => group.Taken < group.Output.Count ? group.Output[group.Taken] : null;
         private static BubbleItem? Smaller(BubbleItem? left, BubbleItem? right, string order = SortDirection.Ascending) =>
             !right.HasValue || (left.HasValue && SortDirection.Compare(left.Value.Value, right.Value.Value, order) <= 0) ? left : right;
+
+        public MergeMove Place(int id, int groupId, int slot, out LessonMoveEvent move)
+        {
+            string action = Phase == MergePhase.Split ? "split" : "merge";
+            int previousOwner = id >= 0 && id < _owners.Length ? Owner(id).Id : -1;
+            var outcome = Place(id, groupId, slot);
+            move = new LessonMoveEvent(action, id, outcome == MergeMove.Undone ? previousOwner : groupId,
+                outcome switch { MergeMove.Undone => "undone", MergeMove.Placed => "accepted",
+                    MergeMove.Ignored => "ignored", _ => "rejected" });
+            return outcome;
+        }
 
         public MergeMove Place(int id, int groupId, int slot)
         {

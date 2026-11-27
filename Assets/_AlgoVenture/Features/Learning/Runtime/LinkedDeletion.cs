@@ -133,6 +133,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (edit.Changed)
             {
+                CommitWin();
                 _discardValue = value;
                 _discardStart = _boardOrigin + start * _boardScale;
                 _discardTime = 0;

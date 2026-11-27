@@ -100,6 +100,26 @@ namespace AlgoVenture.Core
             return notice;
         }
 
+        public LessonLaunch CurrentMapLesson => !AccessRevoked && PendingLesson is
+            { AssignmentId: null, PracticeExercise: null, Preview: null, AdaptiveBubbleWarmup: false }
+                ? PendingLesson : null;
+
+        public int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
+        {
+            if (AccessRevoked || PendingLesson == null) return null;
+            if (CurrentMapLesson == null && ChallengeProgression.ForLesson(PendingLesson.LessonId) != ChallengeProgression.Kind.SequentialStages)
+                return null;
+            return ChallengeProgression.NextDifficulty(Progress, PendingLesson.LessonId, playedLevel, canContinueStage);
+        }
+
+        public LessonLaunch NextMapLesson(int playedLevel)
+        {
+            var request = CurrentMapLesson;
+            if (request == null || !IsSignedIn || Account.Settings?.Maintenance == true ||
+                !ChallengeProgression.CanOpenNextLesson(Progress, request.LessonId, playedLevel)) return null;
+            return FindNextCurriculumLesson?.Invoke(Progress, request.LessonId);
+        }
+
         public bool CanAccessLesson(string lessonId) => IsSignedIn || lessonId == "bubble";
 
         public bool CanAccessLesson(LessonLaunch lesson) => IsSignedIn || lesson.LessonId == "bubble" &&

@@ -15,6 +15,7 @@ namespace AlgoVenture.Core
         private static readonly int[] LinearCounts = { 5, 8, 10 };
         private static readonly int[] BinaryCounts = { 7, 9, 11 };
         private int _confirmed;
+        private float _revealRemaining;
 
         public SearchKind Kind { get; }
         public IReadOnlyList<int> Values { get; }
@@ -29,9 +30,16 @@ namespace AlgoVenture.Core
         public int Missed { get; private set; } = -1;
         public int Comparisons { get; private set; }
         public int Mistakes { get; private set; }
-        public bool Finished => Found >= 0 || Missed >= 0;
+        public bool Won => Found >= 0;
+        public bool Finished => Won || Missed >= 0;
+        public static bool Accepted(SearchAction outcome) => outcome is SearchAction.Reveal or SearchAction.Compare or SearchAction.Found or SearchAction.Move;
         public bool HasBoundaryMove => Middle >= 0 && !Finished;
         public string LessonId => Kind == SearchKind.Linear ? "linear" : "binary";
+
+        public LessonRoundSession StartSession(float limit) =>
+            new LessonRoundSession(limit, () => Won, () => Mistakes, () => Missed >= 0);
+
+        public object InputSnapshot() => new { values = Values, target = Target };
 
         public static int CardCount(SearchKind kind, int level) =>
             (kind == SearchKind.Linear ? LinearCounts : BinaryCounts)[level];
@@ -48,6 +56,9 @@ namespace AlgoVenture.Core
             Target = target;
             High = cards.Length - 1;
         }
+
+        public static SearchRound FromChallenge(SearchKind kind, int level, LessonChallenge challenge, Func<int, int, int> range) =>
+            challenge == null ? Create(kind, level, range) : new SearchRound(kind, challenge.Input, challenge.Target);
 
         public static SearchRound Create(SearchKind kind, int level, Func<int, int, int> range)
         {
@@ -100,37 +111,56 @@ namespace AlgoVenture.Core
         public bool IsMiddle(int index) => index == (Low + High) / 2 || index == (Low + High + 1) / 2;
         public bool IsOpen(int index) => index == Revealed || (_confirmed & (1 << index)) != 0;
 
+        private SearchAction Reveal(int index)
+        {
+            Revealed = index;
+            _revealRemaining = 2;
+            return SearchAction.Reveal;
+        }
+
+        public bool AdvanceReveal(float delta)
+        {
+            if (_revealRemaining <= 0 || (_revealRemaining -= delta) > 0) return false;
+            Cover();
+            return true;
+        }
+
         public void Cover()
         {
+            _revealRemaining = 0;
             if (!Finished && !HasBoundaryMove) Revealed = -1;
         }
 
-        public SearchAction Tap(int index)
+        public SearchAction Tap(int index) => Tap(index, out _);
+
+        public SearchAction Tap(int index, out string action)
         {
+            action = Kind == SearchKind.Linear ? "scan" : "choose-middle";
             if (Finished || !InRange(index) || HasBoundaryMove) return SearchAction.Ignored;
             if (Kind == SearchKind.Linear)
             {
                 if (index == Cursor + 1)
                 {
                     if (Cursor == TargetIndex) return Miss(Cursor);
-                    Cursor = Revealed = index;
+                    Cursor = index;
                     _trace.Add("scan", index);
                     Comparisons++;
-                    return SearchAction.Reveal;
+                    return Reveal(index);
                 }
                 if (index != Cursor) return Wrong();
                 if (Revealed != index)
                 {
-                    Revealed = index;
-                    return SearchAction.Reveal;
+                    action = "reveal";
+                    return Reveal(index);
                 }
+                action = "claim";
                 return index == TargetIndex ? Win(index) : Miss(index);
             }
 
             if (Revealed != index)
             {
-                Revealed = index;
-                return SearchAction.Reveal;
+                action = "reveal";
+                return Reveal(index);
             }
             if (!IsMiddle(index)) return Wrong();
             Comparisons++;
@@ -140,14 +170,17 @@ namespace AlgoVenture.Core
             return Values[index] == Target ? Win(index) : SearchAction.Compare;
         }
 
-        public SearchAction Move(SearchBound bound, int index)
+        public SearchAction Move(SearchBound bound, int index) => Move(bound, index, out _);
+
+        public SearchAction Move(SearchBound bound, int index, out string action)
         {
+            action = bound == SearchBound.Left ? "move-left" : "move-right";
             if (!HasBoundaryMove || index < 0 || index >= Values.Count) return SearchAction.Ignored;
             bool moveLeft = Values[Middle] < Target;
             if (moveLeft && bound == SearchBound.Left && index == Middle + 1) Low = index;
             else if (!moveLeft && bound == SearchBound.Right && index == Middle - 1) High = index;
             else return Wrong();
-            _trace.Add(moveLeft ? "move-left" : "move-right", index);
+            _trace.Add(action, index);
             Revealed = Middle = -1;
             return SearchAction.Move;
         }

@@ -105,13 +105,10 @@ namespace AlgoVenture.Features.Learning
 
         internal void TrackResult(LessonResultView result) => _result = result;
 
-        private LessonLaunch MapLesson => _services?.PendingLesson is { AssignmentId: null, PracticeExercise: null,
-            Preview: null, AdaptiveBubbleWarmup: false } request && !_services.AccessRevoked ? request : null;
-
         internal static async void StartDemoChallenge(MonoBehaviour lesson, int defaultLevel, Action<int> start)
         {
             var entry = lesson.GetComponentInParent<LearningSceneEntry>();
-            if (!entry || entry.MapLesson is not { Mode: LearningMode.Demo, DifficultyLevel: null } request)
+            if (!entry || entry._services?.CurrentMapLesson is not { Mode: LearningMode.Demo, DifficultyLevel: null } request)
             {
                 start(defaultLevel);
                 return;
@@ -123,7 +120,7 @@ namespace AlgoVenture.Features.Learning
                 var progress = entry._services.Progress;
                 int? level = await ChallengeDifficultyPicker.ChooseAsync(entry.transform, progress, request.LessonId,
                     entry.bubbleHeading, entry.bubbleBody);
-                if (!level.HasValue || !lesson || !entry || !ReferenceEquals(entry.MapLesson, request) ||
+                if (!level.HasValue || !lesson || !entry || !ReferenceEquals(entry._services?.CurrentMapLesson, request) ||
                     !ReferenceEquals(progress, entry._services.Progress) || !progress.LessonPublished(request.LessonId) ||
                     !progress.CanSelectDifficulty(request.LessonId, level.Value)) return;
                 entry._services.SelectLesson(request.LessonId, request.Title, LearningMode.Challenge, bubbleLevel: level);
@@ -132,21 +129,10 @@ namespace AlgoVenture.Features.Learning
             finally { if (entry) entry._choosingDifficulty = false; }
         }
 
-        internal int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
-        {
-            if (_services is not { AccessRevoked: false, PendingLesson: { } request }) return null;
-            if (MapLesson == null && ChallengeProgression.ForLesson(request.LessonId) != ChallengeProgression.Kind.SequentialStages)
-                return null;
-            return ChallengeProgression.NextDifficulty(_progress, request.LessonId, playedLevel, canContinueStage);
-        }
+        internal int? SuggestedDifficulty(int playedLevel, bool canContinueStage) =>
+            _services?.SuggestedDifficulty(playedLevel, canContinueStage);
 
-        internal LessonLaunch FindNextAlgorithm(int playedLevel)
-        {
-            var request = MapLesson;
-            if (request == null || !_services.IsSignedIn || _services.Account.Settings?.Maintenance == true ||
-                !ChallengeProgression.CanOpenNextLesson(_progress, request.LessonId, playedLevel)) return null;
-            return _services.FindNextCurriculumLesson?.Invoke(_progress, request.LessonId);
-        }
+        internal LessonLaunch FindNextAlgorithm(int playedLevel) => _services?.NextMapLesson(playedLevel);
 
         private void RefreshResult() => _result?.Layout();
 

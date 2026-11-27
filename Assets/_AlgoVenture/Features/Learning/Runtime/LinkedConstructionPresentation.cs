@@ -224,14 +224,14 @@ namespace AlgoVenture.Features.Learning
 
             if (_demo)
             {
-                _position.text = $"{_step + 1}/{DemoFrames.Length}";
+                _position.text = $"{_step + 1}/{DemoFrames.Count}";
                 _prev.interactable = _step > 0;
                 Label(_play).text = DemoDone ? "Tự mình thử" : _auto ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
                 _play.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(_auto ? "icon-pause" : "icon-play");
                 CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
                 _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
                 Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
-                RenderDemoProgress(_track, _fill, (float)_step / (DemoFrames.Length - 1));
+                RenderDemoProgress(_track, _fill, (float)_step / (DemoFrames.Count - 1));
             }
             else RenderClock();
 
@@ -248,7 +248,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes));
+            int seconds = Mathf.CeilToInt(_session.Remaining);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _ui.UpdateChallengeClock(_clock, seconds, _timeLimit);

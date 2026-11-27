@@ -25,6 +25,11 @@ namespace AlgoVenture.Tests
     {
         private const BindingFlags Fields = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
         private GameObject _canvas;
+        private static string EvidencePath(string file)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(Application.dataPath, "..", ".runtime", "adaptive-unity"));
+            return Path.Combine(directory.FullName, file);
+        }
         public void Setup() => new LinkedConstructionServerTests().Setup();
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
         [UnityTearDown] public IEnumerator TearDown() { if (_canvas) Object.Destroy(_canvas); yield return null; }
@@ -184,7 +189,7 @@ namespace AlgoVenture.Tests
             Assert.That(moves, Is.GreaterThan(0));
             Assert.That(afterPractice.ObservationCount, Is.EqualTo(state.ObservationCount + moves));
             Assert.That(afterPractice.ModelObservationCount, Is.EqualTo(state.ModelObservationCount));
-            File.WriteAllLines(Path.GetFullPath(".runtime/adaptive-unity/server-e2e.txt"), new[] {
+            File.WriteAllLines(EvidencePath("server-e2e.txt"), new[] {
                 "Passed: real Unity UI -> regular Bubble minigame -> Backend grading -> simpleKT TC70 -> recommended exercise -> Backend telemetry.",
                 "Cold start: insufficient_history; regular minigame launch has no practice exercise or recommendation ID.",
                 "Model: " + recommendation.ModelVersion + " (" + recommendation.ModelArchitecture + ")",
@@ -270,7 +275,7 @@ namespace AlgoVenture.Tests
             Assert.That(selected?.RecommendationId, Is.EqualTo(replay.recommendationId));
             Assert.That(selected.PracticeExercise.Id, Is.EqualTo(replay.exerciseId));
             Assert.That(selected.PracticeExercise.Input, Is.EqualTo(replay.input));
-            File.WriteAllLines(Path.GetFullPath(".runtime/adaptive-unity/result-replay-e2e.txt"), new[]
+            File.WriteAllLines(EvidencePath("result-replay-e2e.txt"), new[]
             {
                 "Source minigame: " + minigame.ClientAttemptId,
                 "Recommendation: " + replay.recommendationId + "; exercise: " + replay.exerciseId,
@@ -455,8 +460,8 @@ namespace AlgoVenture.Tests
                 new object[] { _canvas.transform, services, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset, (Action)(() => { }), open, minigame });
         }
         private Button Button(string name) => _canvas.GetComponentsInChildren<Button>(true).First(row => row.name == name);
-        private static T Field<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
-        private static void Set(object value, string name, object input) => value.GetType().GetField(name, Fields).SetValue(value, input);
+        private static T Field<T>(object value, string name) => (T)LessonMember.Get(value, name);
+        private static void Set(object value, string name, object input) => LessonMember.Set(value, name, input);
         private static void Call(object value, string name, params object[] args) => value.GetType().GetMethod(name, Fields).Invoke(value, args);
         private static IEnumerator Until(Func<bool> ready, string action)
         {

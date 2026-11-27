@@ -42,7 +42,7 @@ namespace AlgoVenture.Core
         public bool IsRevealed(int index) => _revealed.Contains(index);
         public int Steps { get; private set; }
         public int Mistakes { get; private set; }
-        public bool Finished => _cards.Count == Capacity && InOrder(Queue, Order, _cards.Select(id => Values[id]).ToArray());
+        public bool Finished { get; private set; }
         public int Score => Math.Max(0, (Level switch { 0 => 300, 1 => 500, _ => 1200 }) - Mistakes * 25);
 
         public CollectionMixedExercise(bool queue, int level, int[] input, string order)
@@ -55,10 +55,31 @@ namespace AlgoVenture.Core
             Order = order;
             Values = Array.AsReadOnly((int[])input.Clone());
             for (int i = 0; i < Capacity; i++) _cards.Add(i);
+            Finished = InOrder(Queue, Order, Values);
+        }
+
+        public static CollectionMixedExercise CreateLocal(bool queue, int level, int[] input, string sortOrder, Random random)
+        {
+            var values = input ?? CollectionExercise.CreateDeck(InputSize(level), random);
+            string order = SortDirection.Resolve(sortOrder, random.Next(2) == 0);
+            if (InOrder(queue, order, values))
+            {
+                values = (int[])values.Clone();
+                (values[0], values[1]) = (values[1], values[0]);
+            }
+            return new CollectionMixedExercise(queue, level, values, order);
         }
 
         public int CardIndex(CollectionOperation operation, int? selected = null) =>
             operation == Add ? selected ?? Values.Count : EndIndex;
+
+        public bool Apply(CollectionOperation operation, int? selected, out LessonMoveEvent move)
+        {
+            int index = CardIndex(operation, selected);
+            bool accepted = Apply(operation, selected);
+            move = new LessonMoveEvent(CollectionExercise.ActionName(operation), index, null, accepted ? "accepted" : "rejected");
+            return accepted;
+        }
 
         public bool Apply(CollectionOperation operation, int? selected = null)
         {
@@ -78,6 +99,8 @@ namespace AlgoVenture.Core
             InspectedIndex = operation == Peek ? index : null;
             if (InspectedIndex.HasValue) _revealed.Add(index);
             Steps++;
+            if (operation == Add && _cards.Count == Capacity)
+                Finished = InOrder(Queue, Order, _cards.Select(id => Values[id]).ToArray());
             return true;
         }
     }

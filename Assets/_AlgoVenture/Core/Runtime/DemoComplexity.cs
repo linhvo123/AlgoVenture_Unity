@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace AlgoVenture.Features.Learning
+namespace AlgoVenture.Core
 {
-    internal static class DemoComplexity
+    public static class DemoComplexity
     {
         // The extra step reuses the result snapshot without adding an algorithm operation.
-        internal static T[] Append<T>(IReadOnlyList<T> frames) => frames.Append(frames[frames.Count - 1]).ToArray();
+        public static T[] Append<T>(IReadOnlyList<T> frames) => frames.Append(frames[frames.Count - 1]).ToArray();
 
-        internal static string Text(string lesson) => lesson switch
+        public static string Text(string lesson) => lesson switch
         {
             "bubble" => "Độ phức tạp: Tệ nhất O(n²) vì mỗi lượt so nhiều cặp kề nhau. Dãy đã xếp chỉ cần một lượt, O(n).",
             "selection" => "Độ phức tạp: O(n²) vì mỗi lượt phải quét hết phần chưa xếp để tìm số nhỏ nhất, kể cả khi dãy đã xếp.",

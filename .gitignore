@@ -14,6 +14,9 @@
 /.idea/
 /.vscode/
 *.csproj
+!/Standalone/AlgoVenture.Core.csproj
+/Standalone/bin/
+/Standalone/obj/
 *.sln
 *.slnx
 *.user

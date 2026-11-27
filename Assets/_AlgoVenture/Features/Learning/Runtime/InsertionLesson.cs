@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -13,11 +12,11 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class InsertionLesson : MonoBehaviour
     {
         private GameplayTelemetry _telemetry;
-        private readonly SortLessonChallenge _challenge = new();
+        private readonly SortLessonSetup _challenge = new();
         private float TimeLimit => _challenge.TimeLimit;
         private const float MoveTime = .34f;
         private const float CenterTime = .4f;
-        private static readonly int[] DemoInput = { 8, 3, 6, 2, 5 };
+        private static readonly IReadOnlyList<int> DemoInput = SortLessonSetup.DemoInput("insertion");
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private readonly Dictionary<string, AudioClip> _sounds = new();
         private readonly Vector2[] _origins = new Vector2[8];
@@ -31,13 +30,17 @@ namespace AlgoVenture.Features.Learning
         private IReadOnlyList<InsertionFrame> _frames;
         private InsertionFrame Frame => _frames[_cursor];
         private Guid _attempt;
-        private int _level, _cursor, _speed, _mistakes, _lastSecond;
+        private int _level, _cursor, _speed, _lastSecond;
         private int _hover = -1, _drag = -1, _pointerId, _over = InsertionSort.Outside, _wrong = -1;
         private Vector2 _grab, _lastSize;
-        private float _elapsed, _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
+        private int _mistakes => _state?.Mistakes ?? 0;
+        private LessonRoundSession _session;
+        private float _elapsed { get => _session?.Elapsed ?? 0; set => _session.Elapsed = value; }
+        private bool _timedOut => _session?.TimedOut == true;
+        private float _untilNext, _motion = -1, _centerProgress = -1, _wave = -1, _errorTime;
         private ArrayTileLift _demoLift;
         private float _demoLiftTime;
-        private bool _demo, _playing, _pauseMotion, _finished, _timedOut, _focused = true, _background, _reportSync, _saved;
+        private bool _demo, _playing, _pauseMotion, _finished, _focused = true, _background, _reportSync, _saved;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanMove => !_demo && !_finished && !Paused && _motion < 0 && !_state.Finished;
         private bool Centered => _centerProgress >= CenterTime;
@@ -66,7 +69,7 @@ namespace AlgoVenture.Features.Learning
             if (request.Mode == LearningMode.Demo)
             {
                 _demo = true;
-            _frames = DemoComplexity.Append(InsertionSort.Demonstrate(DemoInput));
+                _frames = DemoComplexity.Append(InsertionSort.Demonstrate(DemoInput));
                 _state = Frame.State;
                 Layout();
                 ShowFrame(0, false);
@@ -85,7 +88,7 @@ namespace AlgoVenture.Features.Learning
         private void StartChallenge(int level) => LoadChallenge(level, playStartSound: true);
 
         private void LoadChallenge(int level, bool playStartSound) =>
-            _challenge.Start(this, _account, "insertion", level, RandomInput,
+            _challenge.Start(this, _account, "insertion", level,
                 (issuedLevel, input, attempt) => BeginChallenge(issuedLevel, input, attempt, playStartSound));
 
         private void BeginChallenge(int level, int[] input, Guid attempt, bool playStartSound)
@@ -93,13 +96,14 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
                 serverIssued: _challenge.ServerIssued);
             _audio.Stop();
-            _demo = _playing = _pauseMotion = _finished = _timedOut = _reportSync = _saved = false;
+            _demo = _playing = _pauseMotion = _finished = _reportSync = _saved = false;
             _level = level;
             _attempt = attempt;
-            _elapsed = _errorTime = _mistakes = 0;
+            _errorTime = 0;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
             _state = new InsertionSort(input, _challenge.SortOrder);
+            _session = LessonRoundSession.ForBoard(TimeLimit, () => _state);
             ClearDrag();
             Array.Clear(_green, 0, _green.Length);
             _result.Sync = "";
@@ -108,22 +112,6 @@ namespace AlgoVenture.Features.Learning
             Layout();
             if (_state.Finished) CompleteMotion();
             else if (playStartSound) Sound("tap");
-        }
-
-        private static int[] RandomInput(int level)
-        {
-            var pool = new int[19];
-            for (int i = 0; i < pool.Length; i++) pool[i] = i + 1;
-            for (int i = pool.Length - 1; i > 0; i--)
-            {
-                int j = UnityEngine.Random.Range(0, i + 1);
-                (pool[i], pool[j]) = (pool[j], pool[i]);
-            }
-            Array.Resize(ref pool, level == 0 ? 5 : level == 1 ? 6 : 8);
-            for (int i = 1; i < pool.Length; i++)
-                if (pool[i - 1] > pool[i]) return pool;
-            (pool[0], pool[1]) = (pool[1], pool[0]);
-            return pool;
         }
 
         private void Update()
@@ -139,11 +127,11 @@ namespace AlgoVenture.Features.Learning
             }
             if (Paused) return;
             float delta = Time.unscaledDeltaTime;
-            if (!_demo && !_finished && !_state.Finished)
+            if (!_demo && !_session.Ended)
             {
-                _elapsed = Mathf.Min(_elapsed + delta, TimeLimit);
+                bool expired = _session.Advance(delta);
                 RenderClock();
-                if (LessonTiming.Expired(_elapsed, TimeLimit, _mistakes)) { Timeout(); return; }
+                if (expired) { Timeout(); return; }
             }
             if (_motion >= 0)
             {
@@ -258,16 +246,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanMove || (target == null && _drag >= 0)) return;
             CapturePositions();
-            string action = !_state.Key.HasValue ? "lift" : _state.NeedsShift ? "shift" : "insert";
-            var previous = _state.CopyActions().LastOrDefault();
-            var outcome = _state.Move(id, target);
+            var outcome = _state.Move(id, target, out var move);
             if (outcome != InsertionMoveResult.Ignored)
-                _telemetry.Action(outcome == InsertionMoveResult.Undone ? previous?.Action ?? action : action, id, target,
-                    outcome == InsertionMoveResult.Undone ? "undone" : outcome == InsertionMoveResult.Applied ? "accepted" : "rejected", new { target });
+                _telemetry.Action(move.Action, move.Index, move.Target, move.Outcome, new { target });
             ClearDrag();
             if (outcome == InsertionMoveResult.Rejected)
             {
-                _mistakes++;
                 _wrong = id;
                 _errorTime = .55f;
                 Sound("retry");
@@ -351,26 +335,19 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            bool expectOfficialResult = _level == 2 || _challenge.AssignmentId != null;
+            bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
             RenderClock();
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
             if (_saved) return;
-            bool signedIn = _account?.IsSignedIn == true;
             try
             {
-                if (signedIn && expectOfficialResult)
+                _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "insertion", _challenge.AssignmentId, _attempt, _account,
+                    _state.CopyActions, _progress.CompleteInsertionLevel);
+                _saved = true;
+                if (_reportSync)
                 {
-                    _account.QueueCompletion(_attempt, "insertion", _challenge.AssignmentId,
-                        actions: _state.CopyActions());
-                    _saved = true;
-                    _reportSync = true;
                     RenderSync();
                     _ = _account.SyncAsync();
-                }
-                else
-                {
-                    _progress.CompleteInsertionLevel(_level, !signedIn);
-                    _saved = true;
                 }
             }
             catch (Exception error)
@@ -390,7 +367,7 @@ namespace AlgoVenture.Features.Learning
         private void Timeout()
         {
             _telemetry.End("timed_out", activeSeconds: _elapsed);
-            _finished = _timedOut = true;
+            _finished = true;
             _motion = -1;
             _wrong = -1;
             ClearDrag();

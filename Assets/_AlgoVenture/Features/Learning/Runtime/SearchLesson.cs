@@ -18,23 +18,27 @@ namespace AlgoVenture.Features.Learning
         private ApplicationServices _services;
         private IAccountGame _account;
         private string _assignmentId;
-        private float _timeLimit = 300;
+        private LessonRoundSession _session;
+        private float _timeLimit => _session.TimeLimit;
+        private float _elapsed { get => _session.Elapsed; set => _session.Elapsed = value; }
         private SearchKind _kind;
         private SearchRound _round;
+        private readonly System.Random _random = new();
         private IReadOnlyList<SearchDemoFrame> _frames;
         private Guid _attempt;
         private AudioSource _audio, _introAudio;
         private AudioClip _scan, _correct, _wrong, _keep, _finish, _wave;
         private AudioClip _cardPlace, _cardSlide, _cardCut, _cardShuffle;
         private float _introCueStart = -1;
-        private bool _demo, _focused = true, _auto, _timeout, _resultShown, _reportSync, _saveError;
+        private bool _demo, _focused = true, _auto, _resultShown, _reportSync, _saveError;
         private int _level, _frame, _speed, _wrongCard = -1, _lastWave = -1, _clockSecond;
-        private float _elapsed, _intro, _revealFor, _wrongFor, _outcome, _demoElapsed, _demoMotion;
+        private float _intro, _wrongFor, _outcome, _demoElapsed, _demoMotion;
         private SearchBound? _bound, _wrongBound;
         private Action _back;
 
         private bool Linear => _kind == SearchKind.Linear;
         private bool Intro => !_demo && _intro < IntroDuration;
+        private bool _timeout => _session?.TimedOut == true;
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _settings.gameObject.activeSelf || _view.ConfirmationOpen;
         private bool CanTap => !_demo && !Paused && !Intro && !_timeout && !_round.Finished && !_wrongBound.HasValue;
         private bool CanMove => CanTap && _round.HasBoundaryMove;
@@ -68,7 +72,6 @@ namespace AlgoVenture.Features.Learning
             _keep = Resources.Load<AudioClip>("Bubble/sfx-keep");
             _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _wave = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
-            _timeLimit = services.Progress.LessonTimeLimit(launch.LessonId, 300);
             Build(launch.Title);
             if (_account != null) _account.SyncChanged += RenderSync;
             if (launch.Mode == LearningMode.Demo) StartDemo();
@@ -101,18 +104,17 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginChallenge(int level, LessonChallenge challenge)
         {
-            _demo = _auto = _timeout = _resultShown = _reportSync = _saveError = false;
-            _level = challenge == null ? level : challenge.Difficulty switch { "easy" => 0, "medium" => 1, _ => 2 };
-            _timeLimit = challenge?.TimeLimitSeconds > 0 ? challenge.TimeLimitSeconds :
-                _services.Progress.LessonTimeLimit(Linear ? "linear" : "binary", 300, _level);
-            _round = challenge == null ? SearchRound.Create(_kind, level, UnityEngine.Random.Range) :
-                new SearchRound(_kind, challenge.Input, challenge.Target);
+            _demo = _auto = _resultShown = _reportSync = _saveError = false;
+            _level = LessonChallenge.LevelOr(challenge, level);
+            _round = SearchRound.FromChallenge(_kind, _level, challenge, _random.Next);
+            int limit = LessonChallenge.TimeLimitOr(challenge, () => _services.Progress.LessonTimeLimit(_round.LessonId, 300, _level));
+            _session = _round.StartSession(limit);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_round.LessonId, _level, 1, _assignmentId, _attempt,
-                new { values = _round.Values, target = _round.Target }, serverIssued: challenge != null);
+                _round.InputSnapshot(), serverIssued: challenge != null);
             _clockSecond = -1;
             _lastWave = _wrongCard = -1;
-            _intro = _elapsed = _outcome = _wrongFor = _revealFor = 0;
+            _intro = _outcome = _wrongFor = 0;
             _bound = _wrongBound = null;
             ResetCardMotion();
             _cards[_round.TargetIndex].Root.SetAsLastSibling();
@@ -152,11 +154,10 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             if (_timeout) return;
-            _elapsed = Mathf.Min(_timeLimit, _elapsed + dt);
+            bool expired = _session.Advance(dt);
             RenderClock();
-            if (LessonTiming.Expired(_elapsed, _timeLimit, _round.Mistakes))
+            if (expired)
             {
-                _timeout = true;
                 _telemetry.End("timed_out", activeSeconds: _elapsed);
                 HideGhost();
                 Play(_wrong);
@@ -164,11 +165,7 @@ namespace AlgoVenture.Features.Learning
                 Render();
                 return;
             }
-            if (_revealFor > 0 && (_revealFor -= dt) <= 0)
-            {
-                _round.Cover();
-                RenderCards();
-            }
+            if (_round.AdvanceReveal(dt)) RenderCards();
             if (_wrongFor > 0 && (_wrongFor -= dt) <= 0)
             {
                 _wrongCard = -1;
@@ -181,7 +178,7 @@ namespace AlgoVenture.Features.Learning
         private void TickOutcome(float dt)
         {
             _outcome += dt;
-            bool won = _round.Found >= 0;
+            bool won = _session.Won;
             float waveStart = Linear ? .78f : .2f;
             if (won && _outcome >= waveStart)
             {
@@ -209,16 +206,12 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            int previousCursor = _round.Cursor;
-            var outcome = _round.Tap(index);
-            string action = outcome == SearchAction.Reveal && (!Linear || previousCursor == _round.Cursor) ? "reveal"
-                : Linear ? index == previousCursor && outcome is SearchAction.Found or SearchAction.Missed ? "claim" : "scan" : "choose-middle";
-            if (outcome != SearchAction.Ignored) _telemetry.Action(action, index, null,
-                outcome is SearchAction.Reveal or SearchAction.Compare or SearchAction.Found, new { outcome = outcome.ToString() });
+            var outcome = _round.Tap(index, out string action);
+            if (outcome != SearchAction.Ignored)
+                _telemetry.Action(action, index, null, SearchRound.Accepted(outcome), new { outcome = outcome.ToString() });
             switch (outcome)
             {
                 case SearchAction.Reveal:
-                    _revealFor = 2;
                     _wrongCard = -1;
                     Play(_scan);
                     break;
@@ -256,8 +249,8 @@ namespace AlgoVenture.Features.Learning
         private void MoveBoundary(SearchBound bound, int index)
         {
             if (!CanMove) return;
-            var outcome = _round.Move(bound, index);
-            if (outcome != SearchAction.Ignored) _telemetry.Action(bound == SearchBound.Left ? "move-left" : "move-right", index, null, outcome == SearchAction.Move);
+            var outcome = _round.Move(bound, index, out string action);
+            if (outcome != SearchAction.Ignored) _telemetry.Action(action, index, null, SearchRound.Accepted(outcome));
             switch (outcome)
             {
                 case SearchAction.Move:
@@ -280,18 +273,13 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
-            bool expectOfficialResult = _level == 2 || _assignmentId != null;
-            _telemetry.Complete(_elapsed, _view.VisibleTimeScore, expectOfficialResult);
-            bool signedIn = _account?.IsSignedIn == true;
+            bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _assignmentId);
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
             try
             {
-                if (signedIn && expectOfficialResult)
-                {
-                    _account.QueueCompletion(_attempt, _round.LessonId, _assignmentId, actions: _round.CopyActions());
-                    _reportSync = true;
-                    _ = _account.SyncAsync();
-                }
-                else _services.Progress.CompleteSearchLevel(_kind, _level, !signedIn);
+                _reportSync = ChallengeProgression.SaveDifficultyWin(_level, _round.LessonId, _assignmentId, _attempt,
+                    _account, _round.CopyActions, (level, guest) => _services.Progress.CompleteSearchLevel(_kind, level, guest));
+                if (_reportSync) _ = _account.SyncAsync();
             }
             catch (Exception exception)
             {

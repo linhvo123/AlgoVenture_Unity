@@ -53,6 +53,7 @@ namespace AlgoVenture.Tests
             Assert.That(game.Place(2, 0), Is.False);
             Assert.That(game.Connect(2, 2).Error, Is.Not.Null);
             Assert.That(game.Connect(2, 5).Error, Is.Not.Null);
+            Assert.That(game.Mistakes, Is.EqualTo(3));
             Assert.That(game.Connect(9, 3).Changed, Is.True);
             Assert.That(game.Connect(5, 9).Changed, Is.True);
             Assert.That(game.Connect(2, 5).Changed, Is.True);

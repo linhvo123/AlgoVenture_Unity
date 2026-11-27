@@ -73,8 +73,12 @@ namespace AlgoVenture.Tests
                             .Single(component => component.GetType().Name.EndsWith("Lesson", System.StringComparison.Ordinal));
                         var type = controller.GetType();
                         type.GetMethod("OnApplicationFocus", Members)?.Invoke(controller, new object[] { true });
-                        var elapsed = type.GetField("_elapsed", Members);
-                        elapsed.SetValue(controller, 2f);
+                        string position = mode == LearningMode.Demo
+                            ? new[] { "_demoCursor", "_demoPosition", "_demoStep", "_cursor", "_step", "_frame" }
+                                .First(name => LessonMember.GetIfPresent(controller, name) is int)
+                            : "_elapsed";
+                        if (mode == LearningMode.Challenge) LessonMember.Set(controller, position, 2f);
+                        var beforeConfirmation = LessonMember.Get(controller, position);
 
                         var back = Header(content, "icon-back");
                         var restart = Header(content, "icon-replay");
@@ -98,28 +102,26 @@ namespace AlgoVenture.Tests
                             Assert.That(buttonHeight, Is.GreaterThanOrEqualTo(48), context);
                             Assert.That(type.GetProperty("Paused", Members).GetValue(controller), Is.EqualTo(true), context);
                             yield return null;
-                            Assert.That(elapsed.GetValue(controller), Is.EqualTo(2f), context);
+                            Assert.That(LessonMember.Get(controller, position), Is.EqualTo(beforeConfirmation), context);
                             audio.Cues.Clear();
                             cancel.onClick.Invoke();
                             Assert.That(audio.Cues, Is.EqualTo(new[] { AudioCue.Tap }), context);
                             Assert.That(confirm.gameObject.activeInHierarchy, Is.False, context);
-                            Assert.That(elapsed.GetValue(controller), Is.EqualTo(2f), context);
+                            Assert.That(LessonMember.Get(controller, position), Is.EqualTo(beforeConfirmation), context);
                         }
                         audio.Cues.Clear();
                         if (mode == LearningMode.Demo)
                         {
-                            var position = new[] { "_demoCursor", "_demoPosition", "_demoStep", "_cursor", "_step", "_frame" }
-                                .Select(name => type.GetField(name, Members)).First(field => field?.FieldType == typeof(int));
-                            int start = (int)position.GetValue(controller);
-                            position.SetValue(controller, start + 1);
+                            int start = (int)LessonMember.Get(controller, position);
+                            LessonMember.Set(controller, position, start + 1);
                             Confirm(restart);
-                            Assert.That(position.GetValue(controller), Is.EqualTo(start), context);
+                            Assert.That(LessonMember.Get(controller, position), Is.EqualTo(start), context);
                         }
                         else
                         {
                             Confirm(restart);
                             yield return null;
-                            Assert.That((float)elapsed.GetValue(controller), Is.LessThan(2f), context);
+                            Assert.That((float)LessonMember.Get(controller, "_elapsed"), Is.LessThan(2f), context);
                         }
                         Assert.That(audio.Cues, Is.EqualTo(new[] { AudioCue.Tap, AudioCue.Tap }), context);
                         audio.Cues.Clear();

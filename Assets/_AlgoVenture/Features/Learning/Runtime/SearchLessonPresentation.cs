@@ -270,7 +270,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _round.Mistakes));
+            int seconds = Mathf.CeilToInt(_session.Remaining);
             if (seconds == _clockSecond) return;
             _clockSecond = seconds;
             _view.UpdateChallengeClock(_clock, seconds, _timeLimit);
@@ -301,19 +301,19 @@ namespace AlgoVenture.Features.Learning
         {
             _resultShown = true;
             _restart.interactable = true;
-            bool won = _round.Found >= 0;
+            bool won = _session.Won;
             RenderSync();
             if (_timeout || !won)
             {
-                _result.Show(_timeout ? "Hết giờ!" : "Chưa đạt", LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes),
+                _result.Show(_timeout ? "Hết giờ!" : "Chưa đạt", _session.Used,
                     0, false, _round.Mistakes);
                 return;
             }
             string title = _level == 2 ? "Hoàn thành " + _title.text + "!" :
                 Linear ? "Tìm đúng lá rồi!" : "Tìm đúng số rồi!";
-            int stars = LessonTiming.Stars(_elapsed, _timeLimit, _round.Mistakes);
+            int stars = _session.Stars;
             _result.SetChallenge(_level);
-            _result.Show(title, LessonTiming.Used(_elapsed, _timeLimit, _round.Mistakes), stars, false, _round.Mistakes);
+            _result.Show(title, _session.Used, stars, false, _round.Mistakes);
         }
 
         private void RenderSync()

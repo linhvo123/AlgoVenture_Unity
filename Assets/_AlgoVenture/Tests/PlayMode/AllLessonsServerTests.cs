@@ -32,6 +32,16 @@ namespace AlgoVenture.Tests
             "graph-basics", "bfs", "dfs", "dijkstra", "matrix", "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs"
         };
 
+        private static CurriculumCatalog LoadTestCatalog()
+        {
+#if UNITY_EDITOR
+            return UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
+                "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
+#else
+            return Resources.Load<CurriculumCatalog>("StageAuditCatalog");
+#endif
+        }
+
         [UnityTest, Timeout(600_000), Explicit("Requires an isolated test backend.")]
         public IEnumerator EveryLessonSavesAndUnlocksItsSuccessor()
         {
@@ -55,10 +65,18 @@ namespace AlgoVenture.Tests
                 yield return Wait(() => login.IsCompleted, "Sign in");
                 login.GetAwaiter().GetResult();
                 services.Progress.SetSoundEnabled(false);
+                var catalog = LoadTestCatalog();
+                Assert.That(catalog, Is.Not.Null);
+                var route = catalog.topics.SelectMany(topic => topic.lessons).Where(row => row.hasPlayableContent).ToArray();
+                Assert.That(route.Select(row => row.id), Is.EquivalentTo(Lessons));
+                services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
                 canvas = new GameObject("Lesson route verification", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(AudioListener));
                 canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-                foreach (string id in Lessons)
+                for (int index = 0; index < route.Length; index++)
                 {
+                    var current = route[index];
+                    string id = current.id;
+                    Assert.That(catalog.CanPlayLesson(services.Progress, current), Is.True, id + " is locked on the map");
                     Debug.Log("[Lesson verification] Starting " + id);
                     var screen = new GameObject(id, typeof(RectTransform));
                     var rect = (RectTransform)screen.transform;
@@ -200,7 +218,6 @@ namespace AlgoVenture.Tests
                                         Assert.That(Get<DijkstraExercise>(lesson, "_dijkstra").FinalPath().Length, Is.GreaterThanOrEqualTo(3));
                                     Invoke(lesson, "StartWin");
                                 }
-                                Invoke(lesson, "SaveWin");
                             }
                         }
                         else
@@ -256,6 +273,8 @@ namespace AlgoVenture.Tests
                         var reconnect = LogIn(services, account, email, password);
                         yield return Wait(() => reconnect.IsCompleted, "Reopen the original account");
                         reconnect.GetAwaiter().GetResult();
+                        services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
+                        services.SelectLesson(id, current.title, LearningMode.Challenge);
                         yield return Wait(() => account.SyncStateFor(scoredAttempt) == AttemptSyncState.RetryRequired,
                             "Completion temporarily unavailable after log upload", account);
                         Assert.That(Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".gameplay.pending.json",
@@ -289,6 +308,9 @@ namespace AlgoVenture.Tests
                     int stageCount = independent || tree || matrix || linked || mixed || graph ? 3 : 1;
                     Assert.That(points - previousRankedPoints, Is.InRange(stageCount * 850L, stageCount * 1000L), id);
                     previousRankedPoints = points;
+                    var nextLesson = services.NextMapLesson(stageCount - 1);
+                    string expectedNext = index + 1 < route.Length ? route[index + 1].id : null;
+                    Assert.That(nextLesson?.LessonId, Is.EqualTo(expectedNext), id + " successor after confirmed completion");
                     Debug.Log("[Lesson verification] Accepted " + id);
                     UnityEngine.Object.DestroyImmediate(screen);
                 }
@@ -939,8 +961,8 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private static T Get<T>(object value, string name) => (T)value.GetType().GetField(name, Fields).GetValue(value);
-        private static void Set(object value, string name, object field) => value.GetType().GetField(name, Fields).SetValue(value, field);
+        private static T Get<T>(object value, string name) => (T)LessonMember.Get(value, name);
+        private static void Set(object value, string name, object field) => LessonMember.Set(value, name, field);
         private static void Invoke(object value, string method, params object[] args) => value.GetType().GetMethods(Fields)
             .Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(value, args);
         private sealed class MemoryStore : IProgressStore { private ProgressSnapshot _data = new(); public ProgressSnapshot Load() => _data.Copy(); public void Save(ProgressSnapshot data) => _data = data.Copy(); }

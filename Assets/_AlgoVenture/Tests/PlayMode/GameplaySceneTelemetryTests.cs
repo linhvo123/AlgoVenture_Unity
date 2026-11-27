@@ -115,8 +115,13 @@ namespace AlgoVenture.Tests
                 Assert.That(log.Stage, Is.EqualTo(stage));
                 Assert.That(log.InputSnapshot["values"].ToObject<int[]>(), Is.EqualTo(input));
                 Assert.That(log.InputSnapshot["target"].ToObject<int>(), Is.EqualTo(target));
-                Assert.That(log.Events.Last().Action, Is.EqualTo("claim"));
-                Assert.That(log.Events.Last().Index, Is.EqualTo(endpoint));
+                Assert.That(log.Events[^2].Action, Is.EqualTo("claim"));
+                Assert.That(log.Events[^2].Index, Is.EqualTo(endpoint));
+                Assert.That(log.Events[^1].Kind, Is.EqualTo("completed"));
+                Assert.That(account.QueuedCompletions, Is.EqualTo(1), "The accepted claim must save before its animation.");
+                Assert.That((bool)Field(Field(lesson, "_result"), "IsOpen"), Is.False);
+                Call(lesson, "ShowWin");
+                Assert.That(account.QueuedCompletions, Is.EqualTo(1), "Opening the result must not save again.");
             }
         }
 
@@ -570,7 +575,7 @@ namespace AlgoVenture.Tests
 
                 Call(controller, "StartChallenge");
                 var exercise = (CollectionExercise)Field(controller, "_state");
-                while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+                CompleteCollectionRound(controller, exercise);
                 if (operation == CollectionOperation.Peek) Assert.That(exercise.CopyActions().Length, Is.EqualTo(2 * deck.Length));
                 Assert.That(account.CompletedAssignment, Is.EqualTo(assignment));
                 progress.CompleteLesson(lesson);
@@ -607,7 +612,7 @@ namespace AlgoVenture.Tests
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "CollectionLesson");
                 var exercise = (CollectionExercise)Field(controller, "_state");
                 var view = Field(controller, "_view");
-                while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+                CompleteCollectionRound(controller, exercise);
                 Call(view, "ShowResult", exercise, 14f, 3, false);
                 var result = Field(view, "_result");
                 var next = (Button)Field(result, "_algorithm");
@@ -663,7 +668,7 @@ namespace AlgoVenture.Tests
             var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "CollectionLesson");
             var exercise = (CollectionExercise)Field(controller, "_state");
             var view = Field(controller, "_view");
-            while (!exercise.Finished) Call(controller, "Land", exercise.NextDemoOperation);
+            CompleteCollectionRound(controller, exercise);
             Call(view, "ShowResult", exercise, 14f, 3, false);
             account.SetState(AttemptSyncState.Rejected);
 
@@ -1138,7 +1143,8 @@ namespace AlgoVenture.Tests
                         ? CollectionLessonView.StackCardAspect : 1f).Within(.001f), lesson);
                     var stage = ((RectTransform)ghost.transform.parent).rect;
                     string context = $"{lesson} {viewport}";
-                    while (!state.Finished)
+                    Set(controller, "_focused", true);
+                    for (int step = 0; step < state.TotalSteps && !state.Finished; step++)
                     {
                         var operation = state.NextDemoOperation;
                         Call(view, "RenderBoard", state, deck, true, operation);
@@ -1161,8 +1167,11 @@ namespace AlgoVenture.Tests
                             Assert.That(still.Any(moving.Overlaps) || moving.Overlaps(button) || moving.Overlaps(tray), Is.False,
                                 $"{context} card on path: {moving}");
                         }
+                        Call(controller, "Act", operation);
+                        Assert.That(state.Steps, Is.EqualTo(step + 1), context);
                         Call(controller, "Land", operation);
                     }
+                    Assert.That(state.Finished, Is.True, context);
                 }
             }
         }
@@ -1842,8 +1851,20 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private static object Field(object value, string name) => value.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(value);
-        private static void Set(object value, string name, object field) => value.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(value, field);
+        private static object Field(object value, string name) => LessonMember.Get(value, name);
+        private static void Set(object value, string name, object field) => LessonMember.Set(value, name, field);
+        private static void CompleteCollectionRound(MonoBehaviour controller, CollectionExercise exercise)
+        {
+            Set(controller, "_focused", true);
+            for (int i = 0; i < exercise.TotalSteps && !exercise.Finished; i++)
+            {
+                var next = exercise.NextDemoOperation;
+                Call(controller, "Act", next);
+                Call(controller, "Land", next);
+            }
+            Assert.That(exercise.Finished, Is.True);
+        }
+
         private static void Call(object value, string name, params object[] arguments) => value.GetType().GetMethod(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Invoke(value, arguments);
         private sealed class MemoryProgress : IProgressStore { public ProgressSnapshot Load() => new(); public void Save(ProgressSnapshot snapshot) { } }
         private sealed class NoNavigation : ISceneNavigator
@@ -1899,6 +1920,7 @@ namespace AlgoVenture.Tests
             public int[] IssuedStageTimeLimits { get; set; }
             public int TreeActionVersion { get; set; }
             public string CompletedAssignment { get; private set; }
+            public int QueuedCompletions { get; private set; }
             public Dictionary<string, GameplayAttempt> Attempts { get; } = new();
             public BubbleAttempt Bubble { get; private set; }
             public bool IsSignedIn { get; set; } = true;
@@ -2055,7 +2077,11 @@ namespace AlgoVenture.Tests
                 CancellationToken cancellation) => throw new NotSupportedException();
             public void Queue(BubbleAttempt attempt) => Bubble = attempt;
             public void QueueGameplayAttempt(GameplayAttempt attempt) => Attempts[attempt.ClientAttemptId] = attempt;
-            public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null) => CompletedAssignment = assignmentId;
+            public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1, GameplayAction[] actions = null)
+            {
+                CompletedAssignment = assignmentId;
+                QueuedCompletions++;
+            }
             public bool IsAssignmentAttemptAccepted(Guid attemptId) => CompletedAssignment != null;
             public Task SyncAsync(bool refresh = false) => Task.CompletedTask;
             public virtual Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation) => Task.CompletedTask;

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace AlgoVenture.Core
 {
-    public sealed class LinkedInsertion
+    public sealed class LinkedInsertion : ILessonBoard
     {
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
@@ -19,6 +19,7 @@ namespace AlgoVenture.Core
         private readonly int _initialCount;
 
         public int Stage { get; }
+        public int Mistakes { get; private set; }
         public IReadOnlyList<int> Slots { get; }
         public IReadOnlyList<int> Supply { get; }
         public IReadOnlyList<int> RemovalTargets { get; }
@@ -57,6 +58,7 @@ namespace AlgoVenture.Core
         {
             _trace.Restore(source._trace);
             Stage = source.Stage;
+            Mistakes = source.Mistakes;
             IsDeletion = source.IsDeletion;
             _initialCount = source._initialCount;
             Supply = source.Supply;
@@ -66,6 +68,12 @@ namespace AlgoVenture.Core
             _links = new Dictionary<int, int?>(source._links);
             Head = source.Head;
         }
+
+        public object InputSnapshot() => new
+        {
+            stage = Stage, values = Slots, head = Head, supply = Supply,
+            removalTargets = RemovalTargets, links = Slots.ToDictionary(value => value, Destination)
+        };
 
         public int IndexOf(int value) => _slots.IndexOf(value);
         public int? Destination(int source) => source == HeadSource ? Head : _links[source];
@@ -92,7 +100,11 @@ namespace AlgoVenture.Core
 
         public bool Place(int value, int slot)
         {
-            if (slot < 0 || slot > _slots.Count || !Supply.Contains(value) || _links.ContainsKey(value)) return false;
+            if (slot < 0 || slot > _slots.Count || !Supply.Contains(value) || _links.ContainsKey(value))
+            {
+                Mistakes++;
+                return false;
+            }
             // Placing a node changes the visual order. Existing pointers remain connected.
             _slots.Insert(slot, value);
             _links.Add(value, null);
@@ -100,18 +112,24 @@ namespace AlgoVenture.Core
             return true;
         }
 
+        private Edit Reject(string error, IReadOnlyList<int> lost = null, IReadOnlyList<int> retained = null)
+        {
+            Mistakes++;
+            return new Edit(false, error, lost, retained);
+        }
+
         public Edit Connect(int source, int? destination)
         {
             if (source != HeadSource && !_links.ContainsKey(source) ||
                 destination.HasValue && !_links.ContainsKey(destination.Value)) return default;
-            if (source == destination) return new Edit(false, "Một nút không thể nối next về chính nó trong bài này.");
+            if (source == destination) return Reject("Một nút không thể nối next về chính nó trong bài này.");
             if (Destination(source) == destination) return default;
             if (IsDeletion)
             {
                 int? bypass = DeletionBypassTarget(source);
-                if (!bypass.HasValue) return new Edit(false, "Mũi tên này không trỏ vào nút cần xóa.");
+                if (!bypass.HasValue) return Reject("Mũi tên này không trỏ vào nút cần xóa.");
                 if (destination != bypass)
-                    return new Edit(false, "Liên kết này chưa giữ đúng phần phía sau nút cần xóa.");
+                    return Reject("Liên kết này chưa giữ đúng phần phía sau nút cần xóa.");
                 if (source == HeadSource) Head = destination;
                 else _links[source] = destination;
                 _trace.Add("connect", source, destination ?? 0);
@@ -125,13 +143,13 @@ namespace AlgoVenture.Core
                 int? successor = destination.HasValue && Supply.Contains(destination.Value)
                     ? Successor(IndexOf(destination.Value)) : null;
                 string hint = successor.HasValue ? $" Nối {destination} → {successor} trước." : "";
-                return new Edit(false, $"Mất đường tới nút {string.Join(", ", lost)}.{hint}", lost, proposed);
+                return Reject($"Mất đường tới nút {string.Join(", ", lost)}.{hint}", lost, proposed);
             }
 
             int index = source == HeadSource ? -1 : IndexOf(source);
-            if (destination != Successor(index)) return new Edit(false, "Nối tới nút kế tiếp trong danh sách.");
+            if (destination != Successor(index)) return Reject("Nối tới nút kế tiếp trong danh sách.");
             if (destination.HasValue && Supply.Contains(destination.Value) && _links[destination.Value] != Successor(index + 1))
-                return new Edit(false, "Nút mới chưa nối tới phần danh sách phía sau.");
+                return Reject("Nút mới chưa nối tới phần danh sách phía sau.");
 
             if (source == HeadSource) Head = destination;
             else _links[source] = destination;
@@ -142,9 +160,9 @@ namespace AlgoVenture.Core
         public Edit Discard(int value)
         {
             if (!IsDeletion || !_links.ContainsKey(value)) return default;
-            if (!RemovalTargets.Contains(value)) return new Edit(false, "Nút này không phải nút cần xóa theo đề bài.");
+            if (!RemovalTargets.Contains(value)) return Reject("Nút này không phải nút cần xóa theo đề bài.");
             if (Head == value || _links.Values.Contains(value))
-                return new Edit(false, "Vẫn có mũi tên trỏ vào nút này. Nối qua nút đó trước khi xóa.");
+                return Reject("Vẫn có mũi tên trỏ vào nút này. Nối qua nút đó trước khi xóa.");
             _slots.Remove(value);
             _links.Remove(value);
             _trace.Add("discard", value);

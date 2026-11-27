@@ -7,7 +7,7 @@ namespace AlgoVenture.Core
     public enum TraversalVisit { Ignored, Revealed, StartAtHead, Backward, Skipped, WrongAnswer, PastTarget, Confirmed }
     public enum TraversalPhase { Intro, Move, Reveal, Next, Null, Press, Compare, Found, SkipPreview }
 
-    public sealed class LinkedTraversal
+    public sealed class LinkedTraversal : ILessonBoard
     {
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
@@ -32,6 +32,14 @@ namespace AlgoVenture.Core
         public bool AwaitingConfirmation => IsSearch && Visited == Endpoint + 1 && !Finished;
         public bool Finished => IsSearch ? _confirmed : Visited == Values.Count;
         private bool _confirmed;
+
+        public object InputSnapshot() => new { stage = Stage, values = Values, target = Target };
+
+        public static LinkedTraversal FromChallenge(int stage, bool search, LessonChallenge challenge) =>
+            challenge == null ? new LinkedTraversal(stage, search) :
+                new LinkedTraversal(stage, challenge.Input, search ? challenge.Target : null);
+
+        public static bool Accepted(TraversalVisit visit) => visit is TraversalVisit.Revealed or TraversalVisit.Confirmed;
 
         public LinkedTraversal(int stage, bool search = false)
             : this(stage, PresetValues(stage, search), search ? PresetSearchTarget : null) { }
@@ -59,8 +67,11 @@ namespace AlgoVenture.Core
                 values.All(value => value is >= 1 and <= 99) && values.Distinct().Count() == values.Count &&
                 values.Contains(target);
 
-        public TraversalVisit Visit(int index)
+        public TraversalVisit Visit(int index) => Visit(index, out _);
+
+        public TraversalVisit Visit(int index, out string action)
         {
+            action = IsSearch && index < Visited ? "claim" : "visit";
             if (Finished || index < 0 || index >= Values.Count)
                 return TraversalVisit.Ignored;
             if (IsSearch && index < Visited)

@@ -52,8 +52,8 @@ namespace AlgoVenture.Features.WorldMap
                 if (_draftMode == "challenge")
                 {
                     var run = GetChallengeRun(_draftAlgorithm);
-                    if ((_mode != "challenge" || _algorithm != _draftAlgorithm) && run.Index == run.Questions.Count)
-                        _challengeRuns[_draftAlgorithm] = new ChallengeRun(run.Deck);
+                    if ((_mode != "challenge" || _algorithm != _draftAlgorithm) && run.Finished)
+                        _challengeRuns[_draftAlgorithm] = run.NextRound();
                     Pause();
                     _mode = _draftMode;
                     _algorithm = _draftAlgorithm;

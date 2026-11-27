@@ -30,7 +30,8 @@ namespace AlgoVenture.Tests
             Assert.That(round.Visit(target + 1), Is.EqualTo(TraversalVisit.PastTarget));
             Assert.That(round.Visited, Is.EqualTo(target + 1));
             Assert.That(round.Mistakes, Is.EqualTo(4));
-            Assert.That(round.Visit(target), Is.EqualTo(TraversalVisit.Confirmed));
+            Assert.That(round.Visit(target, out var action), Is.EqualTo(TraversalVisit.Confirmed));
+            Assert.That(action, Is.EqualTo("claim"));
             Assert.That(round.AwaitingConfirmation, Is.False);
             Assert.That(round.Finished, Is.True);
             Assert.That(round.Visit(target), Is.EqualTo(TraversalVisit.Ignored));

@@ -167,12 +167,7 @@ namespace AlgoVenture.Tests
                 _api = proxy ?? Environment.GetEnvironmentVariable("ALGOVENTURE_TEST_API");
                 Assert.That(Uri.TryCreate(_api, UriKind.Absolute, out var uri) && uri.IsLoopback, Is.True,
                     "The stage audit creates accounts and requires a local QA backend.");
-#if UNITY_EDITOR
-                _catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
-                    "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
-#else
-                _catalog = Resources.Load<CurriculumCatalog>("StageAuditCatalog");
-#endif
+                _catalog = LoadTestCatalog();
                 Assert.That(_catalog, Is.Not.Null, "The stage audit needs the project's curriculum asset.");
                 if (Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_WINDOWS") == "1")
                     Assert.That(Application.platform, Is.EqualTo(RuntimePlatform.WindowsPlayer));
@@ -544,7 +539,7 @@ namespace AlgoVenture.Tests
                 {
                     Assert.That(Stage, Is.EqualTo(stage), id);
                     int limit = Convert.ToInt32(_lesson.GetType().GetProperty("TimeLimit", Fields)?.GetValue(_lesson) ??
-                        _lesson.GetType().GetField("_timeLimit", Fields)?.GetValue(_lesson) ?? Get<int>(_lesson, "_limit"));
+                        LessonMember.GetIfPresent(_lesson, "_timeLimit") ?? Get<int>(_lesson, "_limit"));
                     yield return AuditTimeout(id, stage, limit, mistakes: 2);
                     yield return AuditTimeout(id, stage, limit, mistakes: 0);
                     int mistakes = single || stage == 3 ? 0 : stage;
@@ -595,16 +590,15 @@ namespace AlgoVenture.Tests
             // Exercise the view with controlled local counters. The server receives the real actions from the solver.
             private int AuditMistakes(int mistakes)
             {
-                var field = _lesson.GetType().GetField("_mistakes", Fields);
-                if (field != null)
+                var counterValue = LessonMember.GetIfPresent(_lesson, "_mistakes");
+                if (counterValue is int originalCount && LessonMember.CanSet(_lesson, "_mistakes"))
                 {
-                    int original = (int)field.GetValue(_lesson);
-                    field.SetValue(_lesson, mistakes);
-                    return original;
+                    LessonMember.Set(_lesson, "_mistakes", mistakes);
+                    return originalCount;
                 }
-                foreach (string name in new[] { "_round", "_model", "_state", "_board" })
+                foreach (string name in new[] { "_round", "_model", "_state", "_board", "_reversal", "_challenge" })
                 {
-                    var state = _lesson.GetType().GetField(name, Fields)?.GetValue(_lesson);
+                    var state = LessonMember.GetIfPresent(_lesson, name);
                     if (state is BubbleSort bubble)
                     {
                         // Bubble checks the recorded mistakes before accepting a timeout reached through penalties.
@@ -617,7 +611,7 @@ namespace AlgoVenture.Tests
                         return originalMistakes;
                     }
                     var counter = state?.GetType().GetProperty("Mistakes", Fields);
-                    if (counter == null) continue;
+                    if (counter?.CanWrite != true) continue;
                     int original = (int)counter.GetValue(state);
                     counter.SetValue(state, mistakes);
                     return original;
@@ -818,7 +812,7 @@ namespace AlgoVenture.Tests
             private Guid CurrentAttempt(string lessonId)
             {
                 if (lessonId == "bubble") return Guid.Parse(Get<BubbleAttempt>(_lesson, "_attempt").ClientAttemptId);
-                return _lesson.GetType().GetField("_attemptId", Fields)?.GetValue(_lesson) is Guid id
+                return LessonMember.GetIfPresent(_lesson, "_attemptId") is Guid id
                     ? id : Get<Guid>(_lesson, "_attempt");
             }
 
@@ -886,7 +880,7 @@ namespace AlgoVenture.Tests
                 if (id == "linked-search") Set(_lesson, "_introTime", 100f);
             }
 
-            private void SetIfPresent(string name, object value) => _lesson.GetType().GetField(name, Fields)?.SetValue(_lesson, value);
+            private void SetIfPresent(string name, object value) => LessonMember.SetIfPresent(_lesson, name, value);
 
             private IEnumerator Reach(string id, int target)
             {
@@ -955,10 +949,14 @@ namespace AlgoVenture.Tests
                     bool graph = GraphLessonData.TryGetLesson(id, out _);
                     if (stage > 1 && id == "bfs") PlayManualBfs(_lesson);
                     else if (id == "dfs") PlayStackDfs(_lesson);
-                    else Solve(_lesson, id, testInsertionRecovery);
+                    else
+                    {
+                        Solve(_lesson, id, testInsertionRecovery);
+                        // Solve replays directly against the model, bypassing the controller's completion callback.
+                        if (graph) Invoke(_lesson, "StartWin");
+                    }
                     if (graph)
                     {
-                        if (!Get<bool>(_lesson, "_won")) Invoke(_lesson, "StartWin");
                         FinishTraversalAnimation(_lesson);
                     }
                     else
@@ -1081,7 +1079,7 @@ namespace AlgoVenture.Tests
                 _ => Get<int>(_lesson, "_level") + 1,
             };
 
-            private object Result => _lesson.GetType().GetField("_result", Fields)?.GetValue(_lesson)
+            private object Result => LessonMember.GetIfPresent(_lesson, "_result")
                 ?? Get<object>(Get<object>(_lesson, "_view"), "_result");
             private bool ResultOpen => (bool)Result.GetType().GetProperty("IsOpen", Fields).GetValue(Result);
             private Button ResultButton(string field) => Get<Button>(Result, field);
@@ -1089,7 +1087,7 @@ namespace AlgoVenture.Tests
             private Button BackButton()
             {
                 if (_lesson is SearchLesson) return Get<Button>(_lesson, "_mapBack");
-                return (_lesson.GetType().GetField("_back", Fields)?.GetValue(_lesson) as Button)
+                return (LessonMember.GetIfPresent(_lesson, "_back") as Button)
                     ?? Get<Button>(Get<object>(_lesson, "_view"), "_back");
             }
 
@@ -1104,7 +1102,7 @@ namespace AlgoVenture.Tests
                 _actual = Stage;
                 if (id is "matrix-bfs" or "matrix-dfs" or "matrix-spiral") AssertMatrixReveal();
                 string after = CheckpointFlags(id, expected - 1);
-                bool demo = _lesson.GetType().GetField("_demo", Fields)?.GetValue(_lesson) is true;
+                bool demo = LessonMember.GetIfPresent(_lesson, "_demo") is true;
                 _invalidResume = demo || before.Where((value, level) => value == '1' && after[level] != '1').Any();
                 _evidence += $" Before flags={before}; " + ProgressEvidence(after);
                 if (demo) _evidence += "; returned to demo mode";

@@ -71,7 +71,7 @@ namespace AlgoVenture.Tests
             var account = new GameAccountService("http://127.0.0.1:18081", directory);
             var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
             bool previousBackground = Application.runInBackground;
-            GameObject canvas = null;
+            LearningSceneEntry entry = null;
             try
             {
                 Application.runInBackground = true;
@@ -80,19 +80,13 @@ namespace AlgoVenture.Tests
                 signIn.GetAwaiter().GetResult();
                 services.Progress.SetSoundEnabled(false);
 
-                canvas = new GameObject("Construction server verification", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-                canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-                var screen = new GameObject("Construction", typeof(RectTransform));
-                var rect = screen.GetComponent<RectTransform>();
-                rect.SetParent(canvas.transform, false);
-                rect.anchorMin = Vector2.zero;
-                rect.anchorMax = Vector2.one;
-                rect.offsetMin = rect.offsetMax = Vector2.zero;
-                yield return null;
-                var lesson = screen.AddComponent<LinkedConstructionLesson>();
-                var font = TMP_Settings.defaultFontAsset;
-                lesson.Open(services, new LessonLaunch("linked-list", "Construction", LearningMode.Challenge),
-                    font, font, null, null, () => { });
+                services.SelectLesson("linked-list", "Linked List Construction", LearningMode.Challenge);
+                yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
+                entry = UnityEngine.Object.FindAnyObjectByType<LearningSceneEntry>();
+                Assert.That(entry, Is.Not.Null);
+                entry.Initialize(services);
+                var lesson = entry.GetComponentInChildren<LinkedConstructionLesson>(true);
+                Assert.That(lesson, Is.Not.Null);
 
                 // Replay while requests are pending: an earlier stage response must not replace the current attempt.
                 var begin = typeof(LinkedConstructionLesson).GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -107,22 +101,7 @@ namespace AlgoVenture.Tests
                     Assert.That(attempts.Add(Get<Guid>(lesson, "_attempt")), Is.True, "Each stage needs its own issued attempt");
                     Assert.That(Get<Guid>(lesson, "_attempt"), Is.Not.EqualTo(Guid.Empty));
                     CompleteStage(lesson, stage);
-                    int completedStage = stage;
-                    yield return WaitFor(() => services.Progress.IsLinkedConstructionStageCompleted(completedStage),
-                        "Accepted completion for stage " + stage, lesson);
-                    var next = Get<Button>(Get<object>(lesson, "_result"), "_next");
-                    if (stage < 3)
-                    {
-                        Assert.That(next.gameObject.activeSelf, Is.True);
-                        Assert.That(next.interactable, Is.True, account.SyncStatus);
-                        next.onClick.Invoke();
-                        Assert.That(Get<LinkedConstruction>(lesson, "_round").Stage, Is.EqualTo(stage + 1));
-                    }
-                    else
-                    {
-                        Assert.That(services.Progress.IsCompleted("linked-list"), Is.True);
-                        Assert.That(next.gameObject.activeSelf, Is.False);
-                    }
+                    yield return ConfirmStageAndAdvance(lesson, services.Progress, account, stage);
                 }
                 var refresh = account.SyncAsync(refresh: true);
                 yield return WaitFor(() => refresh.IsCompleted, "Progress refresh", lesson);
@@ -131,7 +110,7 @@ namespace AlgoVenture.Tests
             }
             finally
             {
-                if (canvas) UnityEngine.Object.DestroyImmediate(canvas);
+                if (entry) UnityEngine.Object.DestroyImmediate(entry.gameObject);
                 Application.runInBackground = previousBackground;
                 DeleteTestDirectory(directory);
             }
@@ -184,10 +163,7 @@ namespace AlgoVenture.Tests
                     Assert.That(Get<Guid>(lesson, "_attempt"), Is.Not.EqualTo(Guid.Empty), role);
                     Assert.That(Get<LinkedConstruction>(lesson, "_round").Stage, Is.EqualTo(stage), role);
                     CompleteStage(lesson, stage);
-                    int completedStage = stage;
-                    yield return WaitFor(() => services.Progress.IsLinkedConstructionStageCompleted(completedStage),
-                        $"{role} completion {stage}", lesson);
-                    if (stage < 3) Click(Get<Button>(Get<object>(lesson, "_result"), "_next"));
+                    yield return ConfirmStageAndAdvance(lesson, services.Progress, account, stage);
                 }
 
                 Assert.That(services.Progress.IsCompleted("linked-list"), Is.True, role);
@@ -267,12 +243,33 @@ namespace AlgoVenture.Tests
             foreach (LinkedConcept concept in Enum.GetValues(typeof(LinkedConcept)))
             {
                 if (stage != 1 && concept == LinkedConcept.Node) continue;
-                int index = stage != 1 && concept == LinkedConcept.Data ? stage + 2 : 0;
+                int index = stage != 1 && concept == LinkedConcept.Data
+                    ? Get<LinkedConstruction>(lesson, "_round").Values.Count - 1 : 0;
                 object target = targets.Single(item => Get<LinkedConcept>(item, "Concept") == concept && Get<int>(item, "Index") == index);
                 if (stage != 1) Click(Get<Button[]>(lesson, "_tags")[(int)concept - 1]);
                 Click(Get<Button>(target, "Button"));
             }
             Assert.That(Get<LinkedConstruction>(lesson, "_round").Finished, Is.True);
+        }
+
+        private static IEnumerator ConfirmStageAndAdvance(LinkedConstructionLesson lesson, ProgressService progress,
+            GameAccountService account, int stage)
+        {
+            var attempt = Get<Guid>(lesson, "_attempt");
+            var result = Get<object>(lesson, "_result");
+            var next = Get<Button>(result, "_next");
+            yield return WaitFor(() => progress.IsLinkedConstructionStageCompleted(stage) &&
+                account.SyncStateFor(attempt) == AttemptSyncState.Confirmed, "Accepted completion for stage " + stage, lesson);
+            yield return WaitFor(() => Get<bool>(result, "IsOpen"), "Victory panel for stage " + stage, lesson);
+            if (stage == 3)
+            {
+                Assert.That(progress.IsCompleted("linked-list"), Is.True);
+                Assert.That(next.gameObject.activeSelf, Is.False);
+                yield break;
+            }
+            yield return WaitFor(() => next.isActiveAndEnabled && next.IsInteractable(), "Next stage button " + stage, lesson);
+            Click(next);
+            Assert.That(Get<LinkedConstruction>(lesson, "_round").Stage, Is.EqualTo(stage + 1));
         }
 
         private static void Click(Button button)
@@ -315,8 +312,7 @@ namespace AlgoVenture.Tests
             if (lesson) lesson.SendMessage("OnApplicationFocus", true);
         }
 
-        private static T Get<T>(object owner, string name) => (T)owner.GetType()
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(owner);
+        private static T Get<T>(object owner, string name) => (T)LessonMember.Get(owner, name);
 
         private sealed class MemoryStore : IProgressStore
         {

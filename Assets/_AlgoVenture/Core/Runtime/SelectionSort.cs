@@ -40,7 +40,7 @@ namespace AlgoVenture.Core
         }
     }
 
-    public sealed class SelectionSort
+    public sealed class SelectionSort : ILessonBoard
     {
         private readonly GameplayTrace _trace = new();
         public GameplayAction[] CopyActions() => _trace.CopyActions();
@@ -48,6 +48,7 @@ namespace AlgoVenture.Core
         private readonly BubbleItem[] _items;
         public IReadOnlyList<BubbleItem> Items { get; }
         public int SettledCount { get; private set; }
+        public int Mistakes { get; private set; }
         public int Rounds { get; private set; }
         public int Swaps { get; private set; }
         public bool Finished => SettledCount == _items.Length;
@@ -67,7 +68,23 @@ namespace AlgoVenture.Core
 
         public int IndexOf(int id) => Array.FindIndex(_items, item => item.Id == id);
 
-        public SelectionPlacement Place(int id, int target)
+        public SelectionPlacement Place(int id, int target) => Place(id, target, out _);
+
+        public SelectionPlacement Place(int id, int target, out LessonMoveEvent move)
+        {
+            int firstUnsorted = SettledCount;
+            int from = IndexOf(id);
+            int other = target >= 0 && target < _items.Length ? _items[target].Id : -1;
+            var result = ApplyPlacement(id, target);
+            bool correct = result == SelectionPlacement.Correct;
+            if (!correct && result != SelectionPlacement.Ignored) Mistakes++;
+            // Replays identify the minimum card even when the player drags in reverse.
+            bool reversed = correct && from == firstUnsorted;
+            move = new LessonMoveEvent("select", reversed ? other : id, reversed ? from : target, correct ? "accepted" : result == SelectionPlacement.Ignored ? "ignored" : "rejected");
+            return result;
+        }
+
+        private SelectionPlacement ApplyPlacement(int id, int target)
         {
             int from = IndexOf(id);
             if (Finished || from < 0 || target < 0 || target >= _items.Length || from == target)

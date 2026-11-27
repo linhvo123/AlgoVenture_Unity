@@ -7,6 +7,44 @@ namespace AlgoVenture.Tests
 {
     public sealed class LinkedTraversalTests
     {
+        [Test]
+        public void LinkedStageProgressPersistsGuestMapWinsAndKeepsAssignmentsSeparate()
+        {
+            var progress = new ProgressService(new Store());
+            var map = new LinkedLessonProgress(progress, null, LinkedTraversal.LessonId, null, 0);
+            var assignment = new LinkedLessonProgress(progress, null, LinkedTraversal.LessonId, "assigned", 3);
+            Assert.That(map.LaunchStage, Is.EqualTo(1));
+            Assert.That(assignment.LaunchStage, Is.EqualTo(3));
+            Assert.That(assignment.Save(3, Guid.NewGuid(), Array.Empty<GameplayAction>()), Is.EqualTo(LinkedStageSave.NeedsSignIn));
+            Assert.That(map.Save(1, Guid.NewGuid(), Array.Empty<GameplayAction>()), Is.EqualTo(LinkedStageSave.Local));
+            Assert.That(map.Accepted(1, false, Guid.Empty), Is.True);
+            Assert.That(map.LaunchStage, Is.EqualTo(2));
+            Assert.That(LinkedLessonProgress.HasNext(3), Is.False);
+        }
+
+        [Test]
+        public void CompletionPersistsExactlyOnceAsSoonAsTheBoardIsWon()
+        {
+            var progress = new ProgressService(new Store());
+            var stages = new LinkedLessonProgress(progress, null, LinkedTraversal.LessonId, null, 0);
+            var model = new LinkedTraversal(1);
+            var session = LessonRoundSession.ForBoard(60, () => model);
+            var log = new GameplayAttemptSession(null, () => 0, error => Assert.Fail(error.ToString()));
+            var attempt = Guid.NewGuid();
+            int proofRequests = 0;
+            GameplayAction[] Proof() { proofRequests++; return model.CopyActions(); }
+
+            for (int i = 0; i < model.Values.Count; i++)
+            {
+                model.Visit(i);
+                stages.CompleteIfWon(session, 1, attempt, Proof, log);
+                Assert.That(stages.ResultFor(session), Is.EqualTo(model.Finished ? LinkedStageSave.Local : (LinkedStageSave?)null));
+            }
+            Assert.That(progress.NextLinkedStage(LinkedTraversal.LessonId), Is.EqualTo(2));
+            stages.CompleteIfWon(session, 1, attempt, Proof, log);
+            Assert.That(proofRequests, Is.EqualTo(1));
+        }
+
         [TestCase(1, 5, 2)]
         [TestCase(2, 6, 5)]
         [TestCase(3, 7, 9)]

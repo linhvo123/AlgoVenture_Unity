@@ -66,6 +66,18 @@ namespace AlgoVenture.Tests
             Assert.That(state.Try(new Move(3, 42)).State, Is.SameAs(state));
         }
 
+        [Test]
+        public void PreviewKeepsErrorsSeparateFromPlayedMoves()
+        {
+            var state = new LinkedReversal(1);
+            var badLink = new Move(3, 8);
+            Assert.That(state.Try(badLink).Error, Is.Not.Null);
+            Assert.That(state.Mistakes, Is.Zero);
+            Assert.That(state.Play(badLink).Error, Is.Not.Null);
+            Assert.That(state.Play(new Move(Pointer.Next, 3)).State.Mistakes, Is.EqualTo(1));
+            Assert.That(state.Link(3), Is.EqualTo(6));
+        }
+
         [TestCase(Pointer.Prev, 3, 6, null)]
         [TestCase(Pointer.Curr, 8, 3, 6)]
         [TestCase(Pointer.Next, null, 8, 3)]

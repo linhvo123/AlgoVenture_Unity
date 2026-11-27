@@ -187,13 +187,13 @@ namespace AlgoVenture.Features.Learning
             Array.Copy(_shownPositions, _origins, MaxTiles);
             for (int lane = 1; lane < LaneCount; lane++)
                 _laneOrigins[lane] = CurrentLaneBounds(lane);
-            int total = _model.Items.Count;
+            int total = DisplayBoard.Items.Count;
             bool centered = (_demo && Frame.Kind == QuickDemoStep.Done) || _phase is Phase.Centering or Phase.Wave or Phase.Result;
             bool returning = _phase == Phase.Returning;
             bool showGroups = !centered;
-            bool hasPivot = _model.Pivot >= 0;
-            var leftLane = SortDirection.IsDescending(_model.OrderDirection) ? QuickLane.Large : QuickLane.Small;
-            var rightLane = SortDirection.IsDescending(_model.OrderDirection) ? QuickLane.Small : QuickLane.Large;
+            bool hasPivot = DisplayBoard.Pivot >= 0;
+            var leftLane = SortDirection.IsDescending(DisplayBoard.OrderDirection) ? QuickLane.Large : QuickLane.Small;
+            var rightLane = SortDirection.IsDescending(DisplayBoard.OrderDirection) ? QuickLane.Small : QuickLane.Large;
             int leftSlots = GroupSlots(leftLane);
             int pivotSlots = GroupSlots(QuickLane.Equal);
             int rightSlots = GroupSlots(rightLane);
@@ -221,7 +221,7 @@ namespace AlgoVenture.Features.Learning
             {
                 int row = i / sourceColumns, col = i % sourceColumns;
                 int inRow = Mathf.Min(sourceColumns, total - row * sourceColumns);
-                _targets[_model.Order[i]] = new Vector2((_width - LineWidth(inRow)) / 2 + col * (_tile + _gap), sourceY + row * (_tileHeight + _gap));
+                _targets[DisplayBoard.Order[i]] = new Vector2((_width - LineWidth(inRow)) / 2 + col * (_tile + _gap), sourceY + row * (_tileHeight + _gap));
             }
 
             float labelY = sourceY + sourceHeight + laneGap;
@@ -248,7 +248,7 @@ namespace AlgoVenture.Features.Learning
             if (!centered && !returning)
                 for (int lane = 1; lane < LaneCount; lane++)
                 {
-                    var items = _model.Group((QuickLane)lane);
+                    var items = DisplayBoard.Group((QuickLane)lane);
                     for (int i = 0; i < items.Count; i++) _targets[items[i]] = GroupPosition(lane, i);
                 }
             for (int i = 0; i < LaneCount; i++)
@@ -270,7 +270,7 @@ namespace AlgoVenture.Features.Learning
             RenderGuide();
         }
 
-        private int GroupSlots(QuickLane lane) => Mathf.Max(1, _model.Group(lane).Count);
+        private int GroupSlots(QuickLane lane) => Mathf.Max(1, DisplayBoard.Group(lane).Count);
         private int LaneColumns(int slots) => _portrait ? Mathf.Min(3, slots) : slots;
         private float LineWidth(int slots) => slots * _tile + (slots - 1) * _gap;
         private float RowsHeight(int slots, int columns) => Mathf.CeilToInt((float)slots / columns) * (_tileHeight + _gap) - _gap;
@@ -296,7 +296,7 @@ namespace AlgoVenture.Features.Learning
             if (!_lines[i].gameObject.activeSelf) _laneOrigins[i] = _laneBounds[i];
             _hits[i] = visible ? new Rect(x - width / 2 - 7, y - 30, width + 14, height + 46) : default;
             string symbol = lane == QuickLane.Small ? "<" : lane == QuickLane.Large ? ">" : "=";
-            _labels[i].text = _model.Pivot < 0 ? "Chốt" : symbol + " " + _model.Items[_model.Pivot].Value;
+            _labels[i].text = DisplayBoard.Pivot < 0 ? "Chốt" : symbol + " " + DisplayBoard.Items[DisplayBoard.Pivot].Value;
             _labels[i].fontSize = _portrait || _height < 620 ? 15 : 21;
         }
 
@@ -364,7 +364,7 @@ namespace AlgoVenture.Features.Learning
             for (int id = 0; id < MaxTiles; id++)
             {
                 var tile = _tiles[id];
-                bool shown = id < _model.Items.Count;
+                bool shown = id < DisplayBoard.Items.Count;
                 tile.gameObject.SetActive(shown);
                 if (!shown) continue;
                 if (id != _drag) _shownPositions[id] = Vector2.LerpUnclamped(_origins[id], _targets[id], progress);
@@ -375,30 +375,30 @@ namespace AlgoVenture.Features.Learning
                     ? Mathf.Sin(Mathf.Clamp01((_phaseTime - IndexInOrder(id) * WaveStep) / WavePulse) * Mathf.PI) : 0;
                 point.y -= wave * (_portrait ? 7 : 14) + DemoLiftOffset(id);
                 Box(tile.rectTransform, point.x, point.y, _tile, _tileHeight);
-                bool green = deferGreen ? _settled[id] : _model.IsFixed(id);
+                bool green = deferGreen ? _settled[id] : DisplayBoard.IsFixed(id);
                 if (!deferGreen) _settled[id] = green;
-                tile.sprite = green ? _green : id == _model.Pivot ? _active : _plain;
+                tile.sprite = green ? _green : id == DisplayBoard.Pivot ? _active : _plain;
                 tile.color = wrong ? new Color32(255, 158, 163, 255) : Color.white;
-                var value = _model.Items[id].Value;
+                var value = DisplayBoard.Items[id].Value;
                 _numbers[id].text = value.ToString();
                 _numbers[id].fontSize = Mathf.Min(66, _tile * (value < -9 ? .42f : .55f));
-                bool interactable = CanMove && _model.CanSelect(id);
+                bool interactable = CanMove && DisplayBoard.CanSelect(id);
                 _cards[id].interactable = interactable;
                 tile.raycastTarget = interactable && id != _drag;
                 tile.rectTransform.localScale = Vector3.one * (1 + .07f * wave);
             }
             int focus = _demo ? Frame.Focus : _drag >= 0 ? _drag : _hover >= 0 ? _hover : _selected;
-            if (!_demo && (!CanInteract || _drag < 0 && !CanMove || focus >= 0 && !_model.CanSelect(focus))) focus = -1;
+            if (!_demo && (!CanInteract || _drag < 0 && !CanMove || focus >= 0 && !DisplayBoard.CanSelect(focus))) focus = -1;
             if (_demo && _motion > 0) focus = -1;
             PlaceHighlight(_corners, focus >= 0 ? _tiles[focus].transform : null, _portrait ? 2 : 4);
-            PlaceHighlight(_pivotCorners, _demo && _motion <= 0 && Frame.Kind == QuickDemoStep.Compare ? _tiles[_model.Pivot].transform : null, _portrait ? 2 : 4);
+            PlaceHighlight(_pivotCorners, _demo && _motion <= 0 && Frame.Kind == QuickDemoStep.Compare ? _tiles[DisplayBoard.Pivot].transform : null, _portrait ? 2 : 4);
             if (_drag >= 0) _tiles[_drag].transform.SetAsLastSibling();
         }
 
         private int IndexInOrder(int id)
         {
-            for (int i = 0; i < _model.Order.Count; i++)
-                if (_model.Order[i] == id) return i;
+            for (int i = 0; i < DisplayBoard.Order.Count; i++)
+                if (DisplayBoard.Order[i] == id) return i;
             return 0;
         }
 
@@ -420,18 +420,18 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            int a = _model.Items[Frame.Focus].Value, b = _model.Items[_model.Pivot].Value;
+            int a = DisplayBoard.Items[Frame.Focus].Value, b = DisplayBoard.Items[DisplayBoard.Pivot].Value;
             _relation.text = $"{a} {(a < b ? "<" : a > b ? ">" : "=")} {b}";
             float startX = DrawComparison(from);
             float badgeWidth = _portrait ? 68 : 84;
-            float badgeX = startX <= _targets[_model.Pivot].x + _tile / 2 ? startX - badgeWidth - 13 : startX + 13;
+            float badgeX = startX <= _targets[DisplayBoard.Pivot].x + _tile / 2 ? startX - badgeWidth - 13 : startX + 13;
             Box(_badge.rectTransform, Mathf.Clamp(badgeX, 2, _width - badgeWidth - 2), from.y + 5, badgeWidth, 30);
         }
 
         private float DrawComparison(Vector2 source)
         {
             const float headGap = SortGuideArrow.HeadLength + 3;
-            var pivot = _targets[_model.Pivot];
+            var pivot = _targets[DisplayBoard.Pivot];
             float pivotX = pivot.x + _tile / 2;
             float side = source.x < pivotX ? -1 : 1;
             float edge = side < 0 ? pivot.x : pivot.x + _tile;
@@ -468,9 +468,9 @@ namespace AlgoVenture.Features.Learning
 
         private bool ComparisonCorridorIsClear(Rect corridor)
         {
-            foreach (var item in _model.Items)
+            foreach (var item in DisplayBoard.Items)
             {
-                if (item.Id == _model.Pivot || _model.Location(item.Id) == QuickLane.Source) continue;
+                if (item.Id == DisplayBoard.Pivot || DisplayBoard.Location(item.Id) == QuickLane.Source) continue;
                 if (corridor.Overlaps(new Rect(_targets[item.Id], new Vector2(_tile, _tileHeight)))) return false;
             }
             return true;
@@ -495,7 +495,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderClock()
         {
             if (_demo) return;
-            int remaining = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, TimeLimit, _mistakes));
+            int remaining = Mathf.CeilToInt(_session?.Remaining ?? TimeLimit);
             if (_clockSeconds == remaining) return;
             _clockSeconds = remaining;
             _view.UpdateChallengeClock(_clock, remaining, TimeLimit);
@@ -542,12 +542,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timeout)
             {
-                _result.Show("Hết giờ!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), 0, false, _mistakes);
+                _result.Show("Hết giờ!", _session.Used, 0, false, _mistakes);
                 return;
             }
-            int stars = LessonTiming.Stars(_elapsed, TimeLimit, _mistakes);
+            int stars = _session.Stars;
             _result.SetChallenge(_level);
-            _result.Show("Xếp xong rồi!", LessonTiming.Used(_elapsed, TimeLimit, _mistakes), stars, false, _mistakes);
+            _result.Show("Xếp xong rồi!", _session.Used, stars, false, _mistakes);
         }
     }
 }

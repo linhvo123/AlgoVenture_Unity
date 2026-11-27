@@ -88,9 +88,44 @@ namespace AlgoVenture.Core
         public bool CanAttempt(CollectionOperation operation) =>
             !Finished && (operation == Lesson && !EndWasRead || IsPeek(Lesson) && operation == Removal);
 
-        public void Apply(CollectionOperation operation)
+        public static int[] CreateDeck(int count, Random random)
         {
-            if (!CanAttempt(operation)) return;
+            var values = new int[19];
+            for (int i = 0; i < values.Length; i++) values[i] = i + 1;
+            for (int i = 0; i < count; i++)
+            {
+                int next = random.Next(i, values.Length);
+                (values[i], values[next]) = (values[next], values[i]);
+            }
+            Array.Resize(ref values, count);
+            return values;
+        }
+
+        public static CollectionExercise DemoAt(CollectionOperation lesson, int size, int step, out CollectionOperation? last)
+        {
+            var state = new CollectionExercise(lesson, size);
+            last = null;
+            for (int i = 0; i < step && !state.Finished; i++)
+            {
+                last = state.NextDemoOperation;
+                state.Apply(last.Value);
+            }
+            return state;
+        }
+
+        public void Apply(CollectionOperation operation) => TryApply(operation);
+
+        public bool TryApply(CollectionOperation operation, out LessonMoveEvent move)
+        {
+            int index = CardIndex(operation);
+            bool accepted = TryApply(operation);
+            move = new LessonMoveEvent(ActionName(operation), index, null, accepted ? "accepted" : "rejected");
+            return accepted;
+        }
+
+        public bool TryApply(CollectionOperation operation)
+        {
+            if (!CanAttempt(operation)) return false;
             int before = Steps, index = CardIndex(operation);
             switch (operation)
             {
@@ -110,7 +145,9 @@ namespace AlgoVenture.Core
                     EndWasRead = true;
                     break;
             }
-            if (Steps > before) _trace.Add(ActionName(operation), index);
+            if (Steps == before) return false;
+            _trace.Add(ActionName(operation), index);
+            return true;
         }
     }
 }

@@ -318,7 +318,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(LessonTiming.Remaining(_elapsed, _timeLimit, _mistakes));
+            int seconds = Mathf.CeilToInt(_session.Remaining);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
             _clock.fontSize = _portrait ? 13 : 15;

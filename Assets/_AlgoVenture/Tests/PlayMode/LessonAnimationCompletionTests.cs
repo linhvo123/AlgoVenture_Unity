@@ -69,8 +69,8 @@ namespace AlgoVenture.Tests
                 int pivot = ids[ids.Length / 2];
                 Call("Place", pivot, QuickLane.Equal);
                 foreach (int id in ids.Where(id => id != pivot)) Call("Place", id, model.Compare(id));
-                Assert.That(model.Ready, Is.True);
-                if (model.WillFinish)
+                Assert.That(Read<object>("_phase").ToString(), Is.EqualTo("Settling"));
+                if (model.Finished)
                 {
                     Assert.That(_account.Submissions, Is.EqualTo(1), "Final input must persist before settling starts");
                     break;
@@ -168,6 +168,44 @@ namespace AlgoVenture.Tests
             yield return Leave();
         }
 
+        [UnityTest]
+        public IEnumerator InsertionSubmitsAsSoonAsTheLastCardIsInserted()
+        {
+            yield return Open("insertion", "InsertionLesson");
+            var model = Read<InsertionSort>("_state");
+            for (int moves = 0; !model.Finished && moves < 100; moves++)
+            {
+                Call("Act", model.NextItem.Id, (int?)model.NextTarget);
+                if (!model.Finished) Call("CompleteMotion");
+            }
+            Assert.That(model.Finished, Is.True);
+            AssertProof(model.CopyActions());
+            yield return Leave();
+        }
+
+        [UnityTest]
+        public IEnumerator MergeRecordsSplitAndFinalMergeBeforeTheCardsLand()
+        {
+            yield return Open("merge", "MergeLesson");
+            var model = Read<MergeSort>("_model");
+            for (int moves = 0; !model.Finished && moves < 150; moves++)
+            {
+                int before = model.Moves;
+                if (model.Phase == MergePhase.Split)
+                    Call("Split", model.Groups.First(model.CanSplit).Id);
+                else
+                {
+                    var group = model.Groups.First(candidate => model.Expected(candidate).HasValue);
+                    Call("Place", model.Expected(group).Value.Id, (group.Id, group.Items.Count));
+                }
+                Assert.That(model.Moves, Is.GreaterThan(before));
+                if (!model.Finished) Call("Layout");
+            }
+            Assert.That(model.Finished, Is.True);
+            AssertProof(model.CopyActions());
+            yield return Leave();
+        }
+
         private IEnumerator Open(string id, string controllerName, bool guest = false, LearningMode mode = LearningMode.Challenge)
         {
             yield return SceneManager.LoadSceneAsync(Scene);
@@ -201,8 +239,8 @@ namespace AlgoVenture.Tests
             Assert.That(_account.Submissions, Is.EqualTo(1));
         }
 
-        private T Read<T>(string name) => (T)_lesson.GetType().GetField(name, Private).GetValue(_lesson);
-        private void Set(string name, object value) => _lesson.GetType().GetField(name, Private).SetValue(_lesson, value);
+        private T Read<T>(string name) => (T)LessonMember.Get(_lesson, name);
+        private void Set(string name, object value) => LessonMember.Set(_lesson, name, value);
         private void Call(string name, params object[] args) => _lesson.GetType().GetMethod(name, Private).Invoke(_lesson, args);
 
         private sealed class CountingAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame
