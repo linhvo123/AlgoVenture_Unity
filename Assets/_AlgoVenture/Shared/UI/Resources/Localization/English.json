@@ -1920,6 +1920,22 @@
     {"source":"Đề chặng trả về không hợp lệ.","text":"The server returned an invalid stage challenge."},
     {"source":"Chưa xác nhận được nấc đã vượt. Kiểm tra kết nối rồi mở lại bài.","text":"Could not confirm stage completion. Check your connection and reopen the lesson."},
     {"source":"Duyệt hết các đỉnh theo chiều sâu.","text":"Visit every vertex using depth-first search."},
-    {"source":"Duyệt hết các đỉnh theo chiều rộng.","text":"Visit every vertex using breadth-first search."}
+    {"source":"Duyệt hết các đỉnh theo chiều rộng.","text":"Visit every vertex using breadth-first search."},
+    {"source":"Thử thêm một vòng với Cáo nhé?","text":"Ready for another round with Fox?"},
+    {"source":"Chơi thêm một vòng","text":"Play another round"},
+    {"source":"Muốn thử sức thêm một chút? Cùng Cáo vào thẳng mức Khó nhé!","text":"Up for a challenge? Jump straight to Hard with Fox!"},
+    {"source":"Chơi tiếp mức Thường","text":"Play Medium"},
+    {"source":"Thử mức Khó","text":"Try Hard"},
+    {"source":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo xem thử bài đầu tiên nhé?","text":"You unlocked {0}!\nWatch the first lesson with Fox?"},
+    {"source":"Xem demo chủ đề mới","text":"Watch new topic demo"},
+    {"source":"Thử sức bài này","text":"Try this lesson"},
+    {"source":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo khám phá bài {1} nhé?","text":"You unlocked the {0} topic!\nExplore {1} with Fox?"},
+    {"source":"Bạn vừa mở khóa {0}!\nCùng Cáo xem demo bài này nhé?","text":"You unlocked {0}!\nWatch its demo with Fox?"},
+    {"source":"Bạn đã mở khóa {0} trên bản đồ!\nCùng Cáo xem demo bài này nhé?","text":"{0} is unlocked on your map!\nWatch its demo with Fox?"},
+    {"source":"Xem demo {0}","text":"Watch the {0} demo"},
+    {"source":"Cùng Cáo xem demo {0} · {1} nhé?","text":"Watch the {0} · {1} demo with Fox?"},
+    {"source":"Xem demo {0} · {1}","text":"Watch the {0} · {1} demo"},
+    {"source":"Chơi {0} · {1}","text":"Play {0} · {1}"},
+    {"source":"Chặng 1","text":"Stage 1"}
   ]
 }

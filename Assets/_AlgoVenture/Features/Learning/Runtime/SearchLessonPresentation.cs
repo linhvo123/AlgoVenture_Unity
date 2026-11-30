@@ -286,7 +286,7 @@ namespace AlgoVenture.Features.Learning
             _position.text = $"{_frame + 1} / {_frames.Count}";
             _previous.interactable = _frame > 0 || _demoMotion > 0;
             _next.interactable = _demoMotion <= 0;
-            Label(_play).text = DemoDone ? "Tự mình thử" : _auto ? "Tạm dừng" : _frame == 0 && _demoMotion <= 0 ? "Bắt đầu" : "Tiếp tục";
+            Label(_play).text = DemoDone ? _view.DemoChallengeLabel("Tự mình thử") : _auto ? "Tạm dừng" : _frame == 0 && _demoMotion <= 0 ? "Bắt đầu" : "Tiếp tục";
             var icon = _play.transform.Find("Icon").GetComponent<Image>();
             icon.sprite = _view.Sprite(_auto ? "icon-pause" : "icon-play");
             CenterButtonContent(_play, icon, DemoPlayIconSize);

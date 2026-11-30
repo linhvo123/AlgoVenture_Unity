@@ -35,34 +35,69 @@ namespace AlgoVenture.Features.WorldMap
 
         public bool CanPlayLesson(ProgressService progress, LessonDefinition lesson)
         {
-            if (!lesson.hasPlayableContent || !progress.CanPlayLesson(lesson.id, lesson.prerequisites)) return false;
-            // Replays stay available. For new lessons, only an earlier playable step can hold up the route.
+            if (!lesson.hasPlayableContent || !progress.LessonPublished(lesson.id)) return false;
+            if (progress.HasServerMapProgress) return progress.HasMapLessonAccess(lesson.id);
+            if (!progress.CanPlayLesson(lesson.id, lesson.prerequisites)) return false;
             return progress.IsCompleted(lesson.id) || PlayableLessons
                 .TakeWhile(previous => previous.id != lesson.id)
                 .Where(previous => !CollectionMixedExercise.Supports(previous.id))
-                .All(previous => progress.IsCompleted(previous.id) ||
-                    !progress.CanPlayLesson(previous.id, previous.prerequisites));
+                .All(previous => progress.IsCompleted(previous.id) || !progress.CanPlayLesson(previous.id, previous.prerequisites));
         }
 
+        public (string TopicId, string TopicTitle, LessonLaunch Demo)? MapDemoForLesson(ProgressService progress, string lessonId)
+        {
+            foreach (var topic in topics)
+            {
+                var lesson = Array.Find(topic.lessons, row => row.id == lessonId);
+                if (lesson == null) continue;
+                if (!CanPlayLesson(progress, lesson)) return null;
+                return (topic.id, topic.title, new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title),
+                    LearningMode.Demo, bubbleLevel: ChallengeProgression.ForLesson(lesson.id) == ChallengeProgression.Kind.SelectableDifficulties
+                        ? progress.LessonDifficulty(lesson.id, 0) : 0, progressionDemo: true));
+            }
+            return null;
+        }
         public LessonLaunch NextPlayableLesson(ProgressService progress, string currentId)
         {
-            if (!progress.IsCompleted(currentId)) return null;
-            var lesson = PlayableLessons.SkipWhile(previous => previous.id != currentId).Skip(1)
-                .FirstOrDefault(candidate => CanPlayLesson(progress, candidate));
-            if (lesson == null) return null;
+            if (!progress.IsCompleted(currentId) && !progress.HasPassedMapEasy(currentId)) return null;
+            var after = PlayableLessons.SkipWhile(previous => previous.id != currentId).Skip(1);
+            var lesson = progress.HasServerMapProgress
+                ? after.FirstOrDefault(candidate => progress.LessonPublished(candidate.id))
+                : after.FirstOrDefault(candidate => CanPlayLesson(progress, candidate));
+            if (lesson == null || !CanPlayLesson(progress, lesson)) return null;
             return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge);
         }
 
         public LessonLaunch Resume(ProgressService progress)
         {
-            var lesson = PlayableLessons.FirstOrDefault(row => !progress.IsCompleted(row.id) && CanPlayLesson(progress, row));
+            var lesson = PlayableLessons.FirstOrDefault(row => CanPlayLesson(progress, row) &&
+                (progress.HasServerMapProgress ? !progress.HasPassedMapEasy(row.id) : !progress.IsCompleted(row.id)));
             return lesson == null ? null : new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title), LearningMode.Challenge);
+        }
+
+        public LessonLaunch NextJourneyDemo(ProgressService progress)
+        {
+            if (!progress.HasServerMapProgress) return null;
+            var published = PlayableLessons.Where(lesson => progress.LessonPublished(lesson.id)).ToArray();
+            for (int level = 0; level <= 2; level++)
+            {
+                var remaining = published.Where(lesson => !progress.IsMapRoundCleared(lesson.id, level)).ToArray();
+                if (remaining.Length == 0) continue;
+                var next = remaining.FirstOrDefault(lesson => CanPlayLesson(progress, lesson) &&
+                    progress.CanStartMapRound(lesson.id, level));
+                // If the rest of this level is locked, keep the learner in this level.
+                return next == null ? null : new LessonLaunch(next.id, progress.LessonName(next.id, next.title),
+                    LearningMode.Demo, bubbleLevel: level, progressionDemo: true);
+            }
+            return null;
         }
 
         public bool IsComplete(ProgressService progress)
         {
             var published = PlayableLessons.Where(lesson => progress.LessonPublished(lesson.id)).ToArray();
-            return published.Length > 0 && published.All(lesson => progress.IsCompleted(lesson.id));
+            return published.Length > 0 && published.All(lesson => progress.HasServerMapProgress
+                ? Enumerable.Range(0, 3).All(level => progress.IsMapRoundCleared(lesson.id, level))
+                : progress.IsCompleted(lesson.id));
         }
     }
 }

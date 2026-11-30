@@ -310,6 +310,36 @@ namespace AlgoVenture.Tests
             Assert.That(new ProgressService(store).CompletedCount, Is.EqualTo(1));
         }
 
+        [TestCase("bubble"), TestCase("selection"), TestCase("insertion"), TestCase("merge"), TestCase("quick")]
+        [TestCase("linear"), TestCase("binary"), TestCase("stack-mixed"), TestCase("queue-mixed")]
+        [TestCase("graph-basics"), TestCase("bfs"), TestCase("dfs"), TestCase("dijkstra")]
+        public void FreshDeviceCanSelectMediumWhenTheServerConfirmsMapEasy(string lesson)
+        {
+            var progress = new ProgressService(new Store());
+            Assert.That(progress.CanSelectDifficulty(lesson, 1), Is.False);
+            progress.ApplyServerMapProgress(new[] { lesson }, new[] { lesson }, Array.Empty<string>());
+            Assert.That(progress.CanSelectDifficulty(lesson, 1), Is.True);
+            Assert.That(progress.CanSelectDifficulty(lesson, 2), Is.False);
+            Assert.That(progress.IsCompleted(lesson), Is.False);
+        }
+
+        [Test]
+        public void MapEasyAccessSurvivesAStaleReplyWithoutCompletingTheNextLesson()
+        {
+            var progress = new ProgressService(new Store());
+            string[] previous = { "bubble", "selection", "insertion" };
+            string[] open = { "bubble", "selection", "insertion", "merge" };
+            progress.ApplyServerMapProgress(previous, open, Array.Empty<string>());
+            var receipt = Guid.NewGuid();
+            progress.ApplyServerMapProgress(new[] { "bubble", "selection", "insertion", "merge" },
+                new[] { "bubble", "selection", "insertion", "merge", "quick" }, Array.Empty<string>());
+            progress.ApplyServerMapUnlock(receipt, "quick", null);
+            progress.ApplyServerMapProgress(previous, open, Array.Empty<string>());
+            Assert.That(progress.HasPassedMapEasy("merge") && progress.HasMapLessonAccess("quick"), Is.True);
+            Assert.That(progress.HasPassedMapEasy("quick") || progress.IsCompleted("quick") || progress.HasEarnedTopicAccess("linked"), Is.False);
+            Assert.That(progress.IsQuickLevelCompleted(0) || progress.IsQuickLevelCompleted(1) || progress.IsQuickLevelCompleted(2), Is.False);
+        }
+
         [Test]
         public void SuggestedDifficultyFindsMissingLevelsEvenAfterARecordedHardWin()
         {
@@ -374,6 +404,16 @@ namespace AlgoVenture.Tests
             Assert.That(progress.NextCollectionLevel(CollectionOperation.Enqueue), Is.Zero);
             progress.ApplyServerCompletions(new[] { "queue-mixed" });
             Assert.That(progress.NextMixedCollectionLevel("queue-mixed", 1), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void DirectHardWinKeepsTheMissingMediumLevelInMixedProgress()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyServerCompletions(new[] { "stack-mixed" });
+            progress.ApplyServerMixedLevels(new Dictionary<string, string[]> { ["stack-mixed"] = new[] { "easy", "hard" } });
+            Assert.That(progress.IsMixedCollectionLevelCompleted("stack-mixed", 1), Is.False);
+            Assert.That(progress.NextMixedCollectionLevel("stack-mixed", 0), Is.EqualTo(1));
         }
 
         [Test]

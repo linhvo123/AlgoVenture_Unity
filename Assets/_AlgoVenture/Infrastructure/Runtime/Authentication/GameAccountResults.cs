@@ -36,6 +36,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private void ResetResults(EarnedAchievement[] achievements = null)
         {
+            _lastLevelAdvice = null;
             _attemptResults.Clear();
             RecentResult = null;
             Achievements = AchievementCatalog.FromServer(achievements);
@@ -73,7 +74,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        private void RememberResult(Guid id, string lesson, GameState state)
+        private void RememberResult(Guid id, string lesson, GameState state, bool mapAttempt)
         {
             var score = state.AttemptScore;
             if (score != null && (!Guid.TryParse(score.ClientAttemptId, out var scoredId) || scoredId != id))
@@ -100,6 +101,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 RecentResult = result;
             }
             _attemptResults[id] = result;
+            if (mapAttempt) _progress.ApplyServerMapUnlock(id, state.NewlyUnlockedLessonId, state.NewlyUnlockedTopicId);
             if (_retryAttempt == id) _retryAttempt = Guid.Empty;
             SyncChanged?.Invoke();
         }

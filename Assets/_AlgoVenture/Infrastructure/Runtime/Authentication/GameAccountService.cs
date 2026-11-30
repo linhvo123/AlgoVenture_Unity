@@ -681,7 +681,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var files = SessionPendingFiles(directory)
                     .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
-                    .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ? 1 : 0)
+                    .ThenBy(file => file.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal) ? 2 :
+                        file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ? 1 : 0)
                     .ThenBy(file => file, StringComparer.Ordinal).ToArray();
                 if (!refresh && files.Length == 0) return;
                 string rejection = null;
@@ -987,6 +988,11 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private async Task UploadPendingAsync(AuthSession session, string file, string payload)
         {
+            if (file.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal))
+            {
+                await GetLevelRecommendationAsync(PendingAttemptId(file), CancellationToken.None);
+                return;
+            }
             if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
             {
                 var gameplay = JsonConvert.DeserializeObject<GameplayAttempt>(payload, Json);
@@ -995,8 +1001,16 @@ namespace AlgoVenture.Infrastructure.Authentication
                     throw new JsonSerializationException("Invalid gameplay log owner or identity.");
                 var acknowledgement = await SendAsync<LogAcknowledgement>("PUT",
                     "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
+                var last = gameplay.Log.Events.LastOrDefault();
+                // The acknowledgement includes a score for the whole attempt. A stage score lives on its event.
                 RequireLogAcknowledgement(acknowledgement, gameplay.Log.Events.Count,
-                    gameplay.Log.Events.LastOrDefault()?.ClientTimeScore);
+                    last?.Kind == "completed" ? last.ClientTimeScore : null);
+                if (ReferenceEquals(_session, session) && gameplay.Log.Source == "map" && gameplay.Log.AssignmentId == null)
+                {
+                    ApplyMapAcknowledgement(gameplayId, acknowledgement);
+                    QueueLevelRecommendation(gameplayId, gameplay.Log.LessonId, gameplay.Log.Difficulty,
+                        gameplay.Log.AssignmentId, last?.Kind);
+                }
                 return;
             }
             if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
@@ -1014,7 +1028,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (ReferenceEquals(_session, session))
                 {
                     if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
-                    RememberResult(id, completion.LessonId, state);
+                    RememberResult(id, completion.LessonId, state, completion.AssignmentId == null);
                 }
                 return;
             }
@@ -1034,6 +1048,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (attempt.Log.GuestTrialId != null) return;
             string outcome = attempt.Log.Events.Last().Kind;
             bool minigame = string.IsNullOrEmpty(attempt.Log.Activity);
+            if (minigame && attempt.Log.AssignmentId == null)
+                ApplyMapAcknowledgement(attemptId, ack);
             if (minigame && outcome == "completed" &&
                 (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null || attempt.ServerIssuedDifficulty))
             {
@@ -1042,11 +1058,12 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (ReferenceEquals(_session, session))
                 {
                     if (attempt.Log.AssignmentId != null) _acceptedAssignmentAttempts.Add(attemptId);
-                    RememberResult(attemptId, "bubble", state);
+                    RememberResult(attemptId, "bubble", state, attempt.Log.AssignmentId == null);
                 }
             }
             if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
             {
+                QueueLevelRecommendation(attemptId, "bubble", attempt.Log.Difficulty, attempt.Log.AssignmentId, outcome);
                 // Old outbox entries can still upload to an older backend.
                 await WaitForStateTurnAsync();
                 try
@@ -1109,6 +1126,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>(),
                 state.BubbleDifficulties);
             progress.ApplyServerCourseStages(state.MapCourseStages);
+            progress.ApplyServerMapDifficulties(state.MapPassedDifficulties);
+            progress.ApplyServerMapProgress(state.MapEasyPassedLessonIds, state.UnlockedLessonIds, state.UnlockedTopicIds);
             progress.ApplyServerMixedLevels(state.MixedDifficulties);
             if (state.BubbleDifficulties != null)
             {
@@ -1232,6 +1251,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             public bool? LeaderboardEnabled { get; set; }
             public Dictionary<string, bool> Completed { get; set; }
+            public string[] UnlockedTopicIds { get; set; }
+            public string[] UnlockedLessonIds { get; set; }
+            public string[] MapEasyPassedLessonIds { get; set; }
+            public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
+            public string NewlyUnlockedLessonId { get; set; }
+            public string NewlyUnlockedTopicId { get; set; }
             public Dictionary<string, int[]> LinkedLevels { get; set; }
             public Dictionary<string, string[]> MixedDifficulties { get; set; }
             public Dictionary<string, int> MapCourseStages { get; set; }
@@ -1269,8 +1294,21 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException("Máy chủ chưa xác nhận điểm thời gian của lượt chơi.");
         }
 
+        private void ApplyMapAcknowledgement(Guid attempt, LogAcknowledgement ack)
+        {
+            _progress.ApplyServerMapDifficulties(ack.MapPassedDifficulties);
+            _progress.ApplyServerMapProgress(ack.MapEasyPassedLessonIds, ack.UnlockedLessonIds, ack.UnlockedTopicIds);
+            _progress.ApplyServerMapUnlock(attempt, ack.NewlyUnlockedLessonId, ack.NewlyUnlockedTopicId);
+        }
+
         private sealed class LogAcknowledgement
         {
+            public string[] MapEasyPassedLessonIds { get; set; }
+            public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
+            public string[] UnlockedLessonIds { get; set; }
+            public string[] UnlockedTopicIds { get; set; }
+            public string NewlyUnlockedLessonId { get; set; }
+            public string NewlyUnlockedTopicId { get; set; }
             public int AcknowledgedSequence { get; set; }
             public int? ClientTimeScore { get; set; }
         }

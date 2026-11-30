@@ -47,7 +47,6 @@ namespace AlgoVenture.Features.WorldMap
         private ReferenceStage _mapStage;
         private LeaderboardScreen _leaderboard;
         private NextActionsScreen _nextActions;
-        private AdaptivePracticeScreen _practiceScreen;
         private ClassroomScreen _classroom;
         private GameSettingsDialog _mapSettings;
         private Button _leaderboardAction, _sandboxAction, _notificationAction, _classroomAction;
@@ -71,6 +70,8 @@ namespace AlgoVenture.Features.WorldMap
             if (catalog)
             {
                 services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
+                services.FindMapDemoForLesson = catalog.MapDemoForLesson;
+                services.FindNextJourneyDemo = catalog.NextJourneyDemo;
                 services.IsCurriculumComplete = catalog.IsComplete;
             }
             _initialProgress = services.Progress;
@@ -343,7 +344,7 @@ namespace AlgoVenture.Features.WorldMap
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _nextActions = NextActionsScreen.Create(NavigationPageParent(), HeadingFont, profile.font, CloseNotifications,
-                launch => _ = OpenNotificationLesson(launch), OpenPractice, OpenNotificationAssignment);
+                launch => _ = OpenNotificationLesson(launch), OpenNotificationAssignment);
             RefreshNotifications();
             _ = ReloadGameNotificationsAsync();
         }
@@ -365,31 +366,32 @@ namespace AlgoVenture.Features.WorldMap
             int request = ++_gameNotificationRequest;
             var owner = account.AccountId;
             var progress = _services.Progress;
+            var notifications = Array.Empty<GameNotification>();
+            bool unavailable = false;
             bool Current() => this && request == _gameNotificationRequest && account.IsSignedIn &&
                 account.AccountId == owner && ReferenceEquals(progress, _services.Progress);
             try
             {
                 await account.SyncAsync(refresh: refreshProgress);
-                if (!Current() || !account.CanJoinClassrooms || account is not IChallengeFeedbackAccount feedback) return;
-                var items = await feedback.LoadGameNotificationsAsync(destroyCancellationToken);
+                if (!Current() || !account.CanJoinClassrooms) return;
+                notifications = account is IChallengeFeedbackAccount feedback
+                    ? await feedback.LoadGameNotificationsAsync(destroyCancellationToken) : Array.Empty<GameNotification>();
                 if (!Current()) return;
-                _gameNotifications = items;
-                _gameNotificationsUnavailable = false;
             }
             catch (OperationCanceledException) { return; }
             catch (GameServiceException)
             {
                 if (!Current()) return;
-                _gameNotifications = Array.Empty<GameNotification>();
-                _gameNotificationsUnavailable = true;
+                unavailable = true;
             }
             _gameNotificationOwner = owner;
+            _gameNotifications = notifications;
+            _gameNotificationsUnavailable = unavailable;
             RefreshNotifications();
         }
 
         private void CloseNotifications()
         {
-            ClosePractice();
             if (!_nextActions) return;
             _services.Audio.Play(AudioCue.UiClose);
             _nextActions.gameObject.SetActive(false);
@@ -397,59 +399,12 @@ namespace AlgoVenture.Features.WorldMap
             _nextActions = null;
         }
 
-        private void OpenPractice()
-        {
-            if (!_services.IsSignedIn || _services.Navigation.IsLoading || _practiceScreen) return;
-            CloseNotifications();
-            _services.Audio.Play(AudioCue.UiOpen);
-            _practiceScreen = AdaptivePracticeScreen.Create(NavigationPageParent(), _services, HeadingFont, profile.font,
-                () => { ClosePractice(); OpenNotifications(); }, OpenPracticeLesson, OpenPracticeMinigame);
-        }
-
-        private void ClosePractice()
-        {
-            if (!_practiceScreen) return;
-            _practiceScreen.gameObject.SetActive(false);
-            Destroy(_practiceScreen.gameObject);
-            _practiceScreen = null;
-        }
-
-        private async Task OpenPracticeLesson(PracticeExercise exercise, string recommendationId)
-        {
-            if (!_services.IsSignedIn || _openingLesson || _services.Navigation.IsLoading || !AdaptivePractice.IsPlayable(exercise)) return;
-            var lesson = FindLesson(exercise.LessonId);
-            if (lesson == null || !catalog.CanPlayLesson(_services.Progress, lesson))
-                throw new GameServiceException("Bài học hiện chưa được mở.");
-            _openingLesson = true;
-            try
-            {
-                _services.SelectPracticeLesson(exercise, recommendationId);
-                await _services.Navigation.NavigateAsync(AppScene.Learning);
-            }
-            finally { _openingLesson = false; }
-        }
-
-        private async Task OpenPracticeMinigame()
-        {
-            if (!_services.IsSignedIn || _openingLesson || _services.Navigation.IsLoading) return;
-            var lesson = FindLesson("bubble");
-            if (lesson == null || !catalog.CanPlayLesson(_services.Progress, lesson))
-                throw new GameServiceException("Bài học hiện chưa được mở.");
-            _openingLesson = true;
-            try
-            {
-                _services.SelectAdaptiveBubbleWarmup(_services.Progress.LessonName(lesson.id, lesson.title));
-                await _services.Navigation.NavigateAsync(AppScene.Learning);
-            }
-            finally { _openingLesson = false; }
-        }
-
         private async Task OpenNotificationLesson(LessonLaunch launch)
         {
             if (!_services.IsSignedIn) return;
             var lesson = FindLesson(launch.LessonId);
             if (lesson == null) return;
-            try { await OpenLesson(lesson, launch.Mode, launch.BubbleLevel, fromNotification: true, launch.PracticeExercise, launch.RecommendationId); }
+            try { await OpenLesson(lesson, launch.Mode, launch.BubbleLevel, launch); }
             catch (Exception error)
             {
                 Debug.LogException(error);
@@ -473,7 +428,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             var progress = _services.Progress;
             bool journeyComplete = catalog.IsComplete(progress);
-            var continuation = progress.IsCompleted("bubble") ? catalog.Resume(progress) : null;
+            var continuation = progress.IsCompleted("bubble") || progress.HasPassedMapEasy("bubble") ? catalog.Resume(progress) : null;
             var bubble = FindLesson("bubble");
             var advice = !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) ? progress.BubbleNextAction : null;
             var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
@@ -494,6 +449,8 @@ namespace AlgoVenture.Features.WorldMap
         private LessonLaunch NextLessonAfterNotice(GameNotification item)
         {
             var progress = _services.Progress;
+            if (Guid.TryParse(item.AttemptId, out var attempt) && progress.UnlockedLessonForAttempt(attempt) is { } unlocked)
+                return catalog.MapDemoForLesson(progress, unlocked)?.Demo;
             return item.Level is int level && ChallengeProgression.CanOpenNextLesson(progress, item.LessonId, level)
                 ? catalog.NextPlayableLesson(progress, item.LessonId) : null;
         }
@@ -786,9 +743,10 @@ namespace AlgoVenture.Features.WorldMap
                     }
         }
 
-        private async Task OpenLesson(LessonDefinition lesson, LearningMode mode, int? bubbleLevel = null, bool fromNotification = false,
-            PracticeExercise exercise = null, string recommendationId = null)
+        private async Task OpenLesson(LessonDefinition lesson, LearningMode mode, int? bubbleLevel = null, LessonLaunch notification = null)
         {
+            bool fromNotification = notification != null;
+            var exercise = notification?.PracticeExercise;
             if (_openingLesson || _services.Navigation.IsLoading || !lesson.hasPlayableContent) return;
             if (!_services.CanAccessLesson(lesson.id))
             {
@@ -849,8 +807,9 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     if (account?.IsSignedIn != true || !account.FeatureEnabled("practice") || !account.FeatureEnabled("adaptive"))
                         throw new GameServiceException("Đề luyện AI hiện chưa khả dụng.");
-                    _services.SelectPracticeLesson(exercise, recommendationId);
+                    _services.SelectPracticeLesson(exercise, notification.RecommendationId);
                 }
+                else if (notification?.ProgressionDemo == true) _services.SelectMapLesson(notification);
                 else _services.SelectLesson(lesson.id, progress.LessonName(lesson.id, lesson.title), mode, bubbleLevel: bubbleLevel);
                 if (lessonPopup) lessonPopup.Hide();
                 await _services.Navigation.NavigateAsync(AppScene.Learning);

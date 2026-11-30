@@ -15,6 +15,7 @@ namespace AlgoVenture.Core
         public LessonRoundSession Session { get; }
         public BubbleAttempt Attempt { get; private set; }
         public Guid OfficialResultAttempt { get; private set; }
+        public Guid ResultLogId => Guid.TryParse(_resultAttemptId, out var id) ? id : Guid.Empty;
         public bool AttemptQueued { get; private set; }
         public Task ResultSync { get; private set; }
 
@@ -27,13 +28,15 @@ namespace AlgoVenture.Core
             Session.Elapsed = setup.Elapsed;
         }
 
-        public void StartAttempt(BubbleChallenge challenge, bool difficultyIssued, string recommendationId)
+        public void StartAttempt(BubbleChallenge challenge, bool difficultyIssued, string recommendationId, LessonLaunch launch = null)
         {
             if (!_services.IsSignedIn && !(_setup.UsesNextActions && _services.Authentication is IGuestBubbleTransfers)) return;
             var attempt = BubbleAttempt.Start(challenge?.ClientAttemptId, _setup.Level, _setup.Input);
             if (challenge?.ElapsedSinceIssueMs > 0)
                 attempt.Log.StartedAt = DateTime.UtcNow.AddMilliseconds(-challenge.ElapsedSinceIssueMs).ToString("O");
             attempt.ServerIssuedDifficulty = challenge != null && difficultyIssued;
+            if (_services.IsSignedIn && attempt.ServerIssuedDifficulty && _setup.UsesNextActions)
+                attempt.Log.DifficultyRecommendationId = launch?.TakeLevelRecommendation("bubble", _setup.Level, _setup.AssignmentId, _services.Account.AccountId);
             if (_services.IsSignedIn) attempt.OwnerUserId = _services.Account.AccountId;
             else attempt.Log.GuestTrialId = _services.GuestProgress.StartGuestBubbleTrial();
             attempt.Log.TimeLimitSeconds = _setup.TimeLimit;

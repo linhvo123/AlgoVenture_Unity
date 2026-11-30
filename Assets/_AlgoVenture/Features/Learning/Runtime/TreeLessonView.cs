@@ -1470,7 +1470,7 @@ namespace AlgoVenture.Features.Learning
             _complexity.text = $"Độ phức tạp: <b>{complexity}</b>";
             _position.text = $"{step + 1} / {count + 1}";
             RenderDemoProgress(_track, _fill, (float)step / Mathf.Max(1, count));
-            _ui.WebDemoPlay(_play, finished ? "Thực hành" :
+            _ui.WebDemoPlay(_play, finished ? _ui.DemoChallengeLabel(TryLessonLabel) :
                 playing ? "Tạm dừng" : step == 0 ? "Bắt đầu" : "Tiếp tục", playing, finished);
             _previous.interactable = step > 0;
             _nextIcon.sprite = _ui.Sprite(finished ? "icon-replay" : "icon-next");

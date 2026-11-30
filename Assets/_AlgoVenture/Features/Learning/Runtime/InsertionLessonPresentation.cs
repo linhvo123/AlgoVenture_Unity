@@ -412,7 +412,7 @@ namespace AlgoVenture.Features.Learning
             RenderDemoProgress(_track, _fill, _cursor / (float)(_frames.Count - 1));
             _previous.interactable = _cursor > 0;
             _play.interactable = _next.interactable = !DemoDone || (Centered && _wave < 0);
-            Label(_play).text = DemoDone ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
+            Label(_play).text = DemoDone ? _view.DemoChallengeLabel("Thử ngay") : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
             CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
             _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");

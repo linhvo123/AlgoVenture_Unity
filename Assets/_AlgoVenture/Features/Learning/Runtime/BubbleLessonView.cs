@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.Learning
     {
         internal const string ChallengeInstruction = "Xếp số từ bé đến lớn, từ trái sang phải.";
         internal const string WrappedArrayInstruction = "Xếp số tăng dần. Đọc từng hàng từ trái sang phải.";
+        internal const string TryLessonLabel = "Thử sức bài này";
         internal const float ActionLabelSize = 18;
         internal const float DemoPlayIconSize = 18;
         internal const float DemoNumberSize = 46;
@@ -21,6 +22,8 @@ namespace AlgoVenture.Features.Learning
         private readonly TMP_FontAsset _heading;
         private readonly TMP_FontAsset _body;
         private readonly IAudioService _audio;
+        private readonly LearningSceneEntry _scene;
+        internal string DemoChallengeLabel(string fallback) => _scene ? _scene.ProgressionPlayLabel(fallback) : fallback;
         private TMP_Text _scoredClock;
         private int _timeScore;
         private LessonActionConfirmation _confirmation;
@@ -34,7 +37,8 @@ namespace AlgoVenture.Features.Learning
             _heading = heading;
             _body = body ? body : heading;
             _audio = audio;
-            AllowsRestart = parent.GetComponentInParent<LearningSceneEntry>()?.IsAssignedChallenge != true;
+            _scene = parent.GetComponentInParent<LearningSceneEntry>();
+            AllowsRestart = !_scene || !_scene.IsAssignedChallenge;
             var backdrop = Rect(parent, lesson + " Background");
             Stretch(backdrop);
             var color = backdrop.gameObject.AddComponent<Image>();
@@ -162,7 +166,7 @@ namespace AlgoVenture.Features.Learning
             footer.localScale = Vector3.one * unit;
             LayoutDemoSummary(stats, complexity, width, portrait || compact || touch, playY - 2);
 
-            float playbackWidth = inline ? 224 : width;
+            float playbackWidth = inline ? 260 : width;
             float arrowY = playY + (playHeight - arrow) / 2;
             Box(RectOf(previous), 0, arrowY, arrow, arrow);
             Box(RectOf(play), arrow + gap, playY, playbackWidth - 2 * (arrow + gap), playHeight);

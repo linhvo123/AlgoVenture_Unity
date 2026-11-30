@@ -6,8 +6,50 @@ using AlgoVenture.Core;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IKnowledgeState
+    public sealed partial class GameAccountService : IKnowledgeState, ILevelRecommendations
     {
+        private const string LevelAdviceSuffix = ".level-advice.pending.json";
+        private LevelRecommendation _lastLevelAdvice;
+
+        private void QueueLevelRecommendation(Guid attempt, string lesson, string difficulty, string assignment, string outcome)
+        {
+            if (CanJoinClassrooms && assignment == null && difficulty == "easy" && outcome == "completed" &&
+                ChallengeProgression.ForLesson(lesson) == ChallengeProgression.Kind.SelectableDifficulties)
+                WritePending(attempt.ToString("D") + LevelAdviceSuffix, lesson);
+        }
+
+        public async Task<LevelRecommendation> GetLevelRecommendationAsync(Guid easyAttempt, CancellationToken cancellation)
+        {
+            if (!CanJoinClassrooms || easyAttempt == Guid.Empty) return null;
+            var session = _session;
+            if (_lastLevelAdvice != null && _lastLevelAdvice.OwnerAccountId == session.UserId && Guid.TryParse(_lastLevelAdvice.AttemptId, out var saved) &&
+                saved == easyAttempt) return _lastLevelAdvice;
+            LevelRecommendation advice;
+            try
+            {
+                advice = await SendAsync<LevelRecommendation>("POST", "/me/completion-recommendations/" + easyAttempt,
+                    session, cancellation: cancellation);
+            }
+            catch (GameServiceException error) when (error.StatusCode == 404) { return null; }
+            if (!ReferenceEquals(session, _session)) throw new OperationCanceledException();
+            if (advice?.IsPlayable != true || Guid.Parse(advice.AttemptId) != easyAttempt)
+                throw new GameServiceException("Máy chủ trả về đề xuất độ khó không hợp lệ.");
+            advice.OwnerAccountId = session.UserId;
+            return _lastLevelAdvice = advice;
+        }
+
+        public async Task<LevelRecommendation[]> LoadPendingLevelRecommendationsAsync(CancellationToken cancellation)
+        {
+            if (!CanJoinClassrooms) return Array.Empty<LevelRecommendation>();
+            var session = _session;
+            var pending = await SendAsync<LevelRecommendation[]>("GET", "/me/completion-recommendations/pending",
+                session, cancellation: cancellation);
+            if (!ReferenceEquals(session, _session)) throw new OperationCanceledException();
+            var valid = (pending ?? Array.Empty<LevelRecommendation>()).Where(row => row?.IsPlayable == true).ToArray();
+            foreach (var row in valid) row.OwnerAccountId = session.UserId;
+            return valid;
+        }
+
         public async Task<KnowledgeState> LoadKnowledgeStateAsync(CancellationToken cancellation, string lessonId = "bubble")
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để xem kết quả luyện tập.");

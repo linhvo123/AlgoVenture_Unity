@@ -117,7 +117,7 @@ namespace AlgoVenture.Features.Learning
             _complexity.text = _lesson.IsDijkstra ? "Độ phức tạp: <b>O(V²)</b>" : "Độ phức tạp: <b>O(V + E)</b>";
             _position.text = $"{step + 1} / {count}";
             RenderDemoProgress(_track, _fill, (float)step / (count - 1));
-            _ui.WebDemoPlay(_play, finished ? "Tự mình thử" : playing ? "Tạm dừng" : step == 0 ? "Bắt đầu" : "Tiếp tục", playing, finished);
+            _ui.WebDemoPlay(_play, finished ? _ui.DemoChallengeLabel(TryLessonLabel) : playing ? "Tạm dừng" : step == 0 ? "Bắt đầu" : "Tiếp tục", playing, finished);
             _play.image.sprite = _ui.Sprite(finished ? "button-primary" : "button");
             _previous.interactable = step > 0;
             _nextIcon.sprite = _ui.Sprite(finished ? "icon-replay" : "icon-next");

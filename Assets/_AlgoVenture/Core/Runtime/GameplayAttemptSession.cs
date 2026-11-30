@@ -12,6 +12,7 @@ namespace AlgoVenture.Core
         private Guid _issuedAttempt;
         private float _started, _nextFlush;
         public Guid CompletedAttempt { get; private set; }
+        public Guid CompletedLogId { get; private set; }
         public bool LimitReached { get; private set; }
 
         public GameplayAttemptSession(IAccountGame account, Func<float> now, Action<Exception> reportError)
@@ -21,10 +22,12 @@ namespace AlgoVenture.Core
             _reportError = reportError;
         }
 
-        public Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input, bool demo = false, bool serverIssued = false)
+        public Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input,
+            bool demo = false, bool serverIssued = false, LessonLaunch launch = null)
         {
             End("abandoned", "restart");
             CompletedAttempt = Guid.Empty;
+            CompletedLogId = Guid.Empty;
             bool canonical = serverIssued && challenge != _issuedAttempt;
             _issuedAttempt = serverIssued ? challenge : Guid.Empty;
             _recorder = null;
@@ -35,6 +38,8 @@ namespace AlgoVenture.Core
                 assignment, serverIssued ? challenge : (Guid?)null, input, _account.QueueGameplayAttempt,
                 () => Math.Max(0, (int)Math.Round((_now() - _started) * 1000)), persistImmediately: false,
                 attemptId: canonical ? challenge : (Guid?)null));
+            if (_recorder != null && serverIssued)
+                _recorder.Attempt.Log.DifficultyRecommendationId = launch?.TakeLevelRecommendation(lesson, difficulty, assignment, _account.AccountId);
             Try(() => _recorder?.Flush());
             return _recorder == null ? challenge : Guid.Parse(_recorder.Attempt.ClientAttemptId);
         }
@@ -46,17 +51,22 @@ namespace AlgoVenture.Core
             Try(() => _recorder?.Action(action, index, target, outcome, details));
             CheckLimit();
         }
-        public void Stage(object snapshot, float activeSeconds) =>
+        public void Stage(object snapshot, float activeSeconds)
+        {
+            CompletedLogId = Guid.Empty;
             Try(() => _recorder?.Stage(snapshot, (int)Math.Floor(activeSeconds * 1000)));
+        }
         public void CompleteStage(float activeSeconds, int? clientTimeScore)
         {
             if (_recorder == null || _recorder.Ended) return;
+            CompletedLogId = Guid.Parse(_recorder.Attempt.ClientAttemptId);
             Try(() => _recorder.CompleteStage((int)Math.Floor(activeSeconds * 1000), clientTimeScore));
             _ = _account.SyncAsync();
         }
 
         public void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true)
         {
+            if (_recorder?.Ended == false) CompletedLogId = Guid.Parse(_recorder.Attempt.ClientAttemptId);
             if (expectOfficialResult && _recorder?.Ended == false) CompletedAttempt = _issuedAttempt;
             End("completed", activeSeconds: activeSeconds, clientTimeScore: clientTimeScore);
         }

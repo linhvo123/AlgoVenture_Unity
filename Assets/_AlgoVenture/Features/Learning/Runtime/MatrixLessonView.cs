@@ -134,7 +134,7 @@ namespace AlgoVenture.Features.Learning
             _track = _ui.Art(_demoControls, "Progress track", "track", true);
             _fill = _ui.Art(_demoControls, "Progress fill", "fill", true);
             _speed = _ui.Action(_demoControls, "Demo speed", "1x", null, lesson.CycleSpeed);
-            _challenge = _ui.Action(_demoControls, "Start challenge", "Thử thách", "icon-next", lesson.Challenge);
+            _challenge = _ui.Action(_demoControls, "Start challenge", _ui.DemoChallengeLabel("Thử thách"), "icon-next", lesson.Challenge);
             _challenge.image.sprite = _ui.Sprite("button-primary");
 
             _ghost = _ui.Art(stage, "Dragged value", "tile");

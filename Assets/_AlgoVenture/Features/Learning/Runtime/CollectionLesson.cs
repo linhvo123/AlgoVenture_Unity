@@ -281,7 +281,10 @@ namespace AlgoVenture.Features.Learning
             if (_state.Finished)
             {
                 if (_wave < WaveDuration) return;
-                if (AtComplexity) StartChallenge();
+                if (AtComplexity)
+                {
+                    if (!LearningSceneEntry.StartProgressionChallenge(this)) StartChallenge();
+                }
                 else BeginDemoStep(_state.TotalSteps + 1);
                 return;
             }

@@ -75,7 +75,9 @@ Màn đăng nhập nhận email hoặc tên đăng nhập cùng mật khẩu. T�
 
 Tài khoản nhận đề Bubble Sort theo độ khó từ backend. Unity gửi nhật ký trước khi đồng bộ kết quả và gợi ý tiếp theo. Màn kết quả và chuông thông báo trên bản đồ cùng dùng gợi ý đã lưu. **Chơi ngay** khi chưa đăng nhập dùng tiến độ và gợi ý trên thiết bị.
 
-Selection Sort mở khi qua Bubble Sort mức Dễ. Chuông hiện ô mở bài khi người chơi chưa bắt đầu Selection Sort. Bài có demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, Unity đồng bộ kết quả mức Khó của Selection Sort, còn hai mức đầu lưu trên thiết bị.
+Selection Sort mở khi qua Bubble Sort mức Dễ. Chuông hiện ô mở bài khi người chơi chưa bắt đầu Selection Sort. Bài có demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, vượt mức Khó của Selection Sort ghi nhận hoàn thành toàn bài trên bản đồ.
+
+Trên bản đồ cá nhân của tài khoản đã đăng nhập, vượt mức Dễ của một bài mở bài đầu tiên của chủ đề kế tiếp. Với bài theo chặng, chỉ cần vượt chặng 1. Với bài có một màn, cần thắng màn đó. Ví dụ, thắng Bubble Sort Dễ mở bài đầu của Danh sách liên kết dù bạn còn bài chưa chơi trong Mảng. Chọn **Xem demo chủ đề mới** ở màn tổng kết để xem hướng dẫn, rồi chọn **Thử sức bài này** để chơi. Các bài còn lại giữ tiến độ thực tế của người chơi.
 
 Mở **Sandbox** từ bản đồ để chạy 36 mô phỏng trên sáu nhóm cấu trúc dữ liệu. Nhóm **Mảng** có thêm năm mô phỏng Matrix. **Thiết lập Sandbox** cho phép chuyển giữa Thử nghiệm, So sánh trên cùng đầu vào và Thử thách dự đoán kết quả. Sandbox chạy cục bộ, dùng được cả khi chơi khách và không ghi tiến trình bài học. Xem [Sandbox.md](Documentation/Sandbox.md) để biết cú pháp dữ liệu và cách tính bộ đếm.
 

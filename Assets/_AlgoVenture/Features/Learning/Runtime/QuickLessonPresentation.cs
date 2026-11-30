@@ -482,7 +482,7 @@ namespace AlgoVenture.Features.Learning
             _stats.text = $"Tổng số bước: <b>{Frame.Steps}</b> bước";
             _position.text = $"{_cursor + 1} / {_frames.Count}";
             Label(_speedButton).text = Speeds[_speed].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x";
-            Label(_play).text = DemoDone ? "Thử ngay" : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
+            Label(_play).text = DemoDone ? _view.DemoChallengeLabel("Thử ngay") : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
             _nextIcon.sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
             CenterButtonContent(_play, _playIcon, DemoPlayIconSize);

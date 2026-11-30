@@ -32,7 +32,7 @@ namespace AlgoVenture.Features.WorldMap
         private int _shownNotificationCount = -1;
         private bool _bottomShowsNotifications;
 
-        private MapTab SelectedTab => _nextActions || _practiceScreen ? MapTab.Notifications : _sandbox ? MapTab.Sandbox :
+        private MapTab SelectedTab => _nextActions ? MapTab.Notifications : _sandbox ? MapTab.Sandbox :
             _leaderboard ? MapTab.Leaderboard : _classroom ? MapTab.Classroom : MapTab.Map;
 
         private Transform NavigationPageParent()

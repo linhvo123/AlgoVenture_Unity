@@ -295,7 +295,7 @@ namespace AlgoVenture.Features.Learning
                 _operations.text = $"Tổng số bước: <b>{(IsReversal ? ShownReversalFrame.Steps : Frame.Operations)} bước</b>";
                 _position.text = $"{_step + 1} / {DemoCount}";
                 _prev.interactable = _step > 0;
-                Label(_play).text = DemoDone ? "Tự mình thử" : _playing ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
+                Label(_play).text = DemoDone ? _ui.DemoChallengeLabel("Tự mình thử") : _playing ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
                 var icon = _play.transform.Find("Icon").GetComponent<Image>();
                 icon.sprite = _ui.Sprite(_playing ? "icon-pause" : "icon-play");
                 CenterButtonContent(_play, icon, DemoPlayIconSize);

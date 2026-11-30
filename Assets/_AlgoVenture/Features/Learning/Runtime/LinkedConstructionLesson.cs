@@ -61,7 +61,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
             _account = services.Account;
             _assignmentId = launch.AssignmentId;
-            _stages = new LinkedLessonProgress(_services.Progress, _account, "linked-list", _assignmentId, launch.AssignmentStage);
+            _stages = new LinkedLessonProgress(_services.Progress, _account, "linked-list", _assignmentId, launch.AssignmentStage, launch.DifficultyLevel + 1);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Linked List");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -73,7 +73,7 @@ namespace AlgoVenture.Features.Learning
             _title.text = launch.Title;
             if (_account != null) _account.SyncChanged += SyncResult;
             _services.Progress.Changed += SyncResult;
-            Begin(launch.Mode == LearningMode.Demo ? 1 : LaunchStage,
+            Begin(launch.Mode == LearningMode.Demo && !launch.ProgressionDemo ? 1 : LaunchStage,
                 launch.Mode == LearningMode.Demo);
         }
 
@@ -205,7 +205,11 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (DemoDone) { Begin(LaunchStage); return; }
+            if (DemoDone)
+            {
+                if (!LearningSceneEntry.StartProgressionChallenge(this)) Begin(LaunchStage);
+                return;
+            }
             _auto = !_auto;
             _demoPaused = !_auto;
             if (_auto && _step == 0) Step(1, true);

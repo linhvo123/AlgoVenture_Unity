@@ -552,7 +552,7 @@ namespace AlgoVenture.Features.Learning
             _steps.text = DemoStepTotal(operations);
             _position.text = $"{cursor}/{total}";
             RenderDemoProgress(_track, _fill, (float)cursor / total);
-            Label(_play).text = finished && waveDone ? "Tự mình thử" : playing ? "Tạm dừng" : cursor == 0 ? "Bắt đầu" : "Tiếp tục";
+            Label(_play).text = finished && waveDone ? _ui.DemoChallengeLabel(TryLessonLabel) : playing ? "Tạm dừng" : cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _play.interactable = !finished || waveDone;
             _previous.interactable = cursor > 0;
             _nextIcon.sprite = _ui.Sprite(cursor == total ? "icon-replay" : "icon-next");

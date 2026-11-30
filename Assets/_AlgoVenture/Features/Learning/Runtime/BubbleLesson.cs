@@ -24,6 +24,7 @@ namespace AlgoVenture.Features.Learning
         private PreviewLessonConfiguration _preview;
         private PracticeExercise _practice;
         private string _recommendationId;
+        private LessonLaunch _launch;
         private const float FlightDuration = .58f;
         private const float ArrayIntroductionDuration = 3.8f;
         private const float IndexRevealDuration = .28f;
@@ -92,6 +93,7 @@ namespace AlgoVenture.Features.Learning
             _preview = request.Preview?.Configuration(request.LessonId);
             _practice = request.PracticeExercise;
             _recommendationId = request.RecommendationId;
+            _launch = request;
             _adaptiveWarmup = request.AdaptiveBubbleWarmup;
             _foxHappy = foxHappy;
             _foxEncouraging = foxEncouraging;
@@ -277,7 +279,7 @@ namespace AlgoVenture.Features.Learning
             if (UsesNextActions && !_adaptiveWarmup)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
-            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId); }
+            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, _launch); }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             {
                 Debug.LogWarning("Could not save guest Bubble trial (" + error.GetType().Name + ").");
@@ -551,7 +553,7 @@ namespace AlgoVenture.Features.Learning
             _steps.text = (_cursor + 1) + " / " + (LastDemoStep + 1);
             RenderDemoProgress(_track, _fill, _cursor / (float)LastDemoStep);
             _previous.interactable = _cursor > 0;
-            Label(_play).text = _cursor == LastDemoStep ? "Thử ngay" :
+            Label(_play).text = _cursor == LastDemoStep ? _view.DemoChallengeLabel("Thử ngay") :
                 _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
             _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
             CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
@@ -580,6 +582,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_cursor == LastDemoStep)
             {
+                if (LearningSceneEntry.StartProgressionChallenge(this)) return;
                 if (_demoReplay != null || _demoTargetLevel.HasValue)
                     PlayReplay(_demoReplay, _demoTargetLevel ?? _services.Progress.NextBubbleLevel);
                 else
@@ -909,6 +912,8 @@ namespace AlgoVenture.Features.Learning
             _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!",
                 _session.Used, stars, false, _model.Mistakes, _result.Note);
             if (!_timedOut) _result.WatchOfficialResult(_services.Account, _officialResultAttempt);
+            if (!_timedOut && _level == 0 && UsesNextActions && !_adaptiveWarmup && _services.IsSignedIn)
+                _result.RequestLevelRecommendation(_round.ResultLogId);
             RenderRecommendation();
         }
 
@@ -969,7 +974,7 @@ namespace AlgoVenture.Features.Learning
                     _result.SetRecommendation("Bạn đã vượt qua Bubble Sort mức Khó. Đăng nhập để mở các bài khác.",
                         "Đăng nhập", () => _ = OpenGuestLoginAsync());
                 else
-                    _result.SetRecommendation(JourneyComplete ? "Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả." : null);
+                    _result.SetRecommendation(null);
                 return;
             }
             if (advice == null)

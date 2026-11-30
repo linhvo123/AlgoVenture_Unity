@@ -289,6 +289,11 @@
     {"source":"Your score","text":"Điểm của bạn"},
     {"source":"0 / 34 lessons","text":"0 / 34 bài"},
     {"source":"<b>{0}</b> / {1} lessons","text":"<b>{0}</b> / {1} bài"},
-    {"source":"{0}  ·  {1}","text":"{0}  ·  {1}"}
+    {"source":"{0}  ·  {1}","text":"{0}  ·  {1}"},
+    {"source":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo xem thử bài đầu tiên nhé?","text":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo xem thử bài đầu tiên nhé?"},
+    {"source":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo khám phá bài {1} nhé?","text":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo khám phá bài {1} nhé?"},
+    {"source":"Bạn vừa mở khóa {0}!\nCùng Cáo xem demo bài này nhé?","text":"Bạn vừa mở khóa {0}!\nCùng Cáo xem demo bài này nhé?"},
+    {"source":"Xem demo {0}","text":"Xem demo {0}"},
+    {"source":"Chơi {0} · {1}","text":"Chơi {0} · {1}"}
   ]
 }

@@ -238,7 +238,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator SignedInBubbleResultOffersSelectionOnlyAfterWinningHardWithAllDifficultiesCleared()
+        public IEnumerator LegacyBubbleResultWithoutEasyReceiptsOffersTheNextChallengeAfterHard()
         {
             _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
             Object.DontDestroyOnLoad(_audioListener);
@@ -279,7 +279,7 @@ namespace AlgoVenture.Tests
                 Assert.That(later.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Để sau"));
                 Assert.That(later.transform.position.y, Is.LessThan(replay.transform.position.y));
 
-                // Easy unlocks Selection on the map, but the result needs all three wins.
+                // This profile predates map Easy receipts. Its original challenge shortcut still requires three wins.
                 progress.CompleteBubbleLevel(0);
                 Assert.That(HasNextAlgorithm(), Is.False);
                 progress.CompleteBubbleLevel(2);
@@ -725,7 +725,7 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void CurriculumUnlocksRequiredLessonsInOrderStartingWithSorting()
+        public void LegacyMapWithoutEasyReceiptsUsesCompletionPrerequisites()
         {
             var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
                 "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");

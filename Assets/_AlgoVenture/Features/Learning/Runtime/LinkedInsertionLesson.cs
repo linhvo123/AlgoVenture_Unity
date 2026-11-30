@@ -74,7 +74,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(Stage));
             _lessonId = launch.LessonId;
             _assignment = _account?.IsSignedIn == true ? launch.AssignmentId : null;
-            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignment, launch.AssignmentStage);
+            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignment, launch.AssignmentStage, launch.DifficultyLevel + 1);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -215,7 +215,11 @@ namespace AlgoVenture.Features.Learning
 
         private void TogglePlayback()
         {
-            if (DemoDone) { Begin(LaunchStage); return; }
+            if (DemoDone)
+            {
+                if (!LearningSceneEntry.StartProgressionChallenge(this)) Begin(LaunchStage);
+                return;
+            }
             _playing = !_playing;
             _demoPaused = !_playing;
             Render();

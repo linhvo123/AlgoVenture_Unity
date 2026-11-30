@@ -835,7 +835,7 @@ namespace AlgoVenture.Tests
                 try
                 {
                     var open = (Task)typeof(WorldMapFlow).GetMethod("OpenLesson", Fields).Invoke(map,
-                        new object[] { definition, LearningMode.Challenge, null, false, null, null });
+                        new object[] { definition, LearningMode.Challenge, null, null });
                     if (_services.Progress.OffersDifficultyChoice(id))
                     {
                         yield return Wait(() => open.IsCompleted || map.GetComponentInChildren<AlgoVenture.UI.ChallengeDifficultyPicker>(),

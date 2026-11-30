@@ -66,7 +66,7 @@ namespace AlgoVenture.Features.Learning
             _demo = launch.Mode == LearningMode.Demo;
             _minimum = services.Progress.LessonDifficulty(_lesson, 0);
             LessonChallengeLoader.Configure(this, body, back);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(_level), launch);
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, _queue ? "Queue" : "Stack");
             var stage = _ui.Stage;
@@ -119,7 +119,7 @@ namespace AlgoVenture.Features.Learning
             BuildChallengeFeedback(stage);
             _settings = _ui.CreateSettings(services, () => ShowSettings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => StartRound(_level), Next, back,
-                _demo ? "Tự mình thử" : "Tăng độ khó", playDifficulty: PlayDifficulty);
+                _demo ? _ui.DemoChallengeLabel("Tự mình thử") : "Tăng độ khó", playDifficulty: PlayDifficulty);
             if (services.Account != null) services.Account.SyncChanged += RefreshNextLevel;
             StartRound(_preview?.Level ?? launch.DifficultyLevel ?? LaunchLevel);
         }

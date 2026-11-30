@@ -267,7 +267,7 @@ namespace AlgoVenture.Tests
             var screen = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.NextActionsScreen", true);
             var notifications = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
                 new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
-                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch), (Action)(() => { }),
+                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch),
                     (Action<GameNotification>)(_ => { }) });
             Call(notifications, "Show", null, savedAdvice, "Bubble Sort", false,
                 Array.Empty<GameNotification>(), (Func<string, string>)(id => id), (Func<GameNotification, LessonLaunch>)(_ => null), false);
@@ -294,7 +294,7 @@ namespace AlgoVenture.Tests
             LessonLaunch launched = null;
             var bell = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
                 new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
-                    (Action)(() => { }), (Action<LessonLaunch>)(launch => launched = launch), (Action)(() => { }),
+                    (Action)(() => { }), (Action<LessonLaunch>)(launch => launched = launch),
                     (Action<GameNotification>)(item => selected = item) });
             var items = new[] {
                 new GameNotification { Kind = "assignment_completed", ClassroomId = "one", AssignmentId = "a", AssignmentTitle = "Sort exercises" },
@@ -354,6 +354,13 @@ namespace AlgoVenture.Tests
             labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
             Assert.That(labels.Any(value => value.Contains("Graph exercises")), Is.False);
             Assert.That(labels, Does.Contain("Selection Sort"));
+
+            Call(bell, "Show", null, null, "Bubble Sort", false, Array.Empty<GameNotification>(), lessonTitle, nextLesson, false);
+            yield return null;
+            labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
+            Assert.That(labels, Does.Contain(AlgoVenture.UI.GameLanguage.IsEnglish ? "You're all caught up" : "Bạn đã xem hết thông báo"));
+            Assert.That(labels.Any(label => label.Contains("%") || label.Contains("Keep practicing") || label.Contains("Extra practice") ||
+                label.Contains("Luyện tập thêm") || label.Contains("Mở luyện tập")), Is.False);
         }
 
         private IEnumerator Solve(MonoBehaviour lesson, BubbleAttempt attempt)

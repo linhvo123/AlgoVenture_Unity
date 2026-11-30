@@ -19,7 +19,7 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_Text _message;
 
         internal static NextActionsScreen Create(Transform parent, TMP_FontAsset heading, TMP_FontAsset body,
-            Action close, Action<LessonLaunch> open, Action practice, Action<GameNotification> openAssignment)
+            Action close, Action<LessonLaunch> open, Action<GameNotification> openAssignment)
         {
             var host = Rect(parent, "Thông báo");
             Fill(host);
@@ -41,17 +41,6 @@ namespace AlgoVenture.Features.WorldMap
             view._cards = Rect(content, "Gợi ý tiếp theo");
             Vertical(view._cards, 12);
 
-            var practiceCard = Plate(content, "Bubble practice", Paper, Edge, 17);
-            Vertical(practiceCard, 9, 14);
-            view.CardHeading(practiceCard, ClassroomSymbol.Spark, Tint, T("Bài luyện bổ trợ", "Extra practice"));
-            var details = Label(practiceCard, body, T(
-                "Tự chọn bài Bubble Sort hoặc nhận đề xuất từ AI.",
-                "Choose a Bubble Sort exercise or get an AI recommendation."), 16);
-            details.color = Muted;
-            var actions = Rect(practiceCard, "Practice action");
-            Horizontal(actions, 0);
-            Width(TextButton(actions, heading, "Open adaptive practice",
-                T("Mở bài luyện", "Open practice"), Pale, practice).transform, 180);
             view._dialog.Resize();
             return view;
         }
@@ -134,9 +123,10 @@ namespace AlgoVenture.Features.WorldMap
             if (item.IsCompleted)
             {
                 string detail = nextLesson == null ? played : played + T($"\nBài tiếp theo · {nextLesson.Title}", $"\nNext lesson · {nextLesson.Title}");
+                string action = nextLesson?.ProgressionDemo == true ? T($"Xem demo {nextLesson.Title}", $"Watch the {nextLesson.Title} demo")
+                    : nextLesson == null ? T("Mở lại bài", "Reopen lesson") : T("Mở bài tiếp theo", "Open next lesson");
                 Card(ClassroomSymbol.Trophy, T("Chúc mừng bạn đã vượt màn!", "Well done on clearing the challenge!"), detail,
-                    nextLesson == null ? T("Mở lại bài", "Reopen lesson") : T("Mở bài tiếp theo", "Open next lesson"),
-                    () => _open(nextLesson ?? challenge), null, null);
+                    action, () => _open(nextLesson ?? challenge), null, null);
             }
             else
             {

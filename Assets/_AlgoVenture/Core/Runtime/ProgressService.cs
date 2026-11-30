@@ -166,6 +166,88 @@ namespace AlgoVenture.Core
 
         public bool IsCompleted(string lessonId) => _snapshot.completedLessonIds.Contains(lessonId);
 
+        // These grants belong to the signed-in session. The server restores the earned topics on every sign-in.
+        private readonly HashSet<string> _earnedTopicIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<Guid, string> _topicUnlockAttempts = new();
+        private readonly Dictionary<Guid, string> _lessonUnlockAttempts = new();
+        private HashSet<string> _mapEasyPassed = new(StringComparer.Ordinal);
+        private HashSet<string> _mapUnlockedLessons;
+        private readonly HashSet<(string Lesson, int Level)> _verifiedMapDifficulties = new();
+
+        public bool HasEarnedTopicAccess(string topicId) => topicId != null && _earnedTopicIds.Contains(topicId);
+        public bool HasServerMapProgress => _mapUnlockedLessons != null;
+        public bool HasPassedMapEasy(string lessonId) => _mapEasyPassed.Contains(lessonId);
+        public bool HasMapLessonAccess(string lessonId) => _mapUnlockedLessons?.Contains(lessonId) == true;
+        public IReadOnlyCollection<string> UnlockedMapLessons => (IReadOnlyCollection<string>)_mapUnlockedLessons ?? Array.Empty<string>();
+        public IReadOnlyCollection<string> UnlockedMapTopics => _earnedTopicIds;
+
+        public void ApplyServerMapProgress(IEnumerable<string> easyPassedLessonIds, IEnumerable<string> unlockedLessonIds,
+            IEnumerable<string> unlockedTopicIds)
+        {
+            if (easyPassedLessonIds == null || unlockedLessonIds == null || unlockedTopicIds == null) return;
+            var passed = new HashSet<string>(easyPassedLessonIds, StringComparer.Ordinal);
+            // An earlier request can arrive after a verified win. It cannot take that win back.
+            if (!_mapEasyPassed.IsSubsetOf(passed)) return;
+            var unlocked = new HashSet<string>(unlockedLessonIds, StringComparer.Ordinal);
+            var topics = new HashSet<string>(unlockedTopicIds, StringComparer.Ordinal);
+            if (_mapUnlockedLessons != null && _mapEasyPassed.SetEquals(passed) && _mapUnlockedLessons.SetEquals(unlocked) &&
+                _earnedTopicIds.SetEquals(topics)) return;
+            _mapEasyPassed = passed;
+            _mapUnlockedLessons = unlocked;
+            _earnedTopicIds.Clear();
+            _earnedTopicIds.UnionWith(topics);
+            Changed?.Invoke();
+        }
+
+        public string UnlockedLessonForAttempt(Guid attempt) => _lessonUnlockAttempts.GetValueOrDefault(attempt);
+
+        public void ApplyServerMapUnlock(Guid attempt, string lessonId, string topicId)
+        {
+            if (attempt == Guid.Empty || string.IsNullOrEmpty(lessonId) || _lessonUnlockAttempts.ContainsKey(attempt)) return;
+            _lessonUnlockAttempts[attempt] = lessonId;
+            if (!string.IsNullOrEmpty(topicId)) _topicUnlockAttempts[attempt] = topicId;
+            Changed?.Invoke();
+        }
+
+        public string UnlockedTopicForAttempt(Guid attempt) => _topicUnlockAttempts.GetValueOrDefault(attempt);
+
+        public void ApplyServerMapDifficulties(IReadOnlyDictionary<string, string[]> difficulties)
+        {
+            if (difficulties == null) return;
+            bool changed = false;
+            foreach (var entry in difficulties)
+                foreach (var difficulty in entry.Value ?? Array.Empty<string>())
+                    if (difficulty is "easy" or "medium" or "hard")
+                        changed |= _verifiedMapDifficulties.Add((entry.Key, difficulty == "easy" ? 0 : difficulty == "medium" ? 1 : 2));
+            if (changed) Changed?.Invoke();
+        }
+
+        public bool IsMapRoundCleared(string lessonId, int level)
+        {
+            if (level == 0) return HasPassedMapEasy(lessonId);
+            return ChallengeProgression.ForLesson(lessonId) switch
+            {
+                ChallengeProgression.Kind.SingleStage => true,
+                ChallengeProgression.Kind.SelectableDifficulties => level < LessonDifficulty(lessonId, 0) || DifficultyCleared(lessonId, level),
+                ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) ||
+                    (lessonId.StartsWith("linked-", StringComparison.Ordinal)
+                        ? IsLinkedStageCompleted(lessonId, level + 1)
+                        : ClearedMapCourseStages(lessonId) > level),
+                _ => true
+            };
+        }
+
+        public bool CanStartMapRound(string lessonId, int level) =>
+            level is >= 0 and <= 2 && (ChallengeProgression.ForLesson(lessonId) switch
+            {
+                ChallengeProgression.Kind.SingleStage => level == 0,
+                ChallengeProgression.Kind.SelectableDifficulties => CanSelectDifficulty(lessonId, level),
+                ChallengeProgression.Kind.SequentialStages => level == 0 || (lessonId.StartsWith("linked-", StringComparison.Ordinal)
+                    ? IsLinkedStageCompleted(lessonId, level) || level == 1 && HasPassedMapEasy(lessonId)
+                    : HasMapCourse(lessonId) && (IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) >= level)),
+                _ => false
+            });
+
         public int? FirstUnclearedDifficulty(string lessonId, int? except = null, int minimum = 0)
         {
             for (int level = minimum; level < 3; level++)
@@ -212,7 +294,8 @@ namespace AlgoVenture.Core
             return false;
         }
 
-        private bool DifficultyCleared(string lessonId, int level) => lessonId switch
+        private bool DifficultyCleared(string lessonId, int level) => level == 0 && HasPassedMapEasy(lessonId) ||
+            _verifiedMapDifficulties.Contains((lessonId, level)) || (lessonId switch
         {
             "bubble" => IsBubbleLevelCompleted(level),
             "selection" => IsSelectionLevelCompleted(level),
@@ -225,7 +308,7 @@ namespace AlgoVenture.Core
             "queue-mixed" => (_snapshot.mixedQueueLevels & (1 << level)) != 0,
             _ when GraphLessonData.TryGetLesson(lessonId, out var graph) => IsGraphLevelCompleted(graph, level),
             _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
-        };
+        });
 
         public bool IsBubbleLevelCompleted(int level)
         {
@@ -320,7 +403,8 @@ namespace AlgoVenture.Core
         public int LessonStartingDifficulty(string id, int nextLevel)
         {
             int minimum = LessonDifficulty(id, 0);
-            if (nextLevel >= minimum || ChallengeProgression.ForLesson(id) != ChallengeProgression.Kind.SelectableDifficulties)
+            if (ChallengeProgression.ForLesson(id) != ChallengeProgression.Kind.SelectableDifficulties ||
+                nextLevel >= minimum && (nextLevel != 0 || !HasPassedMapEasy(id)))
                 return nextLevel;
             return FirstUnclearedDifficulty(id, minimum: minimum) ?? minimum;
         }
@@ -453,13 +537,14 @@ namespace AlgoVenture.Core
                 "queue-mixed" => _snapshot.mixedQueueLevels,
                 _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
             };
-            return IsCompleted(lessonId) || (completed & (1 << level)) != 0;
+            // Legacy profiles can have a lesson completion without an individual Hard receipt.
+            return level == 0 && HasPassedMapEasy(lessonId) || (completed & (1 << level)) != 0 ||
+                (completed & 4) == 0 && IsCompleted(lessonId);
         }
 
         public int NextMixedCollectionLevel(string lessonId, int minimum)
         {
             if (minimum is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(minimum));
-            if (IsCompleted(lessonId)) return minimum;
             for (int level = minimum; level <= 2; level++)
                 if (!IsMixedCollectionLevelCompleted(lessonId, level)) return level;
             return minimum;

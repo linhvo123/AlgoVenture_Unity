@@ -23,7 +23,10 @@ namespace AlgoVenture.Features.Learning
         private int _playedLevel;
         private bool _challenge, _nextStage;
         private TextMeshProUGUI _nextActionMessage;
+        private TextMeshProUGUI _anotherRoundPrompt;
         private Button _nextActionPrimary, _nextActionSecondary;
+        private TextMeshProUGUI _topicMessage;
+        private Button _topicDemo;
         private readonly LearningSceneEntry _entry;
         private readonly Sprite _happy, _encouraging;
         private bool _completed;
@@ -31,11 +34,31 @@ namespace AlgoVenture.Features.Learning
         private IAttemptResults _officialResults;
         private Guid _officialAttempt;
         private AttemptSyncState? _officialState;
+        private LevelRecommendation _levelAdvice;
+        private Guid _requestedAdvice;
+        private Guid _resultLogId;
+        private bool _loadingLevelAdvice;
 
-        internal bool IsOpen => _overlay.gameObject.activeSelf;
+        internal bool IsOpen => _overlay && _overlay.gameObject.activeSelf;
         private bool CanContinue => IsOpen && _completed && (_officialState is null or AttemptSyncState.Confirmed);
         internal LessonLaunch NextAlgorithm => CanContinue && _challenge && _entry
             ? _entry.FindNextAlgorithm(_playedLevel) : null;
+        private bool MediumMapWin => CanContinue && _challenge && _playedLevel == 1 && _entry && _entry.IsSelectableMapChallenge;
+
+        internal (string TopicTitle, LessonLaunch Demo, bool NewTopic, bool NewlyUnlocked)? MapDemo
+        {
+            get
+            {
+                if (!IsOpen || !_completed || !_challenge || _officialState == AttemptSyncState.Rejected || !_entry) return null;
+                if (_playedLevel == 0)
+                {
+                    var unlocked = _entry.FindNewTopicDemo(_resultLogId == Guid.Empty ? _requestedAdvice : _resultLogId, _officialAttempt);
+                    if (unlocked.HasValue) return (unlocked.Value.TopicTitle, unlocked.Value.Demo, unlocked.Value.NewTopic, true);
+                }
+                var demo = CanContinue ? _entry.FindNextJourneyDemo(_playedLevel) : null;
+                return demo == null ? null : (null, demo, false, false);
+            }
+        }
 
         private (int? Difficulty, bool AdvanceStage) NextWithinLesson
         {
@@ -161,9 +184,35 @@ namespace AlgoVenture.Features.Learning
             _nextStage = next;
             _next.interactable = true;
             _completed = completed;
+            _resultLogId = _ui.Stage.GetComponentInParent<GameplayTelemetry>()?.CompletedLogId ?? Guid.Empty;
             _overlay.gameObject.SetActive(true);
             if (_entry) _entry.TrackResult(this);
             Layout();
+            if (_challenge && _completed && _playedLevel == 0)
+                RequestLevelRecommendation(_resultLogId);
+        }
+
+        internal void RequestLevelRecommendation(Guid attempt)
+        {
+            if (!_entry || !_challenge || !_completed || _playedLevel != 0 || _officialState == AttemptSyncState.Rejected ||
+                attempt == Guid.Empty || attempt == _requestedAdvice) return;
+            _requestedAdvice = attempt;
+            if (_resultLogId != attempt) Layout();
+            _entry.LoadLevelRecommendation(this, attempt);
+        }
+
+        internal void ApplyLevelRecommendation(Guid attempt, LevelRecommendation advice)
+        {
+            if (!IsOpen || attempt != _requestedAdvice || !_completed || _playedLevel != 0 || advice?.IsPlayable != true) return;
+            _levelAdvice = advice;
+            SetRecommendation(null);
+        }
+
+        internal void SetLevelAdviceLoading(Guid attempt, bool loading)
+        {
+            if (!IsOpen || _requestedAdvice != attempt) return;
+            _loadingLevelAdvice = loading;
+            SetRecommendation(null);
         }
 
         private void DrawFox(int stars, bool completed)
@@ -207,6 +256,13 @@ namespace AlgoVenture.Features.Learning
                 DrawFox(score.Stars, completed: true);
             }
             _officialState = _officialResults.SyncStateFor(_officialAttempt);
+            if (_officialState == AttemptSyncState.Rejected && _requestedAdvice != Guid.Empty)
+            {
+                _requestedAdvice = Guid.Empty;
+                _levelAdvice = null;
+                _loadingLevelAdvice = false;
+                SetRecommendation(null);
+            }
             _sync.text = _officialState switch
             {
                 AttemptSyncState.Confirmed => score != null ? "" : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
@@ -220,6 +276,15 @@ namespace AlgoVenture.Features.Learning
 
         internal void Hide()
         {
+            if (IsOpen && _entry) _entry.FinishTopicUnlockResult(this);
+            if (_levelAdvice != null || _loadingLevelAdvice)
+            {
+                _levelAdvice = null;
+                _loadingLevelAdvice = false;
+                SetRecommendation(null);
+            }
+            _requestedAdvice = Guid.Empty;
+            _resultLogId = Guid.Empty;
             if (_telemetry) _telemetry.WatchResult(null);
             _telemetry = null;
             _officialResults = null;
@@ -242,8 +307,27 @@ namespace AlgoVenture.Features.Learning
         internal void SetRecommendation(string message, string primary = null, Action open = null,
             string secondary = null, Action alternate = null)
         {
+            if (_levelAdvice != null)
+            {
+                bool hard = _levelAdvice.RecommendedDifficulty == "hard";
+                message = hard ? "Muốn thử sức thêm một chút? Cùng Cáo vào thẳng mức Khó nhé!"
+                    : "Thử thêm một vòng với Cáo nhé?";
+                primary = hard ? "Thử mức Khó" : "Chơi tiếp mức Thường";
+                open = () => _entry.OpenLevelRecommendation(this, _levelAdvice);
+                secondary = null;
+                alternate = null;
+            }
+            else if (_loadingLevelAdvice)
+            {
+                message = AlgoVenture.UI.GameLanguage.IsEnglish ? "Checking the next difficulty…" : "Đang lấy gợi ý cho mức tiếp theo…";
+                open = alternate = null;
+            }
             if (_nextActionMessage == null && string.IsNullOrEmpty(message)) return;
-            _nextActionMessage ??= Text("Tiếp theo bạn nên làm gì?", 15);
+            if (!_nextActionMessage)
+            {
+                _nextActionMessage = Text("Tiếp theo bạn nên làm gì?", 15);
+                _nextActionMessage.textWrappingMode = TextWrappingModes.Normal;
+            }
             _nextActionPrimary ??= _ui.Action(_panel, "Gợi ý", "", "icon-next", null);
             _nextActionSecondary ??= _ui.Action(_panel, "Thử mức này", "", "icon-replay", null);
             _nextActionMessage.text = message ?? "";
@@ -301,8 +385,36 @@ namespace AlgoVenture.Features.Learning
 
             bool won = _completed && _officialState != AttemptSyncState.Rejected;
             bool challengeWin = won && _challenge;
-            bool showAlgorithm = _algorithm && NextAlgorithm != null;
-            var (difficulty, advanceStage) = showAlgorithm ? default : NextWithinLesson;
+            var topic = MapDemo;
+            if (topic.HasValue)
+            {
+                if (!_topicMessage)
+                {
+                    _topicMessage = Text("Chủ đề mới", 17, bold: true);
+                    _topicMessage.textWrappingMode = TextWrappingModes.Normal;
+                    _topicMessage.richText = false;
+                    _topicDemo = _ui.Action(_panel, "Xem demo chủ đề mới", "Xem demo chủ đề mới", "icon-play",
+                        () => _entry.OpenResultDemo(this));
+                }
+                string title = topic.Value.Demo.Title;
+                string levelLabel = LearningSceneEntry.ProgressionLevelLabel(topic.Value.Demo);
+                _topicMessage.text = topic.Value.NewTopic
+                    ? $"Bạn vừa mở khóa chủ đề {topic.Value.TopicTitle}!\nCùng Cáo khám phá bài {title} nhé?"
+                    : topic.Value.NewlyUnlocked ? $"Bạn vừa mở khóa {title}!\nCùng Cáo xem demo bài này nhé?"
+                    : $"Cùng Cáo xem demo {title} · {levelLabel} nhé?";
+                Label(_topicDemo).text = topic.Value.NewTopic ? "Xem demo chủ đề mới"
+                    : topic.Value.NewlyUnlocked ? $"Xem demo {title}" : $"Xem demo {title} · {levelLabel}";
+                buttonsTop += LayoutMessage(_topicMessage, edge, buttonsTop, width - 2 * edge) + 8;
+                LayoutButton(_topicDemo, edge, buttonsTop, width - 2 * edge, 51, allowWrapping: true);
+                buttonsTop += 63;
+            }
+            if (_topicMessage)
+            {
+                _topicMessage.gameObject.SetActive(topic.HasValue);
+                _topicDemo.gameObject.SetActive(topic.HasValue);
+            }
+            bool showAlgorithm = !topic.HasValue && _levelAdvice == null && _algorithm && NextAlgorithm != null;
+            var (difficulty, advanceStage) = showAlgorithm || _levelAdvice != null ? default : NextWithinLesson;
             bool showNext = difficulty.HasValue || advanceStage;
             bool showRecommendation = _nextActionPrimary && _nextActionPrimary.gameObject.activeSelf;
             bool recommendationInRow = challengeWin && showRecommendation && !showAlgorithm && !showNext;
@@ -325,6 +437,20 @@ namespace AlgoVenture.Features.Learning
                 }
             }
             bool showRetry = _ui.AllowsRestart;
+            bool offerAnotherRound = MediumMapWin && showRetry;
+            bool journeyComplete = CanContinue && _entry && _entry.IsMapJourneyComplete;
+            if (offerAnotherRound || journeyComplete)
+            {
+                if (!_anotherRoundPrompt)
+                {
+                    _anotherRoundPrompt = Text("Lời mời chơi thêm", 15);
+                    _anotherRoundPrompt.textWrappingMode = TextWrappingModes.Normal;
+                }
+                _anotherRoundPrompt.text = journeyComplete ? "Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả."
+                    : "Thử thêm một vòng với Cáo nhé?";
+                buttonsTop += LayoutMessage(_anotherRoundPrompt, edge, buttonsTop, width - 2 * edge) + 8;
+            }
+            if (_anotherRoundPrompt) _anotherRoundPrompt.gameObject.SetActive(offerAnotherRound || journeyComplete);
             bool showActionRow = showRetry || showAlgorithm || showNext || recommendationInRow;
             float backTop = buttonsTop + (showActionRow ? 63 : 0);
             float heightWithActions = backTop + 91;
@@ -338,8 +464,9 @@ namespace AlgoVenture.Features.Learning
             _retry.gameObject.SetActive(showRetry);
             if (showRetry)
             {
-                Label(_retry).text = won ? "Chơi lại" : "Thử lại";
-                LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51);
+                Label(_retry).text = offerAnotherRound ? "Chơi thêm một vòng" : won ? "Chơi lại" : "Thử lại";
+                LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51,
+                    allowWrapping: offerAnotherRound);
             }
             float nextX = showRetry ? right : edge;
             float nextWidth = showRetry ? half : buttonWidth;

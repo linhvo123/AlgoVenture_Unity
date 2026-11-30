@@ -17,6 +17,7 @@ namespace AlgoVenture.Features.Learning
         private MatrixLessonCourse _course;
         private MatrixExercise _round => _course?.Board;
         private IMapCourseAccount _courseAccount;
+        private int? _requestedMapStage;
         private int _mapStage => _course.Stages.MapStage;
         private MatrixAlgorithm _algorithm;
         private MatrixDemoFrame[] _demoFrames = Array.Empty<MatrixDemoFrame>();
@@ -79,6 +80,7 @@ namespace AlgoVenture.Features.Learning
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
             _assignment = services.Account?.IsSignedIn == true ? launch.AssignmentId : null;
             _courseAccount = LessonCourseStages.AccountFor(launch, services.Account);
+            _requestedMapStage = LessonCourseStages.RequestedMapStage(_courseAccount, launch);
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
             _correct = Resources.Load<AudioClip>("Bubble/sfx-correct");
@@ -97,7 +99,7 @@ namespace AlgoVenture.Features.Learning
             LessonChallengeLoader.Run(this, _services.Account, _lessonId, 0, _assignment, !demo,
                 challenge => LoadRound(demo, challenge),
                 _courseAccount?.CanResumeMapCourse(_lessonId) == true
-                    ? token => _courseAccount.IssueMapCourseChallengeAsync(_lessonId, token) : null);
+                    ? token => _courseAccount.IssueMapCourseChallengeAsync(_lessonId, token, _requestedMapStage) : null);
         }
 
         private void LoadRound(bool demo, LessonChallenge challenge)
@@ -127,14 +129,20 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Restart() => ResetLesson(_demo);
-        internal void Challenge() => ResetLesson(false);
+        internal void Challenge()
+        {
+            if (!LearningSceneEntry.StartProgressionChallenge(this)) ResetLesson(false);
+        }
         internal void Continue()
         {
             if (!_view.ResultOpen) return;
             switch (_course.Next(StageReceipt))
             {
                 case LessonStageChange.AdvanceLocally: AdvanceStage(); break;
-                case LessonStageChange.RequestNextStage: ResetLesson(false); break;
+                case LessonStageChange.RequestNextStage:
+                    _requestedMapStage = null;
+                    ResetLesson(false);
+                    break;
             }
         }
 

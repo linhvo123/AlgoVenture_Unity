@@ -315,7 +315,7 @@ namespace AlgoVenture.Tests
             _ => "TreeLesson"
         };
 
-        private static Action SeekPenultimate(Object demo)
+        internal static Action SeekPenultimate(Object demo)
         {
             var type = demo.GetType();
             object Get(string name) => LessonMember.Get(demo, name);

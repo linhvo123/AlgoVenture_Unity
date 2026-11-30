@@ -22,10 +22,15 @@ namespace AlgoVenture.Core
         public int? DifficultyLevel { get; }
         public int? BubbleLevel => DifficultyLevel;
         public bool AdaptiveBubbleWarmup { get; }
+        public bool ProgressionDemo { get; }
+        public bool IsMapLesson => AssignmentId == null && PracticeExercise == null && Preview == null && !AdaptiveBubbleWarmup;
+        public LevelRecommendation LevelRecommendation { get; }
+        private bool _recommendationStarted;
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
-            AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false)
+            AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false,
+            LevelRecommendation levelRecommendation = null, bool progressionDemo = false)
         {
             LessonId = lessonId;
             Title = title;
@@ -37,6 +42,19 @@ namespace AlgoVenture.Core
             Preview = preview;
             DifficultyLevel = bubbleLevel;
             AdaptiveBubbleWarmup = adaptiveBubbleWarmup;
+            LevelRecommendation = levelRecommendation;
+            ProgressionDemo = progressionDemo;
+        }
+
+        internal string TakeLevelRecommendation(string lesson, int level, string assignment, string owner)
+        {
+            if (_recommendationStarted || LevelRecommendation?.IsPlayable != true || Mode != LearningMode.Challenge ||
+                assignment != null || AssignmentId != null || Preview != null || PracticeExercise != null ||
+                LevelRecommendation.OwnerAccountId != null && LevelRecommendation.OwnerAccountId != owner ||
+                LevelRecommendation.LessonId != lesson || LessonId != lesson || LevelRecommendation.Level != level || DifficultyLevel != level)
+                return null;
+            _recommendationStarted = true;
+            return LevelRecommendation.Id;
         }
     }
 
@@ -76,6 +94,8 @@ namespace AlgoVenture.Core
         public IAudioService Audio { get; }
         public LessonLaunch PendingLesson { get; private set; }
         public Func<ProgressService, string, LessonLaunch> FindNextCurriculumLesson { get; set; }
+        public Func<ProgressService, string, (string TopicId, string TopicTitle, LessonLaunch Demo)?> FindMapDemoForLesson { get; set; }
+        public Func<ProgressService, LessonLaunch> FindNextJourneyDemo { get; set; }
         public Func<ProgressService, bool> IsCurriculumComplete { get; set; }
         public bool HasClassroomReturn => _classroomReturn.ClassroomId != null;
         public bool OpenLoginOnEntry { get; set; }
@@ -100,9 +120,7 @@ namespace AlgoVenture.Core
             return notice;
         }
 
-        public LessonLaunch CurrentMapLesson => !AccessRevoked && PendingLesson is
-            { AssignmentId: null, PracticeExercise: null, Preview: null, AdaptiveBubbleWarmup: false }
-                ? PendingLesson : null;
+        public LessonLaunch CurrentMapLesson => !AccessRevoked && PendingLesson?.IsMapLesson == true ? PendingLesson : null;
 
         public int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
         {
@@ -124,7 +142,7 @@ namespace AlgoVenture.Core
 
         public bool CanAccessLesson(LessonLaunch lesson) => IsSignedIn || lesson.LessonId == "bubble" &&
             lesson.AssignmentId == null && lesson.PracticeExercise == null && lesson.RecommendationId == null &&
-            lesson.Preview == null && !lesson.AdaptiveBubbleWarmup;
+            lesson.Preview == null && lesson.LevelRecommendation == null && !lesson.AdaptiveBubbleWarmup;
 
         public async Task OpenLoginAsync(string notice = null)
         {
@@ -141,8 +159,25 @@ namespace AlgoVenture.Core
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);
 
+        public void SelectMapLesson(LessonLaunch lesson)
+        {
+            if (lesson?.IsMapLesson != true) throw new ArgumentException("Expected a map lesson.", nameof(lesson));
+            PendingLesson = lesson;
+        }
+
         public void SelectAdaptiveBubbleWarmup(string title) =>
             PendingLesson = new LessonLaunch("bubble", title, LearningMode.Challenge, adaptiveBubbleWarmup: true);
+
+        public bool SelectLevelRecommendation(LevelRecommendation recommendation, string title)
+        {
+            if (!IsSignedIn || Account.CanJoinClassrooms != true || AccessRevoked || Account.Settings?.Maintenance == true ||
+                recommendation?.IsPlayable != true || !Progress.LessonPublished(recommendation.LessonId) ||
+                Progress.HasServerMapProgress && !Progress.HasMapLessonAccess(recommendation.LessonId) ||
+                recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId ||
+                recommendation.Level < Progress.LessonDifficulty(recommendation.LessonId, 0)) return false;
+            PendingLesson = recommendation.ToLaunch(title);
+            return true;
+        }
 
         public void SetClassroomReturn(string classroomId, string assignmentId) => _classroomReturn = (classroomId, assignmentId);
 

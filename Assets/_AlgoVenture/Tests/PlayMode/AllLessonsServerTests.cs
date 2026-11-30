@@ -662,7 +662,7 @@ namespace AlgoVenture.Tests
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
 
-        private static void PlayStackDfs(MonoBehaviour lesson)
+        internal static void PlayStackDfs(MonoBehaviour lesson)
         {
             var state = Get<GraphTraversalExercise>(lesson, "_traversal");
             Assert.That(state.ManualDepthFirst, Is.True);
@@ -831,7 +831,7 @@ namespace AlgoVenture.Tests
             Set(lesson, "_elapsed", elapsed);
         }
 
-        private static void SolveLinked(MonoBehaviour lesson, string id)
+        internal static void SolveLinked(MonoBehaviour lesson, string id)
         {
             if (id == "linked-list")
             {
@@ -915,7 +915,7 @@ namespace AlgoVenture.Tests
             Assert.That(session.Role, Is.EqualTo("LEARNER"));
             await services.SignInAsync(session, CancellationToken.None);
         }
-        private static void PlayBstDeletionMove(MonoBehaviour lesson, object view, TreeLessonRound state, TreeMove move)
+        internal static void PlayBstDeletionMove(MonoBehaviour lesson, object view, TreeLessonRound state, TreeMove move)
         {
             int hole = state.OpenSlots.DefaultIfEmpty(-1).Single();
             if (hole >= 0)

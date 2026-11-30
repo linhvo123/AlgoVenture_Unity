@@ -11,19 +11,22 @@ namespace AlgoVenture.Core
         private readonly string _lesson;
         private readonly string _assignment;
         private readonly int _assignmentStage;
+        private readonly int? _requestedMapStage;
         private LessonRoundSession _finishedRound;
         private LinkedStageSave _save;
 
-        public LinkedLessonProgress(ProgressService progress, IAccountGame account, string lesson, string assignment, int assignmentStage)
+        public LinkedLessonProgress(ProgressService progress, IAccountGame account, string lesson, string assignment, int assignmentStage,
+            int? requestedMapStage = null)
         {
             _progress = progress;
             _account = account;
             _lesson = lesson;
             _assignment = assignment;
             _assignmentStage = assignmentStage;
+            _requestedMapStage = requestedMapStage;
         }
 
-        public int LaunchStage => _assignment == null ? _progress.NextLinkedStage(_lesson) : _assignmentStage;
+        public int LaunchStage => _assignment == null ? _requestedMapStage ?? _progress.NextLinkedStage(_lesson) : _assignmentStage;
 
         public static bool HasNext(int stage) => stage < 3;
 
