@@ -51,7 +51,7 @@ namespace AlgoVenture.Editor
             AssetDatabase.SaveAssets();
             EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(StarterProjectSetup.BootstrapScene);
             EditorSceneManager.OpenScene(StarterProjectSetup.EntryScene);
-            Selection.activeGameObject = Object.FindFirstObjectByType<Canvas>().gameObject;
+            Selection.activeGameObject = Object.FindAnyObjectByType<Canvas>().gameObject;
             if (SceneView.lastActiveSceneView)
             {
                 var canvasRect = (RectTransform)Selection.activeGameObject.transform;

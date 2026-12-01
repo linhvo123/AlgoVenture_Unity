@@ -223,7 +223,7 @@ namespace AlgoVenture.Tests
             string email, string password, string role)
         {
             yield return SceneManager.LoadSceneAsync(EntryScene, LoadSceneMode.Single);
-            var entry = UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)
+            var entry = UnityEngine.Object.FindObjectsByType<MonoBehaviour>()
                 .OfType<ISceneEntryPoint>().Single();
             entry.Initialize(services);
             Click(Get<Button>(entry, "loginButton"));

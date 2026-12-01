@@ -146,14 +146,18 @@ namespace AlgoVenture.Core
             next.bubbleNextAction = action;
             Commit(next);
         }
-        public int NextSelectionLevel => !IsSelectionLevelCompleted(0) ? 0 : !IsSelectionLevelCompleted(1) ? 1 :
-            !IsSelectionLevelCompleted(2) ? 2 : 0;
-        public int NextInsertionLevel => !IsInsertionLevelCompleted(0) ? 0 : !IsInsertionLevelCompleted(1) ?
-            1 : !IsInsertionLevelCompleted(2) ? 2 : 0;
-        public int NextMergeLevel => !IsMergeLevelCompleted(0) ? 0 : !IsMergeLevelCompleted(1) ? 1 :
-            !IsMergeLevelCompleted(2) ? 2 : 0;
-        public int NextQuickLevel => !IsQuickLevelCompleted(0) ? 0 : !IsQuickLevelCompleted(1) ? 1 :
-            !IsQuickLevelCompleted(2) ? 2 : 0;
+        public int NextSelectionLevel => NextSortLevel(_snapshot.selectionLevels);
+        public int NextInsertionLevel => NextSortLevel(_snapshot.insertionLevels);
+        public int NextMergeLevel => NextSortLevel(_snapshot.mergeLevels);
+        public int NextQuickLevel => NextSortLevel(_snapshot.quickLevels);
+
+        private static int NextSortLevel(int levels)
+        {
+            for (int level = 0; level <= 2; level++)
+                if (!IsLevelCompleted(levels, level)) return level;
+            return 0;
+        }
+
         public event Action Changed;
 
         public ProgressService(IProgressStore store)
@@ -310,34 +314,18 @@ namespace AlgoVenture.Core
             _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
         });
 
-        public bool IsBubbleLevelCompleted(int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return (_snapshot.bubbleLevels & (1 << level)) != 0;
-        }
+        public bool IsBubbleLevelCompleted(int level) => IsLevelCompleted(_snapshot.bubbleLevels, level);
+        public bool IsSelectionLevelCompleted(int level) => IsLevelCompleted(_snapshot.selectionLevels, level);
+        public bool IsInsertionLevelCompleted(int level) => IsLevelCompleted(_snapshot.insertionLevels, level);
+        public bool IsMergeLevelCompleted(int level) => IsLevelCompleted(_snapshot.mergeLevels, level);
+        public bool IsQuickLevelCompleted(int level) => IsLevelCompleted(_snapshot.quickLevels, level);
 
-        public bool IsSelectionLevelCompleted(int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return (_snapshot.selectionLevels & (1 << level)) != 0;
-        }
+        private static bool IsLevelCompleted(int levels, int level) => (levels & LevelBit(level)) != 0;
 
-        public bool IsInsertionLevelCompleted(int level)
+        private static int LevelBit(int level)
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return (_snapshot.insertionLevels & (1 << level)) != 0;
-        }
-
-        public bool IsMergeLevelCompleted(int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return (_snapshot.mergeLevels & (1 << level)) != 0;
-        }
-
-        public bool IsQuickLevelCompleted(int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return (_snapshot.quickLevels & (1 << level)) != 0;
+            return 1 << level;
         }
 
         public int NextSearchLevel(SearchKind kind) => !IsSearchLevelCompleted(kind, 0) ? 0 :
@@ -758,76 +746,40 @@ namespace AlgoVenture.Core
             }
         }
 
-        public void CompleteSelectionLevel(int level, bool guest)
+        public void CompleteSelectionLevel(int level, bool guest) => CompleteSortLevel("selection", level, guest);
+        public void CompleteInsertionLevel(int level, bool guest) => CompleteSortLevel("insertion", level, guest);
+        public void CompleteMergeLevel(int level, bool guest) => CompleteSortLevel("merge", level, guest);
+        public void CompleteQuickLevel(int level, bool guest) => CompleteSortLevel("quick", level, guest);
+
+        private void CompleteSortLevel(string lesson, int level, bool guest)
         {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            int bit = LevelBit(level);
             if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+
+            int previous = SortLevels(_snapshot, lesson);
+            int levels = previous | bit;
+            bool markLesson = level == 2 && !IsCompleted(lesson);
+            string day = level == 2 ? PlayerProfile.DayKey(DateTime.Now) : null;
+            bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
+            if (levels == previous && !markLesson && !recordDay) return;
+
             var next = _snapshot.Copy();
-            next.selectionLevels |= 1 << level;
-            if (level == 2)
-            {
-                if (!IsCompleted("selection")) next.completedLessonIds.Add("selection");
-                string day = PlayerProfile.DayKey(DateTime.Now);
-                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
-            }
-            if (next.selectionLevels == _snapshot.selectionLevels &&
-                next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
-                next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
+            SortLevels(next, lesson) = levels;
+            if (markLesson) next.completedLessonIds.Add(lesson);
+            if (recordDay) next.guestPracticeDays.Add(day);
             Commit(next);
         }
 
-        public void CompleteInsertionLevel(int level, bool guest)
+        private static ref int SortLevels(ProgressSnapshot snapshot, string lesson)
         {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
-            var next = _snapshot.Copy();
-            next.insertionLevels |= 1 << level;
-            if (level == 2)
+            switch (lesson)
             {
-                if (!IsCompleted("insertion")) next.completedLessonIds.Add("insertion");
-                string day = PlayerProfile.DayKey(DateTime.Now);
-                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
+                case "selection": return ref snapshot.selectionLevels;
+                case "insertion": return ref snapshot.insertionLevels;
+                case "merge": return ref snapshot.mergeLevels;
+                case "quick": return ref snapshot.quickLevels;
+                default: throw new ArgumentOutOfRangeException(nameof(lesson));
             }
-            if (next.insertionLevels == _snapshot.insertionLevels &&
-                next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
-                next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
-            Commit(next);
-        }
-
-        public void CompleteMergeLevel(int level, bool guest)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
-            var next = _snapshot.Copy();
-            next.mergeLevels |= 1 << level;
-            if (level == 2)
-            {
-                if (!IsCompleted("merge")) next.completedLessonIds.Add("merge");
-                string day = PlayerProfile.DayKey(DateTime.Now);
-                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
-            }
-            if (next.mergeLevels == _snapshot.mergeLevels &&
-                next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
-                next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
-            Commit(next);
-        }
-
-        public void CompleteQuickLevel(int level, bool guest)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
-            var next = _snapshot.Copy();
-            next.quickLevels |= 1 << level;
-            if (level == 2)
-            {
-                if (!IsCompleted("quick")) next.completedLessonIds.Add("quick");
-                string day = PlayerProfile.DayKey(DateTime.Now);
-                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
-            }
-            if (next.quickLevels == _snapshot.quickLevels &&
-                next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
-                next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
-            Commit(next);
         }
 
         private void Commit(ProgressSnapshot next, bool notify = true)

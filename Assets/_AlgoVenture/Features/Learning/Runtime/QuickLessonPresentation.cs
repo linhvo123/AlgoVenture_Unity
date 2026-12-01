@@ -84,9 +84,7 @@ namespace AlgoVenture.Features.Learning
                 button.targetGraphic = tile;
                 button.transition = Selectable.Transition.None;
                 button.onClick.AddListener(() => Select(id));
-                var input = tile.gameObject.AddComponent<QuickTileInput>();
-                input.Lesson = this;
-                input.Id = id;
+                SortTileInput.Attach(tile.gameObject, id, SetHover, BeginDrag, Drag, Drop);
             }
             _arrow = Rect(_board, "Quick Sort guide").gameObject.AddComponent<SortGuideArrow>();
             Stretch(_arrow.rectTransform);

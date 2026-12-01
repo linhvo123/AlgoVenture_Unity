@@ -73,9 +73,7 @@ namespace AlgoVenture.Features.Learning
                 button.targetGraphic = tile;
                 button.transition = Selectable.Transition.None;
                 button.onClick.AddListener(() => Click(id));
-                var input = tile.gameObject.AddComponent<SelectionTileInput>();
-                input.Lesson = this;
-                input.Id = id;
+                SortTileInput.Attach(tile.gameObject, id, SetHover, BeginDrag, Drag, Drop, allowTouchHover: true);
                 _numbers[i] = Number(tile.transform);
                 _outlines[i] = TileDecoration(tile.transform, "Drop outline", outline);
             }

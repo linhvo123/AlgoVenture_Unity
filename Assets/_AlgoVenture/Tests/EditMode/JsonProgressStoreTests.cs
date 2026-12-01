@@ -33,6 +33,25 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void FirstSaveAfterRecoveryPreservesBackupUntilTheNextValidSave()
+        {
+            var store = new JsonProgressStore(_path);
+            store.Save(new ProgressSnapshot { guestName = "An" });
+            store.Save(new ProgressSnapshot { guestName = "Binh" });
+            File.WriteAllText(_path, "broken JSON");
+            LogAssert.Expect(LogType.Warning, "Local progress was invalid. Attempting backup recovery.");
+
+            var progress = new ProgressService(store);
+            progress.SetGuestName("Chi");
+            Assert.That(File.ReadAllText(_path + ".bak"), Does.Contain("An"));
+
+            progress.SetGuestName("Dung");
+            File.WriteAllText(_path, "broken again");
+            LogAssert.Expect(LogType.Warning, "Local progress was invalid. Attempting backup recovery.");
+            Assert.That(new JsonProgressStore(_path).Load().guestName, Is.EqualTo("Chi"));
+        }
+
+        [Test]
         public void FutureSchemaIsNotSilentlyResetOrOverwritten()
         {
             File.WriteAllText(_path, "{\"schemaVersion\":999,\"guestName\":\"An\",\"completedLessonIds\":[]}");

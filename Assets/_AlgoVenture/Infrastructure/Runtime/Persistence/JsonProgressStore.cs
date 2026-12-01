@@ -10,6 +10,7 @@ namespace AlgoVenture.Infrastructure.Persistence
     {
         private readonly string _path;
         private readonly string _backup;
+        private bool _recoveredFromBackup;
 
         public JsonProgressStore(string path)
         {
@@ -22,7 +23,12 @@ namespace AlgoVenture.Infrastructure.Persistence
             bool primaryExists = File.Exists(_path);
             if (primaryExists)
             {
-                try { return Read(_path); }
+                try
+                {
+                    var current = Read(_path);
+                    _recoveredFromBackup = false;
+                    return current;
+                }
                 catch (Exception error) when (error is ArgumentException || error is FormatException)
                 {
                     // Preserve the original for diagnosis. Never classify IO/access failures as corrupt data.
@@ -30,7 +36,12 @@ namespace AlgoVenture.Infrastructure.Persistence
                     Debug.LogWarning("Local progress was invalid. Attempting backup recovery.");
                 }
             }
-            if (File.Exists(_backup)) return Read(_backup);
+            if (File.Exists(_backup))
+            {
+                var backup = Read(_backup);
+                _recoveredFromBackup = true;
+                return backup;
+            }
             if (primaryExists) throw new FormatException("Local progress and its backup cannot be recovered.");
             return new ProgressSnapshot();
         }
@@ -54,8 +65,11 @@ namespace AlgoVenture.Infrastructure.Persistence
             try
             {
                 File.WriteAllText(temporary, JsonUtility.ToJson(snapshot, true), new UTF8Encoding(false));
-                if (File.Exists(_path)) File.Replace(temporary, _path, _backup);
+                // After recovery, keep the valid backup instead of rotating the damaged primary into it.
+                if (File.Exists(_path))
+                    File.Replace(temporary, _path, _recoveredFromBackup ? null : _backup);
                 else File.Move(temporary, _path);
+                _recoveredFromBackup = false;
             }
             finally
             {

@@ -40,10 +40,7 @@ namespace AlgoVenture.Infrastructure.Scenes
 
                 var operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Single);
                 if (operation == null) throw new InvalidOperationException($"Could not load {path}.");
-                var completion = new TaskCompletionSource<bool>();
-                operation.completed += _ => completion.TrySetResult(true);
-                if (operation.isDone) completion.TrySetResult(true);
-                await completion.Task;
+                await operation;
             }
             finally
             {

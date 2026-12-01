@@ -78,9 +78,7 @@ namespace AlgoVenture.Features.Learning
                 button.targetGraphic = tile;
                 button.transition = Selectable.Transition.None;
                 button.onClick.AddListener(() => SelectTile(id));
-                var input = tile.gameObject.AddComponent<MergeTileInput>();
-                input.Lesson = this;
-                input.Id = id;
+                SortTileInput.Attach(tile.gameObject, id, SetHover, BeginDrag, Drag, Drop);
             }
             for (int i = 0; i < _arrows.Length; i++)
             {

@@ -60,9 +60,7 @@ namespace AlgoVenture.Features.Learning
                 button.targetGraphic = tile;
                 button.transition = Selectable.Transition.None;
                 button.onClick.AddListener(() => Act(id));
-                var input = tile.gameObject.AddComponent<InsertionTileInput>();
-                input.Lesson = this;
-                input.Id = id;
+                SortTileInput.Attach(tile.gameObject, id, SetHover, BeginDrag, Drag, Drop);
             }
             _focusCorners = FocusCorners(_board, Resources.Load<Sprite>("Selection/focus-corners"), 16);
             _dropOutline = TileDecoration(_board, "Drop outline", Resources.Load<Sprite>("Selection/tile-outline"));

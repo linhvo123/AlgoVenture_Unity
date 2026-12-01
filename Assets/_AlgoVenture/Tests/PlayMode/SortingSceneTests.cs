@@ -13,6 +13,7 @@ using AlgoVenture.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -39,6 +40,31 @@ namespace AlgoVenture.Tests
         public void TearDownSceneAudio()
         {
             if (_audioListener) Object.DestroyImmediate(_audioListener);
+        }
+
+        [Test]
+        public void SortTileRoutesPointerEventsToTheConfiguredTile()
+        {
+            var tile = new GameObject("Sort tile input");
+            try
+            {
+                var calls = new List<(string Action, int Tile)>();
+                SortTileInput.Attach(tile, 4,
+                    (id, hovered) => calls.Add((hovered ? "enter" : "exit", id)),
+                    (id, _) => calls.Add(("begin", id)),
+                    (id, _) => calls.Add(("drag", id)),
+                    (id, _) => calls.Add(("drop", id)));
+                var pointer = new PointerEventData(EventSystem.current);
+
+                ExecuteEvents.Execute(tile, pointer, ExecuteEvents.pointerEnterHandler);
+                ExecuteEvents.Execute(tile, pointer, ExecuteEvents.beginDragHandler);
+                ExecuteEvents.Execute(tile, pointer, ExecuteEvents.dragHandler);
+                ExecuteEvents.Execute(tile, pointer, ExecuteEvents.endDragHandler);
+                ExecuteEvents.Execute(tile, pointer, ExecuteEvents.pointerExitHandler);
+
+                Assert.That(calls, Is.EqualTo(new[] { ("enter", 4), ("begin", 4), ("drag", 4), ("drop", 4), ("exit", 4) }));
+            }
+            finally { Object.DestroyImmediate(tile); }
         }
 
         [UnityTest]
@@ -240,8 +266,6 @@ namespace AlgoVenture.Tests
         [UnityTest]
         public IEnumerator LegacyBubbleResultWithoutEasyReceiptsOffersTheNextChallengeAfterHard()
         {
-            _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
-            Object.DontDestroyOnLoad(_audioListener);
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
@@ -668,8 +692,6 @@ namespace AlgoVenture.Tests
         [UnityTest]
         public IEnumerator SelectionWrongMovesClearTheirRedOutlineWithoutAnotherInput()
         {
-            _audioListener = new GameObject("Test audio listener", typeof(AudioListener));
-            Object.DontDestroyOnLoad(_audioListener);
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
