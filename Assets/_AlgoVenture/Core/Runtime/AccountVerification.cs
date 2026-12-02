@@ -15,9 +15,15 @@ namespace AlgoVenture.Core
         Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation);
     }
 
-    public interface IAccountPasswordChange
+    public interface IAccountCredentialChange
     {
-        Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken cancellation);
+        Task<CredentialChallenge> RequestCurrentEmailCodeAsync(string email, CancellationToken cancellation);
+        Task VerifyCurrentEmailCodeAsync(Guid challengeId, string otp, CancellationToken cancellation);
+        Task<CredentialChallenge> RequestNewEmailCodeAsync(Guid challengeId, string email, CancellationToken cancellation);
+        Task ChangeEmailAsync(Guid challengeId, string otp, CancellationToken cancellation);
+        Task<CredentialChallenge> RequestPasswordChangeAsync(CancellationToken cancellation);
+        Task<PasswordResetGrant> VerifyPasswordChangeAsync(Guid challengeId, string otp, CancellationToken cancellation);
+        Task ChangePasswordAsync(string token, string newPassword, string confirmation, CancellationToken cancellation);
     }
 
     public interface IAccountGoogleLogin
@@ -32,10 +38,11 @@ namespace AlgoVenture.Core
         bool HasGoogleCallback { get; }
     }
 
-    public interface IAccountUsername
+    public sealed class CredentialChallenge
     {
-        Task<string> GetUsernameAsync(CancellationToken cancellation);
-        Task<string> ChangeUsernameAsync(string username, CancellationToken cancellation);
+        public Guid ChallengeId { get; set; }
+        public DateTimeOffset ExpiresAt { get; set; }
+        public int ResendAfterSeconds { get; set; }
     }
 
     public sealed class GoogleLoginResult

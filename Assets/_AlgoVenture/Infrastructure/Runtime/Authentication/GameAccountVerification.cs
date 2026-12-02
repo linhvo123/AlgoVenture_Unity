@@ -5,7 +5,7 @@ using AlgoVenture.Core;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountVerification, IAccountPasswordChange, IAccountUsername
+    public sealed partial class GameAccountService : IAccountVerification, IAccountCredentialChange
     {
         public async Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation) =>
             ValidateChallenge(await PostVerificationAsync<EmailChallenge>("/registrations", new { email }, cancellation));
@@ -41,22 +41,51 @@ namespace AlgoVenture.Infrastructure.Authentication
             await PostVerificationAsync<object>("/password-resets", new { token, newPassword }, cancellation);
         }
 
-        public async Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken cancellation)
+        public Task<CredentialChallenge> RequestCurrentEmailCodeAsync(string email, CancellationToken cancellation) =>
+            RequestCredentialCodeAsync("/auth/email-change/code-requests", new { email }, cancellation);
+
+        public async Task VerifyCurrentEmailCodeAsync(Guid challengeId, string otp, CancellationToken cancellation)
         {
-            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để đổi mật khẩu.");
-            await SendAsync<object>("POST", "/auth/change-password", session, new { currentPassword, newPassword }, cancellation);
+            await PostCredentialAsync<object>("/auth/email-change/code-verifications", new { challengeId, otp }, cancellation);
         }
 
-        public async Task<string> GetUsernameAsync(CancellationToken cancellation)
+        public Task<CredentialChallenge> RequestNewEmailCodeAsync(Guid challengeId, string email, CancellationToken cancellation) =>
+            RequestCredentialCodeAsync("/auth/email-change/new-code-requests", new { challengeId, email }, cancellation);
+
+        public Task<CredentialChallenge> RequestPasswordChangeAsync(CancellationToken cancellation) =>
+            RequestCredentialCodeAsync("/auth/password-change/code-requests", null, cancellation);
+
+        private async Task<CredentialChallenge> RequestCredentialCodeAsync(string path, object body, CancellationToken cancellation)
         {
-            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để xem tên đăng nhập.");
-            return (await SendAsync<UsernameResponse>("GET", "/auth/username", session, null, cancellation)).Username;
+            var challenge = await PostCredentialAsync<CredentialChallenge>(path, body, cancellation);
+            if (challenge.ChallengeId == Guid.Empty || challenge.ExpiresAt <= DateTimeOffset.UtcNow || challenge.ResendAfterSeconds < 0)
+                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+            return challenge;
         }
 
-        public async Task<string> ChangeUsernameAsync(string username, CancellationToken cancellation)
+        public async Task ChangeEmailAsync(Guid challengeId, string otp, CancellationToken cancellation)
         {
-            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để đổi tên đăng nhập.");
-            return (await SendAsync<UsernameResponse>("PUT", "/auth/username", session, new { username }, cancellation)).Username;
+            await PostCredentialAsync<object>("/auth/email-change", new { challengeId, otp }, cancellation);
+        }
+
+        public async Task<PasswordResetGrant> VerifyPasswordChangeAsync(Guid challengeId, string otp, CancellationToken cancellation)
+        {
+            var grant = await PostCredentialAsync<PasswordResetGrant>("/auth/password-change/code-verifications",
+                new { challengeId, otp }, cancellation);
+            if (string.IsNullOrWhiteSpace(grant.Token) || grant.ExpiresAt <= DateTimeOffset.UtcNow)
+                throw new GameServiceException("Phiên đổi mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
+            return grant;
+        }
+
+        public async Task ChangePasswordAsync(string token, string newPassword, string confirmation, CancellationToken cancellation)
+        {
+            await PostCredentialAsync<object>("/auth/change-password", new { token, newPassword, confirmation }, cancellation);
+        }
+
+        private Task<T> PostCredentialAsync<T>(string path, object body, CancellationToken cancellation)
+        {
+            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để tiếp tục.");
+            return SendAsync<T>("POST", path, session, body, cancellation);
         }
 
         private async Task<T> PostVerificationAsync<T>(string path, object body, CancellationToken cancellation)
@@ -79,7 +108,6 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private sealed class VerificationNotice { public string Message { get; set; } }
         private sealed class RegistrationReceipt { public Guid? GuestBubbleTrialId { get; set; } }
-        private sealed class UsernameResponse { public string Username { get; set; } }
 
         private sealed class CsrfResponse
         {

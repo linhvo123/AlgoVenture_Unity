@@ -591,7 +591,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_busy) return;
             if (!_profileEditor)
                 _profileEditor = EditProfileDialog.Create(_host, _profileControls, _heading, _bodyFont,
-                    _services, SaveProfileAsync, ReturnToLoginAfterPasswordChange, () =>
+                    _services, SaveProfileAsync, ReturnToLoginAfterCredentialChange, () =>
                     {
                         Refresh();
                         Notice("Đã lưu hồ sơ.");
@@ -625,9 +625,8 @@ namespace AlgoVenture.Features.WorldMap
 
         private async void OpenAccount() => await RunAsync("Đang mở tài khoản…", _accountAction);
 
-        private Task ReturnToLoginAfterPasswordChange()
+        private Task ReturnToLoginAfterCredentialChange(string notice)
         {
-            const string notice = "Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.";
             _services.RequestLogin(notice);
             return RunAsync(notice, _accountAction);
         }

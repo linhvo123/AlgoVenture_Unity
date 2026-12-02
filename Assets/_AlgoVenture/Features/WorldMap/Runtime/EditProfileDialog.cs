@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.WorldMap
         private static readonly Color32 Destructive = new Color32(194, 49, 72, 255);
         private ApplicationServices _services;
         private Func<string, string, Task> _saveProfile;
-        private Func<Task> _afterPasswordChange;
+        private Func<string, Task> _afterCredentialChange;
         private Action _afterSave;
         private CanvasGroup _profileControls;
         private Image _backdrop;
@@ -26,18 +26,17 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_InputField _name;
         private TMP_Text _feedback;
         private ProfileAvatarView _avatar;
-        private Button _photo, _username, _password, _cancel, _save;
+        private Button _photo, _email, _password, _cancel, _save;
         private GameObject _discardConfirmation;
         private Button _keepEditing;
-        private UsernameDialog _usernameDialog;
-        private ChangePasswordDialog _passwordDialog;
+        private CredentialChangeDialog _emailDialog, _passwordDialog;
         private GameObject _credentialDialog;
         private string _initialName, _initialAvatar, _newAvatar;
         private bool _busy;
 
         internal static EditProfileDialog Create(Transform parent, CanvasGroup profileControls, TMP_FontAsset heading,
             TMP_FontAsset body, ApplicationServices services, Func<string, string, Task> saveProfile,
-            Func<Task> afterPasswordChange, Action afterSave)
+            Func<string, Task> afterCredentialChange, Action afterSave)
         {
             var overlay = Rect(parent, "Edit profile dialog");
             Fill(overlay);
@@ -46,7 +45,7 @@ namespace AlgoVenture.Features.WorldMap
             view._profileControls = profileControls;
             view._services = services;
             view._saveProfile = saveProfile;
-            view._afterPasswordChange = afterPasswordChange;
+            view._afterCredentialChange = afterCredentialChange;
             view._afterSave = afterSave;
             view._heading = heading;
             view._body = body;
@@ -64,9 +63,9 @@ namespace AlgoVenture.Features.WorldMap
             _newAvatar = null;
             _avatar.Show(profile);
             _feedback.text = "";
-            bool signedIn = _services.Account?.IsSignedIn == true;
-            _username.gameObject.SetActive(signedIn && _services.Authentication is IAccountUsername);
-            _password.gameObject.SetActive(signedIn && _services.Authentication is IAccountPasswordChange);
+            bool canChange = _services.Account?.IsSignedIn == true && _services.Authentication is IAccountCredentialChange;
+            _email.gameObject.SetActive(canChange);
+            _password.gameObject.SetActive(canChange);
             _panel.gameObject.SetActive(true);
             _backdrop.enabled = true;
             transform.SetAsLastSibling();
@@ -138,8 +137,8 @@ namespace AlgoVenture.Features.WorldMap
             Fill(_name.textComponent.rectTransform);
             _name.onSubmit.AddListener(_ => Save());
 
-            _username = AddButton(_panel, "Change username", "Đổi tên đăng nhập", Pale, OpenUsername);
-            _password = AddButton(_panel, "Change password", "Đổi mật khẩu", Pale, OpenPassword);
+            _email = AddButton(_panel, "Change email", "Đổi email", Pale, () => OpenCredential(changeEmail: true));
+            _password = AddButton(_panel, "Change password", "Đổi mật khẩu", Pale, () => OpenCredential(changeEmail: false));
             _feedback = Text(_panel, _body, "", 14, TextAlignmentOptions.MidlineLeft);
             _feedback.textWrappingMode = TextWrappingModes.Normal;
             _feedback.richText = false;
@@ -204,11 +203,9 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Layout()
         {
-            bool both = _username.gameObject.activeSelf && _password.gameObject.activeSelf;
-            float width = both ? 178 : 368;
-            Box((RectTransform)_username.transform, 24, 242, width, 43);
-            Box((RectTransform)_password.transform, both ? 214 : 24, 242, width, 43);
-            float buttonTop = _username.gameObject.activeSelf || _password.gameObject.activeSelf ? 303 : 242;
+            Box((RectTransform)_email.transform, 24, 242, 178, 43);
+            Box((RectTransform)_password.transform, 214, 242, 178, 43);
+            float buttonTop = _email.gameObject.activeSelf ? 303 : 242;
             if (_feedback.text.Length > 0)
             {
                 float height = _feedback.GetPreferredValues(GameLanguage.Text(_feedback.text), 368, float.PositiveInfinity).y + 6;
@@ -221,32 +218,21 @@ namespace AlgoVenture.Features.WorldMap
             _stage.Refresh(force: true);
         }
 
-        private void OpenUsername()
+        private void OpenCredential(bool changeEmail)
         {
-            if (_busy || _services.Account?.IsSignedIn != true || _services.Authentication is not IAccountUsername account) return;
-            if (!_usernameDialog) _usernameDialog = UsernameDialog.Create(transform, _heading, _body, account);
-            OpenCredential(_usernameDialog);
-            _usernameDialog.Show();
-        }
-
-        private void OpenPassword()
-        {
-            if (_busy || _services.Account?.IsSignedIn != true || _services.Authentication is not IAccountPasswordChange account) return;
-            if (!_passwordDialog)
-                _passwordDialog = ChangePasswordDialog.Create(transform, _heading, _body, account, async () =>
+            if (_busy || _services.Account?.IsSignedIn != true || _services.Authentication is not IAccountCredentialChange account)
+                return;
+            ref var dialog = ref (changeEmail ? ref _emailDialog : ref _passwordDialog);
+            if (!dialog)
+                dialog = CredentialChangeDialog.Create(transform, _heading, _body, account, changeEmail, notice =>
                 {
                     gameObject.SetActive(false);
-                    await _afterPasswordChange();
+                    return _afterCredentialChange(notice);
                 });
-            OpenCredential(_passwordDialog);
-            _passwordDialog.Show();
-        }
-
-        private void OpenCredential(Component dialog)
-        {
             _credentialDialog = dialog.gameObject;
             _panel.gameObject.SetActive(false);
             _backdrop.enabled = false;
+            dialog.Show();
         }
 
         private async void PickAvatar() => await RunAsync("Đang chọn ảnh…", async () =>
@@ -300,7 +286,7 @@ namespace AlgoVenture.Features.WorldMap
         private void SetBusy(bool busy)
         {
             _busy = busy;
-            _name.interactable = _photo.interactable = _username.interactable = _password.interactable =
+            _name.interactable = _photo.interactable = _email.interactable = _password.interactable =
                 _cancel.interactable = _save.interactable = !busy;
         }
 
