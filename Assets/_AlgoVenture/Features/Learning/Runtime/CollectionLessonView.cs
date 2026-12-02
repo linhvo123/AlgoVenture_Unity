@@ -37,6 +37,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Sprite _normal, _active, _correct, _retryTile;
         private float _tile, _pitch, _trayPitch, _railX, _railY, _tubeX, _tubeY, _tubeBottom;
         private float _stackPassageX, _stackTrayRowPitch;
+        private int _stackTrayColumns;
+        private const float StackTopLabelHeight = 26;
         private float _width, _height, _boardScale;
         private int _size;
 
@@ -230,74 +232,81 @@ namespace AlgoVenture.Features.Learning
                 if (touch) boardBottom -= 48;
             }
 
-            // Enlarge the play area independently of the header and demo controls.
-            _boardScale = Mathf.Lerp(1.20f, 1.48f, Mathf.InverseLerp(450, 720, Mathf.Min(_height, _width * 1.5f)));
-            _trayLabel.fontSize = 15 * _boardScale;
+            float scaleFactor = Mathf.InverseLerp(450, 720, Mathf.Min(_height, _width * 1.5f));
+            _boardScale = _queue ? Mathf.Lerp(1.20f, 1.48f, scaleFactor) : Mathf.Lerp(1f, 1.12f, scaleFactor);
+            _trayLabel.fontSize = _queue ? 15 * _boardScale : compact ? 14 : 16;
             _callout.fontSizeMax = _queue ? (compact ? 20 : 24) : (compact ? 23 : 27);
             if (_queue) LayoutQueue(demo, narrow, shortScreen, boardTop, boardBottom);
             else LayoutStack(demo, narrow, shortScreen, boardTop, boardBottom);
             if (touch && !demo)
-                LayoutActions(_width / 2, _height - 64, Mathf.Min(_width - 24, 240), Mathf.Min(_width - 24, 420), 52, false);
+                LayoutActions(_width / 2, _height - 64, Mathf.Min(_width - 24, _queue ? 240 : 212),
+                    Mathf.Min(_width - 24, 420), 52, false);
         }
 
         private void LayoutStack(bool demo, bool narrow, bool shortScreen, float boardTop, float boardBottom)
         {
-            bool touch = UnityEngine.Device.Application.isMobilePlatform;
-            float tubeGap = shortScreen ? 3 : narrow ? 5 : 7;
-            float trayGap = shortScreen ? 6 : narrow ? 8 : 14;
-            float tubePadding = shortScreen ? 20 : narrow ? 22 : 25;
-            float tubeSidePadding = shortScreen ? 24 : narrow ? 22 : 34;
-            float trayPadding = narrow ? 20 : 36;
+            bool fixedActions = UnityEngine.Device.Application.isMobilePlatform && !demo;
+            bool compact = narrow || shortScreen;
+            int trayColumns = narrow && !shortScreen ? (_size > 6 ? 3 : 2) : 4;
+            _stackTrayColumns = Mathf.Min(_size, trayColumns);
+            int extraTrayRows = (_size - 1) / _stackTrayColumns;
+            float tubeGap = compact ? 4 : 6;
+            float trayGap = compact ? 8 : 12;
+            float tubePadding = compact ? 22 : 24;
+            float tubeSidePadding = compact ? 18 : 24;
+            float trayPadding = compact ? 14 : 24;
             const float lanePadding = 8;
-            float endLabelRoom = narrow ? 40 : 48;
-            float cardLimit = shortScreen ? 58 : narrow ? 76 : 104;
-            if (touch && narrow)
-            {
-                trayPadding = 12;
-                tubeSidePadding = 12;
-                endLabelRoom = 30;
-            }
-            float widthLimit = (_width - 16 - (3 * trayGap + trayPadding + lanePadding + tubeSidePadding + endLabelRoom)) / 6;
-            // Leave room above the tube for the traveling card and below it for the Bottom label.
-            const float bottomLabelRoom = 27;
-            float heightLimit = (boardBottom - boardTop - tubePadding - (_size - 1) * tubeGap - bottomLabelRoom) / (StackCardAspect * (_size + 1.1f));
-            int extraTrayRows = (_size - 1) / 4;
-            float trayLimit = (boardBottom - boardTop - ActionHeight - 32 - extraTrayRows * 2 * trayGap) / (StackCardAspect * (2 + 2 * extraTrayRows));
-            _tile = Mathf.Max(1, Mathf.Min(cardLimit * _boardScale, widthLimit, heightLimit, trayLimit));
+            float endLabelRoom = narrow ? 76 : 96;
+            float cardLimit = shortScreen ? 58 : narrow ? 62 : 82;
+            float trayGaps = (_stackTrayColumns - 1) * trayGap;
+            float widthLimit = (_width - 16 - trayGaps - trayPadding - lanePadding - tubeSidePadding - endLabelRoom)
+                / (_stackTrayColumns + 2);
+
+            const float bottomLabelRoom = 34;
+            const float actionOffset = 40;
+            float actionHeight = fixedActions ? 0 : ActionHeight;
+            float boardHeight = boardBottom - boardTop;
+            float heightLimit = (boardHeight - tubePadding - (_size - 1) * tubeGap - bottomLabelRoom)
+                / (StackCardAspect * (_size + 1.1f));
+            float trayLimit = (boardHeight - actionOffset - actionHeight - 4 - extraTrayRows * 2 * trayGap)
+                / (StackCardAspect * (2 + 2 * extraTrayRows));
+            _tile = Mathf.Max(1, Mathf.Min(cardLimit, widthLimit, heightLimit, trayLimit));
             _pitch = CardHeight + tubeGap;
             _trayPitch = _tile + trayGap;
             _stackTrayRowPitch = 2 * (CardHeight + trayGap);
+
             float tubeHeight = _size * CardHeight + (_size - 1) * tubeGap + tubePadding;
             float tubeWidth = _tile + tubeSidePadding;
-            float railWidth = 4 * _tile + 3 * trayGap + trayPadding;
+            float railWidth = _stackTrayColumns * _tile + trayGaps + trayPadding;
             float laneGap = _tile + lanePadding;
             float left = (_width - (railWidth + laneGap + tubeWidth + endLabelRoom)) / 2;
             _railX = left + railWidth / 2;
             _stackPassageX = left + railWidth + laneGap / 2;
             _tubeX = left + railWidth + laneGap + tubeWidth / 2;
-            float desiredCenter = _height / 2 + (demo ? (shortScreen ? -34 : -42) : (_remove ? 46 : 31) - (narrow ? 10 : 0));
-            _tubeY = Mathf.Clamp(desiredCenter - tubeHeight / 2, boardTop + CardHeight * 1.1f, boardBottom - tubeHeight - bottomLabelRoom);
+            float desiredCenter = (boardTop + boardBottom) / 2;
+            _tubeY = Mathf.Clamp(desiredCenter - tubeHeight / 2, boardTop + 1.1f * CardHeight,
+                boardBottom - tubeHeight - bottomLabelRoom);
             _tubeBottom = _tubeY + tubeHeight;
-            float wallX = _tubeX - tubeWidth / 2;
-            float stroke = 3 * _boardScale;
-            float lip = 4 * _boardScale;
-            _stackTube.Layout(new Rect(wallX, _tubeY, tubeWidth, tubeHeight), stroke, lip);
-            Box(_bottom.rectTransform, _tubeX - 40, _tubeBottom + 4, 80, 22);
-            _bottom.fontSize = _top.fontSize = (narrow || shortScreen ? 13 : 16) * _boardScale;
+            float stroke = compact ? 2.5f : 3;
+            float lip = compact ? 4 : 5;
+            _stackTube.Layout(new Rect(_tubeX - tubeWidth / 2, _tubeY, tubeWidth, tubeHeight), stroke, lip);
+
+            float bottomLabelWidth = Mathf.Max(100, tubeWidth);
+            Box(_bottom.rectTransform, _tubeX - bottomLabelWidth / 2, _tubeBottom + 6, bottomLabelWidth, 24);
+            _bottom.fontSize = compact ? 16 : 18;
+            _bottom.textWrappingMode = TextWrappingModes.NoWrap;
+            _top.fontSize = compact ? 17 : 20;
             _top.alignment = TextAlignmentOptions.Left;
             _top.textWrappingMode = TextWrappingModes.NoWrap;
-            _top.enableAutoSizing = true;
-            _top.fontSizeMin = 8;
-            _top.fontSizeMax = _bottom.fontSize;
 
             float rowHeight = CardHeight + extraTrayRows * _stackTrayRowPitch;
-            _railY = Mathf.Clamp(_tubeY + tubeHeight / 2, boardTop + rowHeight + CardHeight + 4,
-                boardBottom - ActionHeight - 28);
+            _railY = Mathf.Clamp(_tubeY + tubeHeight / 2 + CardHeight / 2, boardTop + rowHeight + CardHeight + 4,
+                boardBottom - actionOffset - actionHeight);
             Box(_rail.rectTransform, _railX - railWidth / 2, _railY + 4, railWidth, stroke);
-            Box(_trayLabel.rectTransform, _railX - 80, _railY + 7, 160, 18);
-            float actionY = _railY + 28;
-            LayoutActions(_railX, actionY, (narrow || shortScreen ? 140 : 180) * _boardScale, railWidth,
-                touch && demo ? Mathf.Min(ActionHeight, 48) : ActionHeight, narrow || shortScreen);
+            Box(_trayLabel.rectTransform, _railX - 80, _railY + 10, 160, 24);
+            if (!fixedActions)
+                LayoutActions(_railX, _railY + actionOffset, compact ? 144 : 168,
+                    Mathf.Max(railWidth, 152), ActionHeight, compact);
         }
 
         private void LayoutActions(float center, float y, float singleWidth, float pairWidth, float height, bool compact)
@@ -348,9 +357,9 @@ namespace AlgoVenture.Features.Learning
             else
             {
                 _top.text = visibleCount == 0 ? "Top ∅" : "Top";
-                float topY = visibleCount == 0 ? _tubeY - 7 : Tube(visibleCount - 1).y - 10;
-                float topX = _stackTube.RightWallX + 3 * _boardScale + 2;
-                Box(_top.rectTransform, topX, topY, _width - topX - 4, 22);
+                float topCenter = visibleCount == 0 ? _tubeY + 2 : Tube(visibleCount - 1).y;
+                float topX = _stackTube.RightWallX + 10;
+                Box(_top.rectTransform, topX, topCenter - StackTopLabelHeight / 2, _width - topX - 8, StackTopLabelHeight);
             }
             _mainAction.gameObject.SetActive(!state.Finished);
             _mainAction.interactable = enabled && !state.EndWasRead;
@@ -517,9 +526,14 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private Vector2 Tray(int index) => _queue ? new Vector2(QueueX(index), _railY - _tile / 2) :
-            new Vector2(_railX + (index % 4 - 1.5f) * _trayPitch,
-            _railY - CardHeight / 2 - index / 4 * _stackTrayRowPitch);
+        private Vector2 Tray(int index)
+        {
+            if (_queue) return new Vector2(QueueX(index), _railY - _tile / 2);
+            int row = index / _stackTrayColumns;
+            int columns = Mathf.Min(_stackTrayColumns, _size - row * _stackTrayColumns);
+            float column = index % _stackTrayColumns - (columns - 1) / 2f;
+            return new Vector2(_railX + column * _trayPitch, _railY - CardHeight / 2 - row * _stackTrayRowPitch);
+        }
 
         private Vector2 Tube(int index) => _queue ? new Vector2(QueueX(index), _queueCenterY) :
             new Vector2(_tubeX, _tubeBottom - 12 - CardHeight / 2 - index * _pitch);

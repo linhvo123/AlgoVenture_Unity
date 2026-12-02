@@ -553,7 +553,7 @@ namespace AlgoVenture.Features.WorldMap
             int medalCount = earned.Count(value => value);
             _medalCount.text = $"<size=210%>{medalCount}</size>\nHuy chương đã nhận";
             _topicCount.text = $"<size=210%>{conquered}</size>/{_topics.Length}\nChủ đề đã vượt";
-            int streak = profile.CurrentStreak(DateTime.Today);
+            int streak = profile.CurrentStreak(VietnamTime.Today);
             _streak.text = streak > 0 ? $"{streak} ngày chơi liên tiếp" : "";
             for (int i = 0; i < _badges.Length; i++)
             {

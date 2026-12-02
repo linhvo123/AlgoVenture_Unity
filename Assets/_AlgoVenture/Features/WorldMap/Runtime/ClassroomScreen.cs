@@ -503,7 +503,7 @@ namespace AlgoVenture.Features.WorldMap
                 $"{result.ScorePercent}%", authored: false);
             _view.Label(copy, $"Đúng {result.CorrectCount}/{result.Total} câu", 22, true, Forest);
             if (Due(result.SubmittedAt) is DateTimeOffset submitted)
-                _view.IconText(copy, $"Đã nộp: {FormatDate(submitted.ToLocalTime())}", ClassroomSymbol.Clock, Muted);
+                _view.IconText(copy, $"Đã nộp: {FormatDate(VietnamTime.FromInstant(submitted))}", ClassroomSymbol.Clock, Muted);
         }
 
         private void DrawLeave()
@@ -930,8 +930,8 @@ namespace AlgoVenture.Features.WorldMap
                 : "Không có hạn nộp";
         private static string FormatDeadline(ClassroomAssignment assignment, DateTimeOffset cutoff) =>
             assignment.PreciseDeadline
-                ? FormatDate(cutoff.ToOffset(TimeSpan.FromHours(7))) + " (UTC+7)"
-                : FormatDate(cutoff.AddTicks(-1).ToLocalTime());
+                ? FormatDate(VietnamTime.FromInstant(cutoff)) + " (UTC+7)"
+                : FormatDate(VietnamTime.FromInstant(cutoff.AddTicks(-1)));
 
         private static string FormatDate(DateTimeOffset date) =>
             date.ToString(GameLanguage.IsEnglish ? "g" : "dd/MM/yyyy HH:mm", GameLanguage.Culture);

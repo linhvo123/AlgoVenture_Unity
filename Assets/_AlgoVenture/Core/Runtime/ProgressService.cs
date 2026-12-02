@@ -474,7 +474,7 @@ namespace AlgoVenture.Core
             if (stages == 7)
             {
                 next.completedLessonIds.Add(lessonId);
-                string day = PlayerProfile.DayKey(DateTime.Now);
+                string day = PlayerProfile.DayKey(VietnamTime.Today);
                 if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
             }
             Commit(next);
@@ -507,7 +507,7 @@ namespace AlgoVenture.Core
             }
             else
             {
-                string day = PlayerProfile.DayKey(DateTime.Now);
+                string day = PlayerProfile.DayKey(VietnamTime.Today);
                 if (!IsCompleted(id)) next.completedLessonIds.Add(id);
                 if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
                 if (next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
@@ -631,7 +631,7 @@ namespace AlgoVenture.Core
         {
             if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("Lesson ID is required.", nameof(lessonId));
             bool completed = IsCompleted(lessonId);
-            string day = recordGuestPractice ? PlayerProfile.DayKey(DateTime.Now) : null;
+            string day = recordGuestPractice ? PlayerProfile.DayKey(VietnamTime.Today) : null;
             bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
             if (completed && !recordDay) return false;
             ProgressSnapshot next = _snapshot.Copy();
@@ -681,7 +681,7 @@ namespace AlgoVenture.Core
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             int completed = _snapshot.bubbleLevels | (1 << level);
             bool markLesson = (level == 0 || level == 2) && !IsCompleted("bubble");
-            string day = recordGuestPractice ? PlayerProfile.DayKey(DateTime.Now) : null;
+            string day = recordGuestPractice ? PlayerProfile.DayKey(VietnamTime.Today) : null;
             bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
             if (completed == _snapshot.bubbleLevels && !markLesson && !recordDay) return;
             ProgressSnapshot next = _snapshot.Copy();
@@ -759,7 +759,7 @@ namespace AlgoVenture.Core
             int previous = SortLevels(_snapshot, lesson);
             int levels = previous | bit;
             bool markLesson = level == 2 && !IsCompleted(lesson);
-            string day = level == 2 ? PlayerProfile.DayKey(DateTime.Now) : null;
+            string day = level == 2 ? PlayerProfile.DayKey(VietnamTime.Today) : null;
             bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
             if (levels == previous && !markLesson && !recordDay) return;
 

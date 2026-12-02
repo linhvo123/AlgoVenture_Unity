@@ -1148,6 +1148,21 @@ namespace AlgoVenture.Tests
                     {
                         var operation = state.NextDemoOperation;
                         Call(view, "RenderBoard", state, deck, true, operation);
+                        if (lesson.StartsWith("stack-", StringComparison.Ordinal))
+                        {
+                            foreach (string field in new[] { "_top", "_bottom" })
+                            {
+                                var label = (TMP_Text)Field(view, field);
+                                label.ForceMeshUpdate();
+                                var bounds = BoundsOf(label.rectTransform);
+                                Assert.That(label.textInfo.lineCount, Is.EqualTo(1), $"{context} {field}");
+                                Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(16), $"{context} {field}");
+                                Assert.That(label.GetPreferredValues(label.text).x, Is.LessThanOrEqualTo(bounds.width),
+                                    $"{context} {field}");
+                                Assert.That(bounds.xMin >= 0 && bounds.yMin >= 0 && bounds.xMax <= stage.width &&
+                                    bounds.yMax <= stage.height, Is.True, $"{context} {field}: {bounds}");
+                            }
+                        }
                         var still = cards.Where(card => card.gameObject.activeSelf).Select(card => BoundsOf(card.rectTransform)).ToArray();
                         Rect button = BoundsOf((RectTransform)action.transform), tray = BoundsOf(rail.rectTransform);
                         Assert.That(still.All(card => Vector2.Distance(card.size, size) < .02f && !card.Overlaps(button) && !card.Overlaps(tray)),
