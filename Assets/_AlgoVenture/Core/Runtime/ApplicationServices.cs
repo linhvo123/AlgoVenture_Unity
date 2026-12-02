@@ -64,7 +64,7 @@ namespace AlgoVenture.Core
         Task NavigateAsync(AppScene scene);
     }
 
-    public enum AudioCue { Tap, IslandSelect, Locked, UiOpen, UiClose, SoundOn, Achievement }
+    public enum AudioCue { Tap, IslandSelect, Locked, UiOpen, UiClose, SoundOn, Achievement, Notification }
 
     public interface IAudioService
     {
@@ -86,6 +86,7 @@ namespace AlgoVenture.Core
         private (string ClassroomId, string AssignmentId) _classroomReturn;
         public ProgressService Progress { get; private set; }
         public ProgressService GuestProgress => _guestProgress;
+        public NotificationInbox Notifications { get; } = new();
         public ISceneNavigator Navigation { get; }
         public IAuthenticationService Authentication { get; }
         public IAccountGame Account => Authentication as IAccountGame;
@@ -238,6 +239,7 @@ namespace AlgoVenture.Core
 
         public Task SignOutAsync()
         {
+            Notifications.SetOwner(null);
             Progress = _guestProgress;
             Audio.Enabled = Progress.SoundEnabled;
             PendingLesson = null;

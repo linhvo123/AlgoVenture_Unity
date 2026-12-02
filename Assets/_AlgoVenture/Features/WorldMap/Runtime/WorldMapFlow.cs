@@ -392,8 +392,11 @@ namespace AlgoVenture.Features.WorldMap
                 if (!Current()) return;
                 unavailable = true;
             }
-            _gameNotificationOwner = owner;
-            _gameNotifications = notifications;
+            if (!unavailable)
+            {
+                _gameNotificationOwner = owner;
+                _gameNotifications = notifications;
+            }
             _gameNotificationsUnavailable = unavailable;
             RefreshNotifications();
         }
@@ -429,13 +432,23 @@ namespace AlgoVenture.Features.WorldMap
 
         private void RefreshNotifications()
         {
-            if (_gameNotificationOwner != _services.Account?.AccountId || !_services.IsSignedIn)
+            var account = _services.Account;
+            string owner = _services.IsSignedIn ? account?.AccountId : null;
+            var inbox = _services.Notifications;
+            if (inbox.Owner != owner)
+            {
+                var seen = owner == null ? null : PlayerPrefs.GetString("AlgoVenture.Notifications.Seen." + owner)
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                inbox.SetOwner(owner, seen);
+                CloseNotifications();
+            }
+            if (_gameNotificationOwner != owner || owner == null)
             {
                 _gameNotifications = Array.Empty<GameNotification>();
-                _gameNotificationsUnavailable = false;
                 _gameNotificationOwner = null;
+                if (owner == null) _gameNotificationsUnavailable = false;
             }
-            if (!_services.IsSignedIn)
+            if (owner == null)
             {
                 _notificationCount = 0;
                 CloseNotifications();
@@ -447,9 +460,19 @@ namespace AlgoVenture.Features.WorldMap
             var bubble = FindLesson("bubble");
             var advice = !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) ? progress.BubbleNextAction : null;
             var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
-            int count = (continuation == null ? 0 : 1) + (advice?.IsActionable == true ? 1 : 0)
-                + visibleFeed.Length;
+            var keys = new List<string>(visibleFeed.Length + 2);
+            foreach (var item in visibleFeed) keys.Add(NotificationInbox.Key(item));
+            if (continuation != null) keys.Add(NotificationInbox.JourneyKey(continuation));
+            if (advice?.IsActionable == true) keys.Add(NotificationInbox.AttemptKey(advice.attemptId));
+            var (count, playSound, seenChanged) = inbox.Update(keys, _nextActions,
+                !account.CanJoinClassrooms || _gameNotificationOwner == owner);
+            if (seenChanged)
+            {
+                PlayerPrefs.SetString("AlgoVenture.Notifications.Seen." + owner, string.Join("\n", inbox.Seen));
+                PlayerPrefs.Save();
+            }
             _notificationCount = count;
+            if (playSound && _services.Audio.Enabled) _services.Audio.Play(AudioCue.Notification);
             if (_notificationAction)
             {
                 var label = _notificationAction.GetComponentInChildren<TMP_Text>(true);

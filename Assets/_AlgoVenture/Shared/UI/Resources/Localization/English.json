@@ -1479,6 +1479,7 @@
     {"source":"Mã lớp phải gồm 8 chữ cái hoặc chữ số.","text":"Enter an 8-character class code using letters or numbers."},
     {"source":"Đang tham gia lớp…","text":"Joining class…"},
     {"source":"Mã mời không tồn tại.","text":"Class code not found."},
+    {"source":"Mã tham gia đã hết hạn. Hãy xin mã mới từ giảng viên.","text":"The join code has expired. Ask your instructor for a new code."},
     {"source":"Bạn đã tham gia lớp này.","text":"You have already joined this class."},
     {"source":"Chưa xác nhận được việc tham gia lớp. Vui lòng làm mới danh sách lớp.","text":"Couldn't confirm the enrollment. Refresh your class list."},
     {"source":"Chưa tải được dữ liệu lớp học. Vui lòng thử lại.","text":"Couldn't load the classroom. Try again."},

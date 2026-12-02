@@ -99,11 +99,11 @@ namespace AlgoVenture.Infrastructure.Audio
                 AudioCue.Locked => locked,
                 AudioCue.UiOpen => uiOpen,
                 AudioCue.UiClose => uiClose,
-                AudioCue.SoundOn => soundOn,
+                AudioCue.SoundOn or AudioCue.Notification => soundOn,
                 AudioCue.Achievement => achievement,
                 _ => tap
             };
-            if (_enabled && uiSource && clip) uiSource.PlayOneShot(clip, cue == AudioCue.Achievement ? 1f : effectsGain);
+            if (_enabled && uiSource && clip) uiSource.PlayOneShot(clip, cue is AudioCue.Achievement or AudioCue.Notification ? 1f : effectsGain);
         }
     }
 }
