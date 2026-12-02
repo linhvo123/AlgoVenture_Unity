@@ -210,7 +210,7 @@ namespace AlgoVenture.App
                     !ReferenceEquals(_services.PendingLesson, launch) || _services.Navigation.IsLoading) return;
 
                 string notice = account.Settings.Maintenance ? "Game đang bảo trì. Vui lòng quay lại sau."
-                    : !progress.LessonPublished(launch.LessonId) ? "Bài học hiện chưa được mở."
+                    : !progress.LessonPublished(launch.LessonId) ? "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu."
                     : launch.PracticeExercise != null && !account.FeatureEnabled("practice") ? "Tính năng luyện tập đang tắt." : null;
                 if (notice == null && launch.AssignmentId != null)
                 {

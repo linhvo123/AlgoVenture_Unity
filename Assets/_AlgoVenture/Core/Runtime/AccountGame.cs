@@ -228,6 +228,7 @@ namespace AlgoVenture.Core
 
     public sealed class GameNotification
     {
+        public string Title { get; set; }
         public string AttemptId { get; set; }
         public string ClassroomId { get; set; }
         public string AssignmentId { get; set; }
@@ -237,7 +238,11 @@ namespace AlgoVenture.Core
         public int? Level { get; set; }
         public bool IsMap => Kind is "map_completed" or "map_timed_out";
         public bool IsCompleted => Kind is "map_completed" or "assignment_completed";
-        public bool IsSupported => IsMap
+        public bool IsAvailability => Kind is "classroom_archived" or "lesson_unpublished";
+        public bool IsSupported => IsAvailability
+            ? Kind == "classroom_archived" ? !string.IsNullOrWhiteSpace(ClassroomId) && AssignmentId == null
+                : !string.IsNullOrWhiteSpace(LessonId) && ClassroomId == null && AssignmentId == null
+            : IsMap
             ? ClassroomId == null && AssignmentId == null && !string.IsNullOrWhiteSpace(LessonId) && Level is not (< 0 or > 2)
             : !string.IsNullOrWhiteSpace(ClassroomId) && !string.IsNullOrWhiteSpace(AssignmentId)
                 && !string.IsNullOrWhiteSpace(AssignmentTitle)

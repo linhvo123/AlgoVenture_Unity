@@ -234,7 +234,7 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void DifficultyLocksSurviveReloadsAndRespectTheConfiguredMinimum()
+        public void DifficultyLocksSurviveReloadsAndOpenConfiguredLowerLevels()
         {
             var store = new Store();
             var progress = new ProgressService(store);
@@ -252,7 +252,7 @@ namespace AlgoVenture.Tests
 
             var fresh = new ProgressService(new Store());
             fresh.ApplyLessonRules(new[] { new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Medium" } });
-            Assert.That(fresh.CanSelectDifficulty("selection", 0), Is.False);
+            Assert.That(fresh.CanSelectDifficulty("selection", 0), Is.True);
             Assert.That(fresh.CanSelectDifficulty("selection", 1), Is.True);
             Assert.That(fresh.CanSelectDifficulty("selection", 2), Is.False);
             fresh.CompleteSelectionLevel(1, guest: true);
@@ -372,6 +372,29 @@ namespace AlgoVenture.Tests
             });
             Assert.That(ChallengeProgression.CanOpenNextLesson(progress, lesson, 2), Is.EqualTo(canAdvance));
             Assert.That(ChallengeProgression.NextDifficulty(progress, lesson, 2, canContinueStage: false), Is.EqualTo(next));
+        }
+
+        [TestCase("Easy", 0)]
+        [TestCase("Medium", 1)]
+        [TestCase("Hard", 2)]
+        public void InitialDifficultyOpensLowerLevelsWithoutCompletingThem(string configured, int maximum)
+        {
+            foreach (string id in new[] { "bubble", "selection", "insertion", "merge", "quick", "linear", "binary",
+                "stack-mixed", "queue-mixed", "graph-basics", "bfs", "dfs", "dijkstra" })
+            {
+                var store = new Store();
+                for (int refresh = 0; refresh < 2; refresh++)
+                {
+                    var progress = new ProgressService(store);
+                    progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true, Difficulty = configured } });
+                    for (int level = 0; level < 3; level++)
+                    {
+                        Assert.That(progress.CanSelectDifficulty(id, level), Is.EqualTo(level <= maximum), id);
+                        Assert.That(progress.IsMapRoundCleared(id, level), Is.False, id);
+                    }
+                    Assert.That(progress.IsCompleted(id), Is.False, id);
+                }
+            }
         }
 
         [Test]

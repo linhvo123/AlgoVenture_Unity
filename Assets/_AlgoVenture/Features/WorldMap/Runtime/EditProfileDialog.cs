@@ -138,7 +138,7 @@ namespace AlgoVenture.Features.WorldMap
             Fill(_name.textComponent.rectTransform);
             _name.onSubmit.AddListener(_ => Save());
 
-            _username = AddButton(_panel, "Change username", "Đổi tên đăng nhập", Pale, OpenUsername);
+            _username = AddButton(_panel, "Change username", "Xem tên đăng nhập", Pale, OpenUsername);
             _password = AddButton(_panel, "Change password", "Đổi mật khẩu", Pale, OpenPassword);
             _feedback = Text(_panel, _body, "", 14, TextAlignmentOptions.MidlineLeft);
             _feedback.textWrappingMode = TextWrappingModes.Normal;

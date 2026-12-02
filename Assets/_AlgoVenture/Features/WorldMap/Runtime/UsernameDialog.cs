@@ -15,7 +15,7 @@ namespace AlgoVenture.Features.WorldMap
         private IAccountUsername _account;
         private TMP_InputField _input;
         private TMP_Text _feedback;
-        private Button _save, _cancel;
+        private Button _copy, _cancel;
         private bool _busy;
 
         internal static UsernameDialog Create(Transform parent, TMP_FontAsset heading, TMP_FontAsset body, IAccountUsername account)
@@ -39,7 +39,7 @@ namespace AlgoVenture.Features.WorldMap
             stage.landscapeSize = stage.portraitSize = new Vector2(416, 282);
             stage.maximumScale = 1.2f;
             Box(Text(panel, heading, "Tên đăng nhập", 25).rectTransform, 24, 16, 368, 38);
-            Box(Text(panel, body, "Dùng 3–30 ký tự. Bắt đầu bằng chữ cái hoặc số.", 14).rectTransform, 24, 61, 368, 32);
+            Box(Text(panel, body, "Tên đăng nhập chỉ để xem, không thể thay đổi sau khi tạo tài khoản.", 14).rectTransform, 24, 61, 368, 32);
 
             var field = Outline(panel, "Username", Color.white, Plum, 2, radius: 9);
             field.raycastTarget = true;
@@ -54,17 +54,18 @@ namespace AlgoVenture.Features.WorldMap
             _input.textComponent.richText = false;
             Fill(_input.textComponent.rectTransform);
             _input.characterLimit = 30;
-            _input.onSubmit.AddListener(_ => Save());
+            _input.readOnly = true;
+            _input.onSubmit.AddListener(_ => CopyUsername());
 
             _feedback = Text(panel, body, "", 14);
             _feedback.richText = false;
             Box(_feedback.rectTransform, 24, 150, 368, 46);
             _cancel = Action(panel, "Close username dialog", Pale, () => gameObject.SetActive(false));
-            _save = Action(panel, "Save username", Gold, Save);
+            _copy = Action(panel, "Copy username", Gold, CopyUsername);
             Box((RectTransform)_cancel.transform, 24, 210, 168, 43);
-            Box((RectTransform)_save.transform, 209, 210, 183, 43);
+            Box((RectTransform)_copy.transform, 209, 210, 183, 43);
             Fill(Text(_cancel.transform, heading, "Đóng", 15).rectTransform, 4);
-            Fill(Text(_save.transform, heading, "Lưu tên đăng nhập", 15).rectTransform, 4);
+            Fill(Text(_copy.transform, heading, "Sao chép tên đăng nhập", 15).rectTransform, 4);
         }
 
         internal async void Show()
@@ -79,25 +80,17 @@ namespace AlgoVenture.Features.WorldMap
             if (this && isActiveAndEnabled) _input.Select();
         }
 
-        private async void Save()
+        private void CopyUsername()
         {
-            if (_busy) return;
-            string error = AccountValidator.ValidateUsername(_input.text);
-            if (error != null) { _feedback.text = error; return; }
-            await Run(async () => {
-                string saved = await _account.ChangeUsernameAsync(_input.text.Trim(), destroyCancellationToken);
-                if (this)
-                {
-                    _input.SetTextWithoutNotify(saved);
-                    _feedback.text = "Đã lưu tên đăng nhập.";
-                }
-            });
+            if (_busy || string.IsNullOrWhiteSpace(_input.text)) return;
+            GUIUtility.systemCopyBuffer = _input.text;
+            _feedback.text = "Đã sao chép tên đăng nhập.";
         }
 
         private async Task Run(Func<Task> action)
         {
             _busy = true;
-            _input.interactable = _save.interactable = _cancel.interactable = false;
+            _input.interactable = _copy.interactable = _cancel.interactable = false;
             _feedback.text = "";
             try { await action(); }
             catch (OperationCanceledException) { }
@@ -108,7 +101,8 @@ namespace AlgoVenture.Features.WorldMap
                 if (this)
                 {
                     _busy = false;
-                    _input.interactable = _save.interactable = _cancel.interactable = true;
+                    _input.interactable = _cancel.interactable = true;
+                    _copy.interactable = !string.IsNullOrWhiteSpace(_input.text);
                 }
             }
         }

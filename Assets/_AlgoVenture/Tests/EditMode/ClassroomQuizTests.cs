@@ -8,6 +8,16 @@ namespace AlgoVenture.Tests
     public sealed class ClassroomQuizTests
     {
         [Test]
+        public void AvailabilityNotificationsRequireAnIdentifiableLessonOrClassroom()
+        {
+            Assert.That(new GameNotification { Kind = "classroom_archived", ClassroomId = "room", Title = "History" }.IsSupported, Is.True);
+            Assert.That(new GameNotification { Kind = "classroom_archived", ClassroomId = null }.IsSupported, Is.False);
+            Assert.That(new GameNotification { Kind = "lesson_unpublished", LessonId = "bubble" }.IsSupported, Is.True);
+            Assert.That(new GameNotification { Kind = "lesson_unpublished", LessonId = "bubble", ClassroomId = "wrong" }.IsSupported, Is.False);
+            Assert.That(new GameNotification { Kind = "assignment_completed", ClassroomId = "room", AssignmentId = "a", AssignmentTitle = "A" }.IsSupported, Is.True);
+        }
+
+        [Test]
         public void KeepsLastChoiceAndLeavesSkippedQuestionsOutOfTheRequest()
         {
             var attempt = new ClassroomQuizAttempt(Quiz());

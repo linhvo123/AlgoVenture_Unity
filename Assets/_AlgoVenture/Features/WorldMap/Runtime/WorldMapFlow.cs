@@ -62,6 +62,8 @@ namespace AlgoVenture.Features.WorldMap
         private bool _gameNotificationsUnavailable;
         private int _gameNotificationRequest;
         private bool _syncWasPending;
+        private float _nextNotificationRefresh;
+        private bool _notificationPolling;
 
         public void Initialize(ApplicationServices services)
         {
@@ -256,6 +258,11 @@ namespace AlgoVenture.Features.WorldMap
         private void LateUpdate()
         {
             if (_services == null || !_mapStage) return;
+            if (!_notificationPolling && Time.unscaledTime >= _nextNotificationRefresh && _services.Account?.IsSignedIn == true)
+            {
+                _nextNotificationRefresh = Time.unscaledTime + 10;
+                _ = PollNotificationsAsync();
+            }
             UpdateBottomNavigation();
             if (!DeviceApplication.isMobilePlatform)
             {
@@ -352,7 +359,8 @@ namespace AlgoVenture.Features.WorldMap
         private void OpenNotificationAssignment(GameNotification item)
         {
             if (_services.Navigation.IsLoading || _classroom || !journeyLayout || !journeyLayout.stage ||
-                _services.Account?.CanJoinClassrooms != true || _services.Account.AccountId != _gameNotificationOwner)
+                !(_services.Account?.CanJoinClassrooms == true || _services.Account is IInstructorPreview { CanPreviewAssignments: true }) ||
+                _services.Account.AccountId != _gameNotificationOwner)
                 return;
             CloseNotifications();
             _services.SetClassroomReturn(item.ClassroomId, item.AssignmentId);
@@ -373,7 +381,7 @@ namespace AlgoVenture.Features.WorldMap
             try
             {
                 await account.SyncAsync(refresh: refreshProgress);
-                if (!Current() || !account.CanJoinClassrooms) return;
+                if (!Current()) return;
                 notifications = account is IChallengeFeedbackAccount feedback
                     ? await feedback.LoadGameNotificationsAsync(destroyCancellationToken) : Array.Empty<GameNotification>();
                 if (!Current()) return;
@@ -388,6 +396,13 @@ namespace AlgoVenture.Features.WorldMap
             _gameNotifications = notifications;
             _gameNotificationsUnavailable = unavailable;
             RefreshNotifications();
+        }
+
+        private async Task PollNotificationsAsync()
+        {
+            _notificationPolling = true;
+            try { await ReloadGameNotificationsAsync(); }
+            finally { _notificationPolling = false; }
         }
 
         private void CloseNotifications()
@@ -697,7 +712,7 @@ namespace AlgoVenture.Features.WorldMap
             string name = progress.LessonName(lesson.id, lesson.title);
             if (!lesson.hasPlayableContent) return (name, "Bài học đang được phát triển.", false);
             if (!_services.CanAccessLesson(lesson.id)) return (name, "Đăng nhập để chơi bài này.", false);
-            if (!progress.LessonPublished(lesson.id)) return (name, "Bài học hiện chưa được mở.", false);
+            if (!progress.LessonPublished(lesson.id)) return (name, "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.", false);
             if (!catalog.CanPlayLesson(progress, lesson))
                 return (name, "Hoàn thành bài tiên quyết để mở khóa bài này.", false);
             return (name, "", true);
@@ -769,7 +784,7 @@ namespace AlgoVenture.Features.WorldMap
                 if (account?.Settings.Maintenance == true) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                 if (!catalog.CanPlayLesson(progress, lesson))
                 {
-                    if (fromNotification && _nextActions) _nextActions.SetMessage("Bài học hiện chưa được mở.");
+                    if (fromNotification && _nextActions) _nextActions.SetMessage("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
                     else ShowLesson(lesson.id);
                     return;
                 }
