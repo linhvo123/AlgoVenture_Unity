@@ -232,7 +232,7 @@ namespace AlgoVenture.Core
             return ChallengeProgression.ForLesson(lessonId) switch
             {
                 ChallengeProgression.Kind.SingleStage => true,
-                ChallengeProgression.Kind.SelectableDifficulties => level < LessonDifficulty(lessonId, 0) || DifficultyCleared(lessonId, level),
+                ChallengeProgression.Kind.SelectableDifficulties => DifficultyCleared(lessonId, level),
                 ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) ||
                     (lessonId.StartsWith("linked-", StringComparison.Ordinal)
                         ? IsLinkedStageCompleted(lessonId, level + 1)
@@ -290,8 +290,8 @@ namespace AlgoVenture.Core
                     (IsCompleted(lessonId) || level <= ClearedMapCourseStages(lessonId));
             int minimum = LessonDifficulty(lessonId, 0);
             if (ChallengeProgression.ForLesson(lessonId) != ChallengeProgression.Kind.SelectableDifficulties ||
-                level < minimum || level > 2) return false;
-            if (level == minimum) return true;
+                level < 0 || level > 2) return false;
+            if (level <= minimum) return true;
             // A recorded win also preserves replay access on older profiles that only retained higher-level wins.
             for (int cleared = level - 1; cleared <= 2; cleared++)
                 if (DifficultyCleared(lessonId, cleared)) return true;

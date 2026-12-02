@@ -56,6 +56,19 @@ namespace AlgoVenture.Features.WorldMap
             RemoveChildren(_cards);
             foreach (var item in notifications)
             {
+                if (item.IsAvailability)
+                {
+                    bool archived = item.Kind == "classroom_archived";
+                    string availabilityTitle = item.Title ?? (archived ? T("Lớp học", "Classroom") : lessonName(item.LessonId));
+                    string availabilityDetail = archived
+                        ? T("Lớp học đã được lưu trữ. Bạn vẫn xem được lịch sử, nhưng không thể bắt đầu hoặc nộp bài mới.",
+                            "This classroom has been archived. History remains available; starting or submitting new work is blocked.")
+                        : T("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.",
+                            "This lesson is no longer available. Your previous progress has been saved.");
+                    Card(ClassroomSymbol.Lock, availabilityTitle, availabilityDetail, archived ? T("Xem lớp học", "View classroom") : null,
+                        archived ? () => _openAssignment(item) : null, null, null);
+                    continue;
+                }
                 if (item.IsMap)
                 {
                     MapOutcomeCard(item, lessonName(item.LessonId), item.IsCompleted ? nextLesson(item) : null);

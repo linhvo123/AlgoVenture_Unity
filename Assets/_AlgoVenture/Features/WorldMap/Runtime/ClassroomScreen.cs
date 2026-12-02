@@ -36,6 +36,8 @@ namespace AlgoVenture.Features.WorldMap
         private Confirmation _confirmation;
         private int _question, _page;
         private bool _quizzes, _busy, _quizBlocked, _error;
+        private bool _pollingAvailability;
+        private float _nextAvailabilityRefresh;
         private string _code = "", _notice;
         private TMP_InputField _inviteField;
         private IInstructorPreview _previewApi;
@@ -73,8 +75,44 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Update()
         {
+            if (!_busy && !_pollingAvailability && Account?.IsSignedIn == true && Time.unscaledTime >= _nextAvailabilityRefresh)
+            {
+                _nextAvailabilityRefresh = Time.unscaledTime + 10;
+                _ = PollAvailabilityAsync();
+            }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && _inviteField?.isFocused != true)
                 Back();
+        }
+
+        private async Task PollAvailabilityAsync()
+        {
+            _pollingAvailability = true;
+            try
+            {
+                var classes = await FetchClassesAsync();
+                if (!this || _busy || Account?.IsSignedIn != true) return;
+                bool changed = _classes == null || !classes.Select(item => (item.Id, item.ArchivedAt))
+                    .SequenceEqual(_classes.Select(item => (item.Id, item.ArchivedAt)));
+                _classes = classes;
+                var current = _classroom == null ? null : classes.FirstOrDefault(item => item.Id == _classroom.Id);
+                if (current != null && current.ArchivedAt != _classroom.ArchivedAt)
+                {
+                    var assignments = IsPreview
+                        ? await _previewApi.LoadPreviewAssignmentsAsync(current.Id, destroyCancellationToken)
+                        : await Account.LoadClassroomAssignmentsAsync(current.Id, destroyCancellationToken);
+                    if (!this || _busy || _classroom?.Id != current.Id) return;
+                    _classroom = current;
+                    _assignments = assignments;
+                    if (_assignment != null) _assignment = assignments.FirstOrDefault(item => item.Id == _assignment.Id) ?? _assignment;
+                    _notice = current.ArchivedAt == null ? "Lớp học đã được khôi phục."
+                        : "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên; không thể bắt đầu hoặc nộp bài mới.";
+                    changed = true;
+                }
+                if (changed) Render(_view.ScrollPosition);
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException) { /* The next scheduled refresh retries without discarding a quiz draft. */ }
+            finally { _pollingAvailability = false; }
         }
 
         private void LateUpdate()
@@ -87,6 +125,8 @@ namespace AlgoVenture.Features.WorldMap
             _inviteField = null;
             _view.Begin(Back, _busy,
                 (_screen is Screen.Classes or Screen.Classroom || ((_screen is Screen.Quiz or Screen.Challenge) && !IsPreview)) ? Refresh : null);
+            if (_classroom?.ArchivedAt != null && _screen is Screen.Attempt or Screen.Quiz or Screen.Challenge)
+                _view.Notice(Content, "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên; không thể bắt đầu hoặc nộp bài mới.", false);
             if (IsPreview) _view.Notice(Content, "Xem thử bài giao · Không lưu kết quả", false);
             switch (_screen)
             {
@@ -419,7 +459,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 _view.Chapter(Content, "Trắc nghiệm", quiz.Title, null, ClassroomSymbol.Quiz, authoredTitle: true);
                 DrawNotice(Content);
-                if (!_busy && !_quizBlocked)
+                if (!_busy && !_quizBlocked && !IsArchived(quiz))
                     ActionButton(Content, "Retry quiz submission", IsPreview ? "Chấm thử lại" : "Thử nộp lại", ClassroomSymbol.Send,
                         () => _ = SubmitQuizAsync(), Sunshine);
                 return;
@@ -466,12 +506,12 @@ namespace AlgoVenture.Features.WorldMap
             }
             var button = Clickable(face, () =>
             {
-                if (_busy || _attempt.Submission != null) return;
+                if (_busy || _attempt.Submission != null || IsArchived(_attempt.Assignment)) return;
                 Tap();
                 _attempt.Select(_question, index);
                 Render(_view.ScrollPosition);
             });
-            button.interactable = !_busy;
+            button.interactable = !_busy && !IsArchived(_attempt.Assignment);
         }
 
         private void DrawQuizConfirmation()
@@ -698,7 +738,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private Task SubmitQuizAsync()
         {
-            if (_busy || _quizBlocked || _submitted != null) return Task.CompletedTask;
+            if (_busy || _quizBlocked || _submitted != null || IsArchived(_attempt.Assignment)) return Task.CompletedTask;
             var submission = _attempt.PrepareSubmission();
             _confirmation = Confirmation.None;
             if (IsPreview)
