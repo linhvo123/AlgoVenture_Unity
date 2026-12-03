@@ -21,18 +21,16 @@ namespace AlgoVenture.Features.WorldMap
             internal TMP_Text Label;
         }
 
-        private readonly BottomTab[] _bottomTabs = new BottomTab[5];
+        private readonly BottomTab[] _bottomTabs = new BottomTab[4];
         private RectTransform _bottomNav, _navigationPages, _bottomRail;
-        private Image _notificationBadge, _bottomNotice;
-        private TMP_Text _notificationBadgeText, _bottomNoticeText;
+        private Image _bottomNotice;
+        private TMP_Text _bottomNoticeText;
         private Rect _bottomArea;
         private float _bottomScale, _bottomReservedPixels, _bottomNoticeUntil;
         private float _bottomHostScale;
         private Rect _bottomHostRect;
-        private int _shownNotificationCount = -1;
-        private bool _bottomShowsNotifications;
 
-        private MapTab SelectedTab => _nextActions ? MapTab.Notifications : _sandbox ? MapTab.Sandbox :
+        private MapTab SelectedTab => _sandbox ? MapTab.Sandbox :
             _leaderboard ? MapTab.Leaderboard : _classroom ? MapTab.Classroom : MapTab.Map;
 
         private Transform NavigationPageParent()
@@ -49,9 +47,9 @@ namespace AlgoVenture.Features.WorldMap
             _bottomNav = Rect(transform, "Mobile bottom navigation");
             _bottomRail = Surface(_bottomNav, "Navigation background", new Color32(77, 47, 137, 255), radius: 15).rectTransform;
             _bottomRail.GetComponent<Image>().raycastTarget = true;
-            string[] titles = { "Bản đồ", "Xếp hạng", "Lớp học", "Sandbox", "Thông báo" };
+            string[] titles = { "Bản đồ", "Xếp hạng", "Lớp học", "Sandbox" };
             ClassroomSymbol[] symbols = { ClassroomSymbol.Map, ClassroomSymbol.Trophy, ClassroomSymbol.School,
-                ClassroomSymbol.Flask, ClassroomSymbol.Bell };
+                ClassroomSymbol.Flask };
             for (int i = 0; i < titles.Length; i++)
             {
                 var tab = (MapTab)i;
@@ -78,10 +76,6 @@ namespace AlgoVenture.Features.WorldMap
                     Label = label, Lock = lockIcon
                 };
             }
-            _notificationBadge = Surface(_bottomTabs[(int)MapTab.Notifications].Hit, "Notification count", new Color32(191, 44, 94, 255), circle: true);
-            _notificationBadgeText = Text(_notificationBadge.transform, HeadingFont, "", 10, localize: false);
-            _notificationBadgeText.color = Color.white;
-            Fill(_notificationBadgeText.rectTransform);
             _bottomNotice = Outline(_bottomNav, "Tab availability", Pale, Ink, 2, radius: 10);
             _bottomNoticeText = Text(_bottomNotice.transform, HeadingFont, "", 13);
             Fill(_bottomNoticeText.rectTransform, 4);
@@ -114,15 +108,13 @@ namespace AlgoVenture.Features.WorldMap
             // CanvasScaler can settle a frame after the device/safe area changes.
             // The same screen bounds can then have different local coordinates.
             float hostScale = Mathf.Abs(host.lossyScale.x);
-            bool showNotifications = CanOpenTab(MapTab.Notifications);
             if (_bottomArea != area || _bottomScale != scale || _bottomHostScale != hostScale ||
-                _bottomHostRect != host.rect || _bottomShowsNotifications != showNotifications)
+                _bottomHostRect != host.rect)
             {
                 _bottomArea = area;
                 _bottomScale = scale;
                 _bottomHostScale = hostScale;
                 _bottomHostRect = host.rect;
-                _bottomShowsNotifications = showNotifications;
                 LayoutBottomNavigation(host, hostMin, hostMax, area, scale);
             }
             bool visible = !_sandbox && (journeyLayout.stage.gameObject.activeSelf || SelectedTab != MapTab.Map) &&
@@ -140,12 +132,6 @@ namespace AlgoVenture.Features.WorldMap
                 tab.IconGraphic.color = selected ? Ink : locked ? Lilac : Gold;
                 tab.Label.color = selected ? Ink : locked ? Lilac : Color.white;
                 tab.Lock.gameObject.SetActive(locked);
-            }
-            if (_shownNotificationCount != _notificationCount)
-            {
-                _shownNotificationCount = _notificationCount;
-                _notificationBadge.gameObject.SetActive(_notificationCount > 0);
-                if (_notificationCount > 0) _notificationBadgeText.text = _notificationCount.ToString();
             }
             _bottomNotice.gameObject.SetActive(Time.unscaledTime < _bottomNoticeUntil);
         }
@@ -170,10 +156,8 @@ namespace AlgoVenture.Features.WorldMap
             _bottomNav.localScale = Vector3.one * (scale / Mathf.Abs(host.lossyScale.x));
             _bottomNav.sizeDelta = new Vector2(width, height + rise);
             MapBranchView.Box(_bottomRail, 0, rise, width, height);
-            int visibleTabs = _bottomShowsNotifications ? _bottomTabs.Length : (int)MapTab.Notifications;
-            _bottomTabs[(int)MapTab.Notifications].Hit.gameObject.SetActive(_bottomShowsNotifications);
-            float column = width / visibleTabs;
-            for (int i = 0; i < visibleTabs; i++)
+            float column = width / _bottomTabs.Length;
+            for (int i = 0; i < _bottomTabs.Length; i++)
             {
                 var tab = _bottomTabs[i];
                 MapBranchView.Box(tab.Hit, i * column, 0, column, height + rise);
@@ -183,7 +167,6 @@ namespace AlgoVenture.Features.WorldMap
                 MapBranchView.Box(tab.Label.rectTransform, 2, height - 18, column - 4, 20);
                 MapBranchView.Box(tab.Lock, column - 16, 11, 12, 12);
             }
-            MapBranchView.Box(_notificationBadge.rectTransform, column / 2 + 9, 5, 17, 17);
             MapBranchView.Box(_bottomNotice.rectTransform, 8, -48, width - 16, 42);
         }
 
@@ -204,15 +187,23 @@ namespace AlgoVenture.Features.WorldMap
         private void RefreshHeaderActionVisibility()
         {
             if (_mapTitle) _mapTitle.SetActive(!_mobileMap);
-            if (_notificationAction) _notificationAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Notifications));
+            if (_notificationAction) _notificationAction.gameObject.SetActive(CanOpenTab(MapTab.Notifications));
+            if (_aiAction)
+            {
+                bool showAi = CanOpenAiRecommendation;
+                if (_mobileMap && _aiAction.gameObject.activeSelf != showAi) _mobileMapArea = default;
+                _aiAction.gameObject.SetActive(showAi);
+                if (!showAi) CloseAiRecommendation();
+            }
             if (_sandboxAction) _sandboxAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Sandbox));
             foreach (var action in _accountActions)
                 action.gameObject.SetActive(!_mobileMap && CanOpenTab(action == _leaderboardAction ? MapTab.Leaderboard : MapTab.Classroom));
+            LayoutMapHeader();
         }
 
         private void SelectBottomTab(MapTab tab)
         {
-            if (_services.Navigation.IsLoading || _openingLesson || SelectedTab == tab) return;
+            if (_services.Navigation.IsLoading || _openingLesson || SelectedTab == tab && !_nextActions) return;
             if (!CanOpenTab(tab))
             {
                 _bottomNoticeText.text = _services.Account?.IsSignedIn != true && tab is MapTab.Classroom or MapTab.Leaderboard
@@ -223,6 +214,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_classroom && !_classroom.CanLeaveBottomTab()) return;
             _bottomNoticeUntil = 0;
             CloseNotifications();
+            CloseAiRecommendation();
             if (_sandbox) _sandbox.Close();
             if (_leaderboard) _leaderboard.Close();
             CloseClassroom();
@@ -233,7 +225,6 @@ namespace AlgoVenture.Features.WorldMap
                 case MapTab.Leaderboard: OpenLeaderboard(); break;
                 case MapTab.Classroom: OpenClassroom(); break;
                 case MapTab.Sandbox: OpenSandbox(); break;
-                case MapTab.Notifications: OpenNotifications(); break;
             }
         }
     }

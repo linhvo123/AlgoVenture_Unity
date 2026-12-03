@@ -21,7 +21,7 @@ namespace AlgoVenture.Features.WorldMap
         internal RectTransform Content { get; }
 
         internal WorldMapDialog(RectTransform host, string title, ClassroomSymbol icon, TMP_FontAsset heading,
-            string closeName, Action close, float maxWidth, float maxHeight, bool fitContent = false)
+            string closeName, Action close, float maxWidth, float maxHeight, bool fitContent = false, bool localizeTitle = false)
         {
             _host = host;
             _canvas = host.GetComponentInParent<Canvas>()?.rootCanvas;
@@ -40,7 +40,7 @@ namespace AlgoVenture.Features.WorldMap
             var toolbar = Horizontal(header, 12, 12);
             toolbar.childAlignment = TextAnchor.MiddleLeft;
             Badge(header, icon, Gold, Ink, 44);
-            var caption = Label(header, heading, title, 28, bold: true);
+            var caption = Label(header, heading, title, 28, bold: true, localize: localizeTitle);
             Flex(caption.transform);
             Height(caption.transform, 46);
             caption.enableAutoSizing = true;

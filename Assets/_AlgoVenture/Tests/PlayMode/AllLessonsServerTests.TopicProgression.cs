@@ -61,11 +61,8 @@ namespace AlgoVenture.Tests
                         yield return null;
                         Invoke(flow, "OpenNotifications");
                         NextPlaySuggestion suggestion = null;
-                        string playLabel = GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này";
-                        Button Play() => Get<MonoBehaviour>(flow, "_nextActions").GetComponentsInChildren<Button>()
-                            .FirstOrDefault(button => button.GetComponentInChildren<TMP_Text>()?.text == playLabel);
-                        yield return Wait(() => (suggestion = Get<NextPlaySuggestion>(flow, "_nextPlaySuggestion")) != null &&
-                            Play() != null, id + " map card", account);
+                        yield return Wait(() => (suggestion = Get<NextPlaySuggestion>(flow, "_nextPlaySuggestion"))?.ModelVersion != null,
+                            id + " AI map recommendation", account);
                         Assert.That(suggestion.LessonId, Is.EqualTo(id));
                         Assert.That(suggestion.Level, Is.Zero);
                         Assert.That(suggestion.ModelVersion, Does.StartWith("game-experimental-"));
@@ -74,7 +71,8 @@ namespace AlgoVenture.Tests
                             .ThenBy(s => s.ExerciseId, StringComparer.Ordinal).First();
                         Assert.That(suggestion.ExerciseId, Is.EqualTo(nearest.ExerciseId));
                         Assert.That(suggestion.PredictedCorrectness, Is.EqualTo(nearest.PredictedCorrectness));
-                        Play().onClick.Invoke();
+                        Invoke(flow, "OpenAiRecommendation");
+                        Get<Button>(flow, "_aiPlay").onClick.Invoke();
                         yield return Wait(() => services.PendingLesson?.MapExerciseId == suggestion.ExerciseId, id + " exact launch", account);
                         tested++;
                         Debug.Log("[Exact Map AI] " + id + " " + suggestion.ExerciseId + " " + suggestion.PredictedCorrectness);

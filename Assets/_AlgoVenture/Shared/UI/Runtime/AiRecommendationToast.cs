@@ -9,14 +9,17 @@ namespace AlgoVenture.UI
     {
         private const float HoldUntil = 3.1f, Duration = 3.4f;
         private RectTransform _card;
+        private RectTransform _anchor;
         private CanvasGroup _group;
         private Canvas _canvas;
+        private TMP_Text _detail;
         private float _age;
 
-        public static void Show(RectTransform parent, TMP_FontAsset font, IAudioService audio)
+        public static AiRecommendationToast Show(RectTransform parent, TMP_FontAsset font, IAudioService audio,
+            RectTransform anchor = null, string detail = null, System.Action open = null)
         {
             var previous = parent.Find("AI recommendation toast");
-            if (previous) Destroy(previous.gameObject);
+            if (previous && previous.TryGetComponent<AiRecommendationToast>(out var active)) active.Dismiss();
 
             var host = Rect(parent, "AI recommendation toast");
             host.SetAsLastSibling();
@@ -44,19 +47,48 @@ namespace AlgoVenture.UI
 
             var toast = host.gameObject.AddComponent<AiRecommendationToast>();
             toast._card = host;
+            toast._anchor = anchor;
             toast._group = host.gameObject.AddComponent<CanvasGroup>();
             toast._canvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
-            toast._group.interactable = toast._group.blocksRaycasts = false;
+            toast._group.interactable = toast._group.blocksRaycasts = open != null;
+            if (open != null)
+            {
+                card.raycastTarget = true;
+                var button = host.gameObject.AddComponent<UnityEngine.UI.Button>();
+                button.targetGraphic = card;
+                button.onClick.AddListener(() => { toast.Dismiss(); open(); });
+
+                title.rectTransform.offsetMin = new Vector2(55, 30);
+                toast._detail = Text(host, font, detail, 15, TextAlignmentOptions.MidlineLeft);
+                toast._detail.overflowMode = TextOverflowModes.Ellipsis;
+                toast._detail.textWrappingMode = TextWrappingModes.NoWrap;
+                Fill(toast._detail.rectTransform);
+                toast._detail.rectTransform.offsetMin = new Vector2(55, 6);
+                toast._detail.rectTransform.offsetMax = new Vector2(-10, -33);
+            }
             toast.Pose(parent);
-            if (audio.Enabled) audio.Play(AudioCue.Notification);
+            if (audio.Enabled) audio.Play(anchor ? AudioCue.AiRecommendation : AudioCue.Notification);
+            return toast;
+        }
+
+        public void SetDetail(string detail)
+        {
+            if (_detail) _detail.text = detail ?? "";
+        }
+
+        public void Dismiss()
+        {
+            if (_anchor) _anchor.localScale = Vector3.one;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
         }
 
         private void LateUpdate()
         {
             _age += Time.unscaledDeltaTime;
-            if (_age >= Duration)
+            if (_age >= (_anchor ? 4 : Duration) || _anchor && !_anchor.gameObject.activeInHierarchy)
             {
-                Destroy(gameObject);
+                Dismiss();
                 return;
             }
             Pose((RectTransform)transform.parent);
@@ -65,7 +97,8 @@ namespace AlgoVenture.UI
         private void Pose(RectTransform parent)
         {
             float enter = Mathf.SmoothStep(0, 1, _age / .24f);
-            float exit = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(HoldUntil, Duration, _age));
+            float exit = Mathf.SmoothStep(0, 1, _anchor
+                ? Mathf.InverseLerp(3.7f, 4, _age) : Mathf.InverseLerp(HoldUntil, Duration, _age));
             _group.alpha = enter * (1 - exit);
             var camera = _canvas && _canvas.renderMode != RenderMode.ScreenSpaceOverlay ? _canvas.worldCamera : null;
             Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, parent.position);
@@ -73,11 +106,21 @@ namespace AlgoVenture.UI
             float pixelsPerUnit = Mathf.Max(.01f, Vector2.Distance(origin, right));
             float widthInPixels = parent.rect.width * pixelsPerUnit;
             float scale = Mathf.Clamp(widthInPixels / 1024, .85f, 1.2f);
-            bool wide = widthInPixels >= 720;
+            bool wide = _anchor || widthInPixels >= 720;
             _card.anchorMin = _card.anchorMax = _card.pivot = new Vector2(wide ? 1 : .5f, 1);
             _card.localScale = Vector3.one * (scale / pixelsPerUnit);
-            _card.sizeDelta = new Vector2(Mathf.Clamp((widthInPixels - 24) / scale, 1, 310), 54);
+            _card.sizeDelta = new Vector2(Mathf.Clamp((widthInPixels - 24) / scale, 1, 310), _anchor ? 64 : 54);
             _card.anchoredPosition = new Vector2(wide ? -20 : 0, -64 + 20 * (1 - enter + exit)) * scale / pixelsPerUnit;
+            if (_anchor)
+            {
+                Vector3 corner = parent.InverseTransformPoint(_anchor.TransformPoint(new Vector3(_anchor.rect.xMax, _anchor.rect.yMin)));
+                float inset = 10 / pixelsPerUnit;
+                float rightEdge = Mathf.Clamp(corner.x, parent.rect.xMin + _card.rect.width * _card.localScale.x + inset,
+                    parent.rect.xMax - inset);
+                _card.anchoredPosition = new Vector2(rightEdge - parent.rect.xMax,
+                    corner.y - parent.rect.yMax - (8 - 12 * (1 - enter + exit)) / pixelsPerUnit);
+                _anchor.localScale = Vector3.one * (1 + .06f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(_age / .48f)));
+            }
         }
     }
 }
