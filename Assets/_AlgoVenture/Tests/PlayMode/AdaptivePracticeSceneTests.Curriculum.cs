@@ -223,7 +223,7 @@ namespace AlgoVenture.Tests
         [UnityTest] public IEnumerator BubbleCanOpenSelectionWhileFullCompletionAndAiAreUnavailable() =>
             VerifyFirstStageResult("bubble", learner: false);
 
-        [UnityTest] public IEnumerator PendingLevelAdviceAndAvailablePracticeDoNotCreateBellCardsOrABadge()
+        [UnityTest] public IEnumerator PendingLevelAdviceShowsTheFirstRouteSuggestionWithoutAnAiCardOrBadge()
         {
             var account = new TopicAccount();
             account.Advice.AttemptId = account.Issued.ToString();
@@ -241,9 +241,48 @@ namespace AlgoVenture.Tests
             var badge = (Button)LessonMember.Get(flow, "_notificationAction");
             Assert.That(VisibleLabel(badge), Is.EqualTo(GameLanguage.Text("Thông báo")));
             var labels = bell.GetComponentsInChildren<TMP_Text>().Select(t => GameLanguage.Text(t.text)).ToArray();
-            Assert.That(labels, Does.Contain(GameLanguage.IsEnglish ? "You're all caught up" : "Bạn đã xem hết thông báo"));
+            Assert.That(labels, Does.Contain(GameLanguage.IsEnglish ? "Recommended next lesson" : "Bài nên chơi tiếp theo"));
             Assert.That(labels.Any(t => t.Contains("%") || t.Contains("Extra practice") || t.Contains("Keep practicing") ||
-                t.Contains("Mở luyện tập") || t.Contains("Open practice")), Is.False);
+                t.Contains("Mở luyện tập") || t.Contains("Open practice") || t.Contains("AI")), Is.False);
+            var play = bell.GetComponentsInChildren<Button>().Single(button =>
+                VisibleLabel(button) == (GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này"));
+            play.onClick.Invoke();
+            yield return null;
+            Assert.That(services.PendingLesson?.LessonId, Is.EqualTo("bubble"));
+        }
+
+        [UnityTest] public IEnumerator BellSuggestsRetryingTheLatestQueueRoundBeforeOlderBubbleAdvice()
+        {
+            var account = new TopicAccount();
+            var services = Services(account);
+            const string queue = "queue-dequeue";
+            services.Progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection", queue }, new[] { "queue" });
+            services.Progress.SetBubbleNextAction(new BubbleNextAction
+            {
+                attemptId = Guid.NewGuid().ToString(), kind = "demo", targetDifficulty = "easy"
+            });
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var flow = Object.FindAnyObjectByType<WorldMapFlow>();
+            flow.Initialize(services);
+            yield return null;
+            flow.GetType().GetMethod("OpenNotifications", Hidden).Invoke(flow, null);
+            yield return null;
+            var result = new GameNotification { Kind = "map_timed_out", LessonId = queue, Level = 0, AttemptId = Guid.NewGuid().ToString() };
+            LessonMember.Set(flow, "_gameNotificationOwner", account.AccountId);
+            LessonMember.Set(flow, "_gameNotifications", new[] { result });
+            flow.GetType().GetMethod("RefreshNotifications", Hidden).Invoke(flow, null);
+            yield return null;
+            var bell = (MonoBehaviour)LessonMember.Get(flow, "_nextActions");
+            var labels = bell.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
+            Assert.That(labels, Does.Contain(GameLanguage.IsEnglish
+                ? "You ran out of time here. Try this round again." : "Bạn vừa hết giờ ở màn này. Thử lại để tiếp tục."));
+            Assert.That(labels, Does.Not.Contain(GameLanguage.Text("Chơi lại mức Dễ")));
+            var play = bell.GetComponentsInChildren<Button>().Single(button =>
+                VisibleLabel(button) == (GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này"));
+            play.onClick.Invoke();
+            yield return null;
+            Assert.That(services.PendingLesson.LessonId, Is.EqualTo(queue));
+            Assert.That(services.PendingLesson.DifficultyLevel, Is.Zero);
         }
 
         private static readonly string[] BellReceipts = { "nextLesson", "nextTopic", "historical" };
@@ -269,8 +308,8 @@ namespace AlgoVenture.Tests
             flow.GetType().GetMethod("RefreshNotifications", Hidden).Invoke(flow, null);
             yield return null;
             var bell = (MonoBehaviour)LessonMember.Get(flow, "_nextActions");
-            var title = MainCurriculum.topics.SelectMany(t => t.lessons).Single(l => l.id == target).title;
-            var action = hasReceipt ? GameLanguage.Text($"Xem demo {title}") : (GameLanguage.IsEnglish ? "Reopen lesson" : "Mở lại bài");
+            var action = hasReceipt ? (GameLanguage.IsEnglish ? "Watch introduction" : "Xem giới thiệu")
+                : (GameLanguage.IsEnglish ? "Reopen lesson" : "Mở lại bài");
             var chosen = bell.GetComponentsInChildren<Button>().Single(button => VisibleLabel(button) == action);
             Assert.That(chosen.IsInteractable(), Is.True);
             chosen.onClick.Invoke();

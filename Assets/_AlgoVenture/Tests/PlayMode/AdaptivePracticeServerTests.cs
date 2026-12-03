@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -286,6 +287,38 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator BellPutsTheSavedAiExerciseInTheOnlyNextPlayCard()
+        {
+            ReplaceCanvas();
+            LessonLaunch selected = null;
+            var screen = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.NextActionsScreen", true);
+            var bell = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
+                new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
+                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch),
+                    (Action<GameNotification>)(_ => { }) });
+            var replay = new BubbleReplay
+            {
+                exerciseId = "bubble-right-5-v1", version = 1, difficulty = "easy", input = new[] { 1, 2, 3, 5, 4 },
+                recommendationId = Guid.NewGuid().ToString(), modelArchitecture = "simplekt",
+                policyVersion = AdaptivePractice.Policy, predictionTarget = AdaptivePractice.Target, predictedCorrectness = .68,
+                practiceFocus = "right"
+            };
+            var advice = new BubbleNextAction { attemptId = Guid.NewGuid().ToString(), kind = "play", replay = replay };
+            var route = new LessonLaunch("selection", "Selection Sort", LearningMode.Challenge);
+            Call(bell, "Show", route, advice, "Bubble Sort", false, Array.Empty<GameNotification>(),
+                (Func<string, string>)(id => id), (Func<GameNotification, LessonLaunch>)(_ => null), false);
+            yield return null;
+            var labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
+            string heading = GameLanguage.IsEnglish ? "Recommended next lesson" : "Bài nên chơi tiếp theo";
+            Assert.That(labels.Count(label => label == heading), Is.EqualTo(1));
+            Assert.That(labels, Does.Not.Contain(route.Title));
+            Assert.That(labels.Any(label => label.Contains(GameLanguage.IsEnglish ? "right half" : "nửa phải")), Is.True);
+            Button("Chơi lại").onClick.Invoke();
+            Assert.That(selected?.RecommendationId, Is.EqualTo(replay.recommendationId));
+            Assert.That(selected?.PracticeExercise.Input, Is.EqualTo(replay.input));
+        }
+
+        [UnityTest]
         public IEnumerator BellShowsClassAndMapOutcomesWithoutDuplicateCardsOrInventedLevels()
         {
             ReplaceCanvas();
@@ -324,7 +357,7 @@ namespace AlgoVenture.Tests
             items[2] = new GameNotification { Kind = "map_completed", LessonId = "stack-push", Level = 0 };
             Call(bell, "Show", next, null, "Bubble Sort", false, items, lessonTitle, nextLesson, false);
             yield return null;
-            _canvas.GetComponentsInChildren<Button>().Single(button => button.name is "Mở bài tiếp theo" or "Open next lesson").onClick.Invoke();
+            _canvas.GetComponentsInChildren<Button>().Single(button => button.name is "Chơi bài này" or "Play this lesson").onClick.Invoke();
             Assert.That(launched, Is.SameAs(next));
             Assert.That(_canvas.GetComponentsInChildren<TMP_Text>().Any(label => label.text.Contains("stack-push ·")), Is.False);
             var attempt = Guid.NewGuid().ToString("D");

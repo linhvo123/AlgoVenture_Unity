@@ -456,14 +456,23 @@ namespace AlgoVenture.Features.WorldMap
             }
             var progress = _services.Progress;
             bool journeyComplete = catalog.IsComplete(progress);
-            var continuation = progress.IsCompleted("bubble") || progress.HasPassedMapEasy("bubble") ? catalog.Resume(progress) : null;
             var bubble = FindLesson("bubble");
-            var advice = !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) ? progress.BubbleNextAction : null;
+            var latestResult = Array.Find(_gameNotifications, item => item.IsMap);
+            var advice = !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) &&
+                (latestResult == null || (latestResult.LessonId == "bubble" && string.Equals(latestResult.AttemptId,
+                    progress.BubbleNextAction?.attemptId, StringComparison.OrdinalIgnoreCase)))
+                ? progress.BubbleNextAction : null;
+            if (advice?.replay?.IsPlayable == true &&
+                (account?.FeatureEnabled("adaptive") != true || account.FeatureEnabled("practice") != true))
+                advice = null;
+            var continuation = journeyComplete ? null : RecommendMapLesson(progress, latestResult);
             var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
-            var keys = new List<string>(visibleFeed.Length + 2);
+            var keys = new List<string>(visibleFeed.Length + 1);
             foreach (var item in visibleFeed) keys.Add(NotificationInbox.Key(item));
-            if (continuation != null) keys.Add(NotificationInbox.JourneyKey(continuation));
             if (advice?.IsActionable == true) keys.Add(NotificationInbox.AttemptKey(advice.attemptId));
+            else if (continuation != null && latestResult == null &&
+                (progress.IsCompleted("bubble") || progress.HasPassedMapEasy("bubble")))
+                keys.Add(NotificationInbox.JourneyKey(continuation));
             var (count, playSound, seenChanged) = inbox.Update(keys, _nextActions,
                 !account.CanJoinClassrooms || _gameNotificationOwner == owner);
             if (seenChanged)
@@ -482,6 +491,25 @@ namespace AlgoVenture.Features.WorldMap
                 _nextActions.Show(continuation, advice, progress.LessonName("bubble", "Bubble Sort"), journeyComplete,
                     visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), NextLessonAfterNotice,
                     _gameNotificationsUnavailable);
+        }
+
+        private LessonLaunch RecommendMapLesson(ProgressService progress, GameNotification latestResult)
+        {
+            if (latestResult != null && FindLesson(latestResult.LessonId) is { } lesson && catalog.CanPlayLesson(progress, lesson))
+            {
+                if (latestResult.IsCompleted && NextLessonAfterNotice(latestResult) is { } next &&
+                    !progress.IsCompleted(next.LessonId) && !progress.HasPassedMapEasy(next.LessonId))
+                    return next;
+
+                if (latestResult.Level is int played)
+                {
+                    int target = latestResult.IsCompleted ? played + 1 : played;
+                    if (progress.CanStartMapRound(lesson.id, target) && !progress.IsMapRoundCleared(lesson.id, target))
+                        return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title),
+                            LearningMode.Challenge, bubbleLevel: target);
+                }
+            }
+            return catalog.Resume(progress) ?? catalog.NextJourneyDemo(progress);
         }
 
         private LessonLaunch NextLessonAfterNotice(GameNotification item)

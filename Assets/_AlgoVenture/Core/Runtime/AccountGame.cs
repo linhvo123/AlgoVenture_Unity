@@ -91,7 +91,7 @@ namespace AlgoVenture.Core
     [Serializable]
     public sealed class BubbleReplay
     {
-        public string exerciseId, difficulty, recommendationId, modelVersion, modelArchitecture, policyVersion, predictionTarget;
+        public string exerciseId, difficulty, recommendationId, modelVersion, modelArchitecture, policyVersion, predictionTarget, practiceFocus;
         public int version;
         public int[] input;
         public double predictedCorrectness;
@@ -101,6 +101,15 @@ namespace AlgoVenture.Core
             Guid.TryParse(recommendationId, out var id) && id != Guid.Empty &&
             modelArchitecture == "simplekt" && policyVersion == AdaptivePractice.Policy &&
             predictionTarget == AdaptivePractice.Target && AdaptivePractice.Probability(predictedCorrectness);
+
+        public string FocusExplanation(bool english) => practiceFocus switch
+        {
+            "left" => english ? "You often miss swaps on the left half of the pass."
+                : "Gần đây bạn hay sai khi cặp cần đổi nằm ở nửa trái của lượt quét.",
+            "right" => english ? "You often miss swaps on the right half of the pass."
+                : "Gần đây bạn hay sai khi cặp cần đổi nằm ở nửa phải của lượt quét.",
+            _ => null
+        };
 
         public LessonLaunch ToLaunch(string title) => new LessonLaunch("bubble", title, LearningMode.Challenge,
             practiceExercise: new PracticeExercise

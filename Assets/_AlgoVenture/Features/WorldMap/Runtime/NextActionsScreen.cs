@@ -54,6 +54,13 @@ namespace AlgoVenture.Features.WorldMap
             bool feedUnavailable)
         {
             RemoveChildren(_cards);
+            bool hasAdvice = !journeyComplete && advice?.IsActionable == true;
+            var mapSuggestion = !journeyComplete && !hasAdvice ? continuation : null;
+            if (hasAdvice)
+                BubbleSuggestion(advice, bubbleTitle);
+            else if (mapSuggestion != null)
+                MapSuggestion(mapSuggestion, Array.Find(notifications, item => item.IsMap));
+
             foreach (var item in notifications)
             {
                 if (item.IsAvailability)
@@ -71,7 +78,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 if (item.IsMap)
                 {
-                    MapOutcomeCard(item, lessonName(item.LessonId), item.IsCompleted ? nextLesson(item) : null);
+                    MapOutcomeCard(item, lessonName(item.LessonId), item.IsCompleted ? nextLesson(item) : null, mapSuggestion);
                     continue;
                 }
                 string title = item.IsCompleted ? T("Đã hoàn thành bài giao", "Assignment complete")
@@ -93,62 +100,97 @@ namespace AlgoVenture.Features.WorldMap
                 Note(ClassroomSymbol.Check, Leaf, T("Đã hoàn thành hành trình", "Journey complete"),
                     T("Bạn có thể chơi lại các màn để cải thiện kết quả.", "Replay lessons to improve your results."));
             }
-            else
-            {
-                bool hasAdvice = advice?.IsActionable == true;
-                if (continuation != null)
-                    Card(ClassroomSymbol.Map, T("Tiếp tục hành trình", "Continue your journey"), continuation.Title,
-                        "Chơi tiếp", () => _open(continuation), null, null);
-                if (hasAdvice)
-                {
-                    bool hasReplay = advice.replay?.IsPlayable == true;
-                    var play = hasReplay ? advice.replay.ToLaunch(bubbleTitle)
-                        : new LessonLaunch("bubble", bubbleTitle, LearningMode.Challenge, bubbleLevel: advice.TargetLevel);
-                    string playLabel = hasReplay ? "Chơi lại" : advice.PlayLabel;
-                    string detail = hasReplay
-                        ? T($"Đề Bubble mức {BubbleNextAction.DifficultyName(advice.replay.difficulty)} do AI thử nghiệm chọn.",
-                            $"Experimental AI selected a Bubble exercise (level {advice.replay.difficulty}).")
-                        : advice.Advice;
-                    var demo = new LessonLaunch("bubble", bubbleTitle, LearningMode.Demo, bubbleLevel: advice.TargetLevel);
-                    Card(ClassroomSymbol.Spark, T("Gợi ý ôn Bubble", "Bubble practice suggestion"), advice.Summary + "\n" + detail,
-                        playLabel, () => _open(play),
-                        advice.IsDemo ? "Xem demo" : null, advice.IsDemo ? () => _open(demo) : null);
-                }
-                if (continuation == null && !hasAdvice && notifications.Length == 0 && !feedUnavailable)
-                    Note(ClassroomSymbol.Bell, Tint, T("Bạn đã xem hết thông báo", "You're all caught up"),
-                        T("Chưa có gợi ý mới.", "No new suggestions."));
-            }
+            else if (continuation == null && !hasAdvice && notifications.Length == 0 && !feedUnavailable)
+                Note(ClassroomSymbol.Bell, Tint, T("Bạn đã xem hết thông báo", "You're all caught up"),
+                    T("Chưa có gợi ý mới.", "No new suggestions."));
             _dialog.Resize(contentChanged: true);
         }
 
-        private void MapOutcomeCard(GameNotification item, string lessonName, LessonLaunch nextLesson)
+        private static string NextPlayTitle => T("Bài nên chơi tiếp theo", "Recommended next lesson");
+
+        private void MapSuggestion(LessonLaunch launch, GameNotification result)
         {
-            string played = lessonName;
-            if (item.Level is int level)
+            string reason = T("Theo lộ trình của bạn trên bản đồ.", "Based on your progress on the map.");
+            string action = launch.Mode == LearningMode.Demo ? T("Xem giới thiệu", "Watch introduction")
+                : T("Chơi bài này", "Play this lesson");
+            LessonLaunch demo = null;
+            if (result?.LessonId == launch.LessonId && launch.DifficultyLevel is int level)
             {
-                var progression = ChallengeProgression.ForLesson(item.LessonId);
-                if (progression == ChallengeProgression.Kind.SequentialStages)
-                    played += T($" · Chặng {level + 1}", $" · Stage {level + 1}");
-                else if (progression == ChallengeProgression.Kind.SelectableDifficulties)
-                    played += " · " + GameLanguage.Text(BubbleNextAction.DifficultyName(BubbleNextAction.DifficultyKey(level)));
+                if (!result.IsCompleted && result.Level == level)
+                {
+                    reason = T("Bạn vừa hết giờ ở màn này. Thử lại để tiếp tục.", "You ran out of time here. Try this round again.");
+                    demo = new LessonLaunch(launch.LessonId, launch.Title, LearningMode.Demo, bubbleLevel: level);
+                }
+                else if (result.IsCompleted && result.Level == level - 1)
+                    reason = T("Bạn vừa vượt màn trước và có thể chơi màn kế tiếp.", "You cleared the previous round and can play the next one.");
             }
+            string lesson = DescribeRound(launch.LessonId, launch.Title, launch.DifficultyLevel);
+            Card(ClassroomSymbol.Map, NextPlayTitle, lesson, action, () => _open(launch),
+                demo == null ? null : "Xem demo", demo == null ? null : () => _open(demo), reason);
+        }
+
+        private void BubbleSuggestion(BubbleNextAction advice, string bubbleTitle)
+        {
+            bool hasReplay = advice.replay?.IsPlayable == true;
+            var play = hasReplay ? advice.replay.ToLaunch(bubbleTitle)
+                : new LessonLaunch("bubble", bubbleTitle, LearningMode.Challenge, bubbleLevel: advice.TargetLevel);
+            string playLabel = hasReplay ? "Chơi lại" : advice.PlayLabel;
+            string level = hasReplay ? advice.replay.difficulty : advice.targetDifficulty;
+            string lesson = bubbleTitle + " · " + GameLanguage.Text(BubbleNextAction.DifficultyName(level));
+            string reason = hasReplay
+                ? T("AI thử nghiệm chọn đề luyện từ lượt chơi Bubble của bạn.", "Experimental AI selected a practice exercise from your Bubble play history.")
+                : GameLanguage.Text(advice.Advice);
+            if (hasReplay && advice.replay.FocusExplanation(GameLanguage.IsEnglish) is { } focus)
+                reason += "\n" + focus;
+            var demo = new LessonLaunch("bubble", bubbleTitle, LearningMode.Demo, bubbleLevel: advice.TargetLevel);
+            Card(ClassroomSymbol.Spark, NextPlayTitle, lesson, playLabel, () => _open(play),
+                advice.IsDemo ? "Xem demo" : null, advice.IsDemo ? () => _open(demo) : null,
+                GameLanguage.Text(advice.Summary) + "\n" + reason);
+        }
+
+        private void MapOutcomeCard(GameNotification item, string lessonName, LessonLaunch nextLesson, LessonLaunch suggestion)
+        {
+            string played = DescribeRound(item.LessonId, lessonName, item.Level);
             var challenge = new LessonLaunch(item.LessonId, lessonName, LearningMode.Challenge);
             if (item.IsCompleted)
             {
+                string title = T("Chúc mừng bạn đã vượt màn!", "Well done on clearing the challenge!");
+                if (nextLesson != null && nextLesson.LessonId == suggestion?.LessonId && nextLesson.Mode == suggestion.Mode &&
+                    nextLesson.DifficultyLevel == suggestion.DifficultyLevel)
+                {
+                    Note(ClassroomSymbol.Trophy, Honey, title, played);
+                    return;
+                }
                 string detail = nextLesson == null ? played : played + T($"\nBài tiếp theo · {nextLesson.Title}", $"\nNext lesson · {nextLesson.Title}");
                 string action = nextLesson?.ProgressionDemo == true ? T($"Xem demo {nextLesson.Title}", $"Watch the {nextLesson.Title} demo")
                     : nextLesson == null ? T("Mở lại bài", "Reopen lesson") : T("Mở bài tiếp theo", "Open next lesson");
-                Card(ClassroomSymbol.Trophy, T("Chúc mừng bạn đã vượt màn!", "Well done on clearing the challenge!"), detail,
-                    action, () => _open(nextLesson ?? challenge), null, null);
+                Card(ClassroomSymbol.Trophy, title, detail, action, () => _open(nextLesson ?? challenge), null, null);
             }
             else
             {
+                string title = T("Ôn lại màn đã hết giờ", "Review a timed-out lesson");
+                if (suggestion != null && suggestion.LessonId == item.LessonId && item.Level is int level &&
+                    suggestion.DifficultyLevel == level)
+                {
+                    Note(ClassroomSymbol.Spark, Honey, title, played);
+                    return;
+                }
                 var demo = new LessonLaunch(item.LessonId, lessonName, LearningMode.Demo);
-                Card(ClassroomSymbol.Spark, T("Ôn lại màn đã hết giờ", "Review a timed-out lesson"),
+                Card(ClassroomSymbol.Spark, title,
                     played + T("\nXem demo để ôn lại các bước, rồi mở thử thách.", "\nWatch the demo to review the steps, then open the challenge."),
                     T("Mở thử thách", "Open challenge"), () => _open(challenge), "Xem demo", () => _open(demo));
             }
         }
+
+        private static string DescribeRound(string lessonId, string lessonName, int? level) => level is int round
+            ? ChallengeProgression.ForLesson(lessonId) switch
+            {
+                ChallengeProgression.Kind.SequentialStages => lessonName + T($" · Chặng {round + 1}", $" · Stage {round + 1}"),
+                ChallengeProgression.Kind.SelectableDifficulties => lessonName + " · " +
+                    GameLanguage.Text(BubbleNextAction.DifficultyName(BubbleNextAction.DifficultyKey(round))),
+                _ => lessonName
+            }
+            : lessonName;
 
         internal void SetMessage(string message)
         {
@@ -167,12 +209,13 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         private void Card(ClassroomSymbol icon, string title, string description, string primary, Action open,
-            string secondary, Action alternate)
+            string secondary, Action alternate, string reason = null)
         {
             var card = Plate(_cards, title, Color.white, Edge, 17);
             Vertical(card, 9, 14);
             CardHeading(card, icon, Honey, title);
             Label(card, _body, description, 17, localize: true).color = Muted;
+            if (!string.IsNullOrEmpty(reason)) Label(card, _body, reason, 15).color = Muted;
 
             var actions = Rect(card, "Lesson actions");
             Horizontal(actions, 8);

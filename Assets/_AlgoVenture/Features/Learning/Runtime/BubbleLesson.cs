@@ -922,6 +922,13 @@ namespace AlgoVenture.Features.Learning
         private bool CanPlayReplay(BubbleReplay replay) =>
             replay?.IsPlayable == true && BubbleLessonSetup.CanUseAdaptiveReplay(_services.Account);
 
+        private static string ReplayExplanation(BubbleReplay replay)
+        {
+            string message = GameLanguage.Text($"Chơi lại với đề Bubble mức {BubbleNextAction.DifficultyName(replay.difficulty)} do AI thử nghiệm chọn.");
+            var focus = replay.FocusExplanation(GameLanguage.IsEnglish);
+            return focus == null ? message : message + "\n" + focus;
+        }
+
         private void PlayReplay(BubbleReplay replay, int fallbackLevel, bool playStartSound = true)
         {
             if (CanPlayReplay(replay))
@@ -967,7 +974,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     var replay = advice?.replay;
                     _result.SetRecommendation(CanPlayReplay(replay)
-                        ? $"Chơi lại với đề Bubble mức {BubbleNextAction.DifficultyName(replay.difficulty)} do AI thử nghiệm chọn."
+                        ? ReplayExplanation(replay)
                         : waiting ? "Đang đồng bộ kết quả để chọn đề chơi lại…" : null);
                 }
                 else if (_level == 2 && !_services.IsSignedIn && !_services.Progress.FirstUnclearedDifficulty(_lessonId).HasValue)
@@ -991,7 +998,7 @@ namespace AlgoVenture.Features.Learning
             bool hasReplay = CanPlayReplay(advice.replay);
             Action openReplay = hasReplay && !_adaptiveWarmup ? () => PlayReplay(advice.replay, level) : null;
             string message = hasReplay
-                ? $"Chơi lại với đề Bubble mức {BubbleNextAction.DifficultyName(advice.replay.difficulty)} do AI thử nghiệm chọn."
+                ? ReplayExplanation(advice.replay)
                 : advice.Advice;
             if (advice.IsDemo)
                 _result.SetRecommendation(message, advice.ActionLabel, () => StartDemo(level, advice.replay),
