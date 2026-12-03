@@ -25,7 +25,9 @@ namespace AlgoVenture.Features.Learning
         private PracticeExercise _practice;
         private string _recommendationId;
         private LessonLaunch _launch;
-        private const float FlightDuration = .58f;
+        private const float FlightDuration = .5f;
+        private const float IncorrectHold = .09f;
+        private const float IncorrectReturn = .38f;
         private const float ArrayIntroductionDuration = 3.8f;
         private const float IndexRevealDuration = .28f;
         private const float IndexRevealDelay = .12f;
@@ -744,7 +746,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_movingA < 0) return;
             _flight += delta * (_demo ? Speeds[_speedIndex] : 1);
-            float duration = _incorrect ? 1.36f : FlightDuration;
+            float duration = FlightDuration + (_incorrect ? IncorrectHold + IncorrectReturn : 0);
             if (_flight < duration) { AnimateFlight(_flight); return; }
             _movingA = _movingB = -1;
             RenderTiles();
@@ -753,8 +755,10 @@ namespace AlgoVenture.Features.Learning
 
         private void AnimateFlight(float time)
         {
-            float progress = !_incorrect ? Mathf.Clamp01(time / FlightDuration) :
-                time < .8f ? Mathf.Clamp01(time / FlightDuration) : 1 - Mathf.Clamp01((time - .8f) / .56f);
+            float returnAt = FlightDuration + IncorrectHold;
+            float progress = _incorrect && time > returnAt
+                ? 1 - Mathf.Clamp01((time - returnAt) / IncorrectReturn)
+                : Mathf.Clamp01(time / FlightDuration);
             if (_wrappedBoard)
             {
                 ArraySwapPath.SampleWrapped(progress, _from, _to, _pitch, _rowPitch, _tile, _tile * 104 / 96,

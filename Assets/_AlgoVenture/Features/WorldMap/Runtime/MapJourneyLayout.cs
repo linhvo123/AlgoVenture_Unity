@@ -32,6 +32,8 @@ namespace AlgoVenture.Features.WorldMap
         private float _mobileHeader;
         private Vector4[] _togglePadding;
         private const float LayoutMoveDuration = .34f;
+        private const float RevealDuration = .42f;
+        private const float RetractDuration = .30f;
         private readonly List<LayoutMotion> _layoutMotion = new();
         private readonly Dictionary<TMP_Text, Color> _desktopLabelColors = new();
         private float _layoutMoveElapsed;
@@ -112,7 +114,7 @@ namespace AlgoVenture.Features.WorldMap
             bool opening = expandedTopic >= 0;
             if (opening && _reveal == 1f) return;
 
-            float duration = opening ? .48f : .26f;
+            float duration = opening ? RevealDuration : RetractDuration;
             _reveal = Mathf.MoveTowards(_reveal, opening ? 1f : 0f, Time.unscaledDeltaTime / duration);
             if (!opening && _reveal == 0f)
             {
@@ -160,7 +162,7 @@ namespace AlgoVenture.Features.WorldMap
 
             Transform visibleBranch = branches[VisibleTopic].transform;
             float titleVisibility = _layoutMotion.Count == 0 || _reveal >= 1f ? 1f :
-                Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.75f * LayoutMoveDuration, LayoutMoveDuration, _layoutMoveElapsed));
+                Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f * LayoutMoveDuration, LayoutMoveDuration, _layoutMoveElapsed));
             foreach (var group in groups)
                 if (group.transform.parent == visibleBranch)
                     group.SetReveal(_reveal, expandedTopic >= 0, titleVisibility);
@@ -451,7 +453,8 @@ namespace AlgoVenture.Features.WorldMap
             foreach (var motion in _layoutMotion)
             {
                 if (!motion.Rect) continue;
-                motion.Rect.sizeDelta = Vector2.Lerp(motion.FromSize, motion.ToSize, eased);
+                if (motion.FromSize != motion.ToSize)
+                    motion.Rect.sizeDelta = Vector2.Lerp(motion.FromSize, motion.ToSize, eased);
                 motion.Rect.anchoredPosition = Vector2.Lerp(motion.FromPosition, motion.ToPosition, eased);
             }
             if (progress < 1f) return;

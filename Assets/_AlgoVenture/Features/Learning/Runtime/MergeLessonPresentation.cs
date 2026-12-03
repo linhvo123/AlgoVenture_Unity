@@ -513,10 +513,6 @@ namespace AlgoVenture.Features.Learning
         private void RenderTiles()
         {
             if (_tile <= 0) return;
-            float progress = _motion < 0 ? 1 : Mathf.Clamp01(_motion / MotionTime);
-            float ease = _splitAnimating && progress < 1
-                ? 1 - Mathf.Exp(-7 * progress) * Mathf.Cos(11 * progress)
-                : 1 - Mathf.Pow(1 - progress, 3);
             for (int id = 0; id < MaxTiles; id++)
             {
                 var tile = _tiles[id];
@@ -530,20 +526,16 @@ namespace AlgoVenture.Features.Learning
                 _tileButtons[id].enabled = !_demo;
                 _tileButtons[id].interactable = CanMove;
                 SetNumber(_numbers[id], _model.Input[id].Value);
-                var point = Vector2.LerpUnclamped(_origins[id], _positions[id], ease);
-                Box(tile.rectTransform, point.x, point.y - DemoLiftOffset(id), _tile, _tileHeight);
-                if (_wave < 0) tile.rectTransform.localScale = Vector3.one;
+                var rect = tile.rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+                rect.sizeDelta = new Vector2(_tile, _tileHeight);
+                if (_wave < 0) rect.localScale = Vector3.one;
             }
             if (!_demo)
                 foreach (var group in _model.Groups)
                 {
                     var view = _groups[group.Id];
                     if (!view.Rect.gameObject.activeSelf) continue;
-                    if (_movingLayers)
-                    {
-                        var point = Vector2.Lerp(view.Origin, view.Target, ease);
-                        view.Rect.anchoredPosition = new Vector2(point.x, -point.y);
-                    }
                     for (int i = 0; i < group.Count; i++)
                     {
                         var button = view.Slots[i];
@@ -552,7 +544,30 @@ namespace AlgoVenture.Features.Learning
                     }
                     if (view.Split) view.Split.interactable = CanMove && _drag < 0;
                 }
+            RenderMotion();
             RenderHighlights();
+        }
+
+        private void RenderMotion()
+        {
+            float progress = _motion < 0 ? 1 : Mathf.Clamp01(_motion / MotionTime);
+            float remaining = 1 - progress;
+            float ease = _splitAnimating || _movingLayers
+                ? Mathf.SmoothStep(0, 1, progress) : 1 - remaining * remaining * remaining;
+
+            for (int id = 0; id < MaxTiles; id++)
+            {
+                if (!_shown[id]) continue;
+                Vector2 point = Vector2.Lerp(_origins[id], _positions[id], ease);
+                _tiles[id].rectTransform.anchoredPosition = new Vector2(point.x, DemoLiftOffset(id) - point.y);
+            }
+            if (!_movingLayers) return;
+            foreach (var group in _groups)
+            {
+                if (!group.Rect.gameObject.activeSelf) continue;
+                Vector2 point = Vector2.Lerp(group.Origin, group.Target, ease);
+                group.Rect.anchoredPosition = new Vector2(point.x, -point.y);
+            }
         }
 
         private bool Occupied(MergeGroup group, int slot) =>
