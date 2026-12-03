@@ -825,28 +825,32 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public async Task RefreshSettingsAsync(CancellationToken cancellation)
         {
-            var flags = SendAsync<FeatureFlag[]>("GET", "/features", null, null, cancellation);
-            var settings = SendAsync<GameSettings>("GET", "/settings", null, null, cancellation);
-            await Task.WhenAll(flags, settings);
-            var next = (await flags).Where(flag => flag != null && !string.IsNullOrEmpty(flag.Id))
-                .ToDictionary(flag => flag.Id, flag => flag.Enabled, StringComparer.Ordinal);
-            var configuration = await settings;
+            // Availability is applied even if the subsequent feature request fails.
+            var configuration = await SendAsync<GameSettings>("GET", "/settings", null, null, cancellation);
             configuration.TopicNames ??= new Dictionary<string, string>();
             configuration.AchievementAvailability ??= new Dictionary<string, bool>();
-            bool changed = Settings.PlatformName != configuration.PlatformName ||
-                Settings.Maintenance != configuration.Maintenance ||
+            bool changed = Settings.PlatformName != configuration.PlatformName || Settings.Maintenance != configuration.Maintenance ||
+                Settings.MaintenanceState?.UpdatedAt != configuration.MaintenanceState?.UpdatedAt ||
+                Settings.MaintenanceState?.Reason != configuration.MaintenanceState?.Reason ||
                 !Settings.TopicNames.OrderBy(pair => pair.Key).SequenceEqual(configuration.TopicNames.OrderBy(pair => pair.Key)) ||
-                !Settings.AchievementAvailability.OrderBy(pair => pair.Key).SequenceEqual(configuration.AchievementAvailability.OrderBy(pair => pair.Key)) ||
-                next.Count != _features.Count ||
-                next.Any(flag => !_features.TryGetValue(flag.Key, out bool enabled) || enabled != flag.Value);
-            _features = next;
+                !Settings.AchievementAvailability.OrderBy(pair => pair.Key).SequenceEqual(configuration.AchievementAvailability.OrderBy(pair => pair.Key));
             Settings = configuration;
-            if (changed)
+            if (changed) { WriteCache("settings", new CachedSettings {Features = _features, Settings = configuration}); SyncChanged?.Invoke(); }
+            var flags = await SendAsync<FeatureFlag[]>("GET", "/features", null, null, cancellation);
+            var next = flags.Where(flag => flag != null && !string.IsNullOrEmpty(flag.Id))
+                .ToDictionary(flag => flag.Id, flag => flag.Enabled, StringComparer.Ordinal);
+            if (next.Count != _features.Count || next.Any(flag => !_features.TryGetValue(flag.Key, out bool enabled) || enabled != flag.Value))
             {
-                WriteCache("settings", new CachedSettings { Features = next, Settings = configuration });
+                _features = next;
+                WriteCache("settings", new CachedSettings {Features = next, Settings = configuration});
                 SyncChanged?.Invoke();
             }
         }
+
+        private static bool ReadableDuringMaintenance(string method, string path, string prefix) =>
+            prefix == "/api/game" && (path.StartsWith("/auth/", StringComparison.Ordinal) || method == "GET" &&
+                (path == "/settings" || path == "/features" || path == "/lesson-rules" || path == "/curriculum")) ||
+            prefix == "/api/learner" && method == "GET" && path == "/game-notifications";
 
         // These requests all use UnityWebRequest on the main thread. Resume queued requests in
         // arrival order on the player loop, including in single-threaded WebGL builds.
@@ -1188,6 +1192,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             CancellationToken cancellation = default, string apiPrefix = "/api/game", string csrfToken = null)
         {
             cancellation.ThrowIfCancellationRequested();
+            if (Settings.Maintenance && !ReadableDuringMaintenance(method, path, apiPrefix))
+                throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.", 503, "MAINTENANCE");
             if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
             {
                 InvalidateSession(session, SignInAgain);
@@ -1225,6 +1231,13 @@ namespace AlgoVenture.Infrastructure.Authentication
                 try { error = JsonConvert.DeserializeObject<ApiError>(request.downloadHandler.text, Json); }
                 catch (JsonException) { }
                 string message = error?.Message;
+                if (request.responseCode == 503 && error?.Code == "MAINTENANCE")
+                {
+                    Settings.Maintenance = true;
+                    Settings.MaintenanceState = error.Maintenance ?? new MaintenanceState {Enabled = true, Reason = message};
+                    WriteCache("settings", new CachedSettings {Features = _features, Settings = Settings});
+                    SyncChanged?.Invoke();
+                }
                 bool accountLocked = GameServiceException.IsAccountLock(error?.Code);
                 if (session != null && (request.responseCode == 401 || (request.responseCode == 403 && accountLocked)))
                 {
@@ -1348,6 +1361,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private sealed class ApiError
         {
+            public MaintenanceState Maintenance { get; set; }
             public string Message { get; set; }
             public string Code { get; set; }
         }

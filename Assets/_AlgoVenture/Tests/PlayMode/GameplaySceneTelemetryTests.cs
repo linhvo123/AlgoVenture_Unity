@@ -914,10 +914,15 @@ namespace AlgoVenture.Tests
                     Assert.That(callout.gameObject.activeSelf, Is.True);
                     Assert.That(callout.text, Is.EqualTo(CollectionExercise.ActionName(board.Add) + "()"));
                     Assert.That(next.gameObject.activeInHierarchy, Is.False);
-                    float startY = callout.rectTransform.anchoredPosition.y;
+                    Vector2 calloutStart = callout.rectTransform.anchoredPosition;
                     Set(controller, "_calloutElapsed", .3f);
                     Call(controller, "Tick", 0f);
-                    Assert.That(callout.rectTransform.anchoredPosition.y, Is.GreaterThan(startY));
+                    if (board.Queue)
+                    {
+                        Assert.That(callout.rectTransform.anchoredPosition.x, Is.GreaterThan(calloutStart.x));
+                        Assert.That(callout.rectTransform.anchoredPosition.y, Is.EqualTo(calloutStart.y).Within(.01f));
+                    }
+                    else Assert.That(callout.rectTransform.anchoredPosition.y, Is.GreaterThan(calloutStart.y));
                     Assert.That(callout.alpha, Is.GreaterThan(0));
                     Set(controller, "_calloutElapsed", .72f);
                     Call(controller, "Tick", 0f);
