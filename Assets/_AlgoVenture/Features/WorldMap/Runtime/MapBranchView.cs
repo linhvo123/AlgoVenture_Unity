@@ -1,5 +1,7 @@
 using System;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -11,254 +13,214 @@ namespace AlgoVenture.Features.WorldMap
         public MapRouteGraphic trunk;
         public MapLessonView[] lessons;
 
-        // Keep the facing Sort and Matrix labels and their touch areas apart.
-        internal const float LandscapeSideBranchOffset = 312;
+        internal const float ArrayColumnSpacing = 390;
+        internal const float UpperJoinGap = 14;
+        private const float TopicCaptionSpan = 330;
+        private const float HeadingSpace = 28;
+        private const float LaneInset = 8;
+        private const float RailBend = 28;
+        private const float RailClearance = 22;
+        private const float QuarterCircleHandle = .55228475f;
         private const float DiamondSpriteWidth = 44;
         private const float DiamondSpriteHeight = 48;
+        private const float DiamondWidth = DiamondSpriteWidth * MapLessonView.DiamondBaseScale;
         private const float DiamondHeight = DiamondSpriteHeight * MapLessonView.DiamondBaseScale;
-        private const float LabelTop = DiamondHeight + 3;
-        private const float TouchPadding = 6;
-        private const float MapMargin = 4;
-        private const float PortraitTopicClearance = 6;
-        private const float PortraitLabelFontSize = 16;
+        private const float LabelGap = 6;
+        private const float TouchPadding = 5;
         private const float EntryEnd = .18f;
         private const float TrunkEnd = .65f;
+
         [NonSerialized] private MapRouteGraphic _entryRoute;
         [NonSerialized] private CanvasGroup _titleFade;
         [NonSerialized] private CanvasGroup[] _lessonFades;
         [NonSerialized] private float[] _forkStarts;
         [NonSerialized] private Vector2[] _lessonPositions;
-        [NonSerialized] private bool _portrait;
-        [NonSerialized] private float _portraitRevealCenter = .5f;
 
-        internal float PortraitRowHeight(float mapWidth)
+        // Consecutive lessons on the same side are two steps apart.
+        internal static float RowStep(float captionHeight, bool portrait) =>
+            Mathf.Max(portrait ? 58 : 54, Mathf.Ceil((DiamondHeight + LabelGap + captionHeight + 2 * TouchPadding + 6) / 2));
+
+        private static float FirstRowCenter(float rowStep, bool growsUp) =>
+            (growsUp ? 0 : HeadingSpace) + rowStep / 2;
+
+        internal float Height(float rowStep, float captionHeight, bool growsUp) =>
+            FirstRowCenter(rowStep, growsUp) + (lessons.Length - 1) * rowStep + DiamondHeight / 2 + LabelGap + captionHeight;
+
+        private static float CaptionWidth(float width, bool contained) =>
+            (contained ? width : TopicCaptionSpan) / 2 - RailClearance - LaneInset;
+
+        internal float MeasureCaptionHeight(float width, bool portrait, bool arrayColumn)
         {
-            const float rowGap = 8;
-            float height = 100;
+            float available = CaptionWidth(width, portrait || arrayColumn);
+            float height = 0;
             foreach (var lesson in lessons)
             {
-                lesson.label.fontSize = PortraitLabelFontSize;
-                float labelHeight = lesson.MeasureLabel(PortraitLabelWidth(mapWidth)).y;
-                height = Mathf.Max(height, LabelTop + labelHeight + 2 * TouchPadding + rowGap);
+                lesson.label.fontSize = portrait ? 16 : 15;
+                height = Mathf.Max(height, lesson.MeasureLabel(available).y);
             }
-            return Mathf.Ceil(height);
+            return height;
         }
 
-        private static float PortraitLabelWidth(float mapWidth) =>
-            (mapWidth - MapJourneyLayout.PortraitTopicWidth) / 2 - PortraitTopicClearance - MapMargin;
-
-        public void Layout(bool portrait,float width,float row,float sideEntryOffset=0,Vector2? landscapeEntry=null,
-            bool mobile = false)
+        public Vector2 Layout(bool portrait, float width, float row, float height, Vector2? entryOrigin = null,
+            bool mobile = false, bool arrayColumn = false, bool followsBranch = false)
         {
-            const float diamondWidth = DiamondSpriteWidth * MapLessonView.DiamondBaseScale;
-            const float referenceRow = 49;
-            const float firstLessonY = 19;
-            const float forkOffset = 13;
-            int count=lessons.Length;float height=count*row,referenceHeight=count*referenceRow;
-            bool directMobile = mobile && count == 1;
-            bool curvedMobile = mobile && !directMobile;
-            bool curvedSideEntry = sideBranch && landscapeEntry.HasValue && count > 1;
-            _portrait = portrait;
-            _portraitRevealCenter = .5f;
+            if (lessons.Length == 0) return entryOrigin ?? Vector2.zero;
+
+            var size = new Vector2(width, height);
+            bool contained = portrait || arrayColumn;
+            bool growsUp = upper && !contained;
+            float railX = width / 2;
+            float captionWidth = CaptionWidth(width, contained);
+            int firstSide = sideBranch ? 1 : -1;
+            float firstRowY = FirstRowCenter(row, growsUp);
+
+            // On upward branches the heading shares the top row with a lesson on the opposite side.
+            int headingSide = growsUp && lessons.Length % 2 != 0 ? -firstSide : firstSide;
+            float headingLeft = headingSide > 0 ? railX + RailClearance : railX - RailClearance - captionWidth;
+            Box(title, headingLeft, growsUp ? firstRowY - 12 : 0, captionWidth, 24);
+            var heading = title.GetComponentInChildren<TMP_Text>(true);
+            if (heading) heading.alignment = TextAlignmentOptions.Center;
+
             bool animate = Application.IsPlaying(gameObject);
             if (animate)
             {
                 _titleFade = GetFadeGroup(title);
-                if (_lessonFades?.Length != count)
+                if (_lessonFades?.Length != lessons.Length)
                 {
-                    _lessonFades = new CanvasGroup[count];
-                    _forkStarts = new float[count];
-                    _lessonPositions = new Vector2[count];
+                    _lessonFades = new CanvasGroup[lessons.Length];
+                    _forkStarts = new float[lessons.Length];
+                    _lessonPositions = new Vector2[lessons.Length];
                 }
             }
-            // Leave space for the gold connector beside each diamond on narrow screens.
-            float portraitLabelSpineX = upper ? 120f : 80f;
-            float mobileSpineX = portraitLabelSpineX;
-            float mobileJunctionY = referenceHeight / 2;
-            float portraitTopicEdge = upper ? 200 + 8 / width * 200 : -8 / width * 200;
-            if (curvedMobile && !sideBranch)
+
+            Vector2 railStart = new Vector2(railX, growsUp ? height + UpperJoinGap : 0);
+            Vector2 railEnd = new Vector2(railX, growsUp ? firstRowY : firstRowY + (lessons.Length - 1) * row);
+            Vector2 middle = (railStart + railEnd) * .5f;
+            Vector2 verticalHandle = (railEnd - railStart) / 6f;
+            var middleHandle = verticalHandle - Vector2.right * (firstSide * RailBend);
+            SetCurve(trunk, size, railStart, railStart + verticalHandle, middle - middleHandle, middle, mobile);
+            trunk.Continuation = new MapRouteGraphic.Cubic(middle, middle + middleHandle, railEnd - verticalHandle, railEnd);
+            trunk.JoinedEnd = portrait;
+            trunk.transform.SetAsFirstSibling();
+
+            var entry = transform.Find("MobileEntry");
+            _entryRoute = null;
+            if (entry)
             {
-                // Move the spine toward the topic to expose more of the curve beside the diamond.
-                mobileSpineX += upper ? 18 : -18;
-                mobileJunctionY += upper ? -9 : 9;
+                entry.gameObject.SetActive(entryOrigin.HasValue);
+                if (entryOrigin is Vector2 origin)
+                {
+                    _entryRoute = entry.GetComponent<MapRouteGraphic>();
+                    LayoutConnector(_entryRoute, size, origin, railStart, mobile, followsBranch);
+                    entry.SetAsFirstSibling();
+                }
             }
-            Box(title,landscapeEntry.HasValue?42:0,-30,width,24);
-            trunk.enabled = !directMobile;
-            Box(trunk.rectTransform,0,0,width,height);
-            trunk.referenceSize=new Vector2(200,referenceHeight);
-            if (curvedMobile)
+            trunk.JoinedStart = _entryRoute;
+
+            for (int i = 0; i < lessons.Length; i++)
             {
-                float firstJointY = MobileJointY(firstLessonY, mobileJunctionY);
-                float lastJointY = MobileJointY(firstLessonY + referenceRow * (count - 1), mobileJunctionY);
-                trunk.start = new Vector2(mobileSpineX, Mathf.Min(firstJointY, mobileJunctionY));
-                trunk.end = new Vector2(mobileSpineX, Mathf.Max(lastJointY, mobileJunctionY));
-                trunk.control1 = Vector2.Lerp(trunk.start, trunk.end, 1f / 3f);
-                trunk.control2 = Vector2.Lerp(trunk.start, trunk.end, 2f / 3f);
-                _portraitRevealCenter = trunk.ParameterAtY(mobileJunctionY);
+                var lesson = lessons[i];
+                int visualRow = growsUp ? lessons.Length - 1 - i : i;
+                float y = firstRowY + visualRow * row;
+                int side = i % 2 == 0 ? firstSide : -firstSide;
+                float joinY = y + (growsUp ? 8 : -8);
+                float reach = trunk.ParameterAtY(joinY);
+                Vector2 from = trunk.PointAt(reach);
+                float laneLeft = side > 0 ? railX + RailClearance : railX - RailClearance - captionWidth;
+                float leafX = railX + side * (RailClearance + captionWidth * .36f) + (from.x - railX) * .35f;
+                var to = new Vector2(leafX, y);
+                float bendX = Mathf.Lerp(from.x, to.x, .55f);
+                SetCurve(lesson.fork, size, from, new Vector2(bendX, from.y), new Vector2(bendX, y), to, mobile, joint: true);
+                LayoutLesson(lesson, leafX, y, laneLeft, captionWidth, portrait);
+
+                if (!animate) continue;
+                var rect = (RectTransform)lesson.transform;
+                _lessonFades[i] = GetFadeGroup(rect);
+                _lessonPositions[i] = rect.anchoredPosition;
+                _forkStarts[i] = _entryRoute ? Mathf.Lerp(EntryEnd, TrunkEnd, reach) : TrunkEnd * reach;
             }
-            else if(portrait)
+
+            return railEnd;
+        }
+
+        internal static void LayoutConnector(MapRouteGraphic route, Vector2 size, Vector2 start, Vector2 end,
+            bool mobile, bool followsPath)
+        {
+            Vector2 offset = end - start;
+            float run = Mathf.Abs(offset.x);
+            if (offset.y >= 30f && run > 1.5f * offset.y)
             {
-                // The stem has a horizontal entry from the topic, then the vertical lesson spine.
-                // Render the entry on a separate curve so it shares the exact same junction.
-                trunk.start=new Vector2(mobileSpineX,19);trunk.control1=trunk.start;
-                trunk.end=new Vector2(mobileSpineX,sideBranch && count==1?referenceHeight/2:referenceHeight-30);trunk.control2=trunk.end;
+                // Drop clear of the card before the long run, then round into the vertical rail.
+                float direction = Mathf.Sign(offset.x);
+                float radius = Mathf.Min(34f, Mathf.Min(run * .16f, offset.y * .7f));
+                var horizontal = new Vector2(direction * radius, 0);
+                var vertical = new Vector2(0, radius);
+                Vector2 turn = end - horizontal - vertical;
+                Vector2 lead = start + Vector2.up * ((turn.y - start.y) * .72f);
+                float approachRun = Mathf.Min(20f, (run - radius) * .35f);
+                var approach = new Vector2(start.x + direction * approachRun, turn.y);
+                SetCurve(route, size, start, lead, approach, turn, mobile);
+                route.Continuation = new MapRouteGraphic.Cubic(turn, turn + horizontal * QuarterCircleHandle,
+                    end - vertical * QuarterCircleHandle, end);
             }
             else
             {
-                // Start below the lower heading so its background cannot slice off the round cap.
-                trunk.start=new Vector2(100,upper?referenceHeight+36*49/row:0);
-                trunk.control1=new Vector2(96,referenceHeight*.62f);trunk.control2=new Vector2(104,referenceHeight*.38f);
-                trunk.end=new Vector2(100,upper?19:referenceHeight-30);
-                if (sideBranch)
-                {
-                    // The first two Matrix lessons branch from the point where the entry turns vertical.
-                    if (curvedSideEntry)
-                        trunk.start = new Vector2(trunk.start.x, firstLessonY + referenceRow - forkOffset);
-                    trunk.control1 = Vector2.Lerp(trunk.start, trunk.end, 1f / 3f);
-                    trunk.control2 = Vector2.Lerp(trunk.start, trunk.end, 2f / 3f);
-                }
+                float handle = offset.y * .46f;
+                SetCurve(route, size, start, start + Vector2.up * handle, end - Vector2.up * handle, end, mobile);
             }
-            trunk.SmoothMobileEdges = mobile;
-            trunk.raycastTarget=false;trunk.SetVerticesDirty();
-            Transform entry=transform.Find("MobileEntry");
-            _entryRoute = null;
-            if(entry)
-            {
-                bool hasEntry = !directMobile && (portrait || landscapeEntry.HasValue);
-                entry.gameObject.SetActive(hasEntry);
-                if(hasEntry)
-                {
-                    var route = _entryRoute = entry.GetComponent<MapRouteGraphic>();
-                    Box(route.rectTransform,0,0,width,height);route.referenceSize=new Vector2(200,referenceHeight);
-                    if (landscapeEntry is Vector2 origin)
-                    {
-                        route.start = new Vector2(origin.x / width * 200, origin.y * referenceRow / row);
-                        route.end = trunk.start;
-                        route.control1 = route.start;
-                        route.control2 = route.end;
-                        if (curvedSideEntry)
-                        {
-                            route.control1 += new Vector2(6, 120 * referenceRow / row);
-                            // A vertical tangent joins the straight Matrix trunk without a corner.
-                            route.control2 -= new Vector2(0, 92 * referenceRow / row);
-                        }
-                    }
-                    else
-                    {
-                        float edge=portraitTopicEdge;
-                        float entryY = sideBranch ? sideEntryOffset * 49 / row : referenceHeight / 2;
-                        route.start=new Vector2(edge,entryY);route.control1=new Vector2(upper?150:50,entryY);
-                        route.control2=route.end=new Vector2(mobileSpineX,mobileJunctionY);
-                        if (sideBranch)
-                        {
-                            // Keep this entry in the clear lane beside Sort's labels.
-                            route.control1=route.control2=new Vector2(edge,referenceHeight/2);
-                        }
-                        else if (curvedMobile)
-                        {
-                            route.control1 = new Vector2(Mathf.Lerp(edge, mobileSpineX, .6f), entryY);
-                            route.control2 = new Vector2(mobileSpineX, (entryY + mobileJunctionY) / 2);
-                        }
-                    }
-                    route.SmoothMobileEdges = mobile;
-                    route.SetVerticesDirty();
-                }
-            }
-            // Layer the entry under the trunk and both purple paths under the gold joints.
-            trunk.transform.SetAsFirstSibling();
-            if (entry) entry.SetAsFirstSibling();
-            var branchRect = (RectTransform)transform;
-            float branchLeft = branchRect.anchoredPosition.x;
-            float mapWidth = ((RectTransform)branchRect.parent).rect.width;
-            float labelMin = MapMargin;
-            float labelMax = mapWidth - MapMargin;
-            if (portrait)
-            {
-                float laneWidth = PortraitLabelWidth(mapWidth);
-                if (upper) labelMax = labelMin + laneWidth;
-                else labelMin = labelMax - laneWidth;
-            }
-            for(int i=0;i<count;i++)
-            {
-                bool right = (i % 2 == 0) == sideBranch;
-                bool firstSideLesson = curvedSideEntry && i == 0;
-                float x = portrait ? (upper ? 70 : 130) : (right ? 142 : 58);
-                float y = upper && !portrait
-                    ? referenceHeight - referenceRow * (i + 1) + firstLessonY
-                    : referenceRow * i + firstLessonY;
-                var fork=lessons[i].fork;Box(fork.rectTransform,0,0,width,height);fork.referenceSize=trunk.referenceSize;
-                if (directMobile)
-                {
-                    float entryY = sideBranch ? sideEntryOffset * referenceRow / row : y;
-                    fork.start = fork.control1 = new Vector2(portraitTopicEdge, entryY);
-                    fork.end = fork.control2 = new Vector2(x, y);
-                }
-                else if (curvedMobile)
-                {
-                    float jointY = MobileJointY(y, mobileJunctionY);
-                    fork.start = new Vector2(mobileSpineX, jointY);
-                    fork.control1 = new Vector2(mobileSpineX, Mathf.Lerp(jointY, y, .65f));
-                    fork.control2 = new Vector2(Mathf.Lerp(mobileSpineX, x, .55f), y);
-                    fork.end = new Vector2(x, y);
-                }
-                else if(portrait)
-                {
-                    fork.start=new Vector2(mobileSpineX,y);fork.control1=new Vector2(mobileSpineX+(upper?-12:12),y);
-                    fork.control2=new Vector2(x+(upper?12:-12),y);fork.end=new Vector2(x,y);
-                }
-                else if (firstSideLesson)
-                {
-                    y = trunk.start.y;
-                    fork.control1 = fork.start = trunk.start;
-                    fork.control2 = fork.end = new Vector2(x, y);
-                }
-                else
-                {
-                    float from=y+(upper?forkOffset:-forkOffset);
-                    fork.start=new Vector2(100,from);fork.control1=new Vector2(100,y);
-                    fork.control2=new Vector2(x,from);fork.end=new Vector2(x,y);
-                }
-                fork.SmoothMobileEdges = mobile;
-                fork.drawJoint=!directMobile;fork.joint=fork.start;fork.raycastTarget=false;fork.SetVerticesDirty();
-                var lesson = lessons[i];
-                lesson.label.fontSize = portrait ? PortraitLabelFontSize : 15;
-                Vector2 labelSize = portrait ? lesson.MeasureLabel(labelMax - labelMin) : lesson.MeasureLabel();
-                float leafX = x / 200 * width;
-                float stemX = (portrait ? portraitLabelSpineX : fork.start.x) / 200 * width;
-                // The next right-hand diamond is close below the first Matrix diamond.
-                float labelLeft = firstSideLesson ? diamondWidth / 2 + 7 :
-                    LabelOffset(leafX, stemX, labelSize.x, branchLeft, labelMin, labelMax) - labelSize.x / 2;
-                float labelY = firstSideLesson ? (DiamondHeight - labelSize.y) / 2 : LabelTop;
-                float touchLeft = Mathf.Min(-diamondWidth / 2, labelLeft) - TouchPadding;
-                float touchRight = Mathf.Max(diamondWidth / 2, labelLeft + labelSize.x) + TouchPadding;
-                // Keep the transparent button graphic available for raycasts around the artwork.
-                lesson.GetComponent<CanvasRenderer>().cullTransparentMesh = false;
-                var lessonRect = (RectTransform)lesson.transform;
-                Box(lessonRect, leafX + touchLeft,
-                    y / referenceHeight * height - DiamondHeight / 2 - TouchPadding,
-                    touchRight - touchLeft, Mathf.Max(DiamondHeight, labelY + labelSize.y) + 2 * TouchPadding);
-                if (animate)
-                {
-                    _lessonFades[i] = GetFadeGroup(lessonRect);
-                    _lessonPositions[i] = lessonRect.anchoredPosition;
-                    float reach = trunk.ParameterAtY(fork.start.y);
-                    _forkStarts[i] = directMobile ? 0f : portrait
-                        ? Mathf.Lerp(EntryEnd, TrunkEnd, Mathf.InverseLerp(_portraitRevealCenter,
-                            reach < _portraitRevealCenter ? 0f : 1f, reach))
-                        : _entryRoute ? Mathf.Lerp(EntryEnd,TrunkEnd,reach) : TrunkEnd * reach;
-                }
-                var diamond = lesson.diamond.rectTransform;
-                Box(diamond, 0, 0, DiamondSpriteWidth, DiamondSpriteHeight);
-                diamond.pivot = new Vector2(.5f, .5f);
-                diamond.anchoredPosition = new Vector2(-touchLeft, -TouchPadding - DiamondHeight / 2);
-                lesson.ApplyDiamondScale();
-                var frame = lesson.labelFrame;
-                frame.type=UnityEngine.UI.Image.Type.Sliced;frame.pixelsPerUnitMultiplier=2;
-                Box(frame.rectTransform, labelLeft - touchLeft, labelY + TouchPadding, labelSize.x, labelSize.y);
-                var text=lesson.label.rectTransform;
-                text.anchorMin=Vector2.zero;text.anchorMax=Vector2.one;
-                text.offsetMin=new Vector2(7,3);text.offsetMax=new Vector2(-7,-3);
-            }
+            route.JoinedStart = followsPath;
+            route.JoinedEnd = true;
+        }
+
+        private static void SetCurve(MapRouteGraphic route, Vector2 size, Vector2 start, Vector2 control1,
+            Vector2 control2, Vector2 end, bool mobile, bool joint = false)
+        {
+            Box(route.rectTransform, 0, 0, size.x, size.y);
+            route.referenceSize = size;
+            route.start = start;
+            route.control1 = control1;
+            route.control2 = control2;
+            route.end = end;
+            route.Continuation = null;
+            route.JoinedStart = route.JoinedEnd = false;
+            route.drawJoint = joint;
+            route.joint = start;
+            route.SmoothMobileEdges = mobile;
+            route.raycastTarget = false;
+            route.SetVerticesDirty();
+        }
+
+        private static void LayoutLesson(MapLessonView lesson, float leafX, float rowCenter, float laneLeft,
+            float captionWidth, bool portrait)
+        {
+            lesson.label.fontSize = portrait ? 16 : 15;
+            lesson.label.alignment = TextAlignmentOptions.Center;
+            Vector2 labelSize = lesson.MeasureLabel(captionWidth);
+            float labelLeft = Mathf.Clamp(leafX - labelSize.x / 2, laneLeft, laneLeft + captionWidth - labelSize.x);
+            float labelTop = rowCenter + DiamondHeight / 2 + LabelGap;
+            float left = Mathf.Min(leafX - DiamondWidth / 2, labelLeft) - TouchPadding;
+            float right = Mathf.Max(leafX + DiamondWidth / 2, labelLeft + labelSize.x) + TouchPadding;
+            float top = rowCenter - DiamondHeight / 2 - TouchPadding;
+            float height = labelTop + labelSize.y + TouchPadding - top;
+
+            var rect = (RectTransform)lesson.transform;
+            Box(rect, left, top, right - left, height);
+            lesson.GetComponent<CanvasRenderer>().cullTransparentMesh = false;
+            var diamond = lesson.diamond.rectTransform;
+            Box(diamond, 0, 0, DiamondSpriteWidth, DiamondSpriteHeight);
+            diamond.pivot = new Vector2(.5f, .5f);
+            diamond.anchoredPosition = new Vector2(leafX - left, top - rowCenter);
+            lesson.ApplyDiamondScale();
+
+            var frame = lesson.labelFrame;
+            frame.type = Image.Type.Sliced;
+            frame.pixelsPerUnitMultiplier = 2;
+            Box(frame.rectTransform, labelLeft - left, labelTop - top, labelSize.x, labelSize.y);
+            var text = lesson.label.rectTransform;
+            text.anchorMin = Vector2.zero;
+            text.anchorMax = Vector2.one;
+            text.offsetMin = new Vector2(7, 3);
+            text.offsetMax = new Vector2(-7, -3);
         }
 
         internal void SetReveal(float progress, bool opening)
@@ -266,18 +228,7 @@ namespace AlgoVenture.Features.WorldMap
             if (!Application.IsPlaying(gameObject) || _lessonFades?.Length != lessons.Length) return;
 
             if (_entryRoute) _entryRoute.SetVisibleRange(0f, Phase(progress, 0f, EntryEnd));
-            float stem = Phase(progress, _entryRoute ? EntryEnd : 0f, TrunkEnd);
-            if (_portrait)
-            {
-                // Reveal the two halves outward from the entry junction.
-                trunk.SetVisibleRange(Mathf.Lerp(_portraitRevealCenter, 0f, stem),
-                    Mathf.Lerp(_portraitRevealCenter, 1f, stem));
-            }
-            else
-            {
-                trunk.SetVisibleRange(0f, stem);
-            }
-
+            trunk.SetVisibleRange(0f, Phase(progress, _entryRoute ? EntryEnd : 0f, TrunkEnd));
             _titleFade.alpha = Mathf.SmoothStep(0f, 1f, Phase(progress, .05f, .32f));
             for (int i = 0; i < lessons.Length; i++)
             {
@@ -287,10 +238,8 @@ namespace AlgoVenture.Features.WorldMap
 
                 float arrival = Phase(progress, start + .13f, start + .34f);
                 float remaining = 1f - arrival;
-                // A small overshoot gives the diamond and its label a soft landing.
-                float scale = 1f + .16f * remaining * remaining * (1.45f - 2.45f * remaining);
                 var rect = (RectTransform)lessons[i].transform;
-                rect.localScale = Vector3.one * scale;
+                rect.localScale = Vector3.one * (1f + .16f * remaining * remaining * (1.45f - 2.45f * remaining));
                 rect.anchoredPosition = _lessonPositions[i] + Vector2.right *
                     (Mathf.Sign(fork.start.x - fork.end.x) * 9f * remaining * remaining);
                 var fade = _lessonFades[i];
@@ -299,33 +248,20 @@ namespace AlgoVenture.Features.WorldMap
             }
         }
 
-        private static CanvasGroup GetFadeGroup(Transform target)
-        {
-            var group = target.GetComponent<CanvasGroup>();
-            return group ? group : target.gameObject.AddComponent<CanvasGroup>();
-        }
+        private static CanvasGroup GetFadeGroup(Transform target) =>
+            target.TryGetComponent(out CanvasGroup group) ? group : target.gameObject.AddComponent<CanvasGroup>();
 
         private static float Phase(float progress, float start, float end) =>
             Mathf.InverseLerp(start, end, progress);
 
-        private static float MobileJointY(float lessonY, float junctionY) =>
-            lessonY + Mathf.Clamp((junctionY - lessonY) * .65f, -11f, 11f);
-
-        private static float LabelOffset(float leafX, float stemX, float labelWidth, float branchLeft, float labelMin, float labelMax)
+        public static void Box(RectTransform rect, float x, float y, float width, float height)
         {
-            const float clearance = 7;
-            float halfLabel = labelWidth / 2;
-            float needed = halfLabel + clearance - Mathf.Abs(leafX - stemX);
-            bool left = leafX < stemX;
-            float labelCenter = branchLeft + leafX;
-            float preferredCenter = labelCenter + (left ? -1 : 1) * Mathf.Max(0, needed);
-            return Mathf.Clamp(preferredCenter, labelMin + halfLabel, labelMax - halfLabel) - labelCenter;
-        }
-        public static void Box(RectTransform rect,float x,float y,float width,float height)
-        {
-            rect.anchorMin=rect.anchorMax=new Vector2(0,1);rect.pivot=new Vector2(0,1);
-            rect.anchoredPosition=new Vector2(x,-y);rect.sizeDelta=new Vector2(width,height);
-            rect.localScale=Vector3.one;rect.localRotation=Quaternion.identity;
+            rect.anchorMin = rect.anchorMax = new Vector2(0, 1);
+            rect.pivot = new Vector2(0, 1);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(width, height);
+            rect.localScale = Vector3.one;
+            rect.localRotation = Quaternion.identity;
         }
     }
 }

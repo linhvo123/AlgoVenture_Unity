@@ -61,7 +61,7 @@ namespace AlgoVenture.Tests
                         yield return null;
                         Invoke(flow, "OpenNotifications");
                         NextPlaySuggestion suggestion = null;
-                        string playLabel = GameLanguage.IsEnglish ? "Play this lesson" : "ChÆ¡i bÃ i nÃ y";
+                        string playLabel = GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này";
                         Button Play() => Get<MonoBehaviour>(flow, "_nextActions").GetComponentsInChildren<Button>()
                             .FirstOrDefault(button => button.GetComponentInChildren<TMP_Text>()?.text == playLabel);
                         yield return Wait(() => (suggestion = Get<NextPlaySuggestion>(flow, "_nextPlaySuggestion")) != null &&

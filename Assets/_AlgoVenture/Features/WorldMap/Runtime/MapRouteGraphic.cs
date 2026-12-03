@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Features.WorldMap
 {
-    /// <summary>Web SVG cubic paths rendered at constant UI stroke width, without raster padding.</summary>
+    /// <summary>Cubic map paths rendered at a constant UI stroke width.</summary>
     [ExecuteAlways, RequireComponent(typeof(CanvasRenderer))]
     public sealed class MapRouteGraphic : MaskableGraphic
     {
@@ -19,7 +19,53 @@ namespace AlgoVenture.Features.WorldMap
         private static readonly Color32 JointFill = new Color32(255,218,64,255);
         private float _visibleFrom;
         private float _visibleTo = 1f;
+        private Cubic? _continuation;
+        private float _split;
+        internal Cubic? Continuation
+        {
+            set
+            {
+                _continuation = value;
+                if (value is Cubic last)
+                {
+                    float length = First.ControlPolygonLength;
+                    _split = Mathf.Clamp(length / Mathf.Max(.01f, length + last.ControlPolygonLength), .05f, .95f);
+                }
+            }
+        }
+        internal bool JoinedStart { get; set; }
+        internal bool JoinedEnd { get; set; }
         internal bool SmoothMobileEdges { get; set; }
+
+        private Cubic First => new Cubic(start, control1, control2, end);
+
+        internal readonly struct Cubic
+        {
+            private readonly Vector2 _start, _control1, _control2, _end;
+
+            internal Cubic(Vector2 start, Vector2 control1, Vector2 control2, Vector2 end)
+            {
+                _start = start;
+                _control1 = control1;
+                _control2 = control2;
+                _end = end;
+            }
+
+            internal float ControlPolygonLength => Vector2.Distance(_start, _control1) +
+                Vector2.Distance(_control1, _control2) + Vector2.Distance(_control2, _end);
+
+            internal Vector2 PointAt(float t)
+            {
+                float a = 1f - t;
+                return a * a * a * _start + 3f * a * a * t * _control1 + 3f * a * t * t * _control2 + t * t * t * _end;
+            }
+
+            internal Vector2 TangentAt(float t)
+            {
+                float a = 1f - t;
+                return a * a * (_control1 - _start) + 2f * a * t * (_control2 - _control1) + t * t * (_end - _control2);
+            }
+        }
 
         internal void SetVisibleRange(float from, float to)
         {
@@ -32,10 +78,11 @@ namespace AlgoVenture.Features.WorldMap
         // The branch trunks are monotonic in Y. Find when the drawn line reaches a fork.
         internal float ParameterAtY(float y)
         {
-            if (start.y == end.y) return .5f;
+            float finalY = PointAt(1f).y;
+            if (start.y == finalY) return .5f;
 
             float low = 0f, high = 1f;
-            bool increasing = end.y > start.y;
+            bool increasing = finalY > start.y;
             for (int i = 0; i < 12; i++)
             {
                 float mid = (low + high) * .5f;
@@ -76,44 +123,64 @@ namespace AlgoVenture.Features.WorldMap
             Rect r=rectTransform.rect;
             return new Vector2(r.xMin+p.x/referenceSize.x*r.width,r.yMax-p.y/referenceSize.y*r.height);
         }
-        private Vector2 PointAt(float t)
+        internal Vector2 PointAt(float t)
         {
-            float a=1-t;
-            return a*a*a*start+3*a*a*t*control1+3*a*t*t*control2+t*t*t*end;
+            if (!(_continuation is Cubic last)) return First.PointAt(t);
+            return t <= _split ? First.PointAt(t / _split) : last.PointAt(Mathf.InverseLerp(_split, 1f, t));
         }
-
-        private Vector2 At(float t) => Convert(PointAt(t));
 
         private void Stroke(VertexHelper mesh,float width,Color32 tint,float feather)
         {
-            int steps = Mathf.CeilToInt(48 * (_visibleTo - _visibleFrom));
             float radius = width * .5f;
+            int previousRing = -1;
+            if (_continuation is Cubic last)
+            {
+                AppendStroke(mesh, First, Mathf.InverseLerp(0f, _split, _visibleFrom), Mathf.InverseLerp(0f, _split, _visibleTo),
+                    radius, tint, feather, ref previousRing);
+                AppendStroke(mesh, last, Mathf.InverseLerp(_split, 1f, _visibleFrom), Mathf.InverseLerp(_split, 1f, _visibleTo),
+                    radius, tint, feather, ref previousRing);
+            }
+            else
+            {
+                AppendStroke(mesh, First, _visibleFrom, _visibleTo, radius, tint, feather, ref previousRing);
+            }
+
+            if (!JoinedStart || _visibleFrom > 0f) Disk(mesh, Convert(PointAt(_visibleFrom)), radius, tint, feather);
+            if (!JoinedEnd || _visibleTo < 1f) Disk(mesh, Convert(PointAt(_visibleTo)), radius, tint, feather);
+        }
+
+        private void AppendStroke(VertexHelper mesh, Cubic curve, float from, float to,
+            float radius, Color32 tint, float feather, ref int previousRing)
+        {
+            if (to <= from) return;
+            int samples = Mathf.Clamp(Mathf.CeilToInt(curve.ControlPolygonLength / 8f), 18, 128);
+            int steps = Mathf.CeilToInt(samples * (to - from));
             float inner = SmoothMobileEdges ? Mathf.Max(0, radius - feather) : radius;
             Color32 clear = tint;
             clear.a = 0;
-            int firstVertex = mesh.currentVertCount;
-            Vector2 previous = At(_visibleFrom);
-            Vector2 current = previous;
-            for (int i = 0; i <= steps; i++)
+            Rect rect = rectTransform.rect;
+            var scale = new Vector2(rect.width / referenceSize.x, rect.height / referenceSize.y);
+            // Connected cubics use a single ring of vertices at their join.
+            for (int i = previousRing < 0 ? 0 : 1; i <= steps; i++)
             {
-                Vector2 next = i < steps ? At(Mathf.Lerp(_visibleFrom, _visibleTo, (i + 1f) / steps)) : current;
-                Vector2 tangent = next - previous;
-                Vector2 normal = new Vector2(-tangent.y, tangent.x).normalized;
+                float t = Mathf.Lerp(from, to, (float)i / steps);
+                Vector2 current = Convert(curve.PointAt(t));
+                Vector2 tangent = curve.TangentAt(t);
+                if (tangent.sqrMagnitude < .0001f)
+                    tangent = curve.PointAt(Mathf.Min(1f, t + .01f)) - curve.PointAt(Mathf.Max(0f, t - .01f));
+                Vector2 normal = new Vector2(tangent.y * scale.y, tangent.x * scale.x).normalized;
+                int ring = mesh.currentVertCount;
                 mesh.AddVert(current - normal * (radius + feather), clear, Vector2.zero);
                 mesh.AddVert(current - normal * inner, tint, Vector2.zero);
                 mesh.AddVert(current + normal * inner, tint, Vector2.zero);
                 mesh.AddVert(current + normal * (radius + feather), clear, Vector2.zero);
-                if (i > 0)
+                if (previousRing >= 0)
                 {
-                    int index = firstVertex + (i - 1) * 4;
                     for (int edge = 0; edge < 3; edge++)
-                        Quad(mesh, index + edge, index + edge + 1, index + edge + 5, index + edge + 4);
+                        Quad(mesh, previousRing + edge, previousRing + edge + 1, ring + edge + 1, ring + edge);
                 }
-                previous = current;
-                current = next;
+                previousRing = ring;
             }
-            Disk(mesh, At(_visibleFrom), radius, tint, feather);
-            Disk(mesh, current, radius, tint, feather);
         }
         private void Disk(VertexHelper mesh, Vector2 center, float radius, Color32 tint, float feather)
         {
