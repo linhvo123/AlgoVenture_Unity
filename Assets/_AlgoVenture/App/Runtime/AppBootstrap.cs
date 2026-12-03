@@ -32,6 +32,10 @@ namespace AlgoVenture.App
         private string _revocationOverlay;
         private float _previousTimeScale;
         private float _returnToLoginAt;
+        private MaintenanceScreen _maintenanceScreen;
+        private bool _maintenanceHeld, _maintenanceRecovering;
+        private float _maintenanceTimeScale;
+        private float _nextMaintenanceRecovery;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => _current = null;
@@ -99,6 +103,12 @@ namespace AlgoVenture.App
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            if (_services?.Account?.Settings?.Maintenance == true || _maintenanceHeld && !_maintenanceRecovering)
+            {
+                foreach (var root in scene.GetRootGameObjects()) root.SetActive(false);
+                HandleMaintenance();
+                return;
+            }
             foreach (GameObject root in scene.GetRootGameObjects())
                 foreach (MonoBehaviour component in root.GetComponentsInChildren<MonoBehaviour>(true))
                     if (component is ISceneEntryPoint entryPoint) entryPoint.Initialize(_services);
@@ -124,6 +134,12 @@ namespace AlgoVenture.App
             if (_invalidatedSessionNotice != null)
             {
                 if (Time.unscaledTime >= _returnToLoginAt) ReturnToLogin();
+                return;
+            }
+            HandleMaintenance();
+            if (_maintenanceHeld)
+            {
+                if (Time.unscaledTime >= _nextAccountSync) RefreshAccess();
                 return;
             }
             UpdateAchievementCelebration();
@@ -197,20 +213,16 @@ namespace AlgoVenture.App
             var launch = _services.PendingLesson;
             try
             {
+                await account.RefreshSettingsAsync(destroyCancellationToken);
+                HandleMaintenance();
+                if (_maintenanceHeld || account.Settings.Maintenance) return;
                 _ = account.SyncAsync(refresh: true);
-                var settings = account.RefreshSettingsAsync(destroyCancellationToken);
-                try { await account.RefreshLessonRulesAsync(progress, destroyCancellationToken); }
-                finally
-                {
-                    try { await settings; }
-                    catch (GameServiceException) { }
-                }
+                await account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
                 GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
                 if (SceneManager.GetActiveScene().path != config.learningScene || launch == null ||
                     !ReferenceEquals(_services.PendingLesson, launch) || _services.Navigation.IsLoading) return;
 
-                string notice = account.Settings.Maintenance ? "Game đang bảo trì. Vui lòng quay lại sau."
-                    : !progress.LessonPublished(launch.LessonId) ? "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu."
+                string notice = !progress.LessonPublished(launch.LessonId) ? "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu."
                     : launch.PracticeExercise != null && !account.FeatureEnabled("practice") ? "Tính năng luyện tập đang tắt." : null;
                 if (notice == null && launch.AssignmentId != null)
                 {
@@ -223,10 +235,85 @@ namespace AlgoVenture.App
                     await _services.Navigation.NavigateAsync(AppScene.WorldMap);
                 }
             }
-            catch (GameServiceException) { }
+            catch (GameServiceException)
+            {
+                if (_maintenanceScreen) _maintenanceScreen.SetStatus("Chưa thể kết nối máy chủ. Hãy thử lại; dữ liệu đã lưu vẫn được giữ nguyên.");
+            }
             catch (OperationCanceledException) { }
             catch (Exception exception) { Debug.LogException(exception); }
-            finally { _refreshing = false; }
+            finally
+            {
+                _refreshing = false;
+                HandleMaintenance();
+                if (_maintenanceScreen) _maintenanceScreen.SetBusy(false);
+            }
+        }
+
+        private void HandleMaintenance()
+        {
+            if (_services?.Account?.Settings?.Maintenance == true)
+            {
+                if (!_maintenanceHeld)
+                {
+                    _maintenanceHeld = true;
+                    _nextMaintenanceRecovery = 0;
+                    _maintenanceTimeScale = Time.timeScale;
+                    _services.MaintenanceActive = true;
+                    ClearAchievements();
+                    foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects())
+                        if (root != gameObject) root.SetActive(false);
+                    Time.timeScale = 0;
+                    if (_sceneTransition) _sceneTransition.Hide();
+                }
+                if (!_maintenanceScreen) _maintenanceScreen = MaintenanceScreen.Create(transform, achievementTheme, RetryMaintenance);
+                _maintenanceScreen.Show(_services.Account.Settings.MaintenanceState);
+            }
+            else if (_maintenanceHeld && !_maintenanceRecovering && Time.unscaledTime >= _nextMaintenanceRecovery) RecoverMaintenance();
+        }
+
+        private void RetryMaintenance()
+        {
+            if (_refreshing || _maintenanceRecovering) return;
+            _nextMaintenanceRecovery = 0;
+            _maintenanceScreen.SetBusy(true);
+            _maintenanceScreen.SetStatus("Đang kiểm tra trạng thái bảo trì…");
+            RefreshAccess();
+        }
+
+        private async void RecoverMaintenance()
+        {
+            _maintenanceRecovering = true;
+            if (_maintenanceScreen) _maintenanceScreen.SetBusy(true);
+            try
+            {
+                await _services.Account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
+                await _services.Account.SyncAsync(refresh: true);
+                if (_services.Account.Settings.Maintenance) return;
+                _services.ClearPendingLessonForMaintenance();
+                if (_maintenanceScreen) _maintenanceScreen.SuspendOwnedInput();
+                string scene = _services.IsSignedIn ? config.worldMapScene : config.entryScene;
+                var operation = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+                if (operation == null) throw new InvalidOperationException("Could not reload the main screen.");
+                await operation;
+                if (_services.Account.Settings.Maintenance) return;
+                _maintenanceHeld = false;
+                _services.MaintenanceActive = false;
+                Time.timeScale = _maintenanceTimeScale > 0 ? _maintenanceTimeScale : 1;
+                if (_maintenanceScreen) _maintenanceScreen.Hide();
+                _nextAccountSync = Time.unscaledTime + 10;
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception)
+            {
+                if (_maintenanceScreen)
+                {
+                    _maintenanceScreen.Show(_services.Account.Settings.MaintenanceState);
+                    _maintenanceScreen.SetStatus("Chưa thể kết nối máy chủ. Hãy thử lại; dữ liệu đã lưu vẫn được giữ nguyên.");
+                }
+                _nextMaintenanceRecovery = Time.unscaledTime + 10;
+                _nextAccountSync = Time.unscaledTime + 10;
+            }
+            finally { _maintenanceRecovering = false; if (_maintenanceScreen) _maintenanceScreen.SetBusy(false); }
         }
 
         private void OnApplicationFocus(bool focused)
@@ -245,6 +332,7 @@ namespace AlgoVenture.App
                 account.SessionInvalidated -= SessionInvalidated;
             }
             if (_revocationOverlay != null) Time.timeScale = _previousTimeScale;
+            if (_maintenanceHeld) Time.timeScale = _maintenanceTimeScale > 0 ? _maintenanceTimeScale : 1;
             _current = null;
         }
 

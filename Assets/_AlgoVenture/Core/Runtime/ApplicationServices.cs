@@ -107,6 +107,19 @@ namespace AlgoVenture.Core
         public bool OpenLoginOnEntry { get; set; }
         public string LoginNotice { get; private set; }
         public bool AccessRevoked { get; set; }
+        public bool MaintenanceActive { get; set; }
+
+        public void ClearPendingLessonForMaintenance()
+        {
+            PendingLesson = null;
+            _classroomReturn = default;
+        }
+
+        private void RequireAvailable()
+        {
+            if (MaintenanceActive || Account?.Settings?.Maintenance == true)
+                throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.", 503, "MAINTENANCE");
+        }
         public string MapNotice { get; set; }
         public event Action LoginRequested;
         public event Action<string> AchievementEarned;
@@ -126,7 +139,7 @@ namespace AlgoVenture.Core
             return notice;
         }
 
-        public LessonLaunch CurrentMapLesson => !AccessRevoked && PendingLesson?.IsMapLesson == true ? PendingLesson : null;
+        public LessonLaunch CurrentMapLesson => !AccessRevoked && !MaintenanceActive && PendingLesson?.IsMapLesson == true ? PendingLesson : null;
 
         public int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
         {
@@ -144,11 +157,11 @@ namespace AlgoVenture.Core
             return FindNextCurriculumLesson?.Invoke(Progress, request.LessonId);
         }
 
-        public bool CanAccessLesson(string lessonId) => IsSignedIn || lessonId == "bubble";
+        public bool CanAccessLesson(string lessonId) => !MaintenanceActive && Account?.Settings?.Maintenance != true && (IsSignedIn || lessonId == "bubble");
 
-        public bool CanAccessLesson(LessonLaunch lesson) => IsSignedIn || lesson.LessonId == "bubble" &&
+        public bool CanAccessLesson(LessonLaunch lesson) => !MaintenanceActive && Account?.Settings?.Maintenance != true && (IsSignedIn || lesson.LessonId == "bubble" &&
             lesson.AssignmentId == null && lesson.PracticeExercise == null && lesson.RecommendationId == null &&
-            lesson.Preview == null && lesson.LevelRecommendation == null && !lesson.AdaptiveBubbleWarmup;
+            lesson.Preview == null && lesson.LevelRecommendation == null && !lesson.AdaptiveBubbleWarmup);
 
         public async Task OpenLoginAsync(string notice = null)
         {
@@ -159,24 +172,34 @@ namespace AlgoVenture.Core
         }
 
         public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1,
-            int? bubbleLevel = null) =>
+            int? bubbleLevel = null)
+        {
+            RequireAvailable();
             PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage, bubbleLevel: bubbleLevel);
-        public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null) =>
+        }
+        public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null)
+        {
+            RequireAvailable();
             PendingLesson = new LessonLaunch(exercise.LessonId, exercise.Title, LearningMode.Challenge,
                 assignmentId, exercise, recommendationId);
+        }
 
         public void SelectMapLesson(LessonLaunch lesson)
         {
+            RequireAvailable();
             if (lesson?.IsMapLesson != true) throw new ArgumentException("Expected a map lesson.", nameof(lesson));
             PendingLesson = lesson;
         }
 
-        public void SelectAdaptiveBubbleWarmup(string title) =>
+        public void SelectAdaptiveBubbleWarmup(string title)
+        {
+            RequireAvailable();
             PendingLesson = new LessonLaunch("bubble", title, LearningMode.Challenge, adaptiveBubbleWarmup: true);
+        }
 
         public bool SelectLevelRecommendation(LevelRecommendation recommendation, string title)
         {
-            if (!IsSignedIn || Account.CanJoinClassrooms != true || AccessRevoked || Account.Settings?.Maintenance == true ||
+            if (!IsSignedIn || Account.CanJoinClassrooms != true || AccessRevoked || MaintenanceActive || Account.Settings?.Maintenance == true ||
                 recommendation?.IsPlayable != true || !Progress.LessonPublished(recommendation.LessonId) ||
                 Progress.HasServerMapProgress && !Progress.HasMapLessonAccess(recommendation.LessonId) ||
                 recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId ||
@@ -194,8 +217,11 @@ namespace AlgoVenture.Core
             return destination;
         }
 
-        public void SelectPreviewLesson(AssignmentPreview preview, string lessonId, string title) =>
+        public void SelectPreviewLesson(AssignmentPreview preview, string lessonId, string title)
+        {
+            RequireAvailable();
             PendingLesson = new LessonLaunch(lessonId, title, LearningMode.Challenge, preview: preview);
+        }
 
         public void SetSoundEnabled(bool enabled)
         {
