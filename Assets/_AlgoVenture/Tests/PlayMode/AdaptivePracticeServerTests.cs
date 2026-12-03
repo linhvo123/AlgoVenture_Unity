@@ -475,7 +475,8 @@ namespace AlgoVenture.Tests
             var labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
             Assert.That(labels.Count(value => value.Contains("Sort exercises")), Is.EqualTo(1));
             Assert.That(labels.Count(value => value.Contains("Graph exercises") && value.Contains("Graph DFS")), Is.EqualTo(1));
-            Assert.That(labels, Does.Contain("Selection Sort"));
+            string selectionTitle = AlgoVenture.UI.GameLanguage.IsEnglish ? "Selection Sort" : "Sắp xếp chọn";
+            Assert.That(labels, Does.Contain(selectionTitle));
             var assignments = _canvas.GetComponentsInChildren<Button>()
                 .Where(button => button.name is "Xem bài giao" or "View assignment").ToArray();
             Assert.That(assignments, Has.Length.EqualTo(2));
@@ -518,7 +519,7 @@ namespace AlgoVenture.Tests
             yield return null;
             labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
             Assert.That(labels.Any(value => value.Contains("Graph exercises")), Is.False);
-            Assert.That(labels, Does.Contain("Selection Sort"));
+            Assert.That(labels, Does.Contain(selectionTitle));
 
             Call(bell, "Show", null, null, "Bubble Sort", false, Array.Empty<GameNotification>(), lessonTitle, nextLesson, false);
             yield return null;
