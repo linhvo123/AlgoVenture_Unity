@@ -317,7 +317,14 @@ namespace AlgoVenture.Editor
             layout.Add(Place(profile,new Rect(1280,21,160,28),new Rect(14,188,146,24)));
             Image track=Art(header,"ProgressTrack","Map_Header_Progress_Track"); Box(track.transform,1280,54,164,10); track.preserveAspect=false;
             layout.Add(Place(track.transform,new Rect(1280,54,164,10),new Rect(168,195,208,9)));
-            Image fill=Art(track.transform,"ProgressFill","Map_Header_Progress_Fill"); Stretch(fill.transform,0,0,1,1); fill.type=Image.Type.Filled; fill.fillMethod=Image.FillMethod.Horizontal; fill.fillAmount=0;
+            Image fill = Art(track.transform, "ProgressFill", "Map_Header_Progress_Track");
+            Stretch(fill.transform, 0, 0, 0, 0);
+            fill.material = AssetDatabase.LoadAssetAtPath<Material>(Root + "Features/WorldMap/Art/MapHeaderProgressFill.mat");
+            fill.color = new Color32(60, 207, 133, 255);
+            fill.type = Image.Type.Filled;
+            fill.preserveAspect = false;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillAmount = 0;
             Transform avatar=Art(header,"AvatarFrame","Map_Header_Avatar_Frame").transform; Box(avatar,1208,14,62,62);
             layout.Add(Place(avatar,new Rect(1208,14,62,62),new Rect(276,14,44,44)));
             Art(avatar,"AvatarInner","Map_Header_Avatar_Inner");

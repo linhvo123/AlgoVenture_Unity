@@ -32,6 +32,8 @@ namespace AlgoVenture.Features.WorldMap
         private Image _fill;
         private Button[] _topics;
         private Image[] _topicOutlines, _topicMarks, _topicSelections;
+        private GameObject[] _topicHighlights;
+        private const float TopicIconInset = 1.5f, TopicIconHighlight = 2;
         private RawImage _nextTopicIcon;
         private Image _nextActionIcon;
         private Material _lockedMedalMaterial;
@@ -147,10 +149,11 @@ namespace AlgoVenture.Features.WorldMap
             _journey = Rect(_content, "Learning progress");
             _progressTitle = Text(_journey, _heading, "Tiến trình", 22, TextAlignmentOptions.MidlineLeft);
             _progressCount = Text(_journey, _heading, "", 16, TextAlignmentOptions.MidlineRight);
-            _track = Outline(_journey, "Overall progress", new Color32(190, 167, 217, 255), Plum, 1.5f, radius: 8).rectTransform;
-            _fill = Surface(_track, "Completed", Green, radius: 5);
-            _fill.rectTransform.anchorMin = Vector2.zero;
-            _fill.rectTransform.offsetMin = new Vector2(3, 3);
+            const float trackInset = 1.5f, trackRadius = 8;
+            _track = Outline(_journey, "Overall progress", new Color32(190, 167, 217, 255), Plum,
+                trackInset, radius: trackRadius).rectTransform;
+            _fill = Surface(_track.Find("Fill"), "Completed", Green, radius: trackRadius - trackInset);
+            Fill(_fill.rectTransform);
             BuildTopics();
             _nextCard = Rect(_journey, "Next lesson");
             var frame = _nextCard.gameObject.AddComponent<ProfileDashedFrame>();
@@ -185,6 +188,7 @@ namespace AlgoVenture.Features.WorldMap
             _topics = new Button[count];
             _topicOutlines = new Image[count];
             _topicMarks = new Image[count];
+            _topicHighlights = new GameObject[count];
             _topicSelections = new Image[count];
             _topicNames = new TMP_Text[count];
             _topicCounts = new TMP_Text[count];
@@ -200,9 +204,10 @@ namespace AlgoVenture.Features.WorldMap
                 _topicSelections[i] = Outline(button.transform, "Selected topic", Lilac,
                     new Color32(105, 67, 159, 255), 2.5f, radius: 18);
                 _topicOutlines[i] = Outline(button.transform, "Topic icon", new Color32(206, 183, 233, 255),
-                    new Color32(159, 127, 188, 255), 1.5f, radius: 15, highlight: 2);
+                    new Color32(159, 127, 188, 255), TopicIconInset, radius: 15, highlight: TopicIconHighlight);
                 Depth(_topicOutlines[i], new Color32(170, 139, 199, 255), 3);
                 _topicMarks[i] = _topicOutlines[i].transform.Find("Fill").GetComponent<Image>();
+                _topicHighlights[i] = _topicOutlines[i].transform.Find("Top highlight").gameObject;
                 var icon = Art(_topicOutlines[i].transform, "Topic art", TopicArt[i % TopicArt.Length]);
                 icon.rectTransform.anchorMin = Vector2.one * .17f;
                 icon.rectTransform.anchorMax = Vector2.one * .83f;
@@ -517,12 +522,15 @@ namespace AlgoVenture.Features.WorldMap
                 _topicCounts[i].text = $"{count}/{lessons.Length}";
                 _topicSelections[i].gameObject.SetActive(i == _selectedTopic);
                 _topicMarks[i].color = complete ? Green : new Color32(206, 183, 233, 255);
+                _topicHighlights[i].SetActive(!complete);
+                _topicMarks[i].rectTransform.offsetMax = Vector2.one * -TopicIconInset
+                    + Vector2.down * (complete ? 0 : TopicIconHighlight);
             }
             _progressCount.color = Plum;
             _progressCount.text = $"<size=145%>{finished}</size>/{total} bài đã vượt";
             float ratio = total == 0 ? 0 : finished / (float)total;
             _fill.rectTransform.anchorMax = new Vector2(ratio, 1);
-            _fill.rectTransform.offsetMax = new Vector2(-3, -3);
+            _fill.rectTransform.offsetMax = Vector2.zero;
             _fill.gameObject.SetActive(ratio > 0);
 
             var topic = _catalog.topics[_selectedTopic];
