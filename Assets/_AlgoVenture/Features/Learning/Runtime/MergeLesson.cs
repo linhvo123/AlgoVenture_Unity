@@ -138,13 +138,13 @@ namespace AlgoVenture.Features.Learning
                 if (_demo && _pauseMotion) return;
                 _motion += delta * (_demo ? Speeds[_speed] : 1);
                 if (_motion >= MotionTime) EndMotion();
-                else RenderTiles();
+                else RenderMotion();
             }
             else if (_wave >= 0) UpdateWave(delta);
             else if (_demo && !_pauseMotion && _demoLiftTime < _demoLift.Duration)
             {
                 _demoLiftTime = Mathf.Min(_demoLiftTime + delta * Speeds[_speed], _demoLift.Duration);
-                RenderTiles();
+                RenderMotion();
             }
             if (_errorTime > 0 && (_errorTime -= delta) <= 0)
             {
