@@ -115,8 +115,15 @@ namespace AlgoVenture.Core
 
         public void Apply(CollectionOperation operation) => TryApply(operation);
 
-        public bool TryApply(CollectionOperation operation, out LessonMoveEvent move)
+        public bool TryApply(CollectionOperation operation, out LessonMoveEvent move, int? selectedCard = null)
         {
+            if (operation == CollectionOperation.Dequeue && Lesson == operation &&
+                selectedCard is int selected && ContainsCard(selected) && selected != ReadIndex)
+            {
+                Mistakes++;
+                move = new LessonMoveEvent(ActionName(operation), selected, null, "rejected");
+                return false;
+            }
             int index = CardIndex(operation);
             bool accepted = TryApply(operation);
             move = new LessonMoveEvent(ActionName(operation), index, null, accepted ? "accepted" : "rejected");

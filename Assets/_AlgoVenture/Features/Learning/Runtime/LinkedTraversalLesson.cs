@@ -60,7 +60,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _progress = services.Progress;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, launch);
             _gameAudio = services.Audio;
             _account = services.Account;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));

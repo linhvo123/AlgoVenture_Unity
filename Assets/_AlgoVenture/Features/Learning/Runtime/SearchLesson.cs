@@ -49,7 +49,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, launch);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), launch);
             _account = services.Account;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;

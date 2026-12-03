@@ -84,7 +84,7 @@ namespace AlgoVenture.Tests
                     rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
                     rect.offsetMin = rect.offsetMax = Vector2.zero;
                     yield return null;
-                    services.SelectLesson(id, id, LearningMode.Challenge);
+                    services.SelectLesson(id, id, LearningMode.Challenge, bubbleLevel: 0);
                     var lesson = OpenLearningScreen(screen, services);
                     bool linked = id.StartsWith("linked-");
                     bool tree = TreeLessonRound.TryGetLesson(id, out _);
@@ -200,6 +200,12 @@ namespace AlgoVenture.Tests
                             {
                                 if (level > 0)
                                 {
+                                    var confirmed = account.SyncAsync(refresh: true);
+                                    yield return Wait(() => confirmed.IsCompleted, id + " difficulty synchronization");
+                                    confirmed.GetAwaiter().GetResult();
+                                    int previousLevel = level - 1;
+                                    yield return Wait(() => services.Progress.IsMapRoundCleared(id, previousLevel),
+                                        id + " verified round " + previousLevel, account);
                                     Invoke(lesson, "StartChallenge", level);
                                     yield return Ready(lesson, id);
                                     lesson.enabled = false;
@@ -225,8 +231,14 @@ namespace AlgoVenture.Tests
                             int levels = independent ? 3 : 1;
                             for (int level = 0; level < levels; level++)
                             {
-                                if (independent)
+                                if (independent && level > 0)
                                 {
+                                    var confirmed = account.SyncAsync(refresh: true);
+                                    yield return Wait(() => confirmed.IsCompleted, id + " difficulty synchronization");
+                                    confirmed.GetAwaiter().GetResult();
+                                    int previousLevel = level - 1;
+                                    yield return Wait(() => services.Progress.IsMapRoundCleared(id, previousLevel),
+                                        id + " verified round " + previousLevel, account);
                                     Invoke(lesson, "StartChallenge", level);
                                     yield return Ready(lesson, id);
                                     lesson.enabled = false;

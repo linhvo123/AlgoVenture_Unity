@@ -23,6 +23,8 @@ namespace AlgoVenture.Core
         public int? BubbleLevel => DifficultyLevel;
         public bool AdaptiveBubbleWarmup { get; }
         public bool ProgressionDemo { get; }
+        public string MapExerciseId { get; }
+        public string NextPlayReasonCode { get; }
         public bool IsMapLesson => AssignmentId == null && PracticeExercise == null && Preview == null && !AdaptiveBubbleWarmup;
         public LevelRecommendation LevelRecommendation { get; }
         private bool _recommendationStarted;
@@ -30,7 +32,8 @@ namespace AlgoVenture.Core
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
             AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false,
-            LevelRecommendation levelRecommendation = null, bool progressionDemo = false)
+            LevelRecommendation levelRecommendation = null, bool progressionDemo = false, string mapExerciseId = null,
+            string nextPlayReasonCode = null)
         {
             LessonId = lessonId;
             Title = title;
@@ -44,6 +47,8 @@ namespace AlgoVenture.Core
             AdaptiveBubbleWarmup = adaptiveBubbleWarmup;
             LevelRecommendation = levelRecommendation;
             ProgressionDemo = progressionDemo;
+            MapExerciseId = mapExerciseId;
+            NextPlayReasonCode = nextPlayReasonCode;
         }
 
         internal string TakeLevelRecommendation(string lesson, int level, string assignment, string owner)

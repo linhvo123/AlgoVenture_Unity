@@ -54,7 +54,7 @@ namespace AlgoVenture.Features.Learning
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, request);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), request);
             _progress = services.Progress;
             _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Selection");

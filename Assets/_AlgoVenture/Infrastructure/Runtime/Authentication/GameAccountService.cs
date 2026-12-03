@@ -17,7 +17,7 @@ using UnityEngine.Networking;
 namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges,
-        IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge
+        IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge, INextPlayAccount
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private const string GuestBubbleSuffix = ".guest-bubble.pending.json";
@@ -268,7 +268,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<Guid> IssueLinkedRouteChallengeAsync(string lessonId, int stage, string assignmentId, CancellationToken cancellation) =>
             (await LoadLinkedRouteChallenge(lessonId, stage, assignmentId, cancellation)).AttemptId;
 
-        private async Task<LessonChallenge> LoadLinkedRouteChallenge(string lessonId, int stage, string assignmentId, CancellationToken cancellation)
+        private async Task<LessonChallenge> LoadLinkedRouteChallenge(string lessonId, int stage, string assignmentId, CancellationToken cancellation, string exerciseId = null)
         {
             if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("A lesson ID is required.", nameof(lessonId));
             if (stage < 1 || stage > 3) throw new ArgumentOutOfRangeException(nameof(stage));
@@ -277,7 +277,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
             if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             query += "&randomInput=true";
-            var response = await SendAsync<LessonChallenge>("POST", "/me/linked-route-challenges" + query,
+            var response = await SendAsync<LessonChallenge>("POST", "/me/linked-route-challenges" + query + ExerciseQuery(exerciseId),
                 session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
@@ -351,7 +351,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             IssueSearchChallengeAsync(kind, 2, assignmentId, cancellation);
 
         private async Task<SearchChallenge> IssueSearchChallengeAsync(SearchKind kind, int level, string assignmentId,
-            CancellationToken cancellation)
+            CancellationToken cancellation, string exerciseId = null)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
@@ -361,7 +361,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string expected = BubbleNextAction.DifficultyKey(expectedLevel);
             string query = "?lessonId=" + (linear ? "linear" : "binary") + "&difficulty=" + expected;
             if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<SearchChallenge>("POST", "/me/search-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<SearchChallenge>("POST", "/me/search-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             int count = SearchRound.CardCount(kind, expectedLevel);
             if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
@@ -378,8 +378,17 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<CollectionChallenge> IssueCollectionChallengeAsync(CollectionOperation operation, string assignmentId,
             CancellationToken cancellation) => IssueCollectionChallengeAsync(CollectionExercise.LessonId(operation), 0, assignmentId, cancellation);
 
+        public async Task<NextPlaySuggestion> LoadNextPlayAsync(CancellationToken cancellation)
+        {
+            var session = _session;
+            if (session == null || !CanJoinClassrooms) return null;
+            var suggestion = await SendAsync<NextPlaySuggestion>("GET", "/me/next-play", session, null, cancellation);
+            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            return suggestion;
+        }
+
         private async Task<CollectionChallenge> IssueCollectionChallengeAsync(string lesson, int level, string assignmentId,
-            CancellationToken cancellation)
+            CancellationToken cancellation, string exerciseId = null)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
@@ -390,7 +399,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (mixed) query += "&ordering=true";
             if (peek) query += "&collectionRulesVersion=" + CollectionExercise.DrainPeekRulesVersion;
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
@@ -403,7 +412,10 @@ namespace AlgoVenture.Infrastructure.Authentication
                 ? (assigned || issuedLevel >= level) && CollectionMixedExercise.ValidInput(challenge.Input, issuedLevel)
                     && challenge.SortOrder is SortDirection.Ascending or SortDirection.Descending
                     && !CollectionMixedExercise.InOrder(lesson == "queue-mixed", challenge.SortOrder, challenge.Input)
-                : challenge.Difficulty == "easy" && (assigned && lesson.StartsWith("stack-", StringComparison.Ordinal)
+                : challenge.Difficulty == "easy" && (!string.IsNullOrEmpty(exerciseId)
+                    ? challenge.Input.Length is >= 4 and <= 6 && challenge.Input.All(value => value is >= 1 and <= 19) &&
+                      challenge.Input.Distinct().Count() == challenge.Input.Length
+                    : assigned && lesson.StartsWith("stack-", StringComparison.Ordinal)
                     ? challenge.Input.Length is >= 2 and <= 8 && challenge.Input.All(value => value is >= -99 and <= 99)
                     : CollectionMixedExercise.ValidInput(challenge.Input, 0));
             if (!validInput)
@@ -415,7 +427,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             IssueSortChallengeAsync(lesson, 2, assignmentId, cancellation);
 
         private async Task<SortChallenge> IssueSortChallengeAsync(string lesson, int level, string assignmentId,
-            CancellationToken cancellation)
+            CancellationToken cancellation, string exerciseId = null)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
@@ -423,7 +435,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string requested = BubbleNextAction.DifficultyKey(level);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
             if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<SortChallenge>("POST", "/me/sort-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<SortChallenge>("POST", "/me/sort-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
@@ -476,7 +488,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
             (await LoadGraphChallenge(lesson, level, assignmentId, cancellation)).AttemptId;
 
-        private async Task<LessonChallenge> LoadGraphChallenge(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation)
+        private async Task<LessonChallenge> LoadGraphChallenge(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation, string exerciseId = null)
         {
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
@@ -484,7 +496,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (lesson == GraphLessonKind.Dfs) query += "&dfsStack=true&dfsStackVersion=" + IssuedGraphBoard.CurrentDfsStackVersion;
             if (level > 0 && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (lesson == GraphLessonKind.Dfs && challenge?.Graph != null &&
                 challenge.Graph.DfsStackVersion != IssuedGraphBoard.CurrentDfsStackVersion)

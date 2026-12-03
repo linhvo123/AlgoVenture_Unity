@@ -75,6 +75,11 @@ Màn đăng nhập nhận email hoặc tên đăng nhập cùng mật khẩu. T�
 
 Tài khoản nhận đề Bubble Sort theo độ khó từ backend. Unity gửi nhật ký trước khi đồng bộ kết quả và gợi ý tiếp theo. Màn kết quả và chuông thông báo trên bản đồ cùng dùng gợi ý đã lưu. **Chơi ngay** khi chưa đăng nhập dùng tiến độ và gợi ý trên thiết bị.
 
+Với tài khoản người học, thẻ **Bài nên chơi tiếp theo** lấy bài và chặng từ
+`GET /api/game/me/next-play`. Khi Backend chọn một đề AI, Unity dùng định
+danh của đề để nhận đúng bàn chơi. Gợi ý theo lộ trình mở đúng bài và chặng
+đã chọn, qua cùng quy trình cấp đề như khi người chơi tự chọn trên bản đồ.
+
 Selection Sort mở khi qua Bubble Sort mức Dễ. Chuông hiện ô mở bài khi người chơi chưa bắt đầu Selection Sort. Bài có demo từng bước và ba mức thử thách, hỗ trợ kéo thả hoặc bấm chọn số rồi bấm ô đích. Với tài khoản, vượt mức Khó của Selection Sort ghi nhận hoàn thành toàn bài trên bản đồ.
 
 Trên bản đồ cá nhân của tài khoản đã đăng nhập, vượt mức Dễ của một bài mở bài đầu tiên của chủ đề kế tiếp. Với bài theo chặng, chỉ cần vượt chặng 1. Với bài có một màn, cần thắng màn đó. Ví dụ, thắng Bubble Sort Dễ mở bài đầu của Danh sách liên kết dù bạn còn bài chưa chơi trong Mảng. Chọn **Xem demo chủ đề mới** ở màn tổng kết để xem hướng dẫn, rồi chọn **Thử sức bài này** để chơi. Các bài còn lại giữ tiến độ thực tế của người chơi.

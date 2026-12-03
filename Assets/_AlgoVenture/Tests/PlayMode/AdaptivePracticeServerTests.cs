@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -15,6 +16,7 @@ using AlgoVenture.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -34,6 +36,130 @@ namespace AlgoVenture.Tests
         public void Setup() => new LinkedConstructionServerTests().Setup();
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
         [UnityTearDown] public IEnumerator TearDown() { if (_canvas) Object.Destroy(_canvas); yield return null; }
+
+        [UnityTest]
+        public IEnumerator QueueNextPlayUsesGradedHistoryFromTwoLearnersAndUpdatesAfterPractice()
+        {
+            const string endpoint = "http://127.0.0.1:18081";
+            string reviewEmail = Environment.GetEnvironmentVariable("ALGOVENTURE_QUEUE_REVIEW_EMAIL");
+            string readyEmail = Environment.GetEnvironmentVariable("ALGOVENTURE_QUEUE_READY_EMAIL");
+            string password = Environment.GetEnvironmentVariable("ALGOVENTURE_QUEUE_PASSWORD");
+            if (Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != endpoint ||
+                string.IsNullOrEmpty(reviewEmail) || string.IsNullOrEmpty(readyEmail) || string.IsNullOrEmpty(password))
+                Assert.Ignore("Requires two local QA learners with identical progress through Graph Basics and real Queue simpleKT.");
+            var accounts = new[] { reviewEmail, readyEmail }.Select(_ => new GameAccountService(endpoint,
+                Path.Combine(Path.GetTempPath(), "av-queue-" + Guid.NewGuid().ToString("N").Substring(0, 8)))).ToArray();
+            var services = accounts.Select(account => new ApplicationServices(new ProgressService(new Memory()),
+                new Navigation(), account, new Audio())).ToArray();
+
+            for (int i = 0; i < accounts.Length; i++)
+            {
+                var login = accounts[i].LoginAsync(i == 0 ? reviewEmail : readyEmail, password, CancellationToken.None);
+                yield return Until(() => login.IsCompleted, "Queue test login");
+                var signIn = services[i].SignInAsync(login.GetAwaiter().GetResult(), CancellationToken.None);
+                yield return Until(() => signIn.IsCompleted, "Queue test progress");
+                signIn.GetAwaiter().GetResult();
+                Assert.That(services[i].Progress.HasMapLessonAccess("bfs"), Is.True);
+                Assert.That(services[i].Progress.HasPassedMapEasy("bfs"), Is.False);
+                services[i].Progress.SetSoundEnabled(false);
+                services[i].SelectLesson("queue-dequeue", "Queue · Dequeue", LearningMode.Challenge, bubbleLevel: 0);
+                if (i == 0) yield return PlayQueue(services[i], accounts[i], mistakes: true);
+                yield return PlayQueue(services[i], accounts[i], mistakes: i == 0);
+            }
+
+            var review = accounts[0].LoadNextPlayAsync(CancellationToken.None);
+            yield return Until(() => review.IsCompleted, "real Queue simpleKT prediction");
+            var modelReply = review.GetAwaiter().GetResult();
+            Assert.That(modelReply.ReasonCode, Is.EqualTo("review_dequeue"));
+            Assert.That(modelReply.ModelVersion, Is.Not.Empty);
+            Assert.That(modelReply.PredictedCorrectness, Is.InRange(0d, 1d));
+            var decks = new Dictionary<string, int[]>
+            {
+                ["queue-dequeue-four-v1"] = new[] { 7, 12, 4, 16 },
+                ["queue-dequeue-five-v1"] = new[] { 11, 3, 17, 6, 14 },
+                ["queue-dequeue-six-v1"] = new[] { 9, 18, 2, 13, 5, 16 }
+            };
+            Assert.That(modelReply.CandidateScores.Select(score => score.ExerciseId), Is.EquivalentTo(decks.Keys));
+            var nearest = modelReply.CandidateScores
+                .OrderBy(score => Math.Round(Math.Abs(score.PredictedCorrectness - 0.70), 12))
+                .ThenBy(score => score.ExerciseId, StringComparer.Ordinal).First();
+            Assert.That(modelReply.ExerciseId, Is.EqualTo(nearest.ExerciseId));
+
+            yield return OpenQueueNextCard(services[1], "bfs", "queue_ready");
+            yield return OpenQueueNextCard(services[0], "queue-dequeue", "review_dequeue");
+            Assert.That(services[0].PendingLesson.MapExerciseId, Is.EqualTo(modelReply.ExerciseId));
+            yield return PlayQueue(services[0], accounts[0], mistakes: false, expectedDeck: decks[modelReply.ExerciseId]);
+            yield return OpenQueueNextCard(services[0], "bfs", "queue_ready");
+
+            var bfs = accounts[0].IssueLessonChallengeAsync("bfs", 0, null, CancellationToken.None);
+            yield return Until(() => bfs.IsCompleted, "BFS challenge after Queue practice");
+            Assert.That(bfs.GetAwaiter().GetResult().AttemptId, Is.Not.EqualTo(Guid.Empty));
+            foreach (var deck in decks.Where(pair => pair.Key != modelReply.ExerciseId))
+            {
+                services[0].SelectMapLesson(new LessonLaunch("queue-dequeue", "Queue · Dequeue",
+                    LearningMode.Challenge, bubbleLevel: 0, mapExerciseId: deck.Key));
+                yield return PlayQueue(services[0], accounts[0], mistakes: false, expectedDeck: deck.Value);
+            }
+            File.WriteAllLines(EvidencePath("queue-next-play.txt"), new[] {
+                "Both learners started with BFS unlocked.",
+                "Two Queue rounds with wrong Dequeue selections: review_dequeue; model " + modelReply.ModelVersion,
+                "Selected " + modelReply.ExerciseId + " at " + modelReply.PredictedCorrectness,
+                "Learner with clean Queue history: queue_ready → BFS.",
+                "The first learner played the selected deck, then got queue_ready → BFS.",
+                "All three decks were issued and played." }.Concat(modelReply.CandidateScores.Select(score =>
+                    score.ExerciseId + ": " + score.PredictedCorrectness + " (distance " +
+                    Math.Abs(score.PredictedCorrectness - 0.70) + ")")));
+        }
+
+        private IEnumerator PlayQueue(ApplicationServices services, GameAccountService account, bool mistakes, int[] expectedDeck = null)
+        {
+            ReplaceCanvas();
+            var lesson = AllLessonsServerTests.Open(Child("Queue challenge"), "queue-dequeue", services, services.PendingLesson);
+            yield return Until(() => Field<CollectionExercise>(lesson, "_state") != null, "Queue challenge issued");
+            var state = Field<CollectionExercise>(lesson, "_state");
+            if (expectedDeck != null) Assert.That(Field<int[]>(lesson, "_deck"), Is.EqualTo(expectedDeck));
+            Set(lesson, "_focused", true);
+            for (int i = 0; i < state.Size; i++)
+            {
+                if (mistakes && i < 2)
+                {
+                    var wrong = Button("Queue card " + (i + 1));
+                    yield return Until(() => wrong.IsInteractable(), "wrong Queue card becomes available");
+                    wrong.onClick.Invoke();
+                    Assert.That(state.FirstIndex, Is.EqualTo(i));
+                }
+                var correct = Button("Queue card " + i);
+                yield return Until(() => correct.IsInteractable(), "front Queue card becomes available");
+                correct.onClick.Invoke();
+                Assert.That(state.Removed, Is.EqualTo(i + 1));
+            }
+            Assert.That(state.Mistakes, Is.EqualTo(mistakes ? 2 : 0));
+            var sync = account.SyncAsync();
+            yield return Until(() => sync.IsCompleted, "server grades Queue attempt");
+            sync.GetAwaiter().GetResult();
+        }
+
+        private IEnumerator OpenQueueNextCard(ApplicationServices services, string target, string reason)
+        {
+            if (_canvas) Object.DestroyImmediate(_canvas);
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var flow = Object.FindAnyObjectByType<WorldMapFlow>();
+            flow.Initialize(services);
+            yield return null;
+            Call(flow, "OpenNotifications");
+            yield return Until(() => Field<NextPlaySuggestion>(flow, "_nextPlaySuggestion")?.ReasonCode == reason, "next-play card " + reason);
+            var bell = Field<MonoBehaviour>(flow, "_nextActions");
+            var title = reason == "review_dequeue"
+                ? (GameLanguage.IsEnglish ? "Review Queue · Dequeue" : "Ôn Queue · Dequeue")
+                : (GameLanguage.IsEnglish ? "Continue BFS" : "Tiếp tục BFS");
+            Assert.That(bell.GetComponentsInChildren<TMP_Text>().Select(label => label.text), Does.Contain(title));
+            var playText = GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này";
+            var play = bell.GetComponentsInChildren<Button>().Single(button =>
+                button.GetComponentInChildren<TMP_Text>()?.text == playText);
+            play.onClick.Invoke();
+            yield return Until(() => services.PendingLesson?.LessonId == target &&
+                (reason != "review_dequeue" || services.PendingLesson.MapExerciseId != null), "launch " + target);
+        }
 
         [UnityTest]
         public IEnumerator AssignedBubbleRecoversTheSameRequestAfterTheClientIsReopened()
@@ -233,7 +359,8 @@ namespace AlgoVenture.Tests
             var result = Field<object>(lesson, "_result");
             var retry = Field<Button>(result, "_retry");
             yield return Until(() => retry.gameObject.activeInHierarchy, "Bubble result");
-            Assert.That(Field<TMP_Text>(result, "_nextActionMessage").text, Does.Contain("AI thử nghiệm"));
+            Assert.That(Field<TMP_Text>(result, "_nextActionMessage").text,
+                Does.Contain(GameLanguage.IsEnglish ? "experimental AI" : "AI thử nghiệm"));
             LessonConfirmationSceneTests.Confirm(retry);
             var practice = Field<BubbleAttempt>(lesson, "_attempt");
             Assert.That(services.PendingLesson.RecommendationId, Is.EqualTo(replay.recommendationId));

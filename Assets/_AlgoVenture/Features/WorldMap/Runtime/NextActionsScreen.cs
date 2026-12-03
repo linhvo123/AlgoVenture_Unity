@@ -125,6 +125,30 @@ namespace AlgoVenture.Features.WorldMap
                     reason = T("Bạn vừa vượt màn trước và có thể chơi màn kế tiếp.", "You cleared the previous round and can play the next one.");
             }
             string lesson = DescribeRound(launch.LessonId, launch.Title, launch.DifficultyLevel);
+            if (launch.NextPlayReasonCode == "review_dequeue")
+            {
+                lesson = T("Ôn Queue · Dequeue", "Review Queue · Dequeue");
+                reason = T("Gần đây bạn hay sai khi lấy phần tử đầu hàng đợi.", "You have recently made mistakes removing the front of the queue.");
+            }
+            else if (launch.NextPlayReasonCode == "queue_ready")
+            {
+                lesson = T("Tiếp tục BFS", "Continue BFS");
+                reason = T("Bạn đã làm tốt các lượt Queue gần đây.", "You did well in your recent Queue rounds.");
+            }
+            else if (launch.NextPlayReasonCode is "review_ai" or "review_history")
+            {
+                lesson = T("Ôn " + lesson, "Review " + lesson);
+                reason = T("Bạn gặp khó ở một số thao tác trong các lượt gần đây.",
+                    "Some actions were difficult in your recent attempts.");
+            }
+            else if (launch.NextPlayReasonCode == "continue_stage")
+            {
+                reason = T("Tiếp tục từ chặng đang chơi.", "Continue from your current stage.");
+            }
+            else if (launch.NextPlayReasonCode == "increase_difficulty")
+            {
+                reason = T("Bạn đã mở mức này và có thể thử sức.", "You have unlocked this difficulty.");
+            }
             Card(ClassroomSymbol.Map, NextPlayTitle, lesson, action, () => _open(launch),
                 demo == null ? null : "Xem demo", demo == null ? null : () => _open(demo), reason);
         }

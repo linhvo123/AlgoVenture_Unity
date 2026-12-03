@@ -14,16 +14,18 @@ namespace AlgoVenture.Features.Learning
         private MonoBehaviour _owner;
         private TMP_FontAsset _font;
         private Action _back;
+        private LessonLaunch _launch;
         private CancellationTokenSource _request;
         private FoxLoadingScreen _overlay;
         public bool Loading { get; private set; }
 
-        public static void Configure(MonoBehaviour owner, TMP_FontAsset font, Action back)
+        public static void Configure(MonoBehaviour owner, TMP_FontAsset font, Action back, LessonLaunch launch)
         {
             var loader = owner.gameObject.AddComponent<LessonChallengeLoader>();
             loader._owner = owner;
             loader._font = font;
             loader._back = back;
+            loader._launch = launch;
         }
 
         public static void Run(MonoBehaviour owner, IAccountGame account, string lesson, int level,
@@ -37,9 +39,19 @@ namespace AlgoVenture.Features.Learning
             loader.Loading = true;
             owner.enabled = false;
             loader.ShowOverlay();
-            _ = loader.LoadAsync(request ?? (cancellation => account.IssueLessonChallengeAsync(lesson, level, assignment, cancellation)),
+            var recommended = RecommendedRequest(loader._launch, account, lesson, level, assignment);
+            _ = loader.LoadAsync(recommended ?? request ?? (cancellation => account.IssueLessonChallengeAsync(lesson, level, assignment, cancellation)),
                 ready, assignment == null ? () => Run(owner, account, lesson, level, assignment, required, ready, request) : null,
                 loader._request.Token);
+        }
+
+        internal static Func<CancellationToken, Task<LessonChallenge>> RecommendedRequest(
+            LessonLaunch launch, IAccountGame account, string lesson, int level, string assignment)
+        {
+            int mapLevel = lesson.StartsWith("linked-", StringComparison.Ordinal) ? level - 1 : level;
+            return launch?.MapExerciseId != null && launch.LessonId == lesson && launch.DifficultyLevel == mapLevel &&
+                assignment == null && account is INextPlayAccount nextPlay
+                ? token => nextPlay.IssueRecommendedExerciseAsync(lesson, mapLevel, launch.MapExerciseId, token) : null;
         }
 
         private async Task LoadAsync(Func<CancellationToken, Task<LessonChallenge>> request, Action<LessonChallenge> ready,

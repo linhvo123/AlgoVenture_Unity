@@ -69,7 +69,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, request);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(0, resetClock: true));
             _lesson = lesson;
             _id = request.LessonId;
@@ -100,7 +100,7 @@ namespace AlgoVenture.Features.Learning
         private void StartRound(int round, bool resetClock)
         {
             if (!_demo && round == 0 && resetClock)
-                LessonChallengeLoader.Run(this, _services.Account, _id, 0, _assignmentId, true, challenge =>
+                LessonChallengeLoader.Run(this, _services.Account, _id, _selectedStage.GetValueOrDefault(1) - 1, _assignmentId, true, challenge =>
                 {
                     _challenge = challenge;
                     _attempt = challenge?.AttemptId ?? Guid.NewGuid();

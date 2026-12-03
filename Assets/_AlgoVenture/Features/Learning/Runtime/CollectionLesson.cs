@@ -46,7 +46,7 @@ namespace AlgoVenture.Features.Learning
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back, string assignmentId, string title)
         {
             _services = services;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, services.CurrentMapLesson);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, StartChallenge);
             _progress = services.Progress;
             _lesson = lesson;
@@ -66,7 +66,8 @@ namespace AlgoVenture.Features.Learning
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _view = new CollectionLessonView((RectTransform)transform, services, lesson, heading, body, happy, encouraging,
                 Act, Step, TogglePlayback, CycleSpeed, back, Restart,
-                StartChallenge);
+                StartChallenge, services.Account is INextPlayAccount && services.Account.CanJoinClassrooms && assignmentId == null
+                    ? SelectQueueCard : null);
             _view.SetTitle(title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
 
@@ -92,13 +93,16 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void StartChallenge()
-            => LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), 0, _assignmentId, true,
+        {
+            LessonChallengeLoader.Run(this, _services.Account, CollectionExercise.LessonId(_lesson), 0, _assignmentId, true,
                 BeginChallenge);
+        }
 
         private void BeginChallenge(LessonChallenge challenge)
         {
             _audio.Stop();
             _demo = _playing = _motionPaused = _syncQueued = false;
+            _view.QueueCardChallenge = true;
             _round = CollectionLessonRound.ForOperation(_lesson, _preview, challenge,
                 () => _progress.LessonTimeLimit(CollectionExercise.LessonId(_lesson), DefaultTimeLimit, 0));
             _timeLimit = (int)_session.TimeLimit;
@@ -108,6 +112,7 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1, _assignmentId, _attemptId,
                 _round.InputSnapshot(), serverIssued: challenge != null);
             _action = null;
+            _view.SelectedCard = null;
             _motionStart = null;
             _clockSeconds = -1;
             _wave = -1;
@@ -194,14 +199,21 @@ namespace AlgoVenture.Features.Learning
             BeginAction(action);
         }
 
-        private void BeginAction(CollectionOperation action)
+        private void SelectQueueCard(int card)
+        {
+            if (_demo || _ended || Paused || _action.HasValue || !_state.ContainsCard(card)) return;
+            BeginAction(CollectionOperation.Dequeue, card);
+        }
+
+        private void BeginAction(CollectionOperation action, int? selectedCard = null)
         {
             _action = action;
+            _view.SelectedCard = selectedCard;
             _wrong = false;
             if (!_demo)
             {
                 _motionStart = _state.Snapshot();
-                _wrong = !_round.Play(action, null, out var move);
+                _wrong = !_round.Play(action, selectedCard, out var move);
                 _telemetry.Action(move);
                 if (_session.Won) SaveWin();
             }

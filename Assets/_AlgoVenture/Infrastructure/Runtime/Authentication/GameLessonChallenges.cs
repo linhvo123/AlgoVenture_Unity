@@ -8,36 +8,52 @@ namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService
     {
-        public async Task<LessonChallenge> IssueLessonChallengeAsync(string lessonId, int level,
-            string assignmentId, CancellationToken cancellation)
+        public Task<LessonChallenge> IssueLessonChallengeAsync(string lessonId, int level,
+            string assignmentId, CancellationToken cancellation) =>
+            IssueLessonChallenge(lessonId, level, assignmentId, cancellation);
+
+        public Task<LessonChallenge> IssueRecommendedExerciseAsync(string lessonId, int level, string exerciseId,
+            CancellationToken cancellation)
+        {
+            if (SupportsMapCourse(lessonId))
+                return IssueMapCourseChallenge(lessonId, cancellation, level + 1, exerciseId);
+            int requestLevel = lessonId.StartsWith("linked-", StringComparison.Ordinal) ? level + 1 : level;
+            return IssueLessonChallenge(lessonId, requestLevel, null, cancellation, exerciseId);
+        }
+
+        private static string ExerciseQuery(string exerciseId) =>
+            string.IsNullOrEmpty(exerciseId) ? "" : "&exerciseId=" + Uri.EscapeDataString(exerciseId);
+
+        private async Task<LessonChallenge> IssueLessonChallenge(string lessonId, int level,
+            string assignmentId, CancellationToken cancellation, string exerciseId = null)
         {
             // Keep the typed API validation while sharing cancellation/loading across lesson views.
             if (lessonId is "selection" or "insertion" or "merge" or "quick")
             {
-                var issued = await IssueSortChallengeAsync(lessonId, level, assignmentId, cancellation);
+                var issued = await IssueSortChallengeAsync(lessonId, level, assignmentId, cancellation, exerciseId);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
                     Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
             }
             if (lessonId is "linear" or "binary")
             {
                 var issued = await IssueSearchChallengeAsync(lessonId == "linear" ? SearchKind.Linear : SearchKind.Binary,
-                    level, assignmentId, cancellation);
+                    level, assignmentId, cancellation, exerciseId);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target,
                     TimeLimitSeconds = issued.TimeLimitSeconds, Difficulty = issued.Difficulty };
             }
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
             {
-                var issued = await IssueCollectionChallengeAsync(lessonId, level, assignmentId, cancellation);
+                var issued = await IssueCollectionChallengeAsync(lessonId, level, assignmentId, cancellation, exerciseId);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
                     Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
             }
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))
             {
-                return await LoadGraphChallenge(graph, level, assignmentId, cancellation);
+                return await LoadGraphChallenge(graph, level, assignmentId, cancellation, exerciseId);
             }
             if (lessonId is "linked-list" or "linked-traversal" or "linked-search" or "linked-insertion" or "linked-deletion" or "linked-reversal")
             {
-                return await LoadLinkedRouteChallenge(lessonId, level, assignmentId, cancellation);
+                return await LoadLinkedRouteChallenge(lessonId, level, assignmentId, cancellation, exerciseId);
             }
             if (lessonId is "tree-dfs" or "tree-bfs")
             {

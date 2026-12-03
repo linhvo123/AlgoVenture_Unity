@@ -58,6 +58,7 @@ namespace AlgoVenture.Features.WorldMap
         private float _mobileMapScale;
         private int _notificationCount;
         private GameNotification[] _gameNotifications = Array.Empty<GameNotification>();
+        private NextPlaySuggestion _nextPlaySuggestion;
         private string _gameNotificationOwner;
         private bool _gameNotificationsUnavailable;
         private int _gameNotificationRequest;
@@ -375,6 +376,7 @@ namespace AlgoVenture.Features.WorldMap
             var owner = account.AccountId;
             var progress = _services.Progress;
             var notifications = Array.Empty<GameNotification>();
+            NextPlaySuggestion queueNextPlay = null;
             bool unavailable = false;
             bool Current() => this && request == _gameNotificationRequest && account.IsSignedIn &&
                 account.AccountId == owner && ReferenceEquals(progress, _services.Progress);
@@ -392,10 +394,18 @@ namespace AlgoVenture.Features.WorldMap
                 if (!Current()) return;
                 unavailable = true;
             }
+            if (!unavailable && _nextActions && account is INextPlayAccount nextPlayAccount)
+            {
+                try { queueNextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken); }
+                catch (OperationCanceledException) { return; }
+                catch (GameServiceException) { }
+                if (!Current()) return;
+            }
             if (!unavailable)
             {
                 _gameNotificationOwner = owner;
                 _gameNotifications = notifications;
+                _nextPlaySuggestion = queueNextPlay;
             }
             _gameNotificationsUnavailable = unavailable;
             RefreshNotifications();
@@ -445,6 +455,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_gameNotificationOwner != owner || owner == null)
             {
                 _gameNotifications = Array.Empty<GameNotification>();
+                _nextPlaySuggestion = null;
                 _gameNotificationOwner = null;
                 if (owner == null) _gameNotificationsUnavailable = false;
             }
@@ -455,17 +466,18 @@ namespace AlgoVenture.Features.WorldMap
                 return;
             }
             var progress = _services.Progress;
-            bool journeyComplete = catalog.IsComplete(progress);
             var bubble = FindLesson("bubble");
             var latestResult = Array.Find(_gameNotifications, item => item.IsMap);
-            var advice = !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) &&
+            var nextPlay = NextPlayLaunch(progress, latestResult);
+            bool journeyComplete = nextPlay == null && catalog.IsComplete(progress);
+            var advice = nextPlay == null && !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) &&
                 (latestResult == null || (latestResult.LessonId == "bubble" && string.Equals(latestResult.AttemptId,
                     progress.BubbleNextAction?.attemptId, StringComparison.OrdinalIgnoreCase)))
                 ? progress.BubbleNextAction : null;
             if (advice?.replay?.IsPlayable == true &&
                 (account?.FeatureEnabled("adaptive") != true || account.FeatureEnabled("practice") != true))
                 advice = null;
-            var continuation = journeyComplete ? null : RecommendMapLesson(progress, latestResult);
+            var continuation = journeyComplete ? null : nextPlay ?? RecommendMapLesson(progress, latestResult);
             var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
             var keys = new List<string>(visibleFeed.Length + 1);
             foreach (var item in visibleFeed) keys.Add(NotificationInbox.Key(item));
@@ -491,6 +503,38 @@ namespace AlgoVenture.Features.WorldMap
                 _nextActions.Show(continuation, advice, progress.LessonName("bubble", "Bubble Sort"), journeyComplete,
                     visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), NextLessonAfterNotice,
                     _gameNotificationsUnavailable);
+        }
+
+        private LessonLaunch NextPlayLaunch(ProgressService progress, GameNotification latestResult)
+        {
+            var suggestion = _nextPlaySuggestion;
+            if (suggestion == null || FindLesson(suggestion.LessonId) is not { } lesson || !catalog.CanPlayLesson(progress, lesson))
+                return null;
+            string title = progress.LessonName(lesson.id, lesson.title);
+            if (!string.IsNullOrEmpty(suggestion.ExerciseId))
+            {
+                if (!_services.Account.FeatureEnabled("practice") || !_services.Account.FeatureEnabled("adaptive")) return null;
+                if (lesson.id == "bubble" && suggestion.BubbleReplay is { IsPlayable: true } replay &&
+                    replay.exerciseId == suggestion.ExerciseId)
+                {
+                    var launch = replay.ToLaunch(title);
+                    return new LessonLaunch(lesson.id, title, LearningMode.Challenge, practiceExercise: launch.PracticeExercise,
+                        recommendationId: launch.RecommendationId, nextPlayReasonCode: suggestion.ReasonCode);
+                }
+                return lesson.id != "bubble" && progress.CanStartMapRound(lesson.id, suggestion.Level)
+                    ? new LessonLaunch(lesson.id, title, LearningMode.Challenge, bubbleLevel: suggestion.Level,
+                        mapExerciseId: suggestion.ExerciseId, nextPlayReasonCode: suggestion.ReasonCode)
+                    : null;
+            }
+            int level = suggestion.Level;
+            if (!progress.CanStartMapRound(lesson.id, level)) return null;
+            if (suggestion.ReasonCode is not ("review_history" or "route" or "queue_ready" or "continue_stage" or "increase_difficulty"))
+                return null;
+            if (suggestion.ReasonCode != "review_history" && progress.IsMapRoundCleared(lesson.id, level)) return null;
+            bool intro = suggestion.ReasonCode == "route" && latestResult?.IsCompleted == true &&
+                NextLessonAfterNotice(latestResult) is { ProgressionDemo: true } next && next.LessonId == lesson.id;
+            return new LessonLaunch(lesson.id, title, intro ? LearningMode.Demo : LearningMode.Challenge,
+                bubbleLevel: level, progressionDemo: intro, nextPlayReasonCode: suggestion.ReasonCode);
         }
 
         private LessonLaunch RecommendMapLesson(ProgressService progress, GameNotification latestResult)
@@ -839,6 +883,12 @@ namespace AlgoVenture.Features.WorldMap
                     else ShowLesson(lesson.id);
                     return;
                 }
+                if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&
+                    !progress.CanStartMapRound(lesson.id, plannedLevel))
+                {
+                    if (_nextActions) _nextActions.SetMessage("Màn này chưa mở. Hãy làm mới gợi ý.");
+                    return;
+                }
                 if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null &&
                     account is IMapLessonResume resume && resume.HasPendingMapWin(lesson.id))
                 {
@@ -875,7 +925,8 @@ namespace AlgoVenture.Features.WorldMap
                         throw new GameServiceException("Đề luyện AI hiện chưa khả dụng.");
                     _services.SelectPracticeLesson(exercise, notification.RecommendationId);
                 }
-                else if (notification?.ProgressionDemo == true) _services.SelectMapLesson(notification);
+                else if (notification?.ProgressionDemo == true || notification?.MapExerciseId != null)
+                    _services.SelectMapLesson(notification);
                 else _services.SelectLesson(lesson.id, progress.LessonName(lesson.id, lesson.title), mode, bubbleLevel: bubbleLevel);
                 if (lessonPopup) lessonPopup.Hide();
                 await _services.Navigation.NavigateAsync(AppScene.Learning);

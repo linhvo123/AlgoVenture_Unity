@@ -1,5 +1,6 @@
 using System;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
@@ -26,6 +27,7 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _steps, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _previous, _play, _next, _speed;
         private readonly UnityEngine.UI.Button _remove;
+        private readonly UnityEngine.UI.Button[] _queueChoices;
         private readonly UnityEngine.UI.Image _rail;
         private readonly StackTube _stackTube;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
@@ -49,10 +51,12 @@ namespace AlgoVenture.Features.Learning
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
         internal bool ConfirmationOpen => _ui.ConfirmationOpen;
         internal float CanvasScale => _canvas.scaleFactor;
+        internal bool QueueCardChallenge { get; set; }
+        internal int? SelectedCard { get; set; }
 
         internal CollectionLessonView(RectTransform root, ApplicationServices services, CollectionOperation lesson, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action<CollectionOperation> act, Action<int> step, Action playback, Action speed,
-            Action back, Action retry, Action harder)
+            Action back, Action retry, Action harder, Action<int> selectQueueCard = null)
         {
             _lesson = lesson;
             _queue = CollectionExercise.IsQueue(lesson);
@@ -99,10 +103,21 @@ namespace AlgoVenture.Features.Learning
                 Label(_mainAction).text = "Xem (Peek)";
                 Label(_remove).text = _queue ? "Lấy ra (Dequeue)" : "Lấy ra (Pop)";
             }
+            if (lesson == CollectionOperation.Dequeue && selectQueueCard != null)
+                _queueChoices = new UnityEngine.UI.Button[_tiles.Length];
             for (int i = 0; i < _tiles.Length; i++)
             {
                 _tiles[i] = _ui.Art(stage, topic + " card " + i, "tile");
                 _numbers[i] = CardNumber(_tiles[i]);
+                if (_queueChoices != null)
+                {
+                    int card = i;
+                    var choice = _tiles[i].gameObject.AddComponent<UnityEngine.UI.Button>();
+                    choice.targetGraphic = _tiles[i];
+                    choice.transition = UnityEngine.UI.Selectable.Transition.None;
+                    choice.onClick.AddListener(() => selectQueueCard(card));
+                    _queueChoices[i] = choice;
+                }
             }
             _ghost = _ui.Art(stage, "Moving card", "tile");
             _ghostNumber = CardNumber(_ghost);
@@ -337,6 +352,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void RenderBoard(CollectionExercise state, int[] deck, bool enabled, CollectionOperation? action)
         {
+            bool chooseCard = _queueChoices != null && QueueCardChallenge;
             bool removing = action.HasValue && CollectionExercise.IsRemoval(action.Value);
             int moving = action.HasValue && !CollectionExercise.IsPeek(action.Value) ? state.CardIndex(action.Value) : -1;
             for (int id = 0; id < _tiles.Length; id++)
@@ -349,6 +365,8 @@ namespace AlgoVenture.Features.Learning
                 tile.sprite = state.EndWasRead && id == state.ReadIndex ? _active : _normal;
                 int trayIndex = _queue || _lesson == CollectionOperation.Push ? id : _size - 1 - id;
                 bool inside = state.ContainsCard(id);
+                if (_queueChoices != null)
+                    _tiles[id].raycastTarget = _queueChoices[id].interactable = chooseCard && enabled && inside;
                 bool hidden = CollectionExercise.IsPeek(_lesson) && inside && !(state.EndWasRead && id == state.ReadIndex);
                 PlaceCard(tile, _numbers[id], inside ? Tube(id) : Tray(trayIndex), hidden ? (int?)null : deck[id]);
             }
@@ -362,7 +380,11 @@ namespace AlgoVenture.Features.Learning
                 Box(_top.rectTransform, topX, topCenter - StackTopLabelHeight / 2, _width - topX - 8, StackTopLabelHeight);
             }
             _mainAction.gameObject.SetActive(!state.Finished);
-            _mainAction.interactable = enabled && !state.EndWasRead;
+            _mainAction.interactable = enabled && !state.EndWasRead && !chooseCard;
+            if (_queueChoices != null)
+                Label(_mainAction).text = chooseCard
+                    ? (GameLanguage.IsEnglish ? "Choose the front card" : "Chọn thẻ đầu hàng đợi")
+                    : OperationName(_lesson);
             if (_remove)
             {
                 _remove.gameObject.SetActive(!state.Finished);
@@ -376,7 +398,7 @@ namespace AlgoVenture.Features.Learning
             int id = state.CardIndex(action);
             if (wrong)
             {
-                _tiles[id].sprite = _retryTile;
+                _tiles[SelectedCard ?? id].sprite = _retryTile;
                 return;
             }
 

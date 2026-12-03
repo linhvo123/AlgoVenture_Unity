@@ -49,7 +49,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, request);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), request);
             _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();

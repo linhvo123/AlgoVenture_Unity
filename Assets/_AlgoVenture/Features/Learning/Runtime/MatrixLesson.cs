@@ -75,7 +75,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             _lessonId = launch.LessonId;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, launch);
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => ResetLesson(false));
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
             _assignment = services.Account?.IsSignedIn == true ? launch.AssignmentId : null;
@@ -96,7 +96,7 @@ namespace AlgoVenture.Features.Learning
         private void ResetLesson(bool demo)
         {
             _telemetry.End("abandoned", "restart");
-            LessonChallengeLoader.Run(this, _services.Account, _lessonId, 0, _assignment, !demo,
+            LessonChallengeLoader.Run(this, _services.Account, _lessonId, _requestedMapStage.GetValueOrDefault(1) - 1, _assignment, !demo,
                 challenge => LoadRound(demo, challenge),
                 _courseAccount?.CanResumeMapCourse(_lessonId) == true
                     ? token => _courseAccount.IssueMapCourseChallengeAsync(_lessonId, token, _requestedMapStage) : null);

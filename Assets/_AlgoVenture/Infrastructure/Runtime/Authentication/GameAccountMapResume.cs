@@ -20,7 +20,11 @@ namespace AlgoVenture.Infrastructure.Authentication
         public int ClearedMapCourseStages(string lessonId) =>
             _progress?.ClearedMapCourseStages(lessonId) ?? 0;
 
-        public async Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation, int? stage = null)
+        public Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation, int? stage = null) =>
+            IssueMapCourseChallenge(lessonId, cancellation, stage);
+
+        private async Task<LessonChallenge> IssueMapCourseChallenge(string lessonId, CancellationToken cancellation,
+            int? stage, string exerciseId = null)
         {
             if (!SupportsMapCourse(lessonId)) throw new ArgumentException("Unsupported map course.", nameof(lessonId));
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
@@ -28,7 +32,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             await ResolvePendingMapWinsAsync(lessonId, cancellation);
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
             if (stage.HasValue) query += "&stage=" + stage.Value;
-            var challenge = await SendAsync<LessonChallenge>("POST", "/me/map-course-challenges" + query, session, null, cancellation);
+            var challenge = await SendAsync<LessonChallenge>("POST", "/me/map-course-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
             if (!ValidMapCourseChallenge(lessonId, challenge) || stage.HasValue && challenge.MapStage != stage.Value)
                 throw new GameServiceException("Đề chặng trả về không hợp lệ.");

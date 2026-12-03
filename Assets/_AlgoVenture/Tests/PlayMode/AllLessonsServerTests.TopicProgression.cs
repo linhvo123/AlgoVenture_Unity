@@ -21,6 +21,80 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AllLessonsServerTests
     {
+        [UnityTest, Timeout(600_000), Explicit("Requires the isolated local backend and the real map exercise model.")]
+        public IEnumerator SimpleKtOpensAndCompletesExactBoardsForAll31NewLessons()
+        {
+            const string endpoint = "http://127.0.0.1:18081";
+            var directory = Path.Combine(Path.GetTempPath(), "av-map-ai-" + Path.GetRandomFileName());
+            var account = new GameAccountService(endpoint, directory);
+            var services = new ApplicationServices(new ProgressService(new MemoryStore()), new Navigation(), account, new Audio());
+            var route = LoadTestCatalog().topics.SelectMany(t => t.lessons.Where(l => l.hasPlayableContent)).ToArray();
+            var previous = new[] { "bubble", "stack-push", "stack-pop", "queue-enqueue", "queue-dequeue" };
+            int tested = 0;
+            bool background = Application.runInBackground;
+            try
+            {
+                Application.runInBackground = true;
+                string suffix = Guid.NewGuid().ToString("N");
+                var login = SignIn(services, account, "map-ai-" + suffix + "@example.test", "Map-QA1!" + suffix);
+                yield return Wait(() => login.IsCompleted, "register the AI map learner");
+                login.GetAwaiter().GetResult();
+                services.Progress.SetSoundEnabled(false);
+
+                foreach (var item in route)
+                {
+                    string id = item.id;
+                    if (previous.Contains(id))
+                    {
+                        var suggestion = account.LoadNextPlayAsync(CancellationToken.None);
+                        yield return Wait(() => suggestion.IsCompleted, id + " route suggestion", account);
+                        var routed = suggestion.GetAwaiter().GetResult();
+                        Assert.That(routed?.LessonId, Is.EqualTo(id));
+                        if (id == "bubble") Assert.That(routed.ExerciseId, Is.Null, "cold-start route");
+                        services.SelectLesson(id, item.title, LearningMode.Challenge, bubbleLevel: 0);
+                    }
+                    else
+                    {
+                        yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+                        var flow = UnityEngine.Object.FindAnyObjectByType<WorldMapFlow>();
+                        flow.Initialize(services);
+                        yield return null;
+                        Invoke(flow, "OpenNotifications");
+                        NextPlaySuggestion suggestion = null;
+                        string playLabel = GameLanguage.IsEnglish ? "Play this lesson" : "ChÆ¡i bÃ i nÃ y";
+                        Button Play() => Get<MonoBehaviour>(flow, "_nextActions").GetComponentsInChildren<Button>()
+                            .FirstOrDefault(button => button.GetComponentInChildren<TMP_Text>()?.text == playLabel);
+                        yield return Wait(() => (suggestion = Get<NextPlaySuggestion>(flow, "_nextPlaySuggestion")) != null &&
+                            Play() != null, id + " map card", account);
+                        Assert.That(suggestion.LessonId, Is.EqualTo(id));
+                        Assert.That(suggestion.Level, Is.Zero);
+                        Assert.That(suggestion.ModelVersion, Does.StartWith("game-experimental-"));
+                        Assert.That(suggestion.CandidateScores.Length, Is.GreaterThanOrEqualTo(3), id);
+                        var nearest = suggestion.CandidateScores.OrderBy(s => Math.Round(Math.Abs(s.PredictedCorrectness - 0.70), 12))
+                            .ThenBy(s => s.ExerciseId, StringComparer.Ordinal).First();
+                        Assert.That(suggestion.ExerciseId, Is.EqualTo(nearest.ExerciseId));
+                        Assert.That(suggestion.PredictedCorrectness, Is.EqualTo(nearest.PredictedCorrectness));
+                        Play().onClick.Invoke();
+                        yield return Wait(() => services.PendingLesson?.MapExerciseId == suggestion.ExerciseId, id + " exact launch", account);
+                        tested++;
+                        Debug.Log("[Exact Map AI] " + id + " " + suggestion.ExerciseId + " " + suggestion.PredictedCorrectness);
+                    }
+
+                    yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity");
+                    var entry = UnityEngine.Object.FindAnyObjectByType<LearningSceneEntry>();
+                    entry.Initialize(services);
+                    yield return null;
+                    var lesson = MapLessonController(entry);
+                    yield return Ready(lesson, id);
+                    AdaptivePracticeSceneTests.FinishFirstMapLesson(lesson, id);
+                    yield return Wait(() => services.Progress.HasPassedMapEasy(id), id + " server-verified win", account);
+                }
+                Assert.That(tested, Is.EqualTo(31));
+            }
+            finally { Application.runInBackground = background; }
+        }
+
+
         [UnityTest, Timeout(600_000), Explicit("Requires the isolated local backend on 18081.")]
         public IEnumerator EasyMapOpensEachSuccessorAndPlaysQuickAfterItsDemo()
         {
@@ -57,9 +131,15 @@ namespace AlgoVenture.Tests
                     Assert.That(services.Progress.HasPassedMapEasy(id), Is.False, id);
                     Assert.That(route.Skip(index + 1).Where(row => catalog.CanPlayLesson(services.Progress, row.Lesson))
                         .Select(row => row.Lesson.id), Is.Empty, id + " opened a later lesson before the win");
+                    var suggestion = account.LoadNextPlayAsync(CancellationToken.None);
+                    yield return Wait(() => suggestion.IsCompleted, id + " next-play recommendation", account);
+                    var recommended = suggestion.GetAwaiter().GetResult();
+                    Assert.That(recommended?.LessonId, Is.EqualTo(id), id + " route recommendation");
+                    Assert.That(recommended.Level, Is.Zero, id + " opens the first map round");
                     if (id != "quick")
                     {
-                        services.SelectLesson(id, current.Lesson.title, LearningMode.Challenge, bubbleLevel: 0);
+                        services.SelectLesson(recommended.LessonId, current.Lesson.title, LearningMode.Challenge,
+                            bubbleLevel: recommended.Level);
                         yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity");
                         entry = UnityEngine.Object.FindAnyObjectByType<LearningSceneEntry>();
                         entry.Initialize(services);
@@ -198,6 +278,7 @@ namespace AlgoVenture.Tests
                 yield return Wait(() => refresh.IsCompleted, "Refresh saved Easy route", account);
                 refresh.GetAwaiter().GetResult();
                 Assert.That(route.All(r => services.Progress.HasPassedMapEasy(r.Lesson.id)), Is.True);
+                Debug.Log("[Next play] Backend returned a playable Easy route for all " + route.Length + " lessons.");
 
                 string freshDirectory = Path.Combine(directory, "new-device");
                 var fresh = new GameAccountService("http://127.0.0.1:18081", freshDirectory);

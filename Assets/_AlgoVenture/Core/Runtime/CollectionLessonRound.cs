@@ -49,7 +49,7 @@ namespace AlgoVenture.Core
         {
             move = default;
             if (Session.Ended) return false;
-            if (Single != null) return Single.TryApply(operation, out move);
+            if (Single != null) return Single.TryApply(operation, out move, selected);
             bool accepted = Mixed.Apply(operation, selected, out move);
             Session.CheckDeadline();
             return accepted;

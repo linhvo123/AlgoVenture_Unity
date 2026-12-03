@@ -60,6 +60,7 @@ namespace AlgoVenture.Features.Learning
             _services = services;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
             _account = services.Account;
+            _launch = launch;
             _assignmentId = launch.AssignmentId;
             _stages = new LinkedLessonProgress(_services.Progress, _account, "linked-list", _assignmentId, launch.AssignmentStage, launch.DifficultyLevel + 1);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Linked List");
@@ -110,12 +111,15 @@ namespace AlgoVenture.Features.Learning
             => _telemetry.Begin("linked-list", round.Stage - 1, round.Stage, _assignmentId, _attempt,
                 round.InputSnapshot(), _demo, serverIssued);
 
+        private LessonLaunch _launch;
+
         private async Task LoadChallengeAsync(LinkedConstruction round, CancellationToken cancellation)
         {
             try
             {
-                var challenge = await _account.IssueLessonChallengeAsync("linked-list", round.Stage,
-                    _assignmentId, cancellation);
+                var recommended = LessonChallengeLoader.RecommendedRequest(_launch, _account, "linked-list", round.Stage, _assignmentId);
+                var challenge = await (recommended?.Invoke(cancellation)
+                    ?? _account.IssueLessonChallengeAsync("linked-list", round.Stage, _assignmentId, cancellation));
                 if (cancellation.IsCancellationRequested || !this || !ReferenceEquals(_round, round)) return;
                 _round = new LinkedConstruction(round.Stage, challenge.Input);
                 _attempt = challenge.AttemptId;

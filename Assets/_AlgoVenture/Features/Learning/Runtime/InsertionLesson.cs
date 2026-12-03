@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.Learning
         {
             _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Insertion");
             _progress = services.Progress;
-            LessonChallengeLoader.Configure(this, body, back);
+            LessonChallengeLoader.Configure(this, body, back, request);
             _account = services.Account;
             _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), request);
             _gameAudio = services.Audio;
