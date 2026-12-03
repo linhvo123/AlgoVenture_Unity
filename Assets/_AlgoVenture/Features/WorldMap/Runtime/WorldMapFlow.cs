@@ -52,8 +52,9 @@ namespace AlgoVenture.Features.WorldMap
         private GameSettingsDialog _mapSettings;
         private Button _leaderboardAction, _sandboxAction, _notificationAction, _classroomAction;
         private readonly List<Button> _accountActions = new();
+        private Button[] _mapHeaderActions;
+        private int _mapHeaderVisibility = -1;
         private bool _mobileMap;
-        private bool _wideSandboxHeader;
         private Rect _mobileMapArea;
         private Vector2 _mobileMapParentSize;
         private float _mobileMapScale;
@@ -61,7 +62,6 @@ namespace AlgoVenture.Features.WorldMap
         private GameNotification[] _gameNotifications = Array.Empty<GameNotification>();
         private NextPlaySuggestion _nextPlaySuggestion;
         private string _nextPlayResultKey;
-        private bool _aiFeedReady;
         private string _gameNotificationOwner;
         private bool _gameNotificationsUnavailable;
         private int _gameNotificationRequest;
@@ -97,7 +97,11 @@ namespace AlgoVenture.Features.WorldMap
                 LessonIconButton.Apply(settingsButton, "icon-settings", gear);
                 _mapSettings = GameSettingsDialog.Create((RectTransform)transform, _services, HeadingFont, profile.font,
                     logOut: OpenProfileAccount);
-                settingsButton.onClick.AddListener(() => { if (lessonPopup) lessonPopup.Hide(); _mapSettings.Show(); });
+                settingsButton.onClick.AddListener(() => {
+                    CloseAiRecommendation();
+                    if (lessonPopup) lessonPopup.Hide();
+                    _mapSettings.Show();
+                });
             }
             if (popupClose) popupClose.onClick.AddListener(() => { _services.Audio.Play(AudioCue.UiClose); topicPopup.SetActive(false); });
             AddCollectionRoutes();
@@ -166,8 +170,18 @@ namespace AlgoVenture.Features.WorldMap
                 _mapStage = journeyLayout.stage.GetComponent<ReferenceStage>();
                 _mapTitle = journeyLayout.stage.Find("Header/Title")?.gameObject;
             }
-            LayoutSandboxHeader();
-            GameLanguage.Changed += LayoutSandboxHeader;
+            BuildAiHeader();
+            _mapHeaderActions = new[] { _notificationAction, _aiAction, _sandboxAction, _leaderboardAction, _classroomAction };
+            if (_mapStage && _aiAction)
+            {
+                Array.Resize(ref _mapStage.placements, _mapStage.placements.Length + 1);
+                _mapStage.placements[^1] = new ReferenceStage.Placement
+                {
+                    target = (RectTransform)_aiAction.transform,
+                    preserveVisibility = true
+                };
+            }
+            GameLanguage.Changed += RefreshNotificationLanguage;
             for (int i = 0; i < topicButtons.Length && i < catalog.topics.Length; i++)
             {
                 int index = i;
@@ -218,50 +232,76 @@ namespace AlgoVenture.Features.WorldMap
         private static void StyleHeaderAction(Button button)
         {
             LessonIconButton.Apply(button, null);
-            if (button.transform.Find("Icon") is RectTransform icon)
-            {
-                icon.anchorMin = icon.anchorMax = new Vector2(0, .5f);
-                icon.pivot = Vector2.one * .5f;
-                icon.sizeDelta = Vector2.one * 23;
-                icon.anchoredPosition = new Vector2(25, 2);
-            }
-
             var label = button.GetComponentInChildren<TMP_Text>(true);
             if (!label) return;
             ProfileUi.Fill(label.rectTransform);
-            label.rectTransform.offsetMin = new Vector2(43, 8);
-            label.rectTransform.offsetMax = new Vector2(-10, -4);
+            label.color = ProfileUi.Ink;
+            label.fontStyle = FontStyles.Bold;
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.enableAutoSizing = true;
-            label.fontSizeMin = 11;
-            label.fontSizeMax = 15;
+            label.overflowMode = TextOverflowModes.Ellipsis;
             label.raycastTarget = false;
         }
 
-        private void LayoutSandboxHeader()
+        private void LayoutMapHeader()
         {
-            bool wide = !GameLanguage.IsEnglish;
-            if (!_mapStage || !_sandboxAction || !_notificationAction || wide == _wideSandboxHeader) return;
-
-            // Keep the gap to Leaderboard. Move Notifications left by the same amount as Sandbox grows.
-            float extraWidth = wide ? 48 : -48;
-            var placements = _mapStage.placements;
-            for (int i = 0; i < placements.Length; i++)
+            if (_mobileMap || !_mapStage || _mapHeaderActions == null) return;
+            int visibility = 0, count = 0;
+            for (int i = 0; i < _mapHeaderActions.Length; i++)
             {
-                ref var placement = ref placements[i];
-                if (placement.target == _sandboxAction.transform)
-                    placement.landscape.xMin -= extraWidth;
-                else if (placement.target == _notificationAction.transform)
-                    placement.landscape.x -= extraWidth;
+                var button = _mapHeaderActions[i];
+                if (!button || !button.gameObject.activeSelf) continue;
+                visibility |= 1 << i;
+                count++;
             }
-            _wideSandboxHeader = wide;
+            if (_mapHeaderVisibility == visibility) return;
+            _mapHeaderVisibility = visibility;
+
+            const float landscapeWidth = 150, landscapeGap = 12, right = 1192;
+            const float portraitWidth = 114, portraitGap = 10;
+            float start = right - count * landscapeWidth - (count - 1) * landscapeGap;
+            int slot = 0;
+            foreach (var button in _mapHeaderActions)
+            {
+                if (!button || !button.gameObject.activeSelf) continue;
+                int row = slot / 3, column = slot % 3;
+                int inRow = Mathf.Min(3, count - row * 3);
+                float rowWidth = inRow * portraitWidth + (inRow - 1) * portraitGap;
+                for (int i = 0; i < _mapStage.placements.Length; i++)
+                {
+                    ref var placement = ref _mapStage.placements[i];
+                    if (placement.target != button.transform) continue;
+                    placement.landscape = new Rect(start + slot * (landscapeWidth + landscapeGap), 18, landscapeWidth, 54);
+                    placement.portrait = new Rect((_mapStage.portraitSize.x - rowWidth) / 2 + column * (portraitWidth + portraitGap),
+                        72 + row * 58, portraitWidth, 48);
+                    break;
+                }
+                slot++;
+            }
             _mapStage.Refresh(force: true);
         }
 
         private static void FitHeaderAction(Button button)
         {
-            if (button) LessonIconButton.FitArtwork(button, button.image.rectTransform.rect.height);
+            if (!button || !button.gameObject.activeSelf) return;
+            var rect = (RectTransform)button.transform;
+            LessonIconButton.FitArtwork(button, rect.rect.height);
+            bool compact = rect.rect.width < 100;
+            if (rect.Find("Icon") is RectTransform icon)
+            {
+                icon.anchorMin = icon.anchorMax = compact ? new Vector2(.5f, 1) : new Vector2(0, .5f);
+                icon.pivot = Vector2.one * .5f;
+                icon.sizeDelta = Vector2.one * (compact ? 16 : 22);
+                icon.anchoredPosition = compact ? new Vector2(0, -15) : new Vector2(22, 2);
+            }
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            if (!label) return;
+            label.rectTransform.offsetMin = compact ? new Vector2(3, 9) : new Vector2(36, 7);
+            label.rectTransform.offsetMax = compact ? new Vector2(-3, -21) : new Vector2(-8, -3);
+            label.fontSizeMin = compact || rect.rect.width < 120 ? 9 : 11;
+            label.fontSizeMax = compact ? 11 : 15;
+            label.textWrappingMode = compact ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
         }
 
         private void LateUpdate()
@@ -282,11 +322,10 @@ namespace AlgoVenture.Features.WorldMap
                     _mapStage.enabled = true;
                     RefreshHeaderActionVisibility();
                 }
-                FitHeaderAction(_notificationAction);
-                FitHeaderAction(_sandboxAction);
-                FitHeaderAction(_leaderboardAction);
-                FitHeaderAction(_classroomAction);
+                foreach (var button in _mapHeaderActions) FitHeaderAction(button);
+                RefreshNotificationLabel();
                 if (settingsButton) LessonIconButton.FitArtwork(settingsButton, settingsButton.image.rectTransform.rect.width);
+                UpdateAiRecommendation();
                 return;
             }
             if (!journeyLayout.stage.gameObject.activeInHierarchy) return;
@@ -304,10 +343,10 @@ namespace AlgoVenture.Features.WorldMap
             var area = new Rect(min, max - min);
             float density = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
             float pixelsPerUnit = Mathf.Min(density, area.width / 390f);
-            if (_mobileMap && area == _mobileMapArea && parent.rect.size == _mobileMapParentSize &&
-                pixelsPerUnit == _mobileMapScale) return;
-
-            LayoutMobileMap(parent, area, pixelsPerUnit, camera);
+            if (!_mobileMap || area != _mobileMapArea || parent.rect.size != _mobileMapParentSize ||
+                pixelsPerUnit != _mobileMapScale)
+                LayoutMobileMap(parent, area, pixelsPerUnit, camera);
+            UpdateAiRecommendation();
         }
 
         private void LayoutMobileMap(RectTransform parent, Rect area, float pixelsPerUnit, Camera camera)
@@ -343,6 +382,21 @@ namespace AlgoVenture.Features.WorldMap
             float settingsSize = LessonIconButton.TouchSize;
             if (settingsButton) LessonIconButton.Place(settingsButton, headerWidth - margin - settingsSize,
                 margin + (touch - settingsSize) / 2, settingsSize);
+            if (_notificationAction)
+            {
+                float left = margin + touch + gap;
+                float widthForActions = headerWidth - 2 * left - touch - gap;
+                bool showAi = _aiAction && _aiAction.gameObject.activeSelf;
+                float buttonWidth = Mathf.Min(150, showAi ? (widthForActions - gap) / 2 : widthForActions);
+                MapBranchView.Box((RectTransform)_notificationAction.transform, left, margin, buttonWidth, touch);
+                FitHeaderAction(_notificationAction);
+                if (showAi)
+                {
+                    MapBranchView.Box((RectTransform)_aiAction.transform, left + buttonWidth + gap, margin, buttonWidth, touch);
+                    FitHeaderAction(_aiAction);
+                }
+                RefreshNotificationLabel();
+            }
             journeyLayout.SetMobileHeader(headerHeight);
         }
 
@@ -350,6 +404,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (!CanOpenTab(MapTab.Sandbox) ||
                 _services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _sandbox && _sandbox.isActiveAndEnabled) return;
+            CloseAiRecommendation();
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _sandbox = SandboxScreen.Create(transform, _services, HeadingFont, profile.font, () => {
@@ -365,6 +420,7 @@ namespace AlgoVenture.Features.WorldMap
         private void OpenNotifications()
         {
             if (!CanOpenTab(MapTab.Notifications) || _services.Navigation.IsLoading || _nextActions) return;
+            CloseAiRecommendation();
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _nextActions = NextActionsScreen.Create(NavigationPageParent(), HeadingFont, profile.font, CloseNotifications,
@@ -412,7 +468,8 @@ namespace AlgoVenture.Features.WorldMap
             var latestMapResult = Array.Find(notifications, item => item.IsMap);
             string resultKey = latestMapResult == null ? null : NotificationInbox.Key(latestMapResult);
             var nextPlay = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey ? _nextPlaySuggestion : null;
-            if (!unavailable && (_nextActions || resultKey != null && nextPlay == null) && account is INextPlayAccount nextPlayAccount)
+            if (!unavailable && (_nextActions || _aiPanel?.gameObject.activeSelf == true || resultKey != null && nextPlay == null) &&
+                account is INextPlayAccount nextPlayAccount)
             {
                 try { nextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken); }
                 catch (OperationCanceledException) { return; }
@@ -455,7 +512,7 @@ namespace AlgoVenture.Features.WorldMap
             catch (Exception error)
             {
                 Debug.LogException(error);
-                if (_nextActions) _nextActions.SetMessage("Chưa mở được màn chơi. Bạn có thể thử lại.");
+                SetRecommendationMessage("Chưa mở được màn chơi. Bạn có thể thử lại.");
             }
         }
 
@@ -469,7 +526,8 @@ namespace AlgoVenture.Features.WorldMap
                 var seen = owner == null ? null : PlayerPrefs.GetString("AlgoVenture.Notifications.Seen." + owner)
                     .Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 inbox.SetOwner(owner, seen);
-                _aiFeedReady = false;
+                SetAiRecommendation(null, null, null, null);
+                CloseAiRecommendation();
                 CloseNotifications();
             }
             if (_gameNotificationOwner != owner || owner == null)
@@ -498,6 +556,21 @@ namespace AlgoVenture.Features.WorldMap
                 (account?.FeatureEnabled("adaptive") != true || account.FeatureEnabled("practice") != true))
                 advice = null;
             var continuation = journeyComplete ? null : nextPlay ?? RecommendMapLesson(progress, latestResult);
+            string bubbleTitle = progress.LessonName("bubble", "Bubble Sort");
+            var suggestion = _nextPlaySuggestion;
+            if (nextPlay != null && !string.IsNullOrEmpty(suggestion?.ModelVersion) && !string.IsNullOrEmpty(suggestion.ExerciseId))
+            {
+                SetAiRecommendation(owner, nextPlay.RecommendationId ?? $"{suggestion.LessonId}:{suggestion.ExerciseId}:{_nextPlayResultKey}",
+                    nextPlay, suggestion.BubbleReplay);
+                continuation = null;
+            }
+            else if (advice?.replay is { IsPlayable: true } replay)
+            {
+                SetAiRecommendation(owner, replay.recommendationId, replay.ToLaunch(bubbleTitle), replay);
+                advice = null;
+                continuation = null;
+            }
+            else SetAiRecommendation(owner, null, null, null);
             var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
             var keys = new List<string>(visibleFeed.Length + 1);
             foreach (var item in visibleFeed) keys.Add(NotificationInbox.Key(item));
@@ -512,27 +585,11 @@ namespace AlgoVenture.Features.WorldMap
                 PlayerPrefs.SetString("AlgoVenture.Notifications.Seen." + owner, string.Join("\n", inbox.Seen));
                 PlayerPrefs.Save();
             }
-            bool announceAi = false;
-            if (_gameNotificationOwner == owner && !_gameNotificationsUnavailable)
-            {
-                var suggestion = _nextPlaySuggestion;
-                string aiKey = nextPlay != null && !string.IsNullOrEmpty(suggestion?.ModelVersion)
-                    ? nextPlay.RecommendationId ?? (suggestion.ExerciseId is { Length: > 0 } exerciseId
-                        ? $"{suggestion.LessonId}:{exerciseId}:{_nextPlayResultKey}" : null)
-                    : advice?.replay is { IsPlayable: true } replay ? replay.recommendationId : null;
-                announceAi = inbox.ObserveAi(owner, aiKey) && _aiFeedReady;
-                _aiFeedReady = true;
-            }
             _notificationCount = count;
-            if (announceAi) AiRecommendationToast.Show((RectTransform)transform, HeadingFont, _services.Audio);
-            else if (playSound && _services.Audio.Enabled) _services.Audio.Play(AudioCue.Notification);
-            if (_notificationAction)
-            {
-                var label = _notificationAction.GetComponentInChildren<TMP_Text>(true);
-                if (label) label.text = count == 0 ? "Thông báo" : $"Thông báo ({count})";
-            }
+            if (playSound && !WillAnnounceAi && _services.Audio.Enabled) _services.Audio.Play(AudioCue.Notification);
+            RefreshNotificationLabel();
             if (_nextActions)
-                _nextActions.Show(continuation, advice, progress.LessonName("bubble", "Bubble Sort"), journeyComplete,
+                _nextActions.Show(continuation, advice, bubbleTitle, journeyComplete,
                     visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), NextLessonAfterNotice,
                     _gameNotificationsUnavailable);
         }
@@ -600,6 +657,7 @@ namespace AlgoVenture.Features.WorldMap
         private void OpenProfile()
         {
             if (_services.Navigation.IsLoading) return;
+            CloseAiRecommendation();
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             if (!_profileScreen)
@@ -614,6 +672,7 @@ namespace AlgoVenture.Features.WorldMap
             var account = _services.Account;
             if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _leaderboard ||
                 account?.IsSignedIn != true || !account.LeaderboardEnabled) return;
+            CloseAiRecommendation();
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
             _leaderboard = LeaderboardScreen.Create(NavigationPageParent(), _services, HeadingFont, profile.font, () =>
@@ -666,12 +725,11 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_mapAvatar) _mapAvatar.Show(_services.Profile);
             var account = _services.Account;
-            bool preview = (account as IInstructorPreview)?.CanPreviewAssignments == true;
             RefreshHeaderActionVisibility();
             if (_classroomAction)
             {
                 var label = _classroomAction.GetComponentInChildren<TMP_Text>(true);
-                if (label) label.text = preview ? "Xem thử bài giao" : "Lớp học";
+                if (label) label.text = "Lớp học";
             }
 
             RefreshNotifications();
@@ -911,14 +969,14 @@ namespace AlgoVenture.Features.WorldMap
                 if (account?.Settings.Maintenance == true) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                 if (!catalog.CanPlayLesson(progress, lesson))
                 {
-                    if (fromNotification && _nextActions) _nextActions.SetMessage("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
+                    if (fromNotification) SetRecommendationMessage("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
                     else ShowLesson(lesson.id);
                     return;
                 }
                 if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&
                     !progress.CanStartMapRound(lesson.id, plannedLevel))
                 {
-                    if (_nextActions) _nextActions.SetMessage("Màn này chưa mở. Hãy làm mới gợi ý.");
+                    SetRecommendationMessage("Màn này chưa mở. Hãy làm mới gợi ý.");
                     return;
                 }
                 if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null &&
@@ -966,7 +1024,7 @@ namespace AlgoVenture.Features.WorldMap
             catch (OperationCanceledException) { }
             catch (GameServiceException error)
             {
-                if (fromNotification && _nextActions) _nextActions.SetMessage(error.Message);
+                if (fromNotification) SetRecommendationMessage(error.Message);
                 else if (this) ShowLesson(lesson.id, error.Message);
             }
             finally
@@ -980,7 +1038,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (lessonPopup) lessonPopup.Requested -= StartLesson;
             if (_services == null) return;
-            GameLanguage.Changed -= LayoutSandboxHeader;
+            GameLanguage.Changed -= RefreshNotificationLanguage;
             _initialProgress.Changed -= RefreshProgress;
             if (_services.Account != null)
             {

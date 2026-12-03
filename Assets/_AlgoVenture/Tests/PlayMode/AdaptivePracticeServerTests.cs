@@ -148,14 +148,20 @@ namespace AlgoVenture.Tests
             yield return null;
             Call(flow, "OpenNotifications");
             yield return Until(() => Field<NextPlaySuggestion>(flow, "_nextPlaySuggestion")?.ReasonCode == reason, "next-play card " + reason);
-            var bell = Field<MonoBehaviour>(flow, "_nextActions");
-            var title = reason == "review_dequeue"
-                ? (GameLanguage.IsEnglish ? "Review Queue · Dequeue" : "Ôn Queue · Dequeue")
-                : (GameLanguage.IsEnglish ? "Continue BFS" : "Tiếp tục BFS");
-            Assert.That(bell.GetComponentsInChildren<TMP_Text>().Select(label => label.text), Does.Contain(title));
-            var playText = GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này";
-            var play = bell.GetComponentsInChildren<Button>().Single(button =>
-                button.GetComponentInChildren<TMP_Text>()?.text == playText);
+            bool ai = !string.IsNullOrEmpty(Field<NextPlaySuggestion>(flow, "_nextPlaySuggestion").ModelVersion);
+            Button play;
+            if (ai)
+            {
+                Call(flow, "OpenAiRecommendation");
+                play = Field<Button>(flow, "_aiPlay");
+            }
+            else
+            {
+                var bell = Field<MonoBehaviour>(flow, "_nextActions");
+                var playText = GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này";
+                play = bell.GetComponentsInChildren<Button>().Single(button =>
+                    button.GetComponentInChildren<TMP_Text>()?.text == playText);
+            }
             play.onClick.Invoke();
             yield return Until(() => services.PendingLesson?.LessonId == target &&
                 (reason != "review_dequeue" || services.PendingLesson.MapExerciseId != null), "launch " + target);
@@ -414,7 +420,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator BellPutsTheSavedAiExerciseInTheOnlyNextPlayCard()
+        public IEnumerator BellShowsTheOrdinaryRouteWithoutTheSavedAiExercise()
         {
             ReplaceCanvas();
             LessonLaunch selected = null;
@@ -438,11 +444,10 @@ namespace AlgoVenture.Tests
             var labels = _canvas.GetComponentsInChildren<TMP_Text>().Select(label => label.text).ToArray();
             string heading = GameLanguage.IsEnglish ? "Recommended next lesson" : "Bài nên chơi tiếp theo";
             Assert.That(labels.Count(label => label == heading), Is.EqualTo(1));
-            Assert.That(labels, Does.Not.Contain(route.Title));
-            Assert.That(labels.Any(label => label.Contains(GameLanguage.IsEnglish ? "right half" : "nửa phải")), Is.True);
-            Button("Chơi lại").onClick.Invoke();
-            Assert.That(selected?.RecommendationId, Is.EqualTo(replay.recommendationId));
-            Assert.That(selected?.PracticeExercise.Input, Is.EqualTo(replay.input));
+            Assert.That(labels, Does.Contain(GameLanguage.Text(route.Title)));
+            Assert.That(labels.Any(label => label.Contains(GameLanguage.IsEnglish ? "right half" : "nửa phải")), Is.False);
+            Button(GameLanguage.IsEnglish ? "Play this lesson" : "Chơi bài này").onClick.Invoke();
+            Assert.That(selected, Is.SameAs(route));
         }
 
         [UnityTest]

@@ -245,6 +245,90 @@ namespace AlgoVenture.Tests
             Assert.That(services.PendingLesson?.LessonId, Is.EqualTo("bubble"));
         }
 
+        [UnityTest]
+        public IEnumerator MapAiBannerOpensSeparateBilingualSuggestionAndChimesOnce()
+        {
+            var account = new TopicAccount { AccountId = "ai-map-test-" + Guid.NewGuid().ToString("N") };
+            var audio = new ReviewAudio();
+            var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, audio);
+            services.Progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "merge" }, Array.Empty<string>());
+            bool wasEnglish = GameLanguage.IsEnglish;
+            string exercise = "map-v1-merge-easy-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                GameLanguage.Select(false);
+                yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+                var flow = Object.FindAnyObjectByType<WorldMapFlow>();
+                flow.Initialize(services);
+                yield return null;
+                var ai = (Button)LessonMember.Get(flow, "_aiAction");
+                var bell = (Button)LessonMember.Get(flow, "_notificationAction");
+                var badge = (RectTransform)LessonMember.Get(flow, "_aiBadge");
+                Assert.That(ai.transform.parent, Is.EqualTo(bell.transform.parent));
+                Assert.That(((RectTransform)ai.transform).anchoredPosition.x,
+                    Is.GreaterThan(((RectTransform)bell.transform).anchoredPosition.x + ((RectTransform)bell.transform).rect.width));
+                LessonMember.Set(flow, "_gameNotificationOwner", account.AccountId);
+                LessonMember.Set(flow, "_nextPlaySuggestion", new NextPlaySuggestion {
+                    LessonId = "merge", Level = 0, ReasonCode = "review_ai", ExerciseId = exercise, ModelVersion = "test"
+                });
+                var refresh = flow.GetType().GetMethod("RefreshNotifications", Hidden);
+                refresh.Invoke(flow, null);
+                yield return null;
+                var banner = flow.GetComponentInChildren<AiRecommendationToast>();
+                Assert.That(banner, Is.Not.Null);
+                Assert.That(badge.gameObject.activeSelf, Is.True);
+                Assert.That(audio.AiNotifications, Is.EqualTo(1));
+                Assert.That((int)LessonMember.Get(flow, "_notificationCount"), Is.Zero);
+                banner.GetComponent<Button>().onClick.Invoke();
+                Assert.That(badge.gameObject.activeSelf, Is.False);
+                var panel = (RectTransform)LessonMember.Get(flow, "_aiPanel");
+                var play = (Button)LessonMember.Get(flow, "_aiPlay");
+                var title = (TMP_Text)LessonMember.Get(flow, "_aiTitle");
+                Assert.That(title.text, Is.EqualTo("Sắp xếp trộn · Dễ"));
+                Assert.That(VisibleLabel(play), Is.EqualTo("Luyện bài này"));
+                GameLanguage.Select(true);
+                Assert.That(title.text, Is.EqualTo("Merge Sort · Easy"));
+                Assert.That(VisibleLabel(play), Is.EqualTo("Practice this lesson"));
+                refresh.Invoke(flow, null);
+                yield return null;
+                Assert.That(audio.AiNotifications, Is.EqualTo(1));
+                Assert.That(flow.GetComponentInChildren<AiRecommendationToast>(), Is.Null);
+                bell.onClick.Invoke();
+                var notifications = (MonoBehaviour)LessonMember.Get(flow, "_nextActions");
+                Assert.That(panel.gameObject.activeSelf, Is.False);
+                Assert.That(notifications.GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains("Merge Sort")), Is.False);
+                ai.onClick.Invoke();
+                play.onClick.Invoke();
+                yield return null;
+                Assert.That(services.PendingLesson?.MapExerciseId, Is.EqualTo(exercise));
+
+                flow.GetType().GetMethod("CloseAiRecommendation", Hidden).Invoke(flow, null);
+                audio.Enabled = false;
+                LessonMember.Set(flow, "_nextPlaySuggestion", new NextPlaySuggestion {
+                    LessonId = "merge", Level = 0, ReasonCode = "review_ai", ExerciseId = exercise + "-new", ModelVersion = "test"
+                });
+                refresh.Invoke(flow, null);
+                yield return null;
+                Assert.That(flow.GetComponentInChildren<AiRecommendationToast>(), Is.Not.Null);
+                Assert.That(audio.AiNotifications, Is.EqualTo(1));
+
+                var stage = ((MapJourneyLayout)LessonMember.Get(flow, "journeyLayout")).stage;
+                flow.GetType().GetMethod("LayoutMobileMap", Hidden).Invoke(flow,
+                    new object[] { (RectTransform)stage.parent, new Rect(0, 0, 390, 740), 1f, null });
+                var bellRect = (RectTransform)bell.transform;
+                var aiRect = (RectTransform)ai.transform;
+                Assert.That(aiRect.anchoredPosition.y, Is.EqualTo(bellRect.anchoredPosition.y));
+                Assert.That(aiRect.anchoredPosition.x, Is.EqualTo(bellRect.anchoredPosition.x + bellRect.rect.width + 8).Within(.1f));
+                Assert.That(aiRect.rect.width, Is.GreaterThanOrEqualTo(44));
+            }
+            finally
+            {
+                GameLanguage.Select(wasEnglish);
+                PlayerPrefs.DeleteKey("AlgoVenture.AiRecommendation.Read." + account.AccountId);
+                PlayerPrefs.DeleteKey("AlgoVenture.AiRecommendation.Announced." + account.AccountId);
+            }
+        }
+
         [UnityTest] public IEnumerator BellSuggestsRetryingTheLatestQueueRoundBeforeOlderBubbleAdvice()
         {
             var account = new TopicAccount();

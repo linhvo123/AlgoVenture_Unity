@@ -28,8 +28,8 @@ namespace AlgoVenture.Features.WorldMap
             view._body = body;
             view._open = open;
             view._openAssignment = openAssignment;
-            view._dialog = new WorldMapDialog(host, GameLanguage.Text("Thông báo"), ClassroomSymbol.Bell, heading,
-                "Đóng thông báo", close, 590, 650, fitContent: true);
+            view._dialog = new WorldMapDialog(host, "Thông báo", ClassroomSymbol.Bell, heading,
+                "Đóng thông báo", close, 590, 650, fitContent: true, localizeTitle: true);
             var content = view._dialog.Content;
 
             view._notice = Plate(content, "Notification status", Rose, Berry, 14);
@@ -54,7 +54,7 @@ namespace AlgoVenture.Features.WorldMap
             bool feedUnavailable)
         {
             RemoveChildren(_cards);
-            bool hasAdvice = !journeyComplete && advice?.IsActionable == true;
+            bool hasAdvice = !journeyComplete && advice?.IsActionable == true && advice.replay?.IsPlayable != true;
             var mapSuggestion = !journeyComplete && !hasAdvice ? continuation : null;
             if (hasAdvice)
                 BubbleSuggestion(advice, bubbleTitle);
@@ -83,11 +83,12 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 string title = item.IsCompleted ? T("Đã hoàn thành bài giao", "Assignment complete")
                     : T("Ôn lại màn đã hết giờ", "Review a timed-out lesson");
+                string lesson = item.IsCompleted ? null : GameLanguage.Text(lessonName(item.LessonId));
                 string detail = item.IsCompleted
                     ? T($"Chúc mừng! Bạn đã hoàn thành bài giao «{item.AssignmentTitle}».",
                         $"Well done! You completed “{item.AssignmentTitle}”.")
-                    : T($"Bạn đã hết giờ ở {lessonName(item.LessonId)} trong bài giao «{item.AssignmentTitle}». Xem demo rồi thử lại màn được giao.",
-                        $"You ran out of time on {lessonName(item.LessonId)} in “{item.AssignmentTitle}”. Watch the demo, then retry the assigned lesson.");
+                    : T($"Bạn đã hết giờ ở {lesson} trong bài giao «{item.AssignmentTitle}». Xem minh họa rồi thử lại.",
+                        $"You ran out of time on {lesson} in “{item.AssignmentTitle}”. Watch the demo, then try again.");
                 Card(item.IsCompleted ? ClassroomSymbol.Trophy : ClassroomSymbol.Book, title, detail,
                     T("Xem bài giao", "View assignment"), () => _openAssignment(item), null, null);
             }
@@ -155,21 +156,12 @@ namespace AlgoVenture.Features.WorldMap
 
         private void BubbleSuggestion(BubbleNextAction advice, string bubbleTitle)
         {
-            bool hasReplay = advice.replay?.IsPlayable == true;
-            var play = hasReplay ? advice.replay.ToLaunch(bubbleTitle)
-                : new LessonLaunch("bubble", bubbleTitle, LearningMode.Challenge, bubbleLevel: advice.TargetLevel);
-            string playLabel = hasReplay ? "Chơi lại" : advice.PlayLabel;
-            string level = hasReplay ? advice.replay.difficulty : advice.targetDifficulty;
-            string lesson = bubbleTitle + " · " + GameLanguage.Text(BubbleNextAction.DifficultyName(level));
-            string reason = hasReplay
-                ? T("AI thử nghiệm chọn đề luyện từ lượt chơi Bubble của bạn.", "Experimental AI selected a practice exercise from your Bubble play history.")
-                : GameLanguage.Text(advice.Advice);
-            if (hasReplay && advice.replay.FocusExplanation(GameLanguage.IsEnglish) is { } focus)
-                reason += "\n" + focus;
+            var play = new LessonLaunch("bubble", bubbleTitle, LearningMode.Challenge, bubbleLevel: advice.TargetLevel);
+            string lesson = DescribeRound("bubble", bubbleTitle, advice.TargetLevel);
             var demo = new LessonLaunch("bubble", bubbleTitle, LearningMode.Demo, bubbleLevel: advice.TargetLevel);
-            Card(ClassroomSymbol.Spark, NextPlayTitle, lesson, playLabel, () => _open(play),
+            Card(ClassroomSymbol.Map, NextPlayTitle, lesson, advice.PlayLabel, () => _open(play),
                 advice.IsDemo ? "Xem demo" : null, advice.IsDemo ? () => _open(demo) : null,
-                GameLanguage.Text(advice.Summary) + "\n" + reason);
+                GameLanguage.Text(advice.Summary) + "\n" + GameLanguage.Text(advice.Advice));
         }
 
         private void MapOutcomeCard(GameNotification item, string lessonName, LessonLaunch nextLesson, LessonLaunch suggestion)
@@ -185,8 +177,9 @@ namespace AlgoVenture.Features.WorldMap
                     Note(ClassroomSymbol.Trophy, Honey, title, played);
                     return;
                 }
-                string detail = nextLesson == null ? played : played + T($"\nBài tiếp theo · {nextLesson.Title}", $"\nNext lesson · {nextLesson.Title}");
-                string action = nextLesson?.ProgressionDemo == true ? T($"Xem demo {nextLesson.Title}", $"Watch the {nextLesson.Title} demo")
+                string nextTitle = GameLanguage.Text(nextLesson?.Title);
+                string detail = nextLesson == null ? played : played + T($"\nBài tiếp theo · {nextTitle}", $"\nNext lesson · {nextTitle}");
+                string action = nextLesson?.ProgressionDemo == true ? T($"Xem minh họa {nextTitle}", $"Watch the {nextTitle} demo")
                     : nextLesson == null ? T("Mở lại bài", "Reopen lesson") : T("Mở bài tiếp theo", "Open next lesson");
                 Card(ClassroomSymbol.Trophy, title, detail, action, () => _open(nextLesson ?? challenge), null, null);
             }
@@ -201,20 +194,22 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 var demo = new LessonLaunch(item.LessonId, lessonName, LearningMode.Demo);
                 Card(ClassroomSymbol.Spark, title,
-                    played + T("\nXem demo để ôn lại các bước, rồi mở thử thách.", "\nWatch the demo to review the steps, then open the challenge."),
+                    played + T("\nXem minh họa để ôn lại các bước, rồi mở thử thách.", "\nWatch the demo to review the steps, then open the challenge."),
                     T("Mở thử thách", "Open challenge"), () => _open(challenge), "Xem demo", () => _open(demo));
             }
         }
 
-        private static string DescribeRound(string lessonId, string lessonName, int? level) => level is int round
-            ? ChallengeProgression.ForLesson(lessonId) switch
+        internal static string DescribeRound(string lessonId, string lessonName, int? level)
+        {
+            string title = GameLanguage.Text(lessonName);
+            return level is not int round ? title : ChallengeProgression.ForLesson(lessonId) switch
             {
-                ChallengeProgression.Kind.SequentialStages => lessonName + T($" · Chặng {round + 1}", $" · Stage {round + 1}"),
-                ChallengeProgression.Kind.SelectableDifficulties => lessonName + " · " +
+                ChallengeProgression.Kind.SequentialStages => title + T($" · Chặng {round + 1}", $" · Stage {round + 1}"),
+                ChallengeProgression.Kind.SelectableDifficulties => title + " · " +
                     GameLanguage.Text(BubbleNextAction.DifficultyName(BubbleNextAction.DifficultyKey(round))),
-                _ => lessonName
-            }
-            : lessonName;
+                _ => title
+            };
+        }
 
         internal void SetMessage(string message)
         {
@@ -250,7 +245,7 @@ namespace AlgoVenture.Features.WorldMap
                 return;
             }
             Flex(button.transform);
-            Flex(TextButton(actions, _heading, secondary, T(secondary, "Watch demo"), Pale, alternate).transform);
+            Flex(TextButton(actions, _heading, secondary, GameLanguage.Text(secondary), Pale, alternate).transform);
         }
 
         private void CardHeading(RectTransform card, ClassroomSymbol icon, Color badgeColor, string title)

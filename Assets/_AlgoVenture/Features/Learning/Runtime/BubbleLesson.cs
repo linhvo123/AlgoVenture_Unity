@@ -967,7 +967,7 @@ namespace AlgoVenture.Features.Learning
             if (!_result.IsOpen || !UsesNextActions) return;
             var advice = CurrentResultAction();
             if (advice?.replay is { } recommendation && CanPlayReplay(recommendation) &&
-                (_timedOut || _adaptiveWarmup) &&
+                _adaptiveWarmup &&
                 _services.Notifications.ObserveAi(_services.Account?.AccountId, recommendation.recommendationId))
                 _result.AnnounceAiRecommendation();
             bool waiting = WaitingForReplay(advice);

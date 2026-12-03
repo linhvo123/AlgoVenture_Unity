@@ -192,6 +192,7 @@ MonoBehaviour:
   uiClose: {fileID: 8300000, guid: 9ea6966eaf21fe44b9cce69a611c6695, type: 3}
   soundOn: {fileID: 8300000, guid: fa8d1101a43db2b46bb50d639228fef5, type: 3}
   achievement: {fileID: 8300000, guid: a8a89911152f4b8ca287cc7e2911ecee, type: 3}
+  aiRecommendation: {fileID: 8300000, guid: 1f5e308250934c0fa85f63806da69723, type: 3}
   effectsGain: 4
 --- !u!114 &1567762462816842093
 MonoBehaviour:

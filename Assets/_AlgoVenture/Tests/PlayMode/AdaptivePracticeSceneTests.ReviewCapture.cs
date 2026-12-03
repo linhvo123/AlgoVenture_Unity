@@ -91,7 +91,16 @@ namespace AlgoVenture.Tests
                 Assert.That(Mathf.Abs(fork.end.y - fork.start.y), Is.GreaterThan(5));
             }
             string prefix = mobile ? "mobile" : "desktop";
-            WriteCapture(camera, prefix + "-map");
+            bool wasEnglish = GameLanguage.IsEnglish;
+            try
+            {
+                GameLanguage.Select(false);
+                AssertMapHeaderActions(map, mobile);
+                GameLanguage.Select(true);
+                AssertMapHeaderActions(map, mobile);
+                WriteCapture(camera, prefix + "-map");
+            }
+            finally { GameLanguage.Select(wasEnglish); }
             if (mobile)
             {
                 const int graph = 5;
@@ -114,6 +123,32 @@ namespace AlgoVenture.Tests
             ((Button)LessonMember.Get(leaderboard, "_backButton")).onClick.Invoke();
             Assert.That(layout.stage.gameObject.activeInHierarchy, Is.True);
             DisposeCapture(camera);
+        }
+
+        private static void AssertMapHeaderActions(WorldMapFlow map, bool mobile)
+        {
+            var fields = mobile ? new[] { "_notificationAction", "_aiAction" }
+                : new[] { "_notificationAction", "_aiAction", "_sandboxAction", "_leaderboardAction", "_classroomAction" };
+            var buttons = fields.Select(field => (Button)LessonMember.Get(map, field)).ToArray();
+            var first = (RectTransform)buttons[0].transform;
+            Canvas.ForceUpdateCanvases();
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                var button = buttons[i];
+                var rect = (RectTransform)button.transform;
+                Assert.That(button.gameObject.activeInHierarchy, Is.True, fields[i]);
+                Assert.That(rect.rect.size, Is.EqualTo(first.rect.size), fields[i]);
+                Assert.That(button.image.sprite, Is.SameAs(buttons[0].image.sprite), fields[i]);
+                Assert.That(rect.anchoredPosition.y, Is.EqualTo(first.anchoredPosition.y), fields[i]);
+                Assert.That(rect.anchoredPosition.x,
+                    Is.EqualTo(first.anchoredPosition.x + i * (first.rect.width + (mobile ? 8 : 12))).Within(.1f), fields[i]);
+                var label = button.GetComponentInChildren<TMP_Text>();
+                label.ForceMeshUpdate();
+                Assert.That(label.isTextOverflowing, Is.False, VisibleLabel(button));
+                Assert.That(label.GetParsedText().TrimEnd('\0', '\u0003'), Is.EqualTo(VisibleLabel(button)), fields[i]);
+            }
+            Assert.That(VisibleLabel(buttons[1]), Is.EqualTo(GameLanguage.IsEnglish ? "AI Suggestions" : "Gợi ý AI"));
+            if (!mobile) Assert.That(VisibleLabel(buttons[4]), Is.EqualTo(GameLanguage.IsEnglish ? "Classroom" : "Lớp học"));
         }
 
         private static void AssertSeparatedPortraitRoutes(IEnumerable<MapBranchView> groups, float midpoint)
@@ -534,7 +569,12 @@ namespace AlgoVenture.Tests
             public bool Enabled { get; set; } = true;
             public float Volume { get; set; } = 1;
             public void PlayTap() { }
-            public void Play(AudioCue cue) { if (cue == AudioCue.Notification) Notifications++; }
+            public int AiNotifications { get; private set; }
+            public void Play(AudioCue cue)
+            {
+                if (cue == AudioCue.Notification) Notifications++;
+                if (cue == AudioCue.AiRecommendation) AiNotifications++;
+            }
         }
     }
 }

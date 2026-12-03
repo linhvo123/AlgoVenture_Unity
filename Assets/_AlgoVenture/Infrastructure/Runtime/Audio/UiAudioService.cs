@@ -17,6 +17,7 @@ namespace AlgoVenture.Infrastructure.Audio
         [SerializeField] private AudioClip uiClose;
         [SerializeField] private AudioClip soundOn;
         [SerializeField] private AudioClip achievement;
+        [SerializeField] private AudioClip aiRecommendation;
         [SerializeField, Range(0, 8)] private float effectsGain = 4f;
         private bool _enabled = true;
         private float _volume = DefaultVolume;
@@ -101,9 +102,11 @@ namespace AlgoVenture.Infrastructure.Audio
                 AudioCue.UiClose => uiClose,
                 AudioCue.SoundOn or AudioCue.Notification => soundOn,
                 AudioCue.Achievement => achievement,
+                AudioCue.AiRecommendation => aiRecommendation,
                 _ => tap
             };
-            if (_enabled && uiSource && clip) uiSource.PlayOneShot(clip, cue is AudioCue.Achievement or AudioCue.Notification ? 1f : effectsGain);
+            if (_enabled && uiSource && clip)
+                uiSource.PlayOneShot(clip, cue is AudioCue.Achievement or AudioCue.Notification or AudioCue.AiRecommendation ? 1f : effectsGain);
         }
     }
 }

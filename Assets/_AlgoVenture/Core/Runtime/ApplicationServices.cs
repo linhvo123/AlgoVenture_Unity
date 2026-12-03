@@ -69,7 +69,7 @@ namespace AlgoVenture.Core
         Task NavigateAsync(AppScene scene);
     }
 
-    public enum AudioCue { Tap, IslandSelect, Locked, UiOpen, UiClose, SoundOn, Achievement, Notification }
+    public enum AudioCue { Tap, IslandSelect, Locked, UiOpen, UiClose, SoundOn, Achievement, Notification, AiRecommendation }
 
     public interface IAudioService
     {

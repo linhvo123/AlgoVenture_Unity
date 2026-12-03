@@ -54,7 +54,7 @@ namespace AlgoVenture.Tests
                 Assert.That(classroom.gameObject.activeSelf, Is.EqualTo(classroomVisible));
                 if (classroomVisible)
                     Assert.That(classroomLabel.GetComponent<TextMeshProUGUI>().text,
-                        Is.EqualTo(role == "INSTRUCTOR" ? "Xem thử bài giao" : "Lớp học"));
+                        Is.EqualTo("Lớp học"));
                 Assert.That(account.CanJoinClassrooms, Is.EqualTo(role == "LEARNER"));
                 Assert.That(account.CanPreviewAssignments, Is.EqualTo(role == "INSTRUCTOR"));
                 Assert.That(leaderboard.gameObject.activeSelf, Is.EqualTo(role != null));
