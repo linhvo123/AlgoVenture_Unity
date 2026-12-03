@@ -34,7 +34,7 @@ namespace AlgoVenture.Features.Learning
         private TextMeshProUGUI _frontierName, _visitedName;
         private int _railColumns, _visitedCount;
         private bool _showFrontier;
-        private float _railSize, _railLeft, _railTop, _railLabelWidth, _walkTileSize;
+        private float _railSize, _railLeft, _railTop, _railLabelWidth, _walkTileSize, _railGroupGap;
 
         private static string WalkName(int cell) => ((char)('A' + cell)).ToString();
 
@@ -51,11 +51,12 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void LayoutWalkGraph(MatrixExercise round, float left, float top, float width, float height)
+        private void LayoutWalkGraph(MatrixExercise round, float left, float top, float width, float height, bool touch)
         {
             float span = Mathf.Min(width, height);
             float pitch = span / round.Columns;
             _walkTileSize = Mathf.Min(pitch * .70f, 96);
+            if (touch) _walkTileSize = Mathf.Max(_walkTileSize, Mathf.Min(48, pitch * .90f));
             float inset = (pitch - _walkTileSize) / 2;
             float x = left + (width - span) / 2 + inset;
             float y = top + (height - span) / 2 + inset;
@@ -123,12 +124,13 @@ namespace AlgoVenture.Features.Learning
             _walkRails.gameObject.SetActive(false);
         }
 
-        private float MeasureWalkRails(float width, bool portrait, bool compact, bool showFrontier, bool backtrack)
+        private float MeasureWalkRails(float width, bool portrait, bool compact, bool showFrontier, bool backtrack, bool compactDfs)
         {
             _showFrontier = showFrontier;
             _railColumns = portrait ? 8 : 16;
             _railLabelWidth = portrait ? 66 : 86;
-            _railSize = Mathf.Min(compact ? 25 : portrait ? 32 : 42,
+            _railGroupGap = compactDfs ? 6 : RailGroupGap;
+            _railSize = Mathf.Min(compactDfs ? 20 : compact ? 25 : portrait ? 32 : 42,
                 (width - 24 - _railLabelWidth - (_railColumns - 1) * RailGap) / _railColumns);
             return 14 + RailGroupHeight + VisitedRailOffset + (backtrack ? 50 : 0);
         }
@@ -136,7 +138,7 @@ namespace AlgoVenture.Features.Learning
         private float RailTileHeight => _railSize * TileAspect;
         private int RailRows => _frontier.Length / _railColumns;
         private float RailGroupHeight => RailRows * (RailTileHeight + RailGap);
-        private float VisitedRailOffset => _showFrontier ? RailGroupHeight + RailGroupGap : 0;
+        private float VisitedRailOffset => _showFrontier ? RailGroupHeight + _railGroupGap : 0;
 
         private void LayoutWalkRails(float width, float top, float left)
         {
@@ -151,6 +153,17 @@ namespace AlgoVenture.Features.Learning
             Box(_visitedName.rectTransform, _railLeft - _railLabelWidth, top + VisitedRailOffset,
                 _railLabelWidth - 5, RailTileHeight);
             Box(RectOf(_walkBacktrack), left + (width - 145) / 2, top + VisitedRailOffset + RailGroupHeight + 5, 145, 40);
+        }
+
+        private void LayoutWalkBacktrack(bool pinned, float width, float bottom)
+        {
+            var rect = RectOf(_walkBacktrack);
+            rect.SetParent(pinned ? _ui.Stage : _walkRails, false);
+            if (pinned)
+            {
+                rect.SetSiblingIndex(_boardViewport.GetSiblingIndex() + 1);
+                Box(rect, (width - 145) / 2, bottom, 145, 50);
+            }
         }
 
         private Vector2 RailPoint(int slot, bool visited) => new Vector2(

@@ -269,7 +269,7 @@ namespace AlgoVenture.Features.Learning
             float tubeSidePadding = compact ? 18 : 24;
             float trayPadding = compact ? 14 : 24;
             const float lanePadding = 8;
-            float endLabelRoom = narrow ? 76 : 96;
+            float endLabelRoom = fixedActions && narrow ? 46 : narrow ? 76 : 96;
             float cardLimit = shortScreen ? 58 : narrow ? 62 : 82;
             float trayGaps = (_stackTrayColumns - 1) * trayGap;
             float widthLimit = (_width - 16 - trayGaps - trayPadding - lanePadding - tubeSidePadding - endLabelRoom)
@@ -308,7 +308,7 @@ namespace AlgoVenture.Features.Learning
             Box(_bottom.rectTransform, _tubeX - bottomLabelWidth / 2, _tubeBottom + 6, bottomLabelWidth, 24);
             _bottom.fontSize = compact ? 16 : 18;
             _bottom.textWrappingMode = TextWrappingModes.NoWrap;
-            _top.fontSize = compact ? 17 : 20;
+            _top.fontSize = fixedActions && narrow ? 15 : compact ? 17 : 20;
             _top.alignment = TextAlignmentOptions.Left;
             _top.textWrappingMode = TextWrappingModes.NoWrap;
 
@@ -461,15 +461,31 @@ namespace AlgoVenture.Features.Learning
             Mathf.Min(Mathf.InverseLerp(0, .16f, progress), 1 - Mathf.InverseLerp(.75f, 1, progress));
 
         internal static float QueueFeedbackSpace(float stageWidth) => Mathf.Min(160, stageWidth * .24f);
+        internal const float QueueFeedbackRow = 34;
+        internal static bool UsesQueueFeedbackRow(float stageWidth, bool demo) =>
+            !demo && stageWidth < 540 && UnityEngine.Device.Application.isMobilePlatform;
 
         internal static void PlaceOperationCallout(TextMeshProUGUI label, Rect tube, float stageWidth,
-            bool queue, bool rear, float progress)
+            bool queue, bool rear, float progress, bool feedbackAbove)
         {
             const float inset = 6, height = 30;
             if (queue)
             {
                 float room = rear ? stageWidth - tube.xMax : tube.xMin;
                 float drift = 5 + 14 * progress;
+                if (feedbackAbove)
+                {
+                    // Reserve a line above Front/Rear so the text can drift sideways on a narrow screen.
+                    const float maxDrift = 19;
+                    float edge = rear ? tube.xMax : tube.xMin;
+                    float calloutWidth = Mathf.Min(176, stageWidth - 2 * (inset + maxDrift));
+                    float start = Mathf.Clamp(edge - calloutWidth / 2, inset + maxDrift,
+                        stageWidth - calloutWidth - inset - maxDrift);
+                    float calloutLeft = start + (rear ? drift : -drift);
+                    label.alignment = TextAlignmentOptions.Center;
+                    Box(label.rectTransform, calloutLeft, tube.yMin - 33 - height, calloutWidth, height);
+                    return;
+                }
                 float width = Mathf.Min(140, Mathf.Max(1, room - inset - 19));
                 float x = rear ? tube.xMax + drift : tube.xMin - drift - width;
                 label.alignment = rear ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
@@ -487,10 +503,12 @@ namespace AlgoVenture.Features.Learning
             _callout.gameObject.SetActive(true);
             _callout.text = text;
             _callout.alpha = OperationCalloutAlpha(progress);
-            var tube = _queue
-                ? new Rect(_tubeX - _queueTubeWidth / 2, _queueCenterY, _queueTubeWidth, 0)
+            float tubeHeight = _queue ? _queueTube.rectTransform.rect.height : 0;
+            var bounds = _queue
+                ? new Rect(_tubeX - _queueTubeWidth / 2, _queueCenterY - tubeHeight / 2, _queueTubeWidth, tubeHeight)
                 : new Rect(_tubeX, _tubeY, 0, 0);
-            PlaceOperationCallout(_callout, tube, _width, _queue, rear, progress);
+            bool feedbackAbove = _queue && UsesQueueFeedbackRow(_width, _footer.gameObject.activeSelf);
+            PlaceOperationCallout(_callout, bounds, _width, _queue, rear, progress, feedbackAbove);
         }
 
         private void ClearMotion()

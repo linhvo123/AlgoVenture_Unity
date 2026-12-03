@@ -245,8 +245,9 @@ namespace AlgoVenture.Features.Learning
         private void LayoutFeedback(float progress)
         {
             var tube = _queue ? _queueBounds : _stackBounds;
-            CollectionLessonView.PlaceOperationCallout(_callout, tube, _ui.Stage.rect.width, _queue,
-                _calloutOperation == _board.Add, progress);
+            float width = _ui.Stage.rect.width;
+            CollectionLessonView.PlaceOperationCallout(_callout, tube, width, _queue,
+                _calloutOperation == _board.Add, progress, CollectionLessonView.UsesQueueFeedbackRow(width, _demo));
             bool obscuresCard = _movingCard.gameObject.activeSelf &&
                 CardBounds(_movingCard.rectTransform).Overlaps(CardBounds(_callout.rectTransform));
             _callout.alpha = obscuresCard ? 0 : CollectionLessonView.OperationCalloutAlpha(progress);
@@ -358,7 +359,8 @@ namespace AlgoVenture.Features.Learning
             }
 
             var area = new Rect(left, top, width, size.y - 12 - top);
-            float buttonHeight = size.y < 450 ? 38 : 45;
+            bool touchChallenge = !_demo && UnityEngine.Device.Application.isMobilePlatform;
+            float buttonHeight = size.y < 450 ? 38 : touchChallenge ? 52 : 45;
             if (_queue) LayoutQueue(area, buttonHeight);
             else LayoutStack(area, buttonHeight);
             if (_demo && !_ended) RenderDemoCue();

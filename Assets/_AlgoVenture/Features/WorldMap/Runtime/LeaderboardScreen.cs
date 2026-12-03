@@ -31,11 +31,9 @@ namespace AlgoVenture.Features.WorldMap
         private Action _back;
         private Func<Task> _openAccount;
         private RectTransform _host, _stage, _window, _periodBar, _podium, _listPanel, _viewport, _rows, _dock, _status;
-        private CanvasGroup _controls;
-        private GameSettingsDialog _gameSettings;
         private ScrollRect _scroll;
         private TMP_Text _title, _listTitle, _points, _message;
-        private Button _backButton, _settings, _weekly, _allTime, _statusAction;
+        private Button _backButton, _weekly, _allTime, _statusAction;
         private RawImage _star, _sparkles, _pointsStar;
         private Vector2 _size;
         private bool _compact, _short, _openingAccount;
@@ -80,11 +78,7 @@ namespace AlgoVenture.Features.WorldMap
             Depth(window, Ink, 9);
             Depth(window, PanelBorder, 5);
             _window = window.rectTransform;
-            _controls = _window.gameObject.AddComponent<CanvasGroup>();
             _backButton = LessonIconButton.Create(_window, "Back to map", "icon-back", Close);
-            _gameSettings = GameSettingsDialog.Create(_host, _services, _heading, _body, CloseSettings);
-            _settings = LessonIconButton.Create(_window, "Settings", "icon-settings", OpenSettings);
-            _settings.gameObject.AddComponent<ButtonFeedback>();
             _title = Label(_window, "Title", "", 32);
             _title.enableAutoSizing = true;
             _title.fontSizeMin = 16;
@@ -121,9 +115,7 @@ namespace AlgoVenture.Features.WorldMap
         private void Update()
         {
             if (_host.rect.size != _size) Layout();
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame != true) return;
-            if (_gameSettings.IsOpen) CloseSettings();
-            else Close();
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Close();
         }
 
         private void Layout()
@@ -154,7 +146,6 @@ namespace AlgoVenture.Features.WorldMap
             float buttonSize = UnityEngine.Device.Application.isMobilePlatform ? LessonIconButton.TouchSize :
                 _compact || _short ? 44 : LessonIconButton.StandardSize;
             LessonIconButton.Place(_backButton, inset, headerY, buttonSize);
-            LessonIconButton.Place(_settings, w - inset - buttonSize, headerY, buttonSize);
             Box(_title.rectTransform, inset + buttonSize + 6, headerY, inner - 2 * (buttonSize + 6), buttonSize);
             _title.fontSizeMax = _compact ? 23 : _short ? 25 : 33;
 
@@ -458,18 +449,6 @@ namespace AlgoVenture.Features.WorldMap
         private void OnDisable() => GameLanguage.Changed -= RefreshLanguage;
 
         private void RefreshLanguage() => Render(resetScroll: false);
-
-        private void OpenSettings()
-        {
-            _controls.interactable = _controls.blocksRaycasts = false;
-            _gameSettings.Show();
-        }
-
-        private void CloseSettings()
-        {
-            _gameSettings.Hide();
-            _controls.interactable = _controls.blocksRaycasts = true;
-        }
 
         private async void StatusAction()
         {

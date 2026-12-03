@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using AlgoVenture.UI;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -32,6 +33,7 @@ namespace AlgoVenture.Features.WorldMap
         private Vector4[] _togglePadding;
         private const float LayoutMoveDuration = .34f;
         private readonly List<LayoutMotion> _layoutMotion = new();
+        private readonly Dictionary<TMP_Text, Color> _desktopLabelColors = new();
         private float _layoutMoveElapsed;
 
         private struct LayoutMotion
@@ -232,14 +234,14 @@ namespace AlgoVenture.Features.WorldMap
                 bool open = i == visibleTopic;
                 if (branches[i].transform.GetSiblingIndex() > topics[i].GetSiblingIndex())
                     branches[i].transform.SetSiblingIndex(topics[i].GetSiblingIndex());
-                var topicGroups = groups.Where(group => group.transform.parent == branches[i].transform);
+                var topicGroups = groups.Where(group => group.transform.parent == branches[i].transform).ToArray();
                 float portraitMainHeight = 0, portraitSideHeight = 0;
                 if (portrait && open)
                 {
                     foreach (var group in topicGroups)
                     {
                         float groupHeight = group.Height(row, true, false);
-                        if (group.sideBranch) portraitSideHeight = Mathf.Max(portraitSideHeight, groupHeight);
+                        if (BelowPortraitPair(i, group)) portraitSideHeight = Mathf.Max(portraitSideHeight, groupHeight);
                         else portraitMainHeight = Mathf.Max(portraitMainHeight, groupHeight);
                     }
                     selectedPortraitTop = cursor + PortraitBlockPadding - 10;
@@ -256,6 +258,13 @@ namespace AlgoVenture.Features.WorldMap
                 float topicLeft = topics[i].anchoredPosition.x;
                 float topicWidth = topics[i].rect.width;
                 int lessonCount = 0;
+                int leftCount = 0, rightCount = 0, leftPort = 0, rightPort = 0;
+                if (portrait && open)
+                {
+                    leftCount = topicGroups.Where(group => group.PortraitLeft).Sum(group => group.lessons.Length);
+                    rightCount = topicGroups.Where(group => !group.PortraitLeft).Sum(group => group.lessons.Length);
+                    topicGroups = topicGroups.OrderBy(group => BelowPortraitPair(i, group)).ToArray();
+                }
                 foreach (var group in topicGroups)
                 {
                     lessonCount += group.lessons.Length;
@@ -264,13 +273,21 @@ namespace AlgoVenture.Features.WorldMap
                     float groupHeight = group.Height(row, portrait, compact);
                     float x = BranchLeft(i, group, portrait);
                     float y;
+                    float portSpacing = 0;
                     Vector2? start;
                     if (portrait)
                     {
-                        y = group.sideBranch ? cursor + PortraitBlockPadding + portraitMainHeight + PortraitSideGap
-                            : portraitCenter - groupHeight / 2;
-                        float edge = topicLeft + (group.upper ? 8f : topicWidth - 8f);
-                        start = new Vector2(edge, group.sideBranch ? topicY + TopicHeight - 6f : portraitCenter);
+                        y = BelowPortraitPair(i, group) ? cursor + PortraitBlockPadding + portraitMainHeight + PortraitSideGap
+                            : i == 0 ? cursor + PortraitBlockPadding : portraitCenter - groupHeight / 2;
+                        bool left = group.PortraitLeft;
+                        int routesOnSide = left ? leftCount : rightCount;
+                        int firstPort = left ? leftPort : rightPort;
+                        if (left) leftPort += group.lessons.Length;
+                        else rightPort += group.lessons.Length;
+                        // Give each route its own point along the card edge in the same order as its lesson.
+                        portSpacing = Mathf.Min(10f, (TopicHeight - 28f) / Mathf.Max(1, routesOnSide - 1));
+                        float edge = topicLeft + (left ? 4f : topicWidth - 4f);
+                        start = new Vector2(edge, portraitCenter + (firstPort - (routesOnSide - 1) / 2f) * portSpacing);
                     }
                     else
                     {
@@ -280,15 +297,17 @@ namespace AlgoVenture.Features.WorldMap
                         start = group.upper ? null : new Vector2(edge, topicY + TopicHeight - 3f);
                     }
                     MapBranchView.Box((RectTransform)group.transform, x, y, groupWidth, groupHeight);
+                    SetLabelColor(group.title.GetComponentInChildren<TMP_Text>(true), portrait);
                     group.Layout(portrait, groupWidth, row, groupHeight, CaptionBounds(i, group, x, portrait),
-                        start - new Vector2(x, y), portrait && _mobileHeader > 0, compact);
+                        start - new Vector2(x, y), portrait && _mobileHeader > 0, compact, portSpacing);
                 }
                 if (portrait)
                 {
                     cursor += open ? portraitMainHeight + 2 * PortraitBlockPadding : 100;
                     if (portraitSideHeight > 0) cursor += PortraitSideGap + portraitSideHeight;
                 }
-                var label=topics[i].Find("Label").GetComponent<TMPro.TMP_Text>();
+                var label=topics[i].Find("Label").GetComponent<TMP_Text>();
+                SetLabelColor(label, portrait);
                 label.enableAutoSizing=true;
                 label.fontSizeMin=portrait?12:17;
                 label.fontSizeMax=portrait?18:26;
@@ -297,7 +316,9 @@ namespace AlgoVenture.Features.WorldMap
                 var badge = (RectTransform)topics[i].Find("CountBadge");
                 float badgeWidth=lessonCount>=10?52:37;
                 MapBranchView.Box(badge, portrait ? PortraitTopicWidth+9-badgeWidth : 176-badgeWidth, -7, badgeWidth, 24);
-                badge.GetComponentInChildren<TMPro.TMP_Text>().fontSize = 14;
+                var count = badge.GetComponentInChildren<TMP_Text>();
+                count.fontSize = 14;
+                SetLabelColor(count, portrait);
             }
             float height = portrait ? cursor + 100 : landscapeHeight;
             content.sizeDelta = new Vector2(0, height);
@@ -315,8 +336,11 @@ namespace AlgoVenture.Features.WorldMap
             float markerHeight = portrait ? 50 : 59;
             const float captionWidth = 98;
             float captionHeight = portrait ? 28 : 30;
-            startLabel.GetComponentInChildren<TMPro.TMP_Text>().fontSize = 14;
-            finishCaption.GetComponentInChildren<TMPro.TMP_Text>().fontSize = 14;
+            var startText = startLabel.GetComponentInChildren<TMP_Text>();
+            var finishText = finishCaption.GetComponentInChildren<TMP_Text>();
+            startText.fontSize = finishText.fontSize = 14;
+            SetLabelColor(startText, portrait);
+            SetLabelColor(finishText, portrait);
             if(portrait)
             {
                 MapBranchView.Box(startTent,164,4,markerWidth,markerHeight);
@@ -350,6 +374,18 @@ namespace AlgoVenture.Features.WorldMap
             content.anchoredPosition=position;
             if (move) StartLayoutMotion(visibleTopic);
             ApplyReveal();
+        }
+
+        private void SetLabelColor(TMP_Text label, bool portrait)
+        {
+            if (!label) return;
+            if (portrait)
+            {
+                _desktopLabelColors.TryAdd(label, label.color);
+                label.color = Color.black;
+            }
+            else if (_desktopLabelColors.Remove(label, out Color color))
+                label.color = color;
         }
 
         private void CaptureLayout()
@@ -425,9 +461,12 @@ namespace AlgoVenture.Features.WorldMap
 
         private float BranchLeft(int topic, MapBranchView group, bool portrait)
         {
-            if (portrait) return group.upper ? SideMargin : _size.x - PortraitBranchWidth - SideMargin;
+            if (portrait) return group.PortraitLeft ? SideMargin : _size.x - PortraitBranchWidth - SideMargin;
             return 26.5f + 230 * topic + (group.sideBranch ? ArraySideOffset : 0f);
         }
+
+        // Matrix and Sort have five lessons each. Pair their rows and put Search below them.
+        private static bool BelowPortraitPair(int topic, MapBranchView group) => topic == 0 && group.upper;
 
         private Vector2 CaptionBounds(int topic, MapBranchView group, float left, bool portrait)
         {

@@ -296,6 +296,7 @@ namespace AlgoVenture.Features.Learning
         private void PlanChallenge()
         {
             const float splitClearance = 6;
+            bool touch = _compact && UnityEngine.Device.Application.isMobilePlatform;
             var visible = new HashSet<MergeGroup>();
             int depth = _model.Depth;
             if (!Done)
@@ -305,9 +306,9 @@ namespace AlgoVenture.Features.Learning
                 foreach (var item in _model.Input) visible.Add(_model.Owner(item.Id));
             }
             foreach (var group in _model.Groups) _groups[group.Id].Rect.gameObject.SetActive(visible.Contains(group));
-            float gap = _compact ? 6 : 12;
+            float gap = touch ? 3 : _compact ? 6 : 12;
             float rowGap = _compact ? 25 : 33;
-            float widthLimit = (_width - (_compact ? 24 : 56) - (_model.Input.Count - 1) * gap) / _model.Input.Count;
+            float widthLimit = (_width - (touch ? 12 : _compact ? 24 : 56) - (_model.Input.Count - 1) * gap) / _model.Input.Count;
             float maxTile = Mathf.Min(widthLimit, _compact ? 64 : 112);
             if (Done)
             {
@@ -318,14 +319,15 @@ namespace AlgoVenture.Features.Learning
             }
             int min = visible.Min(group => group.Depth), rows = visible.Max(group => group.Depth) - min + 1;
             float area = _boardBottom - _boardTop;
+            float touchSplitSize = touch ? 48 * _view.TouchControlUnit() : 0;
             if (_model.Phase == MergePhase.Split)
-                rowGap = SplitButtonSize(maxTile) + 2 * splitClearance;
+                rowGap = (touch ? touchSplitSize : SplitButtonSize(maxTile)) + 2 * splitClearance;
             float heightLimit = (area - (rows - 1) * rowGap - 14) * 96 / (rows * 104);
             Measure(Mathf.Min(maxTile, heightLimit), gap);
             float y = _boardTop + (area - rows * _tileHeight - (rows - 1) * rowGap) / 2;
             float x = (_width - RowWidth(_model.Input.Count)) / 2;
             float splitTop = _tileHeight + splitClearance;
-            float splitSize = SplitButtonSize(_tile);
+            float splitSize = touch ? touchSplitSize : SplitButtonSize(_tile);
             foreach (var group in visible)
             {
                 var view = _groups[group.Id];

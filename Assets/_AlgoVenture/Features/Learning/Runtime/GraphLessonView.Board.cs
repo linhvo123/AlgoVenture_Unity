@@ -431,8 +431,8 @@ namespace AlgoVenture.Features.Learning
                 frame.Board.Edges.Any(edge => edge.Id == "AG"))
             {
                 Vector2 from = _points['A'], to = _points['G'];
-                Vector2 control = OuterEdgeControl(from, to);
-                float clearance = EdgeClearance("AG", from, control, to);
+                float clearance = Mathf.Max(EdgeClearance("AG", from, OuterEdgeControl(from, to), to),
+                    EdgeClearance("AG", from, new Vector2(_width / 2, _curveY), to));
                 _diameter = Mathf.Min(_diameter, Mathf.Max(18, 2 * (clearance - StrokeClearance - 1)));
             }
             _edgeControls.Clear();
@@ -691,7 +691,8 @@ namespace AlgoVenture.Features.Learning
         private Vector2 OuterEdgeControl(Vector2 from, Vector2 to)
         {
             Vector2 midpoint = (from + to) / 2;
-            return new Vector2(midpoint.x, 2 * (StrokeClearance + 2) - midpoint.y);
+            // Trimming the curve endpoints toward the control point raises the arc.
+            return new Vector2(midpoint.x, 2 * (StrokeClearance + 2) + EdgeTrim - midpoint.y);
         }
 
         private float EdgeClearance(string id, Vector2 from, Vector2 control, Vector2 to,

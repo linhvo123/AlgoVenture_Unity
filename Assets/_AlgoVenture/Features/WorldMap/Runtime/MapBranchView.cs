@@ -12,11 +12,12 @@ namespace AlgoVenture.Features.WorldMap
         public RectTransform title;
         public MapRouteGraphic trunk;
         public MapLessonView[] lessons;
+        internal bool PortraitLeft => upper || sideBranch;
 
         private const float TopicCaptionSpan = 330;
         private const float HeadingSpace = 28;
         private const float PortraitRailInset = 12;
-        private const float PortraitRailClearance = 10;
+        private const float PortraitRailClearance = 20;
         private const float RailBend = 28;
         private const float RailClearance = 22;
         private const float QuarterCircleHandle = .55228475f;
@@ -36,8 +37,6 @@ namespace AlgoVenture.Features.WorldMap
         [NonSerialized] private float[] _forkStarts;
         [NonSerialized] private Vector2[] _lessonPositions;
         [NonSerialized] private Vector2[] _captionSizes;
-        [NonSerialized] private bool _portrait;
-        [NonSerialized] private float _portraitRevealCenter;
 
         // Consecutive lessons on the same side are two steps apart.
         internal static float UpperJoinGap(bool compact) => compact ? 12f : 24f;
@@ -62,11 +61,11 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         private float RailX(float width, bool portrait) =>
-            portrait ? (upper ? width - PortraitRailInset : PortraitRailInset) : width / 2;
+            portrait ? (PortraitLeft ? width - PortraitRailInset : PortraitRailInset) : width / 2;
 
         private int LessonSide(int index, bool portrait)
         {
-            if (portrait) return upper ? -1 : 1;
+            if (portrait) return PortraitLeft ? -1 : 1;
             return (index % 2 == 0) == sideBranch ? 1 : -1;
         }
 
@@ -87,7 +86,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 var lesson = lessons[i];
                 Vector2 lane = CaptionLane(railX, bounds, LessonSide(i, portrait), portrait);
-                lesson.label.fontSize = portrait ? 16 : 15;
+                lesson.label.fontSize = 15;
                 lesson.label.alignment = TextAlignmentOptions.Center;
                 _captionSizes[i] = lesson.MeasureLabel(lane.y - lane.x);
                 height = Mathf.Max(height, _captionSizes[i].y);
@@ -96,7 +95,7 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         internal void Layout(bool portrait, float width, float row, float height, Vector2 bounds,
-            Vector2? entryOrigin, bool mobile, bool compact)
+            Vector2? entryOrigin, bool mobile, bool compact, float portSpacing)
         {
             if (lessons.Length == 0) return;
 
@@ -105,7 +104,6 @@ namespace AlgoVenture.Features.WorldMap
             float railX = RailX(width, portrait);
             float firstRowY = FirstRowCenter(row, compact);
             float lastRowY = firstRowY + (lessons.Length - 1) * row;
-            _portrait = portrait;
 
             if (compact)
             {
@@ -138,49 +136,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
             }
 
-            float entryY = compact && sideBranch ? firstRowY - 16f : 0f;
-            Vector2 railStart = new Vector2(railX, portrait ? firstRowY - 7 : growsUp ? height + UpperJoinGap(compact) : entryY);
-            Vector2 railEnd = new Vector2(railX, portrait ? lastRowY + 7 : growsUp ? firstRowY : lastRowY);
-            Vector2 junction = railStart;
-            if (portrait)
-            {
-                SetCurve(trunk, size, railStart, Vector2.Lerp(railStart, railEnd, 1f / 3f),
-                    Vector2.Lerp(railStart, railEnd, 2f / 3f), railEnd, mobile);
-                junction.y = firstRowY + (lessons.Length - 1) / 2 * row;
-                _portraitRevealCenter = trunk.ParameterAtY(junction.y);
-            }
-            else
-            {
-                Vector2 middle = (railStart + railEnd) * .5f;
-                Vector2 verticalHandle = (railEnd - railStart) / 6f;
-                Vector2 middleHandle = verticalHandle - Vector2.right * (LessonSide(0, false) * RailBend);
-                SetCurve(trunk, size, railStart, railStart + verticalHandle, middle - middleHandle, middle, mobile);
-                trunk.Continuation = new MapRouteGraphic.Cubic(middle, middle + middleHandle, railEnd - verticalHandle, railEnd);
-            }
-            trunk.transform.SetAsFirstSibling();
-
-            var entry = transform.Find("MobileEntry");
-            _entryRoute = null;
-            if (entry)
-            {
-                entry.gameObject.SetActive(entryOrigin.HasValue);
-                if (entryOrigin is Vector2 origin)
-                {
-                    _entryRoute = entry.GetComponent<MapRouteGraphic>();
-                    if (portrait)
-                    {
-                        // The side path arrives under the gold joint, so the stem has no cap across the junction.
-                        var approach = new Vector2(sideBranch ? origin.x : Mathf.Lerp(origin.x, junction.x, .45f), junction.y);
-                        var departure = sideBranch ? Vector2.Lerp(origin, approach, .72f)
-                            : new Vector2(Mathf.Lerp(origin.x, junction.x, .65f), origin.y);
-                        SetCurve(_entryRoute, size, origin, departure, approach, junction, mobile);
-                        _entryRoute.JoinedEnd = true;
-                    }
-                    else LayoutConnector(_entryRoute, size, origin, railStart, mobile);
-                    entry.SetAsFirstSibling();
-                }
-            }
-            trunk.JoinedStart = !portrait && _entryRoute;
+            LayoutTrunk(portrait, size, railX, firstRowY, lastRowY, growsUp, compact, entryOrigin, mobile);
 
             for (int i = 0; i < lessons.Length; i++)
             {
@@ -188,24 +144,55 @@ namespace AlgoVenture.Features.WorldMap
                 int visualRow = growsUp ? lessons.Length - 1 - i : i;
                 float y = firstRowY + visualRow * row;
                 int side = LessonSide(i, portrait);
-                float joinY = y + (portrait ? 0 : growsUp ? 8 : -8);
-                float reach = trunk.ParameterAtY(joinY);
-                Vector2 from = trunk.PointAt(reach);
+                float reach = portrait ? 0f : trunk.ParameterAtY(y + (growsUp ? 8f : -8f));
+                Vector2 from = portrait ? entryOrigin.GetValueOrDefault() + Vector2.up * (i * portSpacing) : trunk.PointAt(reach);
                 Vector2 lane = CaptionLane(railX, bounds, side, portrait);
-                float leafX = railX + side * (portrait ? 66 : 46) + (from.x - railX) * .35f;
-                var to = new Vector2(leafX, y);
-                float bendX = Mathf.Lerp(from.x, to.x, .55f);
-                SetCurve(lesson.fork, size, from, new Vector2(bendX, from.y), new Vector2(bendX, y), to, mobile, joint: true);
+                float leafX = portrait ? railX + side * 66f : railX + side * 46f + (from.x - railX) * .35f;
+                float endpoint = portrait ? leafX - side * (DiamondWidth / 2f - 5f) : leafX;
+                var to = new Vector2(endpoint, y);
+                // Let longer mobile connections turn in the gap beside the card, away from the labels.
+                var firstHandle = new Vector2(Mathf.Lerp(from.x, to.x, portrait ? .25f : .55f), from.y);
+                var lastHandle = new Vector2(Mathf.Lerp(from.x, to.x, portrait ? .39f : .55f), y);
+                SetCurve(lesson.fork, size, from, firstHandle, lastHandle, to, mobile, joint: !portrait);
+                lesson.fork.StrokeWidthOverride = portrait ? 5.5f : null;
+                lesson.fork.JoinedStart = lesson.fork.JoinedEnd = portrait;
                 LayoutLesson(lesson, leafX, y, lane, _captionSizes[i], compact);
+                lesson.SetPortraitLabels(portrait);
 
                 if (!animate) continue;
                 var rect = (RectTransform)lesson.transform;
                 _lessonFades[i] = GetFadeGroup(rect);
                 _lessonPositions[i] = rect.anchoredPosition;
-                if (portrait)
-                    reach = Mathf.InverseLerp(_portraitRevealCenter, reach < _portraitRevealCenter ? 0f : 1f, reach);
-                _forkStarts[i] = _entryRoute ? Mathf.Lerp(EntryEnd, TrunkEnd, reach) : TrunkEnd * reach;
+                _forkStarts[i] = portrait ? Mathf.Lerp(.06f, .42f, i / Mathf.Max(1f, lessons.Length - 1f)) :
+                    _entryRoute ? Mathf.Lerp(EntryEnd, TrunkEnd, reach) : TrunkEnd * reach;
             }
+        }
+
+        private void LayoutTrunk(bool portrait, Vector2 size, float railX, float firstRowY, float lastRowY,
+            bool growsUp, bool compact, Vector2? entryOrigin, bool mobile)
+        {
+            var entry = transform.Find("MobileEntry");
+            if (entry) entry.gameObject.SetActive(!portrait && entryOrigin.HasValue);
+            _entryRoute = null;
+            trunk.gameObject.SetActive(!portrait);
+            if (portrait) return;
+
+            float entryY = compact && sideBranch ? firstRowY - 16f : 0f;
+            var start = new Vector2(railX, growsUp ? size.y + UpperJoinGap(compact) : entryY);
+            var end = new Vector2(railX, growsUp ? firstRowY : lastRowY);
+            Vector2 middle = (start + end) * .5f;
+            Vector2 verticalHandle = (end - start) / 6f;
+            Vector2 middleHandle = verticalHandle - Vector2.right * (LessonSide(0, false) * RailBend);
+            SetCurve(trunk, size, start, start + verticalHandle, middle - middleHandle, middle, mobile);
+            trunk.Continuation = new MapRouteGraphic.Cubic(middle, middle + middleHandle, end - verticalHandle, end);
+            trunk.transform.SetAsFirstSibling();
+            if (entry && entryOrigin is Vector2 origin)
+            {
+                _entryRoute = entry.GetComponent<MapRouteGraphic>();
+                LayoutConnector(_entryRoute, size, origin, start, mobile);
+                entry.SetAsFirstSibling();
+            }
+            trunk.JoinedStart = _entryRoute;
         }
 
         private void LayoutConnector(MapRouteGraphic route, Vector2 size, Vector2 start, Vector2 end, bool mobile)
@@ -290,10 +277,8 @@ namespace AlgoVenture.Features.WorldMap
             if (!Application.IsPlaying(gameObject) || _lessonFades?.Length != lessons.Length) return;
 
             if (_entryRoute) _entryRoute.SetVisibleRange(0f, Phase(progress, 0f, EntryEnd));
-            float stem = Phase(progress, _entryRoute ? EntryEnd : 0f, TrunkEnd);
-            if (_portrait)
-                trunk.SetVisibleRange(Mathf.Lerp(_portraitRevealCenter, 0f, stem), Mathf.Lerp(_portraitRevealCenter, 1f, stem));
-            else trunk.SetVisibleRange(0f, stem);
+            if (trunk.gameObject.activeSelf)
+                trunk.SetVisibleRange(0f, Phase(progress, _entryRoute ? EntryEnd : 0f, TrunkEnd));
             _titleFade.alpha = titleVisibility * Mathf.SmoothStep(0f, 1f, Phase(progress, .05f, .32f));
             for (int i = 0; i < lessons.Length; i++)
             {

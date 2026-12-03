@@ -45,6 +45,7 @@ namespace AlgoVenture.Features.WorldMap
         private PlayerProfileScreen _profileScreen;
         private SandboxScreen _sandbox;
         private ReferenceStage _mapStage;
+        private GameObject _mapTitle;
         private LeaderboardScreen _leaderboard;
         private NextActionsScreen _nextActions;
         private ClassroomScreen _classroom;
@@ -160,7 +161,11 @@ namespace AlgoVenture.Features.WorldMap
                         if(lessonPopup)lessonPopup.ShowInformation(selected.GetComponentInChildren<TMP_Text>().text,"Tính năng đang được phát triển.",(RectTransform)selected.transform);
                     });
                 }
-            if (journeyLayout && journeyLayout.stage) _mapStage = journeyLayout.stage.GetComponent<ReferenceStage>();
+            if (journeyLayout && journeyLayout.stage)
+            {
+                _mapStage = journeyLayout.stage.GetComponent<ReferenceStage>();
+                _mapTitle = journeyLayout.stage.Find("Header/Title")?.gameObject;
+            }
             LayoutSandboxHeader();
             GameLanguage.Changed += LayoutSandboxHeader;
             for (int i = 0; i < topicButtons.Length && i < catalog.topics.Length; i++)
@@ -288,29 +293,40 @@ namespace AlgoVenture.Features.WorldMap
 
             var stage = journeyLayout.stage;
             if (!(stage.parent is RectTransform parent)) return;
-            Vector2 min = RectTransformUtility.WorldToScreenPoint(null, parent.TransformPoint(parent.rect.min));
-            Vector2 max = RectTransformUtility.WorldToScreenPoint(null, parent.TransformPoint(parent.rect.max));
+            var canvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
+            var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            Vector2 min = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(parent.rect.min));
+            Vector2 max = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(parent.rect.max));
             min = Vector2.Max(min, DeviceScreen.safeArea.min);
             max = Vector2.Min(max, DeviceScreen.safeArea.max);
             min.y += _bottomReservedPixels;
             if (max.x <= min.x || max.y <= min.y || parent.rect.width <= 0) return;
             var area = new Rect(min, max - min);
-            const float width = 390;
             float density = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
-            float pixelsPerUnit = Mathf.Min(density, area.width / width);
+            float pixelsPerUnit = Mathf.Min(density, area.width / 390f);
             if (_mobileMap && area == _mobileMapArea && parent.rect.size == _mobileMapParentSize &&
                 pixelsPerUnit == _mobileMapScale) return;
 
+            LayoutMobileMap(parent, area, pixelsPerUnit, camera);
+        }
+
+        private void LayoutMobileMap(RectTransform parent, Rect area, float pixelsPerUnit, Camera camera)
+        {
+            const float width = 390;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, area.center, camera, out Vector2 center)) return;
+            Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, parent.position);
+            Vector2 right = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(Vector3.right));
+            float parentPixelsPerUnit = Mathf.Max(.01f, Vector2.Distance(origin, right));
             _mobileMap = true;
             _mobileMapArea = area;
             _mobileMapParentSize = parent.rect.size;
             _mobileMapScale = pixelsPerUnit;
             _mapStage.enabled = false;
             RefreshHeaderActionVisibility();
+            var stage = journeyLayout.stage;
             stage.anchorMin = stage.anchorMax = stage.pivot = Vector2.one * .5f;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, area.center, null, out Vector2 center);
             stage.anchoredPosition = center - parent.rect.center;
-            stage.localScale = Vector3.one * (pixelsPerUnit / Mathf.Abs(parent.lossyScale.x));
+            stage.localScale = Vector3.one * (pixelsPerUnit / parentPixelsPerUnit);
             stage.sizeDelta = new Vector2(width, area.height / pixelsPerUnit);
 
             profile.gameObject.SetActive(false);
@@ -320,7 +336,6 @@ namespace AlgoVenture.Features.WorldMap
             bool landscape = area.width > area.height;
             const float margin = 8, gap = 8;
             float touch = landscape ? 52 : 60;
-            float titleRight = headerWidth - margin - 2 * (touch + gap);
             float headerHeight = margin + touch + gap;
             MapBranchView.Box(header, (width - headerWidth) / 2, 0, headerWidth, headerHeight);
             MapBranchView.Box((RectTransform)home.transform, margin, margin, touch, touch);
@@ -328,8 +343,6 @@ namespace AlgoVenture.Features.WorldMap
             float settingsSize = LessonIconButton.TouchSize;
             if (settingsButton) LessonIconButton.Place(settingsButton, headerWidth - margin - settingsSize,
                 margin + (touch - settingsSize) / 2, settingsSize);
-            float titleX = margin + touch + gap;
-            MapBranchView.Box((RectTransform)header.Find("Title"), titleX, margin, titleRight - titleX, touch);
             journeyLayout.SetMobileHeader(headerHeight);
         }
 

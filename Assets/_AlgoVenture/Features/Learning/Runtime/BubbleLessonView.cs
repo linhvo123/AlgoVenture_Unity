@@ -336,7 +336,7 @@ namespace AlgoVenture.Features.Learning
             FitDemoLabel(label, 15, 12);
         }
 
-        private float TouchControlUnit()
+        internal float TouchControlUnit()
         {
             Canvas canvas = Stage.GetComponentInParent<Canvas>().rootCanvas;
             Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;

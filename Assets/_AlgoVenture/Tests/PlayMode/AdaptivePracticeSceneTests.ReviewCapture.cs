@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
@@ -21,6 +22,139 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AdaptivePracticeSceneTests
     {
+        [UnityTest]
+        public IEnumerator ReviewCaptureMobileCurvesAndLeaderboardHeader([Values(false, true)] bool mobile)
+        {
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            var services = Services(new ReviewLeaderboardAccount());
+            services.Progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection" }, Array.Empty<string>());
+            services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "easy", "medium", "hard" } });
+            map.Initialize(services);
+            var camera = CameraForCapture(map.GetComponentInParent<Canvas>().rootCanvas,
+                mobile ? 390 : 1366, mobile ? 844 : 768);
+            yield return null;
+
+            var layout = (MapJourneyLayout)LessonMember.Get(map, "journeyLayout");
+            if (mobile)
+            {
+                map.enabled = false;
+                typeof(WorldMapFlow).GetMethod("LayoutMobileMap", Hidden).Invoke(map,
+                    new object[] { (RectTransform)layout.stage.parent, new Rect(0, 64, 390, 752), 1f, camera });
+            }
+            layout.SetExpanded(0);
+            yield return null;
+            Assert.That(layout.Portrait, Is.EqualTo(mobile));
+            Assert.That(layout.stage.Find("Header/Title").gameObject.activeInHierarchy, Is.EqualTo(!mobile));
+            Assert.That(((Button)LessonMember.Get(map, "settingsButton")).gameObject.activeInHierarchy, Is.True);
+            var sort = layout.groups.Single(group => group.lessons.Any(lesson => lesson.lessonId == "bubble"));
+            var fork = sort.lessons.First(lesson => lesson.lessonId == "bubble").fork;
+            if (mobile)
+            {
+                var topic = layout.topics[0];
+                Assert.That(topic.Find("Label").GetComponent<TMP_Text>().color, Is.EqualTo(Color.black));
+                var activeGroups = layout.groups.Where(group => group.transform.parent == layout.branches[0].transform).ToArray();
+                var matrix = activeGroups.Single(group => group.sideBranch);
+                Assert.That(matrix.lessons.Length, Is.EqualTo(sort.lessons.Length));
+                var matrixPosition = ((RectTransform)matrix.transform).anchoredPosition;
+                var sortPosition = ((RectTransform)sort.transform).anchoredPosition;
+                float topicCenter = topic.anchoredPosition.x + topic.rect.width / 2;
+                for (int i = 0; i < sort.lessons.Length; i++)
+                {
+                    var left = matrix.lessons[i].fork.end;
+                    var right = sort.lessons[i].fork.end;
+                    Assert.That(left.y - matrixPosition.y, Is.EqualTo(right.y - sortPosition.y).Within(.05f));
+                    Assert.That(left.x + matrixPosition.x + right.x + sortPosition.x, Is.EqualTo(2 * topicCenter).Within(.05f));
+                }
+                foreach (var group in activeGroups)
+                {
+                    Assert.That(group.trunk.gameObject.activeSelf, Is.False);
+                    var position = ((RectTransform)group.transform).anchoredPosition;
+                    float edge = topic.anchoredPosition.x + (position.x < topic.anchoredPosition.x ? 4 : topic.rect.width - 4);
+                    foreach (var lesson in group.lessons)
+                    {
+                        Assert.That(lesson.fork.start.x + position.x, Is.EqualTo(edge).Within(.05f), lesson.lessonId);
+                        Assert.That(lesson.fork.start.y - position.y + topic.anchoredPosition.y,
+                            Is.InRange(10f, topic.rect.height - 10f), lesson.lessonId);
+                        Assert.That(lesson.fork.drawJoint, Is.False);
+                        Assert.That(lesson.fork.end, Is.Not.EqualTo(lesson.fork.start));
+                        Assert.That(lesson.label.color, Is.EqualTo(Color.black));
+                        Assert.That((bool)LessonMember.Get(lesson.fork, "SmoothMobileEdges"), Is.True);
+                    }
+                }
+                AssertSeparatedPortraitRoutes(activeGroups, topicCenter);
+            }
+            else
+            {
+                Assert.That(sort.trunk.gameObject.activeSelf, Is.True);
+                Assert.That(Mathf.Abs(sort.trunk.control2.x - sort.trunk.start.x), Is.GreaterThan(10));
+                Assert.That(Mathf.Abs(fork.end.y - fork.start.y), Is.GreaterThan(5));
+            }
+            string prefix = mobile ? "mobile" : "desktop";
+            WriteCapture(camera, prefix + "-map");
+            if (mobile)
+            {
+                const int graph = 5;
+                layout.SetExpanded(graph);
+                yield return null;
+                var graphTopic = layout.topics[graph];
+                var graphGroups = layout.groups.Where(group => group.transform.parent == layout.branches[graph].transform);
+                AssertSeparatedPortraitRoutes(graphGroups, graphTopic.anchoredPosition.x + graphTopic.rect.width / 2);
+                WriteCapture(camera, "mobile-graph");
+            }
+
+            typeof(WorldMapFlow).GetMethod("OpenLeaderboard", Hidden).Invoke(map, null);
+            yield return null;
+            var leaderboard = (MonoBehaviour)LessonMember.Get(map, "_leaderboard");
+            Assert.That(leaderboard, Is.Not.Null);
+            Assert.That((bool)LessonMember.Get(leaderboard, "_compact"), Is.EqualTo(mobile));
+            Assert.That(leaderboard.GetComponentInChildren<GameSettingsDialog>(true), Is.Null);
+            Assert.That(leaderboard.GetComponentsInChildren<Button>(true).Any(button => button.name == "Settings"), Is.False);
+            WriteCapture(camera, prefix + "-leaderboard");
+            ((Button)LessonMember.Get(leaderboard, "_backButton")).onClick.Invoke();
+            Assert.That(layout.stage.gameObject.activeInHierarchy, Is.True);
+            DisposeCapture(camera);
+        }
+
+        private static void AssertSeparatedPortraitRoutes(IEnumerable<MapBranchView> groups, float midpoint)
+        {
+            var pointAt = typeof(MapRouteGraphic).GetMethod("PointAt", Hidden);
+            var lanes = groups.GroupBy(group => ((RectTransform)group.transform).anchoredPosition.x < midpoint);
+            foreach (var lane in lanes)
+            {
+                var ordered = lane.SelectMany(group =>
+                {
+                    float groupY = -((RectTransform)group.transform).anchoredPosition.y;
+                    return group.lessons.Select(lesson => (lesson.fork, groupY));
+                }).OrderBy(route => route.groupY + route.fork.end.y).ToArray();
+                foreach (float progress in new[] { 0f, .1f, .5f, .9f, 1f })
+                {
+                    float previous = float.NegativeInfinity;
+                    foreach (var route in ordered)
+                    {
+                        float position = route.groupY + ((Vector2)pointAt.Invoke(route.fork, new object[] { progress })).y;
+                        Assert.That(position - previous, Is.GreaterThan(6f));
+                        previous = position;
+                    }
+                }
+            }
+        }
+
+        private sealed class ReviewLeaderboardAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame
+        {
+            Task<LeaderboardResult> IAccountGame.LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation)
+            {
+                var rows = new[]
+                {
+                    new LeaderboardEntry { Id = "1", Name = "An", Rank = 1, Score = 2180 },
+                    new LeaderboardEntry { Id = "2", Name = "Minh", Rank = 2, Score = 1800, IsPlayer = true },
+                    new LeaderboardEntry { Id = "3", Name = "Linh", Rank = 3, Score = 1550 },
+                    new LeaderboardEntry { Id = "4", Name = "Bình", Rank = 4, Score = 1120 }
+                };
+                return Task.FromResult(new LeaderboardResult { Entries = rows, Player = rows[1] });
+            }
+        }
+
         [UnityTest]
         public IEnumerator ReviewCaptureMapRepositionsSmoothly([Values(false, true)] bool portrait)
         {
@@ -77,11 +211,11 @@ namespace AlgoVenture.Tests
             WriteCapture(camera, prefix + "-01-before");
             layout.SetExpanded(target, animate: true);
             Assert.That(ScreenY(), Is.EqualTo(origin).Within(.1f));
+            Assert.That(group.title.GetComponent<CanvasGroup>().alpha, Is.Zero);
             yield return new WaitForSecondsRealtime(.12f);
             Assert.That(Mathf.InverseLerp(origin, destination, ScreenY()), Is.InRange(.02f, .98f));
             Assert.That(((RectTransform)group.transform).anchoredPosition.y - topic.anchoredPosition.y,
                 Is.EqualTo(branchOffset).Within(.1f));
-            Assert.That(group.title.GetComponent<CanvasGroup>().alpha, Is.LessThan(.1f));
             WriteCapture(camera, prefix + "-02-moving");
             yield return new WaitForSecondsRealtime(.47f);
             Assert.That(ScreenY(), Is.EqualTo(destination).Within(.1f));

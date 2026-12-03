@@ -36,6 +36,7 @@ namespace AlgoVenture.Features.WorldMap
         internal bool JoinedStart { get; set; }
         internal bool JoinedEnd { get; set; }
         internal bool SmoothMobileEdges { get; set; }
+        internal float? StrokeWidthOverride { get; set; }
 
         private Cubic First => new Cubic(start, control1, control2, end);
 
@@ -110,8 +111,9 @@ namespace AlgoVenture.Features.WorldMap
             mesh.Clear();
             if (_visibleTo <= _visibleFrom) return;
             float feather = EdgeFeather();
-            Stroke(mesh, outlineWidth, Outline, feather);
-            Stroke(mesh, outlineWidth * .5f, drawJoint ? ForkCore : Core, feather);
+            float width = StrokeWidthOverride ?? outlineWidth;
+            Stroke(mesh, width, Outline, feather);
+            Stroke(mesh, width * .5f, drawJoint ? ForkCore : Core, feather);
             if (drawJoint)
             {
                 Disk(mesh, Convert(joint), 5, Outline, feather);

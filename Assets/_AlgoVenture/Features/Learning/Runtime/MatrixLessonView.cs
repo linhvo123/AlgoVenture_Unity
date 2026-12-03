@@ -247,7 +247,7 @@ namespace AlgoVenture.Features.Learning
                 if (compactDemo)
                     _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width - 32, narrationHeight);
                 float bottom = demo ? -_demoControls.anchoredPosition.y - 8 : height - 26;
-                LayoutAlgorithm(round, width, header + 8, Mathf.Max(130, bottom - header - 8), portrait, demo);
+                LayoutAlgorithm(round, width, header + 8, Mathf.Max(130, bottom - header - 8), portrait, demo, mobile);
                 SizeNumber(_ghostValue);
                 return;
             }
@@ -339,31 +339,44 @@ namespace AlgoVenture.Features.Learning
             target.pivot = source.pivot; target.anchoredPosition = source.anchoredPosition; target.sizeDelta = source.sizeDelta;
         }
 
-        private void LayoutAlgorithm(MatrixExercise round, float width, float top, float height, bool portrait, bool demo)
+        private void LayoutAlgorithm(MatrixExercise round, float width, float top, float height, bool portrait, bool demo, bool mobile)
         {
             bool transpose = round.IsTranspose, walk = round.IsWalk;
-            bool compactWalk = walk && height < 390;
+            bool touchTranspose = transpose && portrait && mobile && !demo;
             bool shortDemo = demo && !portrait && height < 280;
             bool compactTranspose = demo && transpose && (portrait || shortDemo);
             bool sideRails = shortDemo && walk;
+            bool pinnedBacktrack = mobile && portrait && round.UsesBranchStack && !demo;
+            const float backtrackSpace = 58;
+            if (pinnedBacktrack) height -= backtrackSpace;
+            bool compactWalk = walk && height < 390;
+            bool compactDfs = compactWalk && pinnedBacktrack;
             float gap = compactWalk || compactTranspose || shortDemo ? 8 : portrait ? 10 : 18;
             if (compactTranspose && portrait) gap = 6;
+            if (touchTranspose) gap = 8;
             float railWidth = sideRails ? width * .68f : width;
             bool showFrontier = demo || round.Algorithm == MatrixAlgorithm.DepthFirst;
-            float railHeight = walk ? MeasureWalkRails(railWidth, portrait, compactWalk, showFrontier, round.UsesBranchStack && !demo) : 0;
+            float railHeight = walk ? MeasureWalkRails(railWidth, portrait, compactWalk, showFrontier,
+                round.UsesBranchStack && !demo && !pinnedBacktrack, compactDfs) : 0;
             float reserve = sideRails ? 0 : railHeight;
-            float columns = transpose && !portrait ? round.Columns + round.SourceColumns : round.Columns;
-            float rows = transpose && portrait ? round.Rows + round.SourceRows : Mathf.Max(round.Rows, transpose ? round.SourceRows : 0);
+            int columns = transpose && !portrait ? round.Columns + round.SourceColumns
+                : touchTranspose ? Mathf.Max(round.Columns, round.SourceColumns) : round.Columns;
+            int rows = transpose && portrait ? round.Rows + round.SourceRows : Mathf.Max(round.Rows, transpose ? round.SourceRows : 0);
             float boardWidth = sideRails ? width - railWidth : width;
-            float widthRoom = boardWidth - (sideRails ? 24 : portrait ? 52 : transpose ? 170 : 100);
-            float transposeTop = compactTranspose ? 52 : 62;
-            float transposeGap = compactTranspose ? 80 : 120;
-            float extra = walk ? 24 : 62;
+            float widthRoom = boardWidth - (sideRails || touchTranspose ? 24 : portrait ? 52 : transpose ? 170 : 100);
+            // The touch challenge hides both captions. Use their space for the source and target tiles.
+            float transposeTop = touchTranspose ? 12 : compactTranspose ? 52 : 62;
+            float transposeGap = touchTranspose ? 56 : compactTranspose ? 80 : 120;
+            float extra = compactDfs ? 16 : walk ? 24 : 62;
             if (transpose)
-                extra = portrait ? transposeTop + transposeGap + (compactTranspose ? 10 : 18) : compactTranspose ? 64 : 84;
+                extra = portrait ? transposeTop + transposeGap + (touchTranspose ? 12 : compactTranspose ? 10 : 18)
+                    : compactTranspose ? 64 : 84;
             float minimum = compactWalk ? 27 : compactTranspose || shortDemo ? 28 : 46;
-            _cellSize = Mathf.Clamp(Mathf.Min((widthRoom - (columns - 1) * gap) / columns,
-                (height - reserve - extra - (rows - 1) * gap) / (rows * TileAspect)), minimum, portrait ? 96 : 144);
+            float widthLimit = (widthRoom - (columns - 1) * gap) / columns;
+            if (touchTranspose) minimum = Mathf.Min(widthLimit, height < 520 ? 52 : 64);
+            int rowGaps = rows - (touchTranspose ? 2 : 1);
+            _cellSize = Mathf.Clamp(Mathf.Min(widthLimit,
+                (height - reserve - extra - rowGaps * gap) / (rows * TileAspect)), minimum, portrait ? 96 : 144);
             _indexSize = portrait ? 17 : 21;
             float tileHeight = _cellSize * TileAspect;
             float gw = round.Columns * _cellSize + (round.Columns - 1) * gap;
@@ -377,13 +390,13 @@ namespace AlgoVenture.Features.Learning
             _boardScroll.vertical = contentHeight > height + 1;
             _boardScroll.StopMovement();
             float left = (boardWidth - gw) / 2;
-            float gridTop = (transpose ? transposeTop : walk ? 12 : 36) + (contentHeight - required) / 2;
+            float gridTop = (transpose ? transposeTop : compactDfs ? 8 : walk ? 12 : 36) + (contentHeight - required) / 2;
             float sourceLeft = 0, sourceTop = gridTop;
             if (transpose)
             {
                 if (portrait)
                 {
-                    sourceLeft = (width - sw) / 2 + 12;
+                    sourceLeft = (width - sw) / 2 + (touchTranspose ? 0 : 12);
                     gridTop = sourceTop + sh + transposeGap;
                 }
                 else
@@ -400,7 +413,8 @@ namespace AlgoVenture.Features.Learning
                 Box(_destinationTitle.rectTransform, left, gridTop - transposeTop, gw, titleHeight);
                 var arrow = _transposeArrow.rectTransform;
                 float arrowX = portrait ? sourceLeft + sw / 2 : sourceLeft + sw + 42;
-                float arrowY = portrait ? sourceTop + sh + (compactTranspose ? 13 : 27) : sourceTop + sh / 2;
+                float arrowY = portrait ? sourceTop + sh + (touchTranspose ? transposeGap / 2 : compactTranspose ? 13 : 27)
+                    : sourceTop + sh / 2;
                 Box(arrow, arrowX, arrowY, 32, 22);
                 arrow.pivot = new Vector2(.5f, .5f);
                 arrow.localScale = Vector3.one * (portrait ? compactTranspose ? .9f : 1.5f : 2f);
@@ -427,10 +441,13 @@ namespace AlgoVenture.Features.Learning
                 _outlines[i].rectTransform.offsetMin = Vector2.one * -3;
                 _outlines[i].rectTransform.offsetMax = Vector2.one * 3;
             }
-            if (round.Graph != null) LayoutWalkGraph(round, left, gridTop, gw, gh);
+            if (round.Graph != null) LayoutWalkGraph(round, left, gridTop, gw, gh, mobile && portrait && !demo);
             if (walk)
-                LayoutWalkRails(railWidth, sideRails ? (contentHeight - railHeight) / 2 : gridTop + gh + 14,
+            {
+                LayoutWalkRails(railWidth, sideRails ? (contentHeight - railHeight) / 2 : gridTop + gh + (compactDfs ? 10 : 14),
                     sideRails ? boardWidth : 0);
+                LayoutWalkBacktrack(pinnedBacktrack, width, top + height + 8);
+            }
             foreach (var line in _pathLines)
             {
                 line.transform.SetParent(_board, false);

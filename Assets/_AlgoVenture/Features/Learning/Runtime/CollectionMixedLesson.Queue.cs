@@ -29,10 +29,17 @@ namespace AlgoVenture.Features.Learning
             _queueGap = compact ? 5 : 10;
             int capacity = _board.Capacity;
             float tileWidth = (area.width - 2 * (padding + QueueClearance) - (capacity - 1) * _queueGap) / (capacity + 2);
-            float feedbackWidth = CollectionLessonView.QueueFeedbackSpace(area.width);
-            tileWidth = Mathf.Min(tileWidth, (area.width - 2 * (padding + feedbackWidth) - (capacity - 1) * _queueGap) / capacity);
+            float feedbackRow = 0;
+            if (CollectionLessonView.UsesQueueFeedbackRow(_ui.Stage.rect.width, _demo))
+                feedbackRow = CollectionLessonView.QueueFeedbackRow;
+            else
+            {
+                float feedbackWidth = CollectionLessonView.QueueFeedbackSpace(area.width);
+                tileWidth = Mathf.Min(tileWidth, (area.width - 2 * (padding + feedbackWidth) - (capacity - 1) * _queueGap) / capacity);
+            }
             float feedbackHeight = _demo ? (compact ? 48 : 34) : 0;
-            float chrome = QueueLabelHeight + QueueLabelGap + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
+            float aboveTube = feedbackRow + QueueLabelHeight + QueueLabelGap;
+            float chrome = aboveTube + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
             float tileHeight = (area.height - chrome) / 3;
             _cardTile = Mathf.Max(1, Mathf.Min(124, tileWidth, tileHeight));
 
@@ -41,7 +48,7 @@ namespace AlgoVenture.Features.Learning
             float trayWidth = Mathf.Max(tubeWidth, capacity * _cardTile + (capacity - 1) * CardGap);
             float contentHeight = chrome + 3 * _cardTile;
             float contentTop = area.y + Mathf.Max(0, (area.height - contentHeight) / 2);
-            _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + QueueLabelHeight + QueueLabelGap, tubeWidth, tubeHeight);
+            _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + aboveTube, tubeWidth, tubeHeight);
             Box(_queueTube.rectTransform, _queueBounds.x, _queueBounds.y, tubeWidth, tubeHeight);
             _queueFront.fontSize = _queueRear.fontSize = compact ? 15 : 18;
 

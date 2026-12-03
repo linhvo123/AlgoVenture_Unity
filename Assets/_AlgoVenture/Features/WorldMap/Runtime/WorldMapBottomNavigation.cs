@@ -203,6 +203,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void RefreshHeaderActionVisibility()
         {
+            if (_mapTitle) _mapTitle.SetActive(!_mobileMap);
             if (_notificationAction) _notificationAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Notifications));
             if (_sandboxAction) _sandboxAction.gameObject.SetActive(!_mobileMap && CanOpenTab(MapTab.Sandbox));
             foreach (var action in _accountActions)

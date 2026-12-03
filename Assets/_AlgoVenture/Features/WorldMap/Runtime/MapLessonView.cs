@@ -15,6 +15,8 @@ namespace AlgoVenture.Features.WorldMap
         public Sprite openDiamond, lockedDiamond, completeDiamond, lockIcon, checkIcon, normalLabel, selectedLabel;
         public MapRouteGraphic fork;
         public bool IsSelected { get; private set; }
+        private bool _portraitLabels;
+        private bool _mutedLabel;
 
         internal void ApplyDiamondScale() =>
             diamond.rectTransform.localScale = Vector3.one * (DiamondBaseScale * (IsSelected ? 1.08f : 1));
@@ -36,9 +38,25 @@ namespace AlgoVenture.Features.WorldMap
             stateIcon.enabled=completed||!playable;
             stateIcon.sprite=completed?checkIcon:lockIcon;
             number.text=playable&&!completed?order.ToString("00"):"";
-            labelFrame.sprite=selected?selectedLabel:normalLabel;
-            label.color=selected?Color.white:playable||completed?new Color32(57,41,78,255):new Color32(123,107,142,255);
+            _mutedLabel = !playable && !completed;
+            ApplyLabelStyle();
             ApplyDiamondScale();
+        }
+
+        internal void SetPortraitLabels(bool portrait)
+        {
+            if (_portraitLabels == portrait) return;
+            _portraitLabels = portrait;
+            ApplyLabelStyle();
+        }
+
+        private void ApplyLabelStyle()
+        {
+            labelFrame.sprite = IsSelected && !_portraitLabels ? selectedLabel : normalLabel;
+            labelFrame.color = IsSelected && _portraitLabels ? new Color32(231, 212, 255, 255) : Color.white;
+            number.color = _portraitLabels ? Color.black : new Color32(36, 26, 53, 255);
+            label.color = _portraitLabels ? Color.black : IsSelected ? Color.white :
+                _mutedLabel ? new Color32(123, 107, 142, 255) : new Color32(57, 41, 78, 255);
         }
     }
 }

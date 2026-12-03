@@ -14,9 +14,10 @@ namespace AlgoVenture.Features.Learning
         {
             bool lowDemo = demo && _height < 450;
             bool touch = UnityEngine.Device.Application.isMobilePlatform;
-            float gap = narrow || shortScreen ? 6 : 12;
-            float trayPadding = narrow ? 16 : shortScreen ? 22 : 28;
-            const float rimOverhang = 20;
+            bool feedbackAbove = UsesQueueFeedbackRow(_width, demo);
+            float gap = feedbackAbove ? 5 : narrow || shortScreen ? 6 : 12;
+            float trayPadding = feedbackAbove ? 12 : narrow ? 16 : shortScreen ? 22 : 28;
+            float rimOverhang = feedbackAbove ? 16 : 20;
             float tubePadding = lowDemo ? 12 : shortScreen ? 17 : 22;
             float passagePadding = shortScreen ? 8 : 16;
             const float railOffset = 4;
@@ -28,11 +29,13 @@ namespace AlgoVenture.Features.Learning
                 actionHeight = 44;
             }
             const float labelRoom = 32;
+            float labelAndFeedback = labelRoom + (feedbackAbove ? QueueFeedbackRow : 0);
             // Fit the full card outside each mouth during an enqueue or dequeue.
             float widthLimit = (_width - 16 - trayPadding - rimOverhang - gap * (_size - 1)) / (_size + 2.16f);
-            widthLimit = Mathf.Min(widthLimit,
-                (_width - 2 * QueueFeedbackSpace(_width) - trayPadding - rimOverhang - gap * (_size - 1)) / _size);
-            float fixedHeight = labelRoom + tubePadding + passagePadding + actionOffset + actionHeight;
+            if (!feedbackAbove)
+                widthLimit = Mathf.Min(widthLimit,
+                    (_width - 2 * QueueFeedbackSpace(_width) - trayPadding - rimOverhang - gap * (_size - 1)) / _size);
+            float fixedHeight = labelAndFeedback + tubePadding + passagePadding + actionOffset + actionHeight;
             if (touch && (!demo || lowDemo)) fixedHeight -= actionOffset + actionHeight;
             float heightLimit = (boardBottom - boardTop - fixedHeight) / 3;
             float cardLimit = shortScreen ? 60 : narrow ? 76 : 104;
@@ -45,7 +48,7 @@ namespace AlgoVenture.Features.Learning
             float contentHeight = 3 * _tile + fixedHeight;
             float center = _height / 2 + (demo ? -34 : _remove ? 69 : 54);
             float top = Mathf.Clamp(center - contentHeight / 2 - labelRoom / 2, boardTop, boardBottom - contentHeight);
-            float tubeTop = top + labelRoom;
+            float tubeTop = top + labelAndFeedback;
             _queueCenterY = tubeTop + tubeHeight / 2;
             Box(_queueTube.rectTransform, _tubeX - _queueTubeWidth / 2, tubeTop, _queueTubeWidth, tubeHeight);
 
