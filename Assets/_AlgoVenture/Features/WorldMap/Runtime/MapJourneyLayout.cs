@@ -24,24 +24,23 @@ namespace AlgoVenture.Features.WorldMap
         private int _expanded=-2;
         private int _selection=-2;
         private bool _english;
+        private bool _lastPortrait;
         private int _closingTopic=-1;
         private float _reveal=1f;
         private float _mobileHeader;
         private Vector4[] _togglePadding;
-        private Image _portraitSpineTail;
-        private MapRouteGraphic _portraitRejoin;
         internal const float PortraitTopicWidth = 116;
         private const float TopicHeight = 72;
-        private const float BranchGap = 40;
-        private const float DesktopBranchGap = 16;
-        private const float ArrayColumnGap = 48;
-        private const float ArrayExitSpacing = 56;
-        private const float ArrayStartOffset = 88;
-        private const float PortraitBranchMargin = 16;
-        private const float PortraitGroupGap = 18;
-        private const float PortraitGroupIndent = 24;
+        private const float DesktopBranchWidth = 215;
+        private const float DesktopBranchGap = 30;
+        private const float ArraySideOffset = 312;
+        private const float ArraySideDrop = 28;
+        private const float ArrayStartTopOffset = 18;
+        private const float PortraitBranchWidth = 130;
+        private const float PortraitBlockPadding = 34;
+        private const float PortraitSideGap = 42;
+        private const float SideMargin = 8;
         private const float PortraitSpineCenter = 195;
-        private const float ArrayGroupWidth = MapBranchView.ArrayColumnSpacing - 24;
         private int VisibleTopic => expandedTopic >= 0 ? expandedTopic : _closingTopic;
         public bool Portrait => stage && stage.rect.width<700;
 
@@ -143,8 +142,6 @@ namespace AlgoVenture.Features.WorldMap
             foreach (var group in groups)
                 if (group.transform.parent == visibleBranch)
                     group.SetReveal(_reveal, expandedTopic >= 0);
-            if (_portraitRejoin && _portraitRejoin.gameObject.activeSelf)
-                _portraitRejoin.SetVisibleRange(0, Mathf.InverseLerp(.76f, 1f, _reveal));
         }
 
         public void RefreshLabels()
@@ -163,36 +160,65 @@ namespace AlgoVenture.Features.WorldMap
             bool changedSelection = _expanded != visibleTopic;
             _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;_english=english;
             bool portrait=Portrait;
+            bool changedMode = _lastPortrait != portrait;
+            _lastPortrait = portrait;
             float header = _mobileHeader > 0 ? _mobileHeader : portrait ? 230 : 100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
             content.anchorMin=new Vector2(0,1);content.anchorMax=Vector2.one;content.pivot=new Vector2(.5f,1);
             float viewportHeight = Mathf.Max(1f, viewport.rect.height);
-            float cursor = 90, first = 0;
-            float portraitSpineBreak = 0, portraitSpineResume = 0;
-            Vector2? portraitExit = null;
-            float portraitWidth = _size.x - 2 * PortraitBranchMargin;
+            float cursor = 90, first = 0, selectedPortraitTop = 0;
+            float groupWidth = portrait ? PortraitBranchWidth : DesktopBranchWidth;
             float maxCaptionHeight = 0;
+            for (int i = 0; i < branches.Length; i++)
+                branches[i].SetActive(i == visibleTopic);
             if (visibleTopic >= 0 && visibleTopic < branches.Length)
             {
-                bool arrayColumn = !portrait && visibleTopic == 0;
-                float groupWidth = portrait ? portraitWidth - PortraitGroupIndent : arrayColumn ? ArrayGroupWidth : 215;
                 foreach (var group in groups)
+                {
                     if (group.transform.parent == branches[visibleTopic].transform)
-                        maxCaptionHeight = Mathf.Max(maxCaptionHeight, group.MeasureCaptionHeight(groupWidth, portrait, arrayColumn));
+                    {
+                        float left = BranchLeft(visibleTopic, group, portrait);
+                        Vector2 bounds = CaptionBounds(visibleTopic, group, left, portrait);
+                        maxCaptionHeight = Mathf.Max(maxCaptionHeight, group.MeasureCaptionHeight(groupWidth, bounds, portrait));
+                    }
+                }
             }
-            float row = MapBranchView.RowStep(maxCaptionHeight, portrait);
+            bool compact = false;
+            float row = MapBranchView.RowStep(maxCaptionHeight, portrait, compact);
 
-            float landscapeY = 0, landscapeHeight = 0;
+            float landscapeY = 0, landscapeHeight = 0, arrayStartY = 0;
             if (!portrait)
-                (landscapeY, landscapeHeight) = FitLandscape(visibleTopic, row, maxCaptionHeight, viewportHeight, header);
+            {
+                (landscapeY, landscapeHeight, arrayStartY) = FitLandscape(visibleTopic, row,
+                    viewportHeight, header, compact);
+                if (landscapeHeight > viewportHeight + 1f)
+                {
+                    compact = true;
+                    row = MapBranchView.RowStep(maxCaptionHeight, false, compact);
+                    (landscapeY, landscapeHeight, arrayStartY) = FitLandscape(visibleTopic, row,
+                        viewportHeight, header, compact);
+                }
+            }
 
             for(int i=0;i<6;i++)
             {
                 bool open = i == visibleTopic;
                 if (branches[i].transform.GetSiblingIndex() > topics[i].GetSiblingIndex())
                     branches[i].transform.SetSiblingIndex(topics[i].GetSiblingIndex());
-                branches[i].SetActive(open);
-                float topicY = portrait ? cursor + 14 : landscapeY;
+                var topicGroups = groups.Where(group => group.transform.parent == branches[i].transform);
+                float portraitMainHeight = 0, portraitSideHeight = 0;
+                if (portrait && open)
+                {
+                    foreach (var group in topicGroups)
+                    {
+                        float groupHeight = group.Height(row, true, false);
+                        if (group.sideBranch) portraitSideHeight = Mathf.Max(portraitSideHeight, groupHeight);
+                        else portraitMainHeight = Mathf.Max(portraitMainHeight, groupHeight);
+                    }
+                    selectedPortraitTop = cursor + PortraitBlockPadding - 10;
+                }
+                float portraitCenter = cursor + (open ? PortraitBlockPadding + portraitMainHeight / 2 : 50);
+                float topicY = portrait ? portraitCenter - TopicHeight / 2 : landscapeY;
                 if(portrait)
                     MapBranchView.Box(topics[i], (_size.x - PortraitTopicWidth) / 2, topicY, PortraitTopicWidth, TopicHeight);
                 else
@@ -200,62 +226,40 @@ namespace AlgoVenture.Features.WorldMap
                 if(i==0)first=topicY+36;
                 var toggle = (RectTransform)topics[i].Find("Toggle");
                 MapBranchView.Box(toggle, portrait ? (PortraitTopicWidth - 30) / 2 : 77, 49, 30, 30);
-                var exit = new Vector2(topics[i].anchoredPosition.x + toggle.anchoredPosition.x + toggle.rect.width / 2,
-                    topicY - toggle.anchoredPosition.y + toggle.rect.height);
-
-                float portraitGroupY = topicY + TopicHeight + BranchGap;
-                int portraitGroupIndex = 0;
+                float topicLeft = topics[i].anchoredPosition.x;
+                float topicWidth = topics[i].rect.width;
                 int lessonCount = 0;
-                var topicGroups = groups.Where(group => group.transform.parent == branches[i].transform);
-                if (portrait && i == 0) topicGroups = topicGroups.OrderBy(ArrayColumnIndex);
                 foreach (var group in topicGroups)
                 {
                     lessonCount += group.lessons.Length;
                     if (!open) continue;
 
-                    bool arrayColumn = !portrait && i == 0;
-                    bool growsUp = !portrait && !arrayColumn && group.upper;
-                    float groupHeight = group.Height(row, maxCaptionHeight, growsUp);
+                    float groupHeight = group.Height(row, portrait, compact);
+                    float x = BranchLeft(i, group, portrait);
+                    float y;
+                    Vector2? start;
                     if (portrait)
                     {
-                        float indent = portraitGroupIndex % 2 * PortraitGroupIndent;
-                        var groupPosition = new Vector2(PortraitBranchMargin + indent, portraitGroupY);
-                        float width = portraitWidth - indent;
-                        MapBranchView.Box((RectTransform)group.transform, groupPosition.x, groupPosition.y, width, groupHeight);
-                        exit = groupPosition + group.Layout(true, width, row, groupHeight, exit - groupPosition,
-                            mobile: _mobileHeader > 0, followsBranch: portraitGroupIndex > 0);
-                        portraitGroupY += groupHeight + PortraitGroupGap;
-                        portraitGroupIndex++;
+                        y = group.sideBranch ? cursor + PortraitBlockPadding + portraitMainHeight + PortraitSideGap
+                            : portraitCenter - groupHeight / 2;
+                        float edge = topicLeft + (group.upper ? 8f : topicWidth - 8f);
+                        start = new Vector2(edge, group.sideBranch ? topicY + TopicHeight - 6f : portraitCenter);
                     }
                     else
                     {
-                        float width = arrayColumn ? ArrayGroupWidth : 215;
-                        int column = arrayColumn ? ArrayColumnIndex(group) : 0;
-                        float x = 26.5f + (arrayColumn ? column * MapBranchView.ArrayColumnSpacing : 230 * i);
-                        float y = growsUp ? topicY - MapBranchView.UpperJoinGap - groupHeight
-                            : topicY + TopicHeight + (arrayColumn ? ArrayColumnGap + ArrayColumnOffset(group) : DesktopBranchGap);
-                        MapBranchView.Box((RectTransform)group.transform, x, y, width, groupHeight);
-                        Vector2 start = exit;
-                        if (arrayColumn)
-                        {
-                            // Anchor the outer paths inside the bottom edge of the card, away from its toggle.
-                            start.x += (column - 1) * ArrayExitSpacing;
-                            start.y = column == 1 ? exit.y - 6f : topicY + TopicHeight - 5f;
-                        }
-                        var origin = start - new Vector2(x, y);
-                        group.Layout(false, width, row, groupHeight, growsUp ? null : origin, arrayColumn: arrayColumn);
+                        y = group.upper ? topicY - MapBranchView.UpperJoinGap(compact) - groupHeight
+                            : topicY + TopicHeight + LowerBranchGap(compact) + (group.sideBranch ? SideBranchDrop(compact) : 0);
+                        float edge = topicLeft + topicWidth * (group.sideBranch ? .8f : .5f);
+                        start = group.upper ? null : new Vector2(edge, topicY + TopicHeight - 3f);
                     }
+                    MapBranchView.Box((RectTransform)group.transform, x, y, groupWidth, groupHeight);
+                    group.Layout(portrait, groupWidth, row, groupHeight, CaptionBounds(i, group, x, portrait),
+                        start - new Vector2(x, y), portrait && _mobileHeader > 0, compact);
                 }
                 if (portrait)
                 {
-                    if (open)
-                    {
-                        portraitSpineBreak = topicY + TopicHeight;
-                        portraitSpineResume = portraitGroupY + 6;
-                        portraitExit = exit;
-                        cursor = portraitSpineResume + 24;
-                    }
-                    else cursor += 100;
+                    cursor += open ? portraitMainHeight + 2 * PortraitBlockPadding : 100;
+                    if (portraitSideHeight > 0) cursor += PortraitSideGap + portraitSideHeight;
                 }
                 var label=topics[i].Find("Label").GetComponent<TMPro.TMP_Text>();
                 label.enableAutoSizing=true;
@@ -270,16 +274,16 @@ namespace AlgoVenture.Features.WorldMap
             }
             float height = portrait ? cursor + 100 : landscapeHeight;
             content.sizeDelta = new Vector2(0, height);
-            // Keep the complete route inside short landscape views. Portrait uses vertical scrolling.
-            content.localScale = Vector3.one * (portrait ? 1f : viewportHeight / height);
-            bool canScroll = portrait && height > viewportHeight + 1f;
+            content.localScale = Vector3.one;
+            bool canScroll = height > viewportHeight + 1f;
             scroll.vertical = canScroll;
             scroll.horizontal = false;
-            if (changedSelection || !canScroll) scroll.StopMovement();
+            if (changedSelection || changedMode || !canScroll) scroll.StopMovement();
             scroll.enabled = canScroll;
             spine.sprite=portrait?verticalSpine:horizontalSpine;spine.preserveAspect=false;spine.type=Image.Type.Sliced;spine.pixelsPerUnitMultiplier=2;
-            PlaceSpine(portrait, first, height, portraitSpineBreak, portraitSpineResume);
-            PlacePortraitRejoin(height, portraitExit, portraitSpineResume);
+            // The spine sprite's stroke occupies the first nine of its sixteen units.
+            MapBranchView.Box(spine.rectTransform, portrait ? PortraitSpineCenter - 4.5f : 133, portrait ? 52 : first - 4.5f,
+                portrait ? 16 : 1326, portrait ? height - 90 : 16);
             float markerWidth = portrait ? 62 : 72;
             float markerHeight = portrait ? 50 : 59;
             const float captionWidth = 98;
@@ -298,9 +302,10 @@ namespace AlgoVenture.Features.WorldMap
             else
             {
                 bool arrayOpen = visibleTopic == 0;
-                float expandedStartY = landscapeY - ArrayStartOffset;
-                MapBranchView.Box(startTent,arrayOpen?45:96,arrayOpen?expandedStartY:first-163,markerWidth,markerHeight);
-                MapBranchView.Box(startLabel,arrayOpen?125:83,arrayOpen?expandedStartY+(markerHeight-captionHeight)/2:first-99,captionWidth,captionHeight);
+                MapBranchView.Box(startTent, arrayOpen ? (compact ? 224 : 33) : 96,
+                    arrayOpen ? arrayStartY : first - 163, markerWidth, markerHeight);
+                MapBranchView.Box(startLabel, arrayOpen ? (compact ? 303 : 20) : 83,
+                    arrayOpen ? arrayStartY + (compact ? 14 : 56) : first - 99, captionWidth, captionHeight);
                 startConnector.gameObject.SetActive(!arrayOpen);
                 MapBranchView.Box(startConnector,132,first-68,4,24);
                 MapBranchView.Box(finishFlag,1443,first-82,markerWidth,markerHeight);
@@ -312,72 +317,39 @@ namespace AlgoVenture.Features.WorldMap
             // Horizontal scrolling is disabled; do not retain a serialized or transient X offset.
             Vector2 position=content.anchoredPosition;
             position.x=0;
-            if (!portrait) position.y = 0;
-            else
-            {
-                if (changedSelection && visibleTopic >= 0)
-                    position.y = -topics[visibleTopic].anchoredPosition.y - 14;
-                position.y = Mathf.Clamp(position.y, 0, Mathf.Max(0, height - viewportHeight));
-            }
+            if (changedSelection || changedMode)
+                position.y = portrait && visibleTopic >= 0 ? selectedPortraitTop : 0;
+            position.y = canScroll ? Mathf.Clamp(position.y, 0, height - viewportHeight) : 0;
             content.anchoredPosition=position;
             ApplyReveal();
         }
 
-        private static int ArrayColumnIndex(MapBranchView group) => group.sideBranch ? 2 : group.upper ? 1 : 0;
-
-        private static float ArrayColumnOffset(MapBranchView group) => group.sideBranch ? 10 : group.upper ? 26 : 20;
-
-        private void PlacePortraitRejoin(float height, Vector2? branchExit, float resumeY)
+        private float BranchLeft(int topic, MapBranchView group, bool portrait)
         {
-            if (!Application.isPlaying || !branchExit.HasValue)
-            {
-                if (_portraitRejoin) _portraitRejoin.gameObject.SetActive(false);
-                return;
-            }
-
-            if (!_portraitRejoin)
-            {
-                var rejoin = new GameObject("Route to Next Topic", typeof(RectTransform), typeof(MapRouteGraphic));
-                rejoin.layer = content.gameObject.layer;
-                rejoin.transform.SetParent(content, false);
-                rejoin.transform.SetSiblingIndex(spine.transform.GetSiblingIndex() + 1);
-                _portraitRejoin = rejoin.GetComponent<MapRouteGraphic>();
-            }
-
-            _portraitRejoin.gameObject.SetActive(true);
-            MapBranchView.LayoutConnector(_portraitRejoin, new Vector2(_size.x, height), branchExit.Value,
-                new Vector2(PortraitSpineCenter, resumeY), _mobileHeader > 0, followsPath: true);
+            if (portrait) return group.upper ? SideMargin : _size.x - PortraitBranchWidth - SideMargin;
+            return 26.5f + 230 * topic + (group.sideBranch ? ArraySideOffset : 0f);
         }
 
-        private void PlaceSpine(bool portrait, float first, float height, float branchStart, float branchEnd)
+        private Vector2 CaptionBounds(int topic, MapBranchView group, float left, bool portrait)
         {
-            if (_portraitSpineTail) _portraitSpineTail.gameObject.SetActive(false);
-            if (!portrait)
+            float min = SideMargin;
+            float max = _size.x - SideMargin;
+            if (!portrait && topic == 0 && !group.upper)
             {
-                // The exported 16-unit cross-section has its visible stroke in the first 9 units.
-                MapBranchView.Box(spine.rectTransform, 133, first - 4.5f, 1326, 16);
-                return;
+                // Leave a gap between the facing captions of Sort and Matrix.
+                const float divider = 134 + ArraySideOffset / 2;
+                if (group.sideBranch) min = divider + SideMargin;
+                else max = divider - SideMargin;
             }
-
-            const float top = 52, x = PortraitSpineCenter - 4.5f;
-            float bottom = height - 38;
-            float end = branchStart > 0 ? branchStart : bottom;
-            MapBranchView.Box(spine.rectTransform, x, top, 16, Mathf.Max(0, end - top));
-            if (branchEnd <= 0 || branchEnd >= bottom || !Application.isPlaying) return;
-
-            if (!_portraitSpineTail)
-            {
-                _portraitSpineTail = Instantiate(spine, spine.transform.parent);
-                _portraitSpineTail.name = "Spine After Expanded Topic";
-                _portraitSpineTail.raycastTarget = false;
-                _portraitSpineTail.transform.SetSiblingIndex(spine.transform.GetSiblingIndex() + 1);
-            }
-            _portraitSpineTail.gameObject.SetActive(true);
-            MapBranchView.Box(_portraitSpineTail.rectTransform, x, branchEnd, 16, bottom - branchEnd);
+            if (!portrait && topic == 1) min = 195; // Keep Linked List clear of Start.
+            return new Vector2(min - left, max - left);
         }
 
-        private (float topicY, float contentHeight) FitLandscape(int visibleTopic, float row, float captionHeight,
-            float viewportHeight, float header)
+        private static float LowerBranchGap(bool compact) => compact ? 12f : DesktopBranchGap;
+        private static float SideBranchDrop(bool compact) => compact ? 14f : ArraySideDrop;
+
+        private (float topicY, float contentHeight, float arrayStartY) FitLandscape(int visibleTopic, float row,
+            float viewportHeight, float header, bool compact)
         {
             float upperHeight = 0, lowerHeight = 0;
             if (visibleTopic >= 0 && visibleTopic < branches.Length)
@@ -386,24 +358,24 @@ namespace AlgoVenture.Features.WorldMap
                 foreach (var group in groups)
                 {
                     if (group.transform.parent != branch) continue;
-                    bool growsUp = group.upper && visibleTopic != 0;
-                    float height = group.Height(row, captionHeight, growsUp);
-                    if (growsUp) upperHeight = Mathf.Max(upperHeight, height);
-                    else lowerHeight = Mathf.Max(lowerHeight, height + (visibleTopic == 0 ? ArrayColumnOffset(group) : 0));
+                    float height = group.Height(row, false, compact);
+                    if (group.upper) upperHeight = Mathf.Max(upperHeight, height);
+                    else lowerHeight = Mathf.Max(lowerHeight, height + (group.sideBranch ? SideBranchDrop(compact) : 0));
                 }
             }
 
-            float minimumY = visibleTopic == 0 ? ArrayStartOffset + 14 : Mathf.Max(140, upperHeight + MapBranchView.UpperJoinGap + 8);
+            float aboveTopic = upperHeight + MapBranchView.UpperJoinGap(compact);
+            float startOffset = compact ? 4f : ArrayStartTopOffset;
+            float topMargin = compact ? 8f : 10f;
+            float minimumY = visibleTopic == 0 ? aboveTopic + startOffset + topMargin : Mathf.Max(140, aboveTopic + topMargin);
             float belowTopic = 100; // The Finish caption extends below the spine even with no branch.
             if (lowerHeight > 0)
-                belowTopic = TopicHeight + (visibleTopic == 0 ? ArrayColumnGap : DesktopBranchGap) + lowerHeight + 28;
+                belowTopic = TopicHeight + LowerBranchGap(compact) + lowerHeight + (compact ? 10 : 18);
 
             float maximumY = Mathf.Max(minimumY, viewportHeight - belowTopic);
-            float preferredY = visibleTopic == 0
-                ? (viewportHeight + ArrayStartOffset - belowTopic) / 2
-                : _size.y / 2 - header - 36;
+            float preferredY = _size.y / 2 - header - 36;
             float topicY = Mathf.Clamp(preferredY, minimumY, maximumY);
-            return (topicY, Mathf.Max(viewportHeight, topicY + belowTopic));
+            return (topicY, Mathf.Max(viewportHeight, topicY + belowTopic), topicY - aboveTopic - startOffset);
         }
     }
 }
