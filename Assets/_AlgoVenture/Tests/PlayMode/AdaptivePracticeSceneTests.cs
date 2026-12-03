@@ -150,7 +150,7 @@ namespace AlgoVenture.Tests
             yield return null;
             Assert.That(summary.text, Is.Not.EqualTo(waiting));
             Assert.That(summary.text, Does.Not.Contain("%").And.Not.Contain("70"));
-            AssertFoxPrompt(result, hard);
+            AssertRecommendationButton(result, hard);
             if (useRules) Assert.That(summary.text, Does.Not.Contain("AI"));
             var play = entry.GetComponentsInChildren<Button>().Single(b => VisibleLabel(b) == label);
             Assert.That(play.IsInteractable(), Is.True);
@@ -300,29 +300,27 @@ namespace AlgoVenture.Tests
         private static string VisibleLabel(Button button) =>
             GameLanguage.Text(button.GetComponentInChildren<TMP_Text>()?.text);
 
-        private static void AssertFoxPrompt(object result, bool hard)
+        private static string[] ResultLabels(object result) =>
+            ((RectTransform)LessonMember.Get(result, "_panel")).GetComponentsInChildren<TMP_Text>()
+                .Select(label => GameLanguage.Text(label.text)).ToArray();
+
+        private static void AssertRecommendationButton(object result, bool hard)
         {
             Canvas.ForceUpdateCanvases();
             var fox = (Image)LessonMember.Get(result, "_fox");
             Assert.That(fox.isActiveAndEnabled && fox.sprite, Is.True);
             var prompt = (TMP_Text)LessonMember.Get(result, "_nextActionMessage");
-            Assert.That(prompt.isActiveAndEnabled, Is.True);
-            string expected = hard ? "Muốn thử sức thêm một chút? Cùng Cáo vào thẳng mức Khó nhé!" : "Thử thêm một vòng với Cáo nhé?";
-            Assert.That(GameLanguage.Text(prompt.text), Is.EqualTo(GameLanguage.Text(expected)));
-            var panel = (RectTransform)prompt.transform.parent;
-            var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(panel, prompt.rectTransform);
-            Assert.That(bounds.size.x, Is.GreaterThan(0));
-            Assert.That(bounds.size.y, Is.GreaterThan(0));
-            Assert.That(panel.rect.Contains(new Vector2(bounds.min.x + .1f, bounds.min.y + .1f)) &&
-                panel.rect.Contains(new Vector2(bounds.max.x - .1f, bounds.max.y - .1f)), Is.True);
+            Assert.That(prompt.isActiveAndEnabled, Is.False);
+            var primary = (Button)LessonMember.Get(result, "_nextActionPrimary");
+            Assert.That(VisibleLabel(primary),
+                Is.EqualTo(GameLanguage.Text(hard ? "Thử mức Khó" : "Chơi tiếp mức Thường")));
         }
 
-        private static void AssertPortraitResultFits(object result, TMP_Text topic, Button demo, Button level)
+        private static void AssertPortraitResultFits(object result, Button demo, Button level)
         {
             var overlay = (RectTransform)LessonMember.Get(result, "_overlay");
-            var panel = (RectTransform)topic.transform.parent;
-            var prompt = (TMP_Text)LessonMember.Get(result, "_nextActionMessage");
-            var items = new[] { topic.rectTransform, (RectTransform)demo.transform, prompt.rectTransform, (RectTransform)level.transform };
+            var panel = (RectTransform)LessonMember.Get(result, "_panel");
+            var items = new[] { (RectTransform)demo.transform, (RectTransform)level.transform };
             var size = overlay.sizeDelta;
             void Layout()
             {
@@ -335,11 +333,6 @@ namespace AlgoVenture.Tests
                 overlay.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 844);
                 Layout();
                 Assert.That(overlay.rect.size, Is.EqualTo(new Vector2(390, 844)));
-                foreach (var label in new[] { topic, prompt })
-                {
-                    var required = label.GetPreferredValues(GameLanguage.Text(label.text), label.rectTransform.rect.width, float.PositiveInfinity);
-                    Assert.That(label.rectTransform.rect.height + 1, Is.GreaterThanOrEqualTo(required.y), label.name);
-                }
                 float previousBottom = float.PositiveInfinity;
                 foreach (var item in items)
                 {

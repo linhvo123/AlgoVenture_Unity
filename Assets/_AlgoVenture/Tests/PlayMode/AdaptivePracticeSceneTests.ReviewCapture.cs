@@ -1,0 +1,407 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using AlgoVenture.Core;
+using AlgoVenture.Features.Learning;
+using AlgoVenture.Features.WorldMap;
+using AlgoVenture.UI;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace AlgoVenture.Tests
+{
+    public sealed partial class AdaptivePracticeSceneTests
+    {
+        [UnityTest]
+        public IEnumerator ReviewCaptureMapRepositionsSmoothly([Values(false, true)] bool portrait)
+        {
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            map.Initialize(Services(new TopicAccount()));
+            var camera = CameraForCapture(map.GetComponentInParent<Canvas>().rootCanvas,
+                portrait ? 390 : 1366, portrait ? 844 : 768);
+            var layout = (MapJourneyLayout)LessonMember.Get(map, "journeyLayout");
+            if (portrait)
+            {
+                layout.stage.GetComponent<ReferenceStage>().enabled = false;
+                layout.stage.sizeDelta = new Vector2(390, 844);
+                layout.stage.localScale = Vector3.one / layout.stage.GetComponentInParent<Canvas>().scaleFactor;
+            }
+            yield return null;
+
+            int target = 5;
+            if (!portrait)
+            {
+                float movement = 0;
+                foreach (float height in new[] { layout.stage.rect.height, 680f, 560f })
+                {
+                    var reference = layout.stage.GetComponent<ReferenceStage>();
+                    if (height != layout.stage.rect.height)
+                    {
+                        reference.enabled = false;
+                        layout.stage.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                    }
+                    layout.SetExpanded(-1);
+                    float collapsedY = layout.topics[0].anchoredPosition.y;
+                    for (int i = 0; i < layout.topics.Length; i++)
+                    {
+                        layout.SetExpanded(i);
+                        float distance = Mathf.Abs(layout.topics[0].anchoredPosition.y - collapsedY);
+                        if (distance <= movement) continue;
+                        movement = distance;
+                        target = i;
+                    }
+                    if (movement > 5) break;
+                }
+            }
+            var topic = layout.topics[target];
+            var group = layout.groups.First(item => item.transform.parent == layout.branches[target].transform);
+            float ScreenY() => topic.anchoredPosition.y + layout.content.anchoredPosition.y;
+            layout.SetExpanded(target);
+            float destination = ScreenY();
+            float branchOffset = ((RectTransform)group.transform).anchoredPosition.y - topic.anchoredPosition.y;
+            layout.SetExpanded(-1);
+            float origin = ScreenY();
+            Assert.That(Mathf.Abs(destination - origin), Is.GreaterThan(5));
+
+            string prefix = portrait ? "portrait" : "landscape";
+            WriteCapture(camera, prefix + "-01-before");
+            layout.SetExpanded(target, animate: true);
+            Assert.That(ScreenY(), Is.EqualTo(origin).Within(.1f));
+            yield return new WaitForSecondsRealtime(.12f);
+            Assert.That(Mathf.InverseLerp(origin, destination, ScreenY()), Is.InRange(.02f, .98f));
+            Assert.That(((RectTransform)group.transform).anchoredPosition.y - topic.anchoredPosition.y,
+                Is.EqualTo(branchOffset).Within(.1f));
+            Assert.That(group.title.GetComponent<CanvasGroup>().alpha, Is.LessThan(.1f));
+            WriteCapture(camera, prefix + "-02-moving");
+            yield return new WaitForSecondsRealtime(.47f);
+            Assert.That(ScreenY(), Is.EqualTo(destination).Within(.1f));
+            Assert.That(group.title.GetComponent<CanvasGroup>().alpha, Is.EqualTo(1f));
+            WriteCapture(camera, prefix + "-03-open");
+
+            layout.SetExpanded((target + 1) % layout.topics.Length, animate: true);
+            yield return new WaitForSecondsRealtime(.1f);
+            float interrupted = ScreenY();
+            layout.SetExpanded(target, animate: true);
+            Assert.That(ScreenY(), Is.EqualTo(interrupted).Within(.1f));
+            yield return new WaitForSecondsRealtime(.54f);
+            Assert.That(ScreenY(), Is.EqualTo(destination).Within(.1f));
+
+            layout.SetExpanded(-1, animate: true);
+            Assert.That(ScreenY(), Is.EqualTo(destination).Within(.1f));
+            yield return new WaitForSecondsRealtime(.38f);
+            Assert.That(Mathf.InverseLerp(destination, origin, ScreenY()), Is.InRange(.02f, .98f));
+            yield return new WaitForSecondsRealtime(.4f);
+            Assert.That(ScreenY(), Is.EqualTo(origin).Within(.1f));
+            Assert.That(layout.scroll.enabled, Is.EqualTo(layout.scroll.vertical));
+            DisposeCapture(camera);
+        }
+
+        [UnityTest]
+        public IEnumerator ReviewCaptureCompletedDifficultiesInPicker()
+        {
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            var services = Services(new TopicAccount());
+            var progress = services.Progress;
+            progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection" }, Array.Empty<string>());
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy" });
+            map.Initialize(services);
+            var camera = CameraForCapture(map.GetComponentInParent<Canvas>().rootCanvas, 1366, 768);
+            ((Button[])LessonMember.Get(map, "topicButtons"))[0].onClick.Invoke();
+            yield return new WaitForSecondsRealtime(.6f);
+
+            var lesson = MainCurriculum.topics.SelectMany(topic => topic.lessons).Single(row => row.id == "bubble");
+            var open = (Task)typeof(WorldMapFlow).GetMethod("OpenLesson", Hidden).Invoke(map,
+                new object[] { lesson, LearningMode.Challenge, null, null });
+            yield return null;
+            var picker = map.GetComponentInChildren<ChallengeDifficultyPicker>();
+            Assert.That(picker, Is.Not.Null);
+            var rows = (Button[])LessonMember.Get(picker, "_buttons");
+            Color RowColor(int level) => rows[level].transform.Find("Fill").GetComponent<Image>().color;
+            bool HasIcon(int level, string icon) => rows[level].transform.Find(icon).gameObject.activeInHierarchy;
+            Assert.That(RowColor(0), Is.EqualTo((Color)new Color32(137, 102, 197, 255)));
+            Assert.That(rows[0].GetComponentInChildren<TMP_Text>().color, Is.EqualTo(Color.white));
+            Assert.That(RowColor(1), Is.EqualTo((Color)ProfileUi.Gold));
+            Assert.That(HasIcon(0, "Check") && rows[0].IsInteractable(), Is.True);
+            Assert.That(HasIcon(1, "Check"), Is.False);
+            Assert.That(HasIcon(2, "Lock") && !rows[2].IsInteractable(), Is.True);
+            WriteCapture(camera, "01-easy-completed");
+
+            progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "medium" } });
+            Assert.That(RowColor(1), Is.EqualTo(RowColor(0)));
+            Assert.That(RowColor(2), Is.EqualTo((Color)ProfileUi.Gold));
+            Assert.That(HasIcon(1, "Check") && rows[1].IsInteractable(), Is.True);
+            Assert.That(HasIcon(2, "Lock") || HasIcon(2, "Check"), Is.False);
+            WriteCapture(camera, "02-easy-and-medium-completed");
+
+            rows[0].onClick.Invoke();
+            yield return new WaitUntil(() => open.IsCompleted);
+            Assert.That(open.IsCompletedSuccessfully, Is.True);
+            Assert.That(services.PendingLesson?.DifficultyLevel, Is.EqualTo(0));
+            DisposeCapture(camera);
+        }
+
+        [UnityTest]
+        public IEnumerator ReviewCaptureMapDiamondAfterAllThreeDifficulties()
+        {
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            var services = Services(new TopicAccount());
+            var progress = services.Progress;
+            progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection" }, Array.Empty<string>());
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy" });
+            map.Initialize(services);
+            var camera = CameraForCapture(map.GetComponentInParent<Canvas>().rootCanvas, 1366, 768);
+            var topics = (Button[])LessonMember.Get(map, "topicButtons");
+            topics[0].onClick.Invoke();
+            yield return new WaitForSecondsRealtime(.4f);
+
+            var diamonds = map.GetComponentsInChildren<MapLessonView>(true);
+            var bubble = diamonds.Single(view => view.lessonId == "bubble");
+            var selection = diamonds.Single(view => view.lessonId == "selection");
+            var locked = diamonds.Single(view => view.lessonId == "insertion");
+            Assert.That(bubble.diamond.sprite, Is.SameAs(bubble.openDiamond));
+            Assert.That(bubble.stateIcon.enabled, Is.False);
+            Assert.That(selection.diamond.sprite, Is.SameAs(selection.openDiamond));
+            Assert.That(locked.diamond.sprite, Is.SameAs(locked.lockedDiamond));
+            WriteCapture(camera, "01-after-easy");
+
+            progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "medium" } });
+            Assert.That(bubble.diamond.sprite, Is.SameAs(bubble.openDiamond));
+            Assert.That(bubble.stateIcon.enabled, Is.False);
+
+            progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "hard" } });
+            Assert.That(bubble.diamond.sprite, Is.SameAs(bubble.completeDiamond));
+            Assert.That(bubble.stateIcon.enabled, Is.True);
+            Assert.That(bubble.stateIcon.sprite, Is.SameAs(bubble.checkIcon));
+            WriteCapture(camera, "02-after-all-three");
+            DisposeCapture(camera);
+        }
+
+        [UnityTest]
+        public IEnumerator ReviewCaptureMapSettingsAndProfile()
+        {
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            var account = new ReviewSignOutAccount();
+            var navigation = new ReviewNavigation();
+            map.Initialize(new ApplicationServices(new ProgressService(new Memory()), navigation, account, new Audio()));
+            var canvas = map.GetComponentInParent<Canvas>().rootCanvas;
+            var camera = CameraForCapture(canvas, 1366, 768);
+            yield return null;
+            var settings = (Button)LessonMember.Get(map, "settingsButton");
+            settings.onClick.Invoke();
+            var dialog = map.GetComponentInChildren<GameSettingsDialog>();
+            Assert.That(dialog.IsOpen, Is.True);
+            var buttons = dialog.GetComponentsInChildren<Button>();
+            var quit = buttons.Single(button => button.name == "Quit game");
+            var logOut = buttons.Single(button => button.name == "Log out");
+            Assert.That(VisibleLabel(logOut), Is.EqualTo(GameLanguage.Text("Đăng xuất")));
+            yield return null;
+            WriteCapture(camera, "01-map-settings");
+
+            quit.onClick.Invoke();
+            var confirmation = (GameObject)LessonMember.Get(dialog, "_quitConfirmation");
+            Assert.That(confirmation.activeInHierarchy, Is.True);
+            Assert.That(((CanvasGroup)LessonMember.Get(dialog, "_settingsContent")).interactable, Is.False);
+            Assert.That(account.IsSignedIn, Is.True);
+            yield return null;
+            WriteCapture(camera, "03-quit-confirmation");
+            ((Button)LessonMember.Get(dialog, "_cancelQuitButton")).onClick.Invoke();
+            Assert.That(confirmation.activeInHierarchy, Is.False);
+            Assert.That(logOut.IsInteractable(), Is.True);
+
+            dialog.Hide();
+            typeof(WorldMapFlow).GetMethod("OpenProfile", Hidden).Invoke(map, null);
+            yield return null;
+            var profile = (MonoBehaviour)LessonMember.Get(map, "_profileScreen");
+            Assert.That(profile.GetComponentInChildren<GameSettingsDialog>(true), Is.Null);
+            var connectAccount = (Button)LessonMember.Get(profile, "_account");
+            Assert.That(connectAccount.gameObject.activeInHierarchy, Is.False);
+            WriteCapture(camera, "02-profile");
+
+            ((Button)LessonMember.Get(profile, "_back")).onClick.Invoke();
+            settings.onClick.Invoke();
+            logOut.onClick.Invoke();
+            yield return null;
+            Assert.That(account.IsSignedIn, Is.False);
+            Assert.That(account.SignOuts, Is.EqualTo(1));
+            Assert.That(navigation.LastScene, Is.EqualTo(AppScene.Entry));
+            Assert.That(logOut.gameObject.activeSelf, Is.False);
+            Assert.That(quit.gameObject.activeSelf, Is.True);
+
+            dialog.Hide();
+            typeof(WorldMapFlow).GetMethod("OpenProfile", Hidden).Invoke(map, null);
+            Assert.That(connectAccount.gameObject.activeInHierarchy && connectAccount.IsInteractable(), Is.True);
+            Assert.That(VisibleLabel(connectAccount), Is.EqualTo(GameLanguage.Text("Kết nối tài khoản")));
+            DisposeCapture(camera);
+        }
+
+        private sealed class ReviewSignOutAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame
+        {
+            public int SignOuts { get; private set; }
+
+            Task IAccountGame.CloseAsync()
+            {
+                SignOuts++;
+                IsSignedIn = false;
+                return Task.CompletedTask;
+            }
+        }
+
+        private sealed class ReviewNavigation : ISceneNavigator
+        {
+            public bool IsLoading => false;
+            public AppScene? LastScene { get; private set; }
+
+            public Task NavigateAsync(AppScene scene)
+            {
+                LastScene = scene;
+                return Task.CompletedTask;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ReviewCaptureCollectionOperations()
+        {
+            foreach (string id in new[] { "stack-mixed", "queue-mixed", "queue-enqueue" })
+            {
+                yield return SceneManager.LoadSceneAsync(LearningScene);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                var camera = CameraForCapture(entry.GetComponentInParent<Canvas>().rootCanvas,
+                    id == "queue-enqueue" ? 390 : 1366, id == "queue-enqueue" ? 844 : 768);
+                var services = Services(new TopicAccount { MixedInput = new[] { 6, 1, 5, 2 }, MixedOrder = SortDirection.Ascending });
+                services.Progress.ApplyServerMapProgress(Array.Empty<string>(), new[] { id }, Array.Empty<string>());
+                services.SelectLesson(id, id == "stack-mixed" ? "Stack" : id == "queue-enqueue" ? "Queue · Enqueue" : "Queue",
+                    LearningMode.Challenge, bubbleLevel: 0);
+                entry.Initialize(services);
+                yield return null;
+                yield return null;
+                var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item is CollectionMixedLesson or CollectionLesson);
+                lesson.GetType().GetMethod("OnApplicationFocus", Hidden)?.Invoke(lesson, new object[] { true });
+                var feedback = (TMP_Text)LessonMember.Get(lesson is CollectionMixedLesson ? lesson : LessonMember.Get(lesson, "_view"), "_callout");
+                if (id != "queue-enqueue")
+                {
+                    var actions = (Button[])LessonMember.Get(lesson, "_actions");
+                    actions[1].onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(.29f);
+                    Assert.That(feedback.isActiveAndEnabled && feedback.alpha > .5f, Is.True, id);
+                    WriteCapture(camera, id == "stack-mixed" ? "03-stack-pop" : "04-queue-dequeue");
+                    if (id == "queue-mixed")
+                    {
+                        var tube = ((Graphic)LessonMember.Get(lesson, "_queueTube")).rectTransform;
+                        foreach (var field in new[] { "_queueFront", "_queueRear" })
+                        {
+                            var label = ((TMP_Text)LessonMember.Get(lesson, field)).rectTransform;
+                            var labelBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(tube, label);
+                            Assert.That(labelBounds.min.y, Is.GreaterThan(tube.rect.yMax), field);
+                        }
+                        yield return new WaitForSecondsRealtime(.2f);
+                        ((Image[])LessonMember.Get(lesson, "_trayCards"))[0].GetComponent<Button>().onClick.Invoke();
+                        actions[0].onClick.Invoke();
+                        yield return new WaitForSecondsRealtime(.22f);
+                        Assert.That(feedback.isActiveAndEnabled && feedback.alpha > .5f, Is.True);
+                        Assert.That(feedback.text, Is.EqualTo("enqueue()"));
+                        WriteCapture(camera, "05-queue-enqueue");
+                    }
+                }
+                else WriteCapture(camera, "06-queue-portrait");
+                Assert.That(entry.GetComponentsInChildren<TMP_Text>().Select(label => label.text),
+                    Has.None.Contains("Khay thẻ"));
+                DisposeCapture(camera);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ReviewCaptureResultAndAiToast()
+        {
+            var account = new TopicAccount { Pending = new System.Threading.Tasks.TaskCompletionSource<LevelRecommendation>() };
+            var audio = new ReviewAudio();
+            var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, audio);
+            services.Progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection", "merge" }, Array.Empty<string>());
+            services.FindNextJourneyDemo = _ => new LessonLaunch("merge", "Merge Sort", LearningMode.Demo, bubbleLevel: 0);
+            services.SelectLesson("selection", "Selection Sort", LearningMode.Challenge, bubbleLevel: 0);
+            yield return SceneManager.LoadSceneAsync(LearningScene);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            var camera = CameraForCapture(entry.GetComponentInParent<Canvas>().rootCanvas, 1366, 768);
+            entry.Initialize(services);
+            yield return null;
+            var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item is SelectionLesson);
+            var result = (LessonResultView)LessonMember.Get(lesson, "_result");
+            FinishFirstMapLesson(lesson, "selection");
+            account.Pending.SetResult(null);
+            yield return null;
+            Assert.That(ResultLabels(result), Does.Contain(GameLanguage.Text("Xem demo Merge Sort")));
+            WriteCapture(camera, "07-result");
+            result.ApplyLevelRecommendation(account.Issued, account.Advice);
+            result.ApplyLevelRecommendation(account.Issued, account.Advice);
+            yield return new WaitForSecondsRealtime(.32f);
+            Assert.That(entry.GetComponentInChildren<AiRecommendationToast>(), Is.Not.Null);
+            Assert.That(audio.Notifications, Is.EqualTo(1));
+            WriteCapture(camera, "08-ai-recommendation");
+            yield return new WaitForSecondsRealtime(3.2f);
+            Assert.That(entry.GetComponentInChildren<AiRecommendationToast>(), Is.Null);
+            audio.Enabled = false;
+            result.AnnounceAiRecommendation();
+            Assert.That(entry.GetComponentInChildren<AiRecommendationToast>(), Is.Not.Null);
+            Assert.That(audio.Notifications, Is.EqualTo(1));
+            DisposeCapture(camera);
+        }
+
+        private static Camera CameraForCapture(Canvas canvas, int width, int height)
+        {
+            var camera = new GameObject("Review camera", typeof(Camera)).GetComponent<Camera>();
+            if (!Object.FindAnyObjectByType<AudioListener>()) camera.gameObject.AddComponent<AudioListener>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(31, 25, 42, 255);
+            camera.targetTexture = new RenderTexture(width, height, 24);
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera;
+            canvas.planeDistance = 10;
+            return camera;
+        }
+
+        private static void WriteCapture(Camera camera, string name)
+        {
+            string path = Environment.GetEnvironmentVariable("ALGOVENTURE_REVIEW_CAPTURES");
+            if (string.IsNullOrEmpty(path)) return;
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            var previous = RenderTexture.active;
+            var target = camera.targetTexture;
+            RenderTexture.active = target;
+            var pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            RenderTexture.active = previous;
+            Directory.CreateDirectory(path);
+            File.WriteAllBytes(Path.Combine(path, name + ".png"), pixels.EncodeToPNG());
+            Object.Destroy(pixels);
+        }
+
+        private static void DisposeCapture(Camera camera)
+        {
+            Object.Destroy(camera.targetTexture);
+            Object.Destroy(camera.gameObject);
+        }
+
+        private sealed class ReviewAudio : IAudioService
+        {
+            public int Notifications { get; private set; }
+            public bool Enabled { get; set; } = true;
+            public float Volume { get; set; } = 1;
+            public void PlayTap() { }
+            public void Play(AudioCue cue) { if (cue == AudioCue.Notification) Notifications++; }
+        }
+    }
+}
+#endif

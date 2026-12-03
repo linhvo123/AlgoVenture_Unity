@@ -23,9 +23,7 @@ namespace AlgoVenture.Features.Learning
         private int _playedLevel;
         private bool _challenge, _nextStage;
         private TextMeshProUGUI _nextActionMessage;
-        private TextMeshProUGUI _anotherRoundPrompt;
         private Button _nextActionPrimary, _nextActionSecondary;
-        private TextMeshProUGUI _topicMessage;
         private Button _topicDemo;
         private readonly LearningSceneEntry _entry;
         private readonly Sprite _happy, _encouraging;
@@ -204,8 +202,15 @@ namespace AlgoVenture.Features.Learning
         internal void ApplyLevelRecommendation(Guid attempt, LevelRecommendation advice)
         {
             if (!IsOpen || attempt != _requestedAdvice || !_completed || _playedLevel != 0 || advice?.IsPlayable != true) return;
+            bool receivedAi = advice.Source == "ai" && _levelAdvice?.Id != advice.Id;
             _levelAdvice = advice;
             SetRecommendation(null);
+            if (receivedAi) AnnounceAiRecommendation();
+        }
+
+        internal void AnnounceAiRecommendation()
+        {
+            if (IsOpen) _ui.AnnounceAiRecommendation(_overlay);
         }
 
         internal void SetLevelAdviceLoading(Guid attempt, bool loading)
@@ -310,8 +315,7 @@ namespace AlgoVenture.Features.Learning
             if (_levelAdvice != null)
             {
                 bool hard = _levelAdvice.RecommendedDifficulty == "hard";
-                message = hard ? "Muốn thử sức thêm một chút? Cùng Cáo vào thẳng mức Khó nhé!"
-                    : "Thử thêm một vòng với Cáo nhé?";
+                message = null;
                 primary = hard ? "Thử mức Khó" : "Chơi tiếp mức Thường";
                 open = () => _entry.OpenLevelRecommendation(this, _levelAdvice);
                 secondary = null;
@@ -322,7 +326,7 @@ namespace AlgoVenture.Features.Learning
                 message = AlgoVenture.UI.GameLanguage.IsEnglish ? "Checking the next difficulty…" : "Đang lấy gợi ý cho mức tiếp theo…";
                 open = alternate = null;
             }
-            if (_nextActionMessage == null && string.IsNullOrEmpty(message)) return;
+            if (_nextActionMessage == null && string.IsNullOrEmpty(message) && open == null && alternate == null) return;
             if (!_nextActionMessage)
             {
                 _nextActionMessage = Text("Tiếp theo bạn nên làm gì?", 15);
@@ -388,69 +392,41 @@ namespace AlgoVenture.Features.Learning
             var topic = MapDemo;
             if (topic.HasValue)
             {
-                if (!_topicMessage)
-                {
-                    _topicMessage = Text("Chủ đề mới", 17, bold: true);
-                    _topicMessage.textWrappingMode = TextWrappingModes.Normal;
-                    _topicMessage.richText = false;
-                    _topicDemo = _ui.Action(_panel, "Xem demo chủ đề mới", "Xem demo chủ đề mới", "icon-play",
-                        () => _entry.OpenResultDemo(this));
-                }
-                string title = topic.Value.Demo.Title;
-                string levelLabel = LearningSceneEntry.ProgressionLevelLabel(topic.Value.Demo);
-                _topicMessage.text = topic.Value.NewTopic
-                    ? $"Bạn vừa mở khóa chủ đề {topic.Value.TopicTitle}!\nCùng Cáo khám phá bài {title} nhé?"
-                    : topic.Value.NewlyUnlocked ? $"Bạn vừa mở khóa {title}!\nCùng Cáo xem demo bài này nhé?"
-                    : $"Cùng Cáo xem demo {title} · {levelLabel} nhé?";
-                Label(_topicDemo).text = topic.Value.NewTopic ? "Xem demo chủ đề mới"
-                    : topic.Value.NewlyUnlocked ? $"Xem demo {title}" : $"Xem demo {title} · {levelLabel}";
-                buttonsTop += LayoutMessage(_topicMessage, edge, buttonsTop, width - 2 * edge) + 8;
+                _topicDemo ??= _ui.Action(_panel, "Xem demo chủ đề mới", "", "icon-play",
+                    () => _entry.OpenResultDemo(this));
+                var demo = topic.Value.Demo;
+                Label(_topicDemo).text = demo.DifficultyLevel.GetValueOrDefault() > 0
+                    ? $"Xem demo {demo.Title} ({LearningSceneEntry.ProgressionLevelLabel(demo)})"
+                    : $"Xem demo {demo.Title}";
                 LayoutButton(_topicDemo, edge, buttonsTop, width - 2 * edge, 51, allowWrapping: true);
                 buttonsTop += 63;
             }
-            if (_topicMessage)
-            {
-                _topicMessage.gameObject.SetActive(topic.HasValue);
-                _topicDemo.gameObject.SetActive(topic.HasValue);
-            }
+            if (_topicDemo) _topicDemo.gameObject.SetActive(topic.HasValue);
             bool showAlgorithm = !topic.HasValue && _levelAdvice == null && _algorithm && NextAlgorithm != null;
             var (difficulty, advanceStage) = showAlgorithm || _levelAdvice != null ? default : NextWithinLesson;
             bool showNext = difficulty.HasValue || advanceStage;
             bool showRecommendation = _nextActionPrimary && _nextActionPrimary.gameObject.activeSelf;
-            bool recommendationInRow = challengeWin && showRecommendation && !showAlgorithm && !showNext;
+            bool showSecondary = _nextActionSecondary && _nextActionSecondary.gameObject.activeSelf;
+            bool recommendationInRow = challengeWin && showRecommendation && !showAlgorithm && !showNext && !showSecondary;
+            float actionWidth = width - 2 * edge;
             if (_nextActionMessage)
             {
                 bool visible = !string.IsNullOrEmpty(_nextActionMessage.text);
                 _nextActionMessage.gameObject.SetActive(visible);
-                if (visible)
-                {
-                    float actionWidth = width - 2 * edge;
-                    buttonsTop += LayoutMessage(_nextActionMessage, edge, buttonsTop, actionWidth) + 8;
-                    if (showRecommendation && !challengeWin)
-                    {
-                        bool second = _nextActionSecondary.gameObject.activeSelf;
-                        float actionHalf = (actionWidth - 12) / 2;
-                        LayoutButton(_nextActionPrimary, edge, buttonsTop, second ? actionHalf : actionWidth, 47);
-                        if (second) LayoutButton(_nextActionSecondary, edge + actionHalf + 12, buttonsTop, actionHalf, 47);
-                        buttonsTop += 57;
-                    }
-                }
+                if (visible) buttonsTop += LayoutMessage(_nextActionMessage, edge, buttonsTop, actionWidth) + 8;
+            }
+            if ((showRecommendation || showSecondary) && !recommendationInRow)
+            {
+                float actionHalf = (actionWidth - 12) / 2;
+                if (showRecommendation)
+                    LayoutButton(_nextActionPrimary, edge, buttonsTop, showSecondary ? actionHalf : actionWidth, 47);
+                if (showSecondary)
+                    LayoutButton(_nextActionSecondary, showRecommendation ? edge + actionHalf + 12 : edge, buttonsTop,
+                        showRecommendation ? actionHalf : actionWidth, 47);
+                buttonsTop += 57;
             }
             bool showRetry = _ui.AllowsRestart;
             bool offerAnotherRound = MediumMapWin && showRetry;
-            bool journeyComplete = CanContinue && _entry && _entry.IsMapJourneyComplete;
-            if (offerAnotherRound || journeyComplete)
-            {
-                if (!_anotherRoundPrompt)
-                {
-                    _anotherRoundPrompt = Text("Lời mời chơi thêm", 15);
-                    _anotherRoundPrompt.textWrappingMode = TextWrappingModes.Normal;
-                }
-                _anotherRoundPrompt.text = journeyComplete ? "Bạn đã hoàn thành hành trình. Có thể chơi lại để cải thiện kết quả."
-                    : "Thử thêm một vòng với Cáo nhé?";
-                buttonsTop += LayoutMessage(_anotherRoundPrompt, edge, buttonsTop, width - 2 * edge) + 8;
-            }
-            if (_anotherRoundPrompt) _anotherRoundPrompt.gameObject.SetActive(offerAnotherRound || journeyComplete);
             bool showActionRow = showRetry || showAlgorithm || showNext || recommendationInRow;
             float backTop = buttonsTop + (showActionRow ? 63 : 0);
             float heightWithActions = backTop + 91;

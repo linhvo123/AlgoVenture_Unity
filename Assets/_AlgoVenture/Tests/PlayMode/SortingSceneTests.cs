@@ -503,6 +503,7 @@ namespace AlgoVenture.Tests
             Assert.That(picker, Is.Not.Null);
             var buttons = Enumerable.Range(0, 3).Select(i => ButtonNamed("Difficulty " + i)).ToArray();
             bool[] Access() => buttons.Select(button => button.interactable).ToArray();
+            bool[] Checks() => buttons.Select(button => button.transform.Find("Check").gameObject.activeSelf).ToArray();
             bool[] Locks() => buttons.Select(button =>
             {
                 var icon = button.transform.Find("Lock").GetComponent<RawImage>();
@@ -511,13 +512,16 @@ namespace AlgoVenture.Tests
             }).ToArray();
             Assert.That(Access(), Is.EqualTo(new[] { true, false, false }));
             Assert.That(Locks(), Is.EqualTo(new[] { false, true, true }));
+            Assert.That(Checks(), Is.EqualTo(new[] { false, false, false }));
             buttons[2].onClick.Invoke();
             Assert.That(services.PendingLesson, Is.Null);
             progress.CompleteBubbleLevel(0);
             Assert.That(Access(), Is.EqualTo(new[] { true, true, false }));
+            Assert.That(Checks(), Is.EqualTo(new[] { true, false, false }));
             progress.CompleteBubbleLevel(1);
             progress.CompleteBubbleLevel(2);
             Assert.That(Locks(), Is.EqualTo(new[] { false, false, false }));
+            Assert.That(Checks(), Is.EqualTo(new[] { true, true, true }));
             ButtonNamed("Close difficulty").onClick.Invoke();
             yield return null;
             Assert.That(services.PendingLesson, Is.Null);
@@ -566,6 +570,8 @@ namespace AlgoVenture.Tests
             Object.FindAnyObjectByType<MapLessonPopup>().challenge.onClick.Invoke();
             Assert.That(ButtonNamed("Difficulty 0").interactable, Is.True);
             Assert.That(ButtonNamed("Difficulty 1").interactable, Is.True);
+            Assert.That(ButtonNamed("Difficulty 0").transform.Find("Check").gameObject.activeSelf, Is.True);
+            Assert.That(ButtonNamed("Difficulty 1").transform.Find("Check").gameObject.activeSelf, Is.False);
             var hard = ButtonNamed("Difficulty 2");
             Assert.That(hard.interactable, Is.False);
             Assert.That(hard.transform.Find("Lock").gameObject.activeSelf, Is.True);

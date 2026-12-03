@@ -7,7 +7,11 @@ namespace AlgoVenture.Core
     {
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _received = new(StringComparer.Ordinal);
+        private readonly HashSet<(string Owner, string Id)> _aiRecommendations = new();
         private bool _hasBaseline;
+
+        public bool ObserveAi(string owner, string id) =>
+            !string.IsNullOrEmpty(owner) && !string.IsNullOrEmpty(id) && _aiRecommendations.Add((owner, id));
 
         public string Owner { get; private set; }
         public IEnumerable<string> Seen => _seen;

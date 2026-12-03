@@ -43,6 +43,17 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void AnnouncesEachAiRecommendationOncePerAccount()
+        {
+            var inbox = new NotificationInbox();
+            Assert.That(inbox.ObserveAi("learner", "ai-recommendation"), Is.True);
+            inbox.SetOwner("learner");
+            Assert.That(inbox.ObserveAi("learner", "ai-recommendation"), Is.False);
+            Assert.That(inbox.ObserveAi("another-learner", "ai-recommendation"), Is.True);
+            Assert.That(inbox.ObserveAi("learner", null), Is.False);
+        }
+
+        [Test]
         public void KeepsClassroomRetriesDistinctAndSharesMapAttemptWithAdvice()
         {
             var timeout = new GameNotification { AssignmentId = "assignment", LessonId = "bubble", Kind = "lesson_timed_out" };

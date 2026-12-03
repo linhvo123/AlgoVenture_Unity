@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using TMPro;
 using UnityEngine;
@@ -21,8 +22,8 @@ namespace AlgoVenture.UI
         private ReferenceStage _panelStage;
         private Image _plate;
         private Sprite _desktopPlate;
-        private TMP_Text _title, _quitTitle, _quitMessage;
-        private Button _closeButton, _soundButton, _confirmQuitButton;
+        private TMP_Text _title, _quitTitle, _quitMessage, _logoutError;
+        private Button _closeButton, _soundButton, _confirmQuitButton, _logoutButton;
         private SettingsVolumeSlider _volume;
         private SettingsLanguageButtons _language;
         private GameObject _muteSlash;
@@ -36,7 +37,7 @@ namespace AlgoVenture.UI
         public bool IsOpen => gameObject.activeSelf;
 
         public static GameSettingsDialog Create(RectTransform parent, ApplicationServices services,
-            TMP_FontAsset heading, TMP_FontAsset body, Action close = null)
+            TMP_FontAsset heading, TMP_FontAsset body, Action close = null, Func<Task> logOut = null)
         {
             var overlay = Rect(parent, "Game settings");
             Fill(overlay);
@@ -45,7 +46,7 @@ namespace AlgoVenture.UI
             var dialog = overlay.gameObject.AddComponent<GameSettingsDialog>();
             dialog._services = services;
             dialog._rootCanvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
-            dialog.Build(overlay, heading, body ? body : heading, close ?? dialog.Hide);
+            dialog.Build(overlay, heading, body ? body : heading, close ?? dialog.Hide, logOut);
             return dialog;
         }
 
@@ -61,7 +62,7 @@ namespace AlgoVenture.UI
             gameObject.SetActive(false);
         }
 
-        private void Build(RectTransform overlay, TMP_FontAsset heading, TMP_FontAsset body, Action close)
+        private void Build(RectTransform overlay, TMP_FontAsset heading, TMP_FontAsset body, Action close, Func<Task> logOut)
         {
             _panelBounds = Rect(overlay, "Card bounds");
             Fill(_panelBounds, PanelInset);
@@ -94,7 +95,36 @@ namespace AlgoVenture.UI
                 OpenQuitConfirmation);
             BuildQuitConfirmation(stage, heading, body);
 #endif
+            if (logOut != null)
+            {
+                _logoutButton = LabelButton(panel, heading, "Log out", "Đăng xuất", Gold, () => _ = LogOutAsync(logOut));
+                _logoutError = Text(panel, body, "Chưa đăng xuất được. Hãy thử lại.", 14);
+                _logoutError.color = new Color32(143, 39, 61, 255);
+                _logoutError.gameObject.SetActive(false);
+            }
             LayoutDesktop();
+        }
+
+        private async Task LogOutAsync(Func<Task> logOut)
+        {
+            if (!_logoutButton.interactable || !_services.IsSignedIn) return;
+            _logoutButton.interactable = false;
+            _logoutError.gameObject.SetActive(false);
+            try { await logOut(); }
+            catch (OperationCanceledException) { }
+            catch (Exception error)
+            {
+                Debug.LogWarning("Settings logout failed (" + error.GetType().Name + ").");
+                if (this) _logoutError.gameObject.SetActive(true);
+            }
+            finally
+            {
+                if (this)
+                {
+                    _logoutButton.interactable = true;
+                    RefreshLogoutLayout();
+                }
+            }
         }
 
         private void BuildQuitConfirmation(RectTransform stage, TMP_FontAsset heading, TMP_FontAsset body)
@@ -140,7 +170,8 @@ namespace AlgoVenture.UI
         private void OnEnable()
         {
             transform.SetAsLastSibling();
-            RefreshLayout();
+            if (_logoutError) _logoutError.gameObject.SetActive(false);
+            RefreshLogoutLayout();
             if (_quitConfirmation) SetQuitConfirmationVisible(false);
             EventSystem.current?.SetSelectedGameObject(null);
             _muteSlash.SetActive(!_services.Audio.Enabled);
@@ -149,6 +180,17 @@ namespace AlgoVenture.UI
         }
 
         private void LateUpdate() => RefreshLayout();
+
+        private void RefreshLogoutLayout()
+        {
+            if (_logoutButton)
+            {
+                _logoutButton.gameObject.SetActive(_services.IsSignedIn);
+                _mobileBounds = default;
+                if (_panelStage.enabled) LayoutDesktop();
+            }
+            RefreshLayout();
+        }
 
         private void RefreshLayout()
         {
@@ -173,10 +215,7 @@ namespace AlgoVenture.UI
             Box((RectTransform)_soundButton.transform, 30, 112, 56, 56);
             _volume.Layout(110, 112, 380, 56, false);
             _language.Layout(30, 199, 460, false);
-            if (!_quitButton) return;
-            Box((RectTransform)_quitButton.transform, 158, 267, 204, 46);
-            _quitButton.GetComponentInChildren<TMP_Text>().fontSize = 17;
-            LayoutQuitConfirmation(424, false);
+            LayoutSessionActions(520, 267, 46, mobile: false);
         }
 
         private bool LayoutMobile()
@@ -208,12 +247,14 @@ namespace AlgoVenture.UI
             bool landscape = availableWidth >= 444 && bounds.width > bounds.height;
             float width = Mathf.Clamp(availableWidth, 280, landscape ? 540 : 420);
             // Keep the last button clear of the panel's fixed-depth 9-slice shadow.
-            float height = landscape ? (_quitButton ? 226 : 166) : (_quitButton ? 310 : 246);
+            bool hasActions = _quitButton || (_logoutButton && _logoutButton.gameObject.activeSelf);
+            float height = landscape ? (hasActions ? 226 : 166) : (hasActions ? 310 : 246);
+            if (_logoutError && _logoutError.gameObject.activeSelf) height += 24;
             float fit = Mathf.Min(1, availableWidth / width, availableHeight / height);
             Center(stage, width, height);
             stage.anchoredPosition = center - _panelBounds.rect.center;
             stage.localScale = Vector3.one * (scale * Mathf.Max(.01f, fit));
-            ApplyMobilePlate();
+            ApplySlicedPlate();
 
             const float inset = 16, hit = 50, gap = 12;
             _title.fontSize = 24;
@@ -224,16 +265,35 @@ namespace AlgoVenture.UI
             Box((RectTransform)_soundButton.transform, inset, 97, hit, hit);
             _volume.Layout(inset + hit + gap, 97, column - hit - gap, hit, true);
             _language.Layout(landscape ? width - inset - column : inset, landscape ? 72 : 156, column, true);
-            if (_quitButton)
-            {
-                Box((RectTransform)_quitButton.transform, (width - 180) / 2, landscape ? 158 : 238, 180, hit);
-                _quitButton.GetComponentInChildren<TMP_Text>().fontSize = 18;
-                LayoutQuitConfirmation(Mathf.Min(width - 12, 424), true);
-            }
+            LayoutSessionActions(width, landscape ? 158 : 238, hit, mobile: true);
             return true;
         }
 
-        private void ApplyMobilePlate()
+        private void LayoutSessionActions(float width, float top, float height, bool mobile)
+        {
+            bool showLogout = _logoutButton && _logoutButton.gameObject.activeSelf;
+            const float gap = 12;
+            float buttonWidth = Mathf.Min(mobile ? 180 : 204, (width - 32 - gap) / 2);
+            float fontSize = mobile ? 18 : 17;
+            float left = (width - buttonWidth) / 2;
+            if (showLogout && _quitButton) left -= (buttonWidth + gap) / 2;
+
+            if (showLogout)
+            {
+                Box((RectTransform)_logoutButton.transform, left, top, buttonWidth, height);
+                _logoutButton.GetComponentInChildren<TMP_Text>().fontSize = fontSize;
+                left += buttonWidth + gap;
+            }
+            if (_logoutError) Box(_logoutError.rectTransform, 16, top + height + 2, width - 32, 22);
+            if (_quitButton)
+            {
+                Box((RectTransform)_quitButton.transform, left, top, buttonWidth, height);
+                _quitButton.GetComponentInChildren<TMP_Text>().fontSize = fontSize;
+                LayoutQuitConfirmation(Mathf.Min(width - 12, 424), mobile);
+            }
+        }
+
+        private void ApplySlicedPlate()
         {
             if (!_desktopPlate) return;
             if (!_mobilePlate)

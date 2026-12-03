@@ -21,6 +21,31 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void MapDiamondRequiresEveryDifficultyInGuestProgress()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            progress.CompleteBubbleLevel(0);
+            progress.CompleteBubbleLevel(2);
+            Assert.That(progress.IsCompleted("bubble"), Is.True);
+            Assert.That(progress.HasClearedAllLessonRounds("bubble"), Is.False);
+            progress.CompleteBubbleLevel(1);
+            Assert.That(new ProgressService(store).HasClearedAllLessonRounds("bubble"), Is.True);
+        }
+
+        [Test]
+        public void MapDiamondUsesTheRequiredStageCountForEachLesson()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyServerCompletions(new[] { "queue-enqueue" });
+            progress.ApplyServerCourseStages(new Dictionary<string, int> { ["matrix"] = 2 });
+            Assert.That(progress.HasClearedAllLessonRounds("queue-enqueue"), Is.True);
+            Assert.That(progress.HasClearedAllLessonRounds("matrix"), Is.False);
+            progress.ApplyServerCourseStages(new Dictionary<string, int> { ["matrix"] = 3 });
+            Assert.That(progress.HasClearedAllLessonRounds("matrix"), Is.True);
+        }
+
+        [Test]
         public void GuestMedalsUseCurrentAvailabilityAndKeepPersistedAwards()
         {
             var store = new Store();

@@ -285,7 +285,7 @@ namespace AlgoVenture.Features.WorldMap
             text.offsetMax = new Vector2(-7, -3);
         }
 
-        internal void SetReveal(float progress, bool opening)
+        internal void SetReveal(float progress, bool opening, float titleVisibility)
         {
             if (!Application.IsPlaying(gameObject) || _lessonFades?.Length != lessons.Length) return;
 
@@ -294,7 +294,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_portrait)
                 trunk.SetVisibleRange(Mathf.Lerp(_portraitRevealCenter, 0f, stem), Mathf.Lerp(_portraitRevealCenter, 1f, stem));
             else trunk.SetVisibleRange(0f, stem);
-            _titleFade.alpha = Mathf.SmoothStep(0f, 1f, Phase(progress, .05f, .32f));
+            _titleFade.alpha = titleVisibility * Mathf.SmoothStep(0f, 1f, Phase(progress, .05f, .32f));
             for (int i = 0; i < lessons.Length; i++)
             {
                 var fork = lessons[i].fork;

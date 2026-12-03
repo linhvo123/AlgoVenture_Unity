@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using AlgoVenture.UI;
 using UnityEngine;
@@ -29,6 +30,16 @@ namespace AlgoVenture.Features.WorldMap
         private float _reveal=1f;
         private float _mobileHeader;
         private Vector4[] _togglePadding;
+        private const float LayoutMoveDuration = .34f;
+        private readonly List<LayoutMotion> _layoutMotion = new();
+        private float _layoutMoveElapsed;
+
+        private struct LayoutMotion
+        {
+            public RectTransform Rect;
+            public Vector2 FromPosition, ToPosition, FromSize, ToSize;
+        }
+
         internal const float PortraitTopicWidth = 116;
         private const float TopicHeight = 72;
         private const float DesktopBranchWidth = 215;
@@ -72,6 +83,7 @@ namespace AlgoVenture.Features.WorldMap
         }
         private void OnDisable()
         {
+            if (_layoutMotion.Count > 0) ApplyLayoutMotion(1f);
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.update-=RefreshInEditor;
 #endif
@@ -87,7 +99,13 @@ namespace AlgoVenture.Features.WorldMap
         private void Update()
         {
             Refresh();
-            if (!Application.isPlaying || VisibleTopic < 0) return;
+            if (!Application.isPlaying) return;
+            if (_layoutMotion.Count > 0)
+            {
+                _layoutMoveElapsed += Time.unscaledDeltaTime;
+                ApplyLayoutMotion(Mathf.Clamp01(_layoutMoveElapsed / LayoutMoveDuration));
+            }
+            if (VisibleTopic < 0) return;
 
             bool opening = expandedTopic >= 0;
             if (opening && _reveal == 1f) return;
@@ -97,7 +115,7 @@ namespace AlgoVenture.Features.WorldMap
             if (!opening && _reveal == 0f)
             {
                 _closingTopic = -1;
-                Refresh();
+                Refresh(animateMovement: true);
             }
             else
                 ApplyReveal();
@@ -129,7 +147,7 @@ namespace AlgoVenture.Features.WorldMap
             }
 
             expandedTopic = index;
-            Refresh();
+            Refresh(animateMovement: transition);
             ApplyReveal();
         }
 
@@ -139,9 +157,11 @@ namespace AlgoVenture.Features.WorldMap
                 VisibleTopic < 0 || VisibleTopic >= branches.Length) return;
 
             Transform visibleBranch = branches[VisibleTopic].transform;
+            float titleVisibility = _layoutMotion.Count == 0 || _reveal >= 1f ? 1f :
+                Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.75f * LayoutMoveDuration, LayoutMoveDuration, _layoutMoveElapsed));
             foreach (var group in groups)
                 if (group.transform.parent == visibleBranch)
-                    group.SetReveal(_reveal, expandedTopic >= 0);
+                    group.SetReveal(_reveal, expandedTopic >= 0, titleVisibility);
         }
 
         public void RefreshLabels()
@@ -150,7 +170,9 @@ namespace AlgoVenture.Features.WorldMap
             Refresh();
         }
 
-        public void Refresh()
+        public void Refresh() => Refresh(animateMovement: false);
+
+        private void Refresh(bool animateMovement)
         {
             if(!isActiveAndEnabled)return;
             if(!stage||!content||topics==null||topics.Length!=6||groups==null)return;
@@ -158,9 +180,14 @@ namespace AlgoVenture.Features.WorldMap
             bool english = Application.isPlaying && GameLanguage.IsEnglish;
             if (_size == stage.rect.size && _expanded == visibleTopic && _selection == expandedTopic && _english == english) return;
             bool changedSelection = _expanded != visibleTopic;
-            _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;_english=english;
             bool portrait=Portrait;
             bool changedMode = _lastPortrait != portrait;
+            bool wasMoving = _layoutMotion.Count > 0;
+            Vector2 previousScrollTarget = wasMoving ? _layoutMotion[0].ToPosition : content.anchoredPosition;
+            bool move = Application.isPlaying && !changedMode && (animateMovement || wasMoving);
+            if (move) CaptureLayout();
+            else _layoutMotion.Clear();
+            _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;_english=english;
             _lastPortrait = portrait;
             float header = _mobileHeader > 0 ? _mobileHeader : portrait ? 230 : 100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
@@ -315,13 +342,85 @@ namespace AlgoVenture.Features.WorldMap
             startTent.gameObject.SetActive(true);startLabel.gameObject.SetActive(true);
             for(int i=0;i<arrows.Length;i++){arrows[i].gameObject.SetActive(!portrait);MapBranchView.Box(arrows[i],234+230*i,first-15,26,26);}
             // Horizontal scrolling is disabled; do not retain a serialized or transient X offset.
-            Vector2 position=content.anchoredPosition;
+            Vector2 position=previousScrollTarget;
             position.x=0;
             if (changedSelection || changedMode)
                 position.y = portrait && visibleTopic >= 0 ? selectedPortraitTop : 0;
             position.y = canScroll ? Mathf.Clamp(position.y, 0, height - viewportHeight) : 0;
             content.anchoredPosition=position;
+            if (move) StartLayoutMotion(visibleTopic);
             ApplyReveal();
+        }
+
+        private void CaptureLayout()
+        {
+            _layoutMotion.Clear();
+            // Content and topics come first so scroll and branch offsets can use their motion.
+            Capture(content);
+            foreach (var topic in topics) Capture(topic);
+            Capture(spine.rectTransform);
+            Capture(startTent);
+            Capture(startLabel);
+            Capture(startConnector);
+            Capture(finishFlag);
+            Capture(finishNode);
+            Capture(finishCaption);
+            foreach (var arrow in arrows) Capture(arrow);
+        }
+
+        private void Capture(RectTransform rect) => _layoutMotion.Add(new LayoutMotion
+        {
+            Rect = rect, FromPosition = rect.anchoredPosition, FromSize = rect.sizeDelta
+        });
+
+        private void StartLayoutMotion(int visibleTopic)
+        {
+            bool hasMovement = false;
+            for (int i = 0; i < _layoutMotion.Count; i++)
+            {
+                var motion = _layoutMotion[i];
+                motion.ToPosition = motion.Rect.anchoredPosition;
+                motion.ToSize = motion.Rect.sizeDelta;
+                hasMovement |= motion.FromPosition != motion.ToPosition || motion.FromSize != motion.ToSize;
+                _layoutMotion[i] = motion;
+            }
+            if (!hasMovement) { _layoutMotion.Clear(); return; }
+
+            if (visibleTopic >= 0 && visibleTopic < branches.Length)
+            {
+                var topic = _layoutMotion[visibleTopic + 1];
+                Vector2 offset = topic.FromPosition - topic.ToPosition;
+                foreach (var group in groups)
+                {
+                    var rect = (RectTransform)group.transform;
+                    if (rect.parent != branches[visibleTopic].transform) continue;
+                    // Keep the branch connector attached to its moving topic throughout the reveal.
+                    _layoutMotion.Add(new LayoutMotion
+                    {
+                        Rect = rect, FromPosition = rect.anchoredPosition + offset, ToPosition = rect.anchoredPosition,
+                        FromSize = rect.sizeDelta, ToSize = rect.sizeDelta
+                    });
+                }
+            }
+
+            scroll.StopMovement();
+            scroll.enabled = false;
+            _layoutMoveElapsed = 0f;
+            ApplyLayoutMotion(0f);
+        }
+
+        private void ApplyLayoutMotion(float progress)
+        {
+            float eased = Mathf.SmoothStep(0f, 1f, progress);
+            foreach (var motion in _layoutMotion)
+            {
+                if (!motion.Rect) continue;
+                motion.Rect.sizeDelta = Vector2.Lerp(motion.FromSize, motion.ToSize, eased);
+                motion.Rect.anchoredPosition = Vector2.Lerp(motion.FromPosition, motion.ToPosition, eased);
+            }
+            if (progress < 1f) return;
+            _layoutMotion.Clear();
+            if (scroll) scroll.enabled = scroll.vertical;
         }
 
         private float BranchLeft(int topic, MapBranchView group, bool portrait)

@@ -12,7 +12,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class CollectionMixedLesson : MonoBehaviour
     {
         private const float CardGap = 6, ButtonGap = 7, MaxTrayLift = 7;
-        private float TrayChromeHeight => _demo && _ui.Stage.rect.width < 840 ? 62 : 40;
+        private float TrayChromeHeight => _demo ? 40 : 18;
         private const float CalloutDuration = .72f;
         private static readonly int CardSlots = CollectionMixedExercise.InputSize(2);
         private readonly Image[] _levels = new Image[3];
@@ -245,18 +245,8 @@ namespace AlgoVenture.Features.Learning
         private void LayoutFeedback(float progress)
         {
             var tube = _queue ? _queueBounds : _stackBounds;
-            float x = tube.center.x;
-            float y = tube.y;
-            if (_queue)
-            {
-                x = _calloutOperation == _board.Add ? tube.xMax - _cardTile / 2 : tube.xMin + _cardTile / 2;
-                y -= QueueLabelHeight;
-            }
-            const float height = 30;
-            float stageWidth = _ui.Stage.rect.width;
-            float width = Mathf.Min(180, Mathf.Max(0, stageWidth - 16));
-            float left = Mathf.Clamp(x - width / 2, 8, Mathf.Max(8, stageWidth - width - 8));
-            Box(_callout.rectTransform, left, y - height / 2 - 24 * progress, width, height);
+            CollectionLessonView.PlaceOperationCallout(_callout, tube, _ui.Stage.rect.width, _queue,
+                _calloutOperation == _board.Add, progress);
             bool obscuresCard = _movingCard.gameObject.activeSelf &&
                 CardBounds(_movingCard.rectTransform).Overlaps(CardBounds(_callout.rectTransform));
             _callout.alpha = obscuresCard ? 0 : CollectionLessonView.OperationCalloutAlpha(progress);
@@ -416,7 +406,8 @@ namespace AlgoVenture.Features.Learning
         private void RenderTray()
         {
             int remaining = _board.Tray.Count;
-            _supply.text = remaining == 0 ? "Khay trống" : _demo ? "Khay thẻ" : "Khay thẻ · Chạm để chọn";
+            _supply.gameObject.SetActive(!_demo && remaining > 1 && !_selectedTray.HasValue);
+            _supply.text = "Chạm để chọn";
             for (int i = 0; i < _trayCards.Length; i++)
             {
                 _trayCards[i].gameObject.SetActive(i < remaining);
@@ -448,14 +439,11 @@ namespace AlgoVenture.Features.Learning
             float cardsHeight = CardHeight + (_board.Capacity - 1) / columns * TrayRowPitch;
             Box(_trayRail.rectTransform, left, top + cardsHeight + 3, width, 3);
             float labelTop = top + cardsHeight + 7;
-            bool inline = _demo && _ui.Stage.rect.width >= 840;
-            float supplyWidth = inline ? Mathf.Min(105, width * .32f) : width;
-            Box(_supply.rectTransform, left, labelTop, supplyWidth, 24);
+            Box(_supply.rectTransform, left, labelTop, width, 15);
             if (_demo)
             {
                 FitDemoLabel(_complexity, 17, 13);
-                Box(_complexity.rectTransform, inline ? left + supplyWidth : left, inline ? labelTop : labelTop + 23,
-                    inline ? width - supplyWidth : width, 24);
+                Box(_complexity.rectTransform, left, labelTop, width, 24);
             }
             return top + cardsHeight + TrayChromeHeight;
         }

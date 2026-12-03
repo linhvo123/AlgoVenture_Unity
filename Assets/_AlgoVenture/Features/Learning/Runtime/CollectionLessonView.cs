@@ -23,7 +23,7 @@ namespace AlgoVenture.Features.Learning
         private readonly CanvasGroup _stageInput;
         internal void SetTitle(string title) => _title.text = title;
 
-        private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _trayLabel, _callout;
+        private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _callout;
         private readonly TextMeshProUGUI _steps, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _previous, _play, _next, _speed;
         private readonly UnityEngine.UI.Button _remove;
@@ -92,7 +92,6 @@ namespace AlgoVenture.Features.Learning
             }
             else _stackTube = new StackTube(stage);
             _rail = Block(stage, "Tray rail", Ink);
-            _trayLabel = _ui.Text(stage, "Tray label", CollectionExercise.IsAddition(lesson) ? "Khay thẻ" : "Khay nhận", 15, true);
             _top = _ui.Text(stage, _queue ? "Front label" : "Top label", "", 14, true);
             _bottom = _ui.Text(stage, _queue ? "Rear label" : "Bottom label", _queue ? "" : "Bottom", 14, true);
             _mainAction = ActionButton(stage, name, () => act(lesson));
@@ -249,7 +248,6 @@ namespace AlgoVenture.Features.Learning
 
             float scaleFactor = Mathf.InverseLerp(450, 720, Mathf.Min(_height, _width * 1.5f));
             _boardScale = _queue ? Mathf.Lerp(1.20f, 1.48f, scaleFactor) : Mathf.Lerp(1f, 1.12f, scaleFactor);
-            _trayLabel.fontSize = _queue ? 15 * _boardScale : compact ? 14 : 16;
             _callout.fontSizeMax = _queue ? (compact ? 20 : 24) : (compact ? 23 : 27);
             if (_queue) LayoutQueue(demo, narrow, shortScreen, boardTop, boardBottom);
             else LayoutStack(demo, narrow, shortScreen, boardTop, boardBottom);
@@ -318,7 +316,6 @@ namespace AlgoVenture.Features.Learning
             _railY = Mathf.Clamp(_tubeY + tubeHeight / 2 + CardHeight / 2, boardTop + rowHeight + CardHeight + 4,
                 boardBottom - actionOffset - actionHeight);
             Box(_rail.rectTransform, _railX - railWidth / 2, _railY + 4, railWidth, stroke);
-            Box(_trayLabel.rectTransform, _railX - 80, _railY + 10, 160, 24);
             if (!fixedActions)
                 LayoutActions(_railX, _railY + actionOffset, compact ? 144 : 168,
                     Mathf.Max(railWidth, 152), ActionHeight, compact);
@@ -420,7 +417,7 @@ namespace AlgoVenture.Features.Learning
                     tile.sprite = _active;
                     _numbers[id].SetText("{0}", value);
                 }
-                ShowCallout(flip >= .5f ? call + " → " + value : call, progress, center.x);
+                ShowCallout(flip >= .5f ? call + " → " + value : call, progress, false);
                 return;
             }
 
@@ -430,7 +427,7 @@ namespace AlgoVenture.Features.Learning
             Vector2 point = _queue ? QueuePath(source, target, add, progress) : StackPath(source, target, add, progress);
             _ghost.gameObject.SetActive(true);
             PlaceCard(_ghost, _ghostNumber, point, value);
-            ShowCallout(call, progress, target.x);
+            ShowCallout(call, progress, add);
         }
 
         private Vector2 StackPath(Vector2 source, Vector2 target, bool add, float travel)
@@ -463,27 +460,37 @@ namespace AlgoVenture.Features.Learning
         internal static float OperationCalloutAlpha(float progress) =>
             Mathf.Min(Mathf.InverseLerp(0, .16f, progress), 1 - Mathf.InverseLerp(.75f, 1, progress));
 
-        private void ShowCallout(string text, float progress, float cardX)
+        internal static float QueueFeedbackSpace(float stageWidth) => Mathf.Min(160, stageWidth * .24f);
+
+        internal static void PlaceOperationCallout(TextMeshProUGUI label, Rect tube, float stageWidth,
+            bool queue, bool rear, float progress)
+        {
+            const float inset = 6, height = 30;
+            if (queue)
+            {
+                float room = rear ? stageWidth - tube.xMax : tube.xMin;
+                float drift = 5 + 14 * progress;
+                float width = Mathf.Min(140, Mathf.Max(1, room - inset - 19));
+                float x = rear ? tube.xMax + drift : tube.xMin - drift - width;
+                label.alignment = rear ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
+                Box(label.rectTransform, x, tube.center.y - height / 2, width, height);
+                return;
+            }
+
+            float stackWidth = Mathf.Min(176, stageWidth - 2 * inset);
+            float left = Mathf.Clamp(tube.center.x - stackWidth / 2, inset, stageWidth - stackWidth - inset);
+            Box(label.rectTransform, left, Mathf.Max(0, tube.y - height - 5 - 13 * progress), stackWidth, height);
+        }
+
+        private void ShowCallout(string text, float progress, bool rear)
         {
             _callout.gameObject.SetActive(true);
             _callout.text = text;
             _callout.alpha = OperationCalloutAlpha(progress);
-            if (_queue)
-            {
-                _trayLabel.gameObject.SetActive(false);
-                float width = Mathf.Min(220 * _boardScale, _width - 16);
-                float height = 28 * _boardScale;
-                var label = _trayLabel.rectTransform;
-                float labelCenter = -label.anchoredPosition.y + label.rect.height / 2;
-                Box(_callout.rectTransform, Mathf.Clamp(cardX - width / 2, 8, _width - width - 8),
-                    labelCenter - height / 2, width, height);
-            }
-            else
-            {
-                float width = 162 * _boardScale, height = 34 * _boardScale;
-                Box(_callout.rectTransform, Mathf.Min(_tubeX - width / 2, _width - width - 8),
-                    _tubeY - height - 7 - 10 * progress, width, height);
-            }
+            var tube = _queue
+                ? new Rect(_tubeX - _queueTubeWidth / 2, _queueCenterY, _queueTubeWidth, 0)
+                : new Rect(_tubeX, _tubeY, 0, 0);
+            PlaceOperationCallout(_callout, tube, _width, _queue, rear, progress);
         }
 
         private void ClearMotion()
@@ -491,7 +498,6 @@ namespace AlgoVenture.Features.Learning
             _ghost.gameObject.SetActive(false);
             _callout.gameObject.SetActive(false);
             _mainAction.transform.localScale = Vector3.one;
-            _trayLabel.gameObject.SetActive(true);
             if (_remove) _remove.transform.localScale = Vector3.one;
         }
 

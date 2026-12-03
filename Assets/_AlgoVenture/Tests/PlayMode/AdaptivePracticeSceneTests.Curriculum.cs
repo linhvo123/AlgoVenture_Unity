@@ -64,9 +64,7 @@ namespace AlgoVenture.Tests
             var hard = (Button)LessonMember.Get(result, "_next");
             AssertLocalizedLabel(replay, "Chơi thêm một vòng", "Play another round");
             AssertLocalizedLabel(hard, "Chơi mức Khó", "Play on Hard");
-            var round = (TMP_Text)LessonMember.Get(result, "_anotherRoundPrompt");
-            Assert.That(round.isActiveAndEnabled, Is.True);
-            Assert.That(GameLanguage.Text(round.text), Is.EqualTo(GameLanguage.Text("Thử thêm một vòng với Cáo nhé?")));
+            Assert.That(ResultLabels(result), Does.Not.Contain(GameLanguage.Text("Thử thêm một vòng với Cáo nhé?")));
             var demo = (Button)LessonMember.Get(result, "_topicDemo");
             if (destination == "")
             {
@@ -79,11 +77,7 @@ namespace AlgoVenture.Tests
             }
             var title = catalog.topics.SelectMany(t => t.lessons).Single(l => l.id == destination).title;
             Assert.That(demo.IsInteractable(), Is.True);
-            Assert.That(VisibleLabel(demo), Is.EqualTo(GameLanguage.Text($"Xem demo {title} · Dễ")));
-            var message = (TMP_Text)LessonMember.Get(result, "_topicMessage");
-            Assert.That(message.isActiveAndEnabled, Is.True);
-            Assert.That(GameLanguage.Text(message.text), Is.EqualTo(GameLanguage.Text(
-                $"Cùng Cáo xem demo {title} · Dễ nhé?")));
+            Assert.That(VisibleLabel(demo), Is.EqualTo(GameLanguage.Text($"Xem demo {title}")));
             if (destination == "linear")
             {
                 hard.onClick.Invoke();
@@ -145,16 +139,16 @@ namespace AlgoVenture.Tests
             {
                 Assert.That(catalog.IsComplete(progress), Is.True);
                 Assert.That(LessonMember.Get(result, "_topicDemo"), Is.Null);
-                var complete = (TMP_Text)LessonMember.Get(result, "_anotherRoundPrompt");
-                Assert.That(complete.isActiveAndEnabled, Is.True);
-                Assert.That(complete.text, Does.Contain("hoàn thành hành trình"));
                 yield break;
             }
             Assert.That(progress.IsMapRoundCleared(source, nextLevel == 1 ? 0 : 1), Is.True);
             var demo = (Button)LessonMember.Get(result, "_topicDemo");
             Assert.That(demo.IsInteractable(), Is.True);
             var levelLabel = new[] { "Dễ", "Thường", "Khó" }[nextLevel];
-            Assert.That(VisibleLabel(demo), Does.Contain(GameLanguage.Text(levelLabel)));
+            if (nextLevel == 0)
+                Assert.That(VisibleLabel(demo), Does.Not.Contain(GameLanguage.Text(levelLabel)));
+            else
+                Assert.That(VisibleLabel(demo), Does.Contain(GameLanguage.Text(levelLabel)));
             demo.onClick.Invoke();
             yield return null;
             Assert.That(services.PendingLesson.LessonId, Is.EqualTo(destination));
@@ -460,27 +454,20 @@ namespace AlgoVenture.Tests
             Assert.That(advice != null, Is.EqualTo(selectable), id);
             if (selectable)
             {
-                AssertFoxPrompt(result, hard);
+                AssertRecommendationButton(result, hard);
                 Assert.That(account.Advice.AttemptId, Is.EqualTo(receipt));
                 Assert.That(advice.IsInteractable(), Is.True);
             }
             else Assert.That(account.Advice.AttemptId, Is.Null, id);
             if (hasInvitation)
             {
-                var message = (TMP_Text)LessonMember.Get(result, "_topicMessage");
-                Assert.That(message.isActiveAndEnabled && demo.IsInteractable(), Is.True);
-                string label = completesTopic ? "Xem demo chủ đề mới" : $"Xem demo {destination.title}";
-                Assert.That(VisibleLabel(demo), Is.EqualTo(GameLanguage.Text(label)));
-                string expected = completesTopic
-                    ? $"Bạn vừa mở khóa chủ đề {followingTopic.title}!\nCùng Cáo khám phá bài {destination.title} nhé?"
-                    : $"Bạn vừa mở khóa {destination.title}!\nCùng Cáo xem demo bài này nhé?";
-                Assert.That(GameLanguage.Text(message.text), Is.EqualTo(GameLanguage.Text(expected)));
+                Assert.That(demo.IsInteractable(), Is.True);
+                Assert.That(VisibleLabel(demo), Is.EqualTo(GameLanguage.Text($"Xem demo {destination.title}")));
                 if (id == "merge" && !lastMissing)
                 {
                     AssertLocalizedLabel(demo, "Xem demo Sắp xếp nhanh", "Watch the Quick Sort demo");
-                    AssertPortraitResultFits(result, message, demo, advice);
+                    AssertPortraitResultFits(result, demo, advice);
                 }
-                if (completesTopic) AssertLocalizedLabel(demo, "Xem demo chủ đề mới", "Watch new topic demo");
                 Assert.That(catalog.CanPlayLesson(services.Progress, destination), Is.True);
                 demo.onClick.Invoke();
                 yield return null;

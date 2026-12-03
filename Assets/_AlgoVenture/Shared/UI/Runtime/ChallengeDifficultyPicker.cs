@@ -11,9 +11,13 @@ namespace AlgoVenture.UI
 {
     public sealed class ChallengeDifficultyPicker : MonoBehaviour
     {
+        // Match the face of the map's completed lesson diamond.
+        private static readonly Color32 CompletedFill = new(137, 102, 197, 255);
+        private static readonly Color32 GoldDepth = new(174, 130, 39, 255);
         private readonly TaskCompletionSource<int?> _choice = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Button[] _buttons = new Button[3];
         private readonly RawImage[] _locks = new RawImage[3];
+        private readonly RawImage[] _checks = new RawImage[3];
         private Button _close;
         private Canvas _canvas;
         private ReferenceStage _layout;
@@ -57,6 +61,7 @@ namespace AlgoVenture.UI
             LessonIconButton.FitArtwork(_close, 44);
 
             string[] names = { "Dễ", "Thường", "Khó" };
+            var checkTexture = Resources.Load<Texture2D>("Search/check");
             for (int i = 0; i < names.Length; i++)
             {
                 int level = i;
@@ -71,6 +76,9 @@ namespace AlgoVenture.UI
                 _buttons[i] = button;
                 _locks[i] = Art(button.transform, "Lock", "lock");
                 Place(_locks[i].rectTransform, 266, 13, 27, 27);
+                _checks[i] = Art(button.transform, "Check", null);
+                _checks[i].texture = checkTexture;
+                Place(_checks[i].rectTransform, 266, 13, 27, 27);
             }
         }
 
@@ -81,10 +89,16 @@ namespace AlgoVenture.UI
             for (int i = 0; i < _buttons.Length; i++)
             {
                 bool available = _progress.CanSelectDifficulty(_lessonId, i);
+                bool completed = available && _progress.IsDifficultyCleared(_lessonId, i);
                 var button = _buttons[i];
                 button.interactable = available;
                 _locks[i].gameObject.SetActive(!available);
-                button.transform.Find("Fill").GetComponent<Image>().color = available ? Gold : Lilac;
+                _checks[i].gameObject.SetActive(completed);
+                Color fill = completed ? CompletedFill : available ? Gold : Lilac;
+                button.transform.Find("Fill").GetComponent<Image>().color = fill;
+                button.transform.Find("Top highlight").GetComponent<Image>().color = Color.Lerp(fill, Color.white, .6f);
+                button.GetComponent<Shadow>().effectColor = completed ? Plum : GoldDepth;
+                button.GetComponentInChildren<TMP_Text>().color = completed ? Color.white : Ink;
                 if (!available) continue;
                 Link(previous, button);
                 previous = button;

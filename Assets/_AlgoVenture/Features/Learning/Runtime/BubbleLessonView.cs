@@ -47,6 +47,9 @@ namespace AlgoVenture.Features.Learning
             Stage = Rect(backdrop, lesson + " Stage");
         }
 
+        internal void AnnounceAiRecommendation(RectTransform parent) =>
+            AiRecommendationToast.Show(parent, _heading, _audio);
+
         internal static RectTransform Rect(Transform parent, string name)
         {
             var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;

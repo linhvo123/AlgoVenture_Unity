@@ -59,6 +59,8 @@ namespace AlgoVenture.Features.WorldMap
         private int _notificationCount;
         private GameNotification[] _gameNotifications = Array.Empty<GameNotification>();
         private NextPlaySuggestion _nextPlaySuggestion;
+        private string _nextPlayResultKey;
+        private bool _aiFeedReady;
         private string _gameNotificationOwner;
         private bool _gameNotificationsUnavailable;
         private int _gameNotificationRequest;
@@ -92,7 +94,8 @@ namespace AlgoVenture.Features.WorldMap
             {
                 var gear = settingsButton.transform.Find("Gear")?.GetComponent<Image>();
                 LessonIconButton.Apply(settingsButton, "icon-settings", gear);
-                _mapSettings = GameSettingsDialog.Create((RectTransform)transform, _services, HeadingFont, profile.font);
+                _mapSettings = GameSettingsDialog.Create((RectTransform)transform, _services, HeadingFont, profile.font,
+                    logOut: OpenProfileAccount);
                 settingsButton.onClick.AddListener(() => { if (lessonPopup) lessonPopup.Hide(); _mapSettings.Show(); });
             }
             if (popupClose) popupClose.onClick.AddListener(() => { _services.Audio.Play(AudioCue.UiClose); topicPopup.SetActive(false); });
@@ -376,7 +379,6 @@ namespace AlgoVenture.Features.WorldMap
             var owner = account.AccountId;
             var progress = _services.Progress;
             var notifications = Array.Empty<GameNotification>();
-            NextPlaySuggestion queueNextPlay = null;
             bool unavailable = false;
             bool Current() => this && request == _gameNotificationRequest && account.IsSignedIn &&
                 account.AccountId == owner && ReferenceEquals(progress, _services.Progress);
@@ -394,9 +396,12 @@ namespace AlgoVenture.Features.WorldMap
                 if (!Current()) return;
                 unavailable = true;
             }
-            if (!unavailable && _nextActions && account is INextPlayAccount nextPlayAccount)
+            var latestMapResult = Array.Find(notifications, item => item.IsMap);
+            string resultKey = latestMapResult == null ? null : NotificationInbox.Key(latestMapResult);
+            var nextPlay = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey ? _nextPlaySuggestion : null;
+            if (!unavailable && (_nextActions || resultKey != null && nextPlay == null) && account is INextPlayAccount nextPlayAccount)
             {
-                try { queueNextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken); }
+                try { nextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken); }
                 catch (OperationCanceledException) { return; }
                 catch (GameServiceException) { }
                 if (!Current()) return;
@@ -405,7 +410,8 @@ namespace AlgoVenture.Features.WorldMap
             {
                 _gameNotificationOwner = owner;
                 _gameNotifications = notifications;
-                _nextPlaySuggestion = queueNextPlay;
+                _nextPlaySuggestion = nextPlay;
+                _nextPlayResultKey = resultKey;
             }
             _gameNotificationsUnavailable = unavailable;
             RefreshNotifications();
@@ -450,6 +456,7 @@ namespace AlgoVenture.Features.WorldMap
                 var seen = owner == null ? null : PlayerPrefs.GetString("AlgoVenture.Notifications.Seen." + owner)
                     .Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 inbox.SetOwner(owner, seen);
+                _aiFeedReady = false;
                 CloseNotifications();
             }
             if (_gameNotificationOwner != owner || owner == null)
@@ -492,8 +499,20 @@ namespace AlgoVenture.Features.WorldMap
                 PlayerPrefs.SetString("AlgoVenture.Notifications.Seen." + owner, string.Join("\n", inbox.Seen));
                 PlayerPrefs.Save();
             }
+            bool announceAi = false;
+            if (_gameNotificationOwner == owner && !_gameNotificationsUnavailable)
+            {
+                var suggestion = _nextPlaySuggestion;
+                string aiKey = nextPlay != null && !string.IsNullOrEmpty(suggestion?.ModelVersion)
+                    ? nextPlay.RecommendationId ?? (suggestion.ExerciseId is { Length: > 0 } exerciseId
+                        ? $"{suggestion.LessonId}:{exerciseId}:{_nextPlayResultKey}" : null)
+                    : advice?.replay is { IsPlayable: true } replay ? replay.recommendationId : null;
+                announceAi = inbox.ObserveAi(owner, aiKey) && _aiFeedReady;
+                _aiFeedReady = true;
+            }
             _notificationCount = count;
-            if (playSound && _services.Audio.Enabled) _services.Audio.Play(AudioCue.Notification);
+            if (announceAi) AiRecommendationToast.Show((RectTransform)transform, HeadingFont, _services.Audio);
+            else if (playSound && _services.Audio.Enabled) _services.Audio.Play(AudioCue.Notification);
             if (_notificationAction)
             {
                 var label = _notificationAction.GetComponentInChildren<TMP_Text>(true);
@@ -723,7 +742,7 @@ namespace AlgoVenture.Features.WorldMap
                                 }
                                 view.label.richText = false;
                                 bool accessible = _services.CanAccessLesson(lesson.id);
-                                view.SetState(accessible && _services.Progress.IsCompleted(lesson.id),
+                                view.SetState(accessible && _services.Progress.HasClearedAllLessonRounds(lesson.id),
                                     accessible && catalog.CanPlayLesson(_services.Progress, lesson), i + 1, _selectedLesson == lesson.id);
                             }
                 }

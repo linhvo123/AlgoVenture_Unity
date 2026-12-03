@@ -6,7 +6,7 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class CollectionMixedLesson
     {
-        private const float QueueLabelHeight = 22, QueueClearance = 4;
+        private const float QueueLabelHeight = 22, QueueLabelGap = 8, QueueClearance = 4;
         private QueueTubeGraphic _queueTube;
         private TextMeshProUGUI _queueFront, _queueRear;
         private Rect _queueBounds;
@@ -29,8 +29,10 @@ namespace AlgoVenture.Features.Learning
             _queueGap = compact ? 5 : 10;
             int capacity = _board.Capacity;
             float tileWidth = (area.width - 2 * (padding + QueueClearance) - (capacity - 1) * _queueGap) / (capacity + 2);
+            float feedbackWidth = CollectionLessonView.QueueFeedbackSpace(area.width);
+            tileWidth = Mathf.Min(tileWidth, (area.width - 2 * (padding + feedbackWidth) - (capacity - 1) * _queueGap) / capacity);
             float feedbackHeight = _demo ? (compact ? 48 : 34) : 0;
-            float chrome = QueueLabelHeight + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
+            float chrome = QueueLabelHeight + QueueLabelGap + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
             float tileHeight = (area.height - chrome) / 3;
             _cardTile = Mathf.Max(1, Mathf.Min(124, tileWidth, tileHeight));
 
@@ -39,7 +41,7 @@ namespace AlgoVenture.Features.Learning
             float trayWidth = Mathf.Max(tubeWidth, capacity * _cardTile + (capacity - 1) * CardGap);
             float contentHeight = chrome + 3 * _cardTile;
             float contentTop = area.y + Mathf.Max(0, (area.height - contentHeight) / 2);
-            _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + QueueLabelHeight, tubeWidth, tubeHeight);
+            _queueBounds = new Rect(area.center.x - tubeWidth / 2, contentTop + QueueLabelHeight + QueueLabelGap, tubeWidth, tubeHeight);
             Box(_queueTube.rectTransform, _queueBounds.x, _queueBounds.y, tubeWidth, tubeHeight);
             _queueFront.fontSize = _queueRear.fontSize = compact ? 15 : 18;
 
@@ -63,11 +65,10 @@ namespace AlgoVenture.Features.Learning
                 BoxCard(_cards[i], _numbers[i], new Vector2(first + i * pitch, _queueBounds.center.y));
             }
 
-            const float labelWidth = 58;
-            float y = _queueBounds.y - QueueLabelHeight;
-            float last = first + Mathf.Max(0, count - 1) * pitch;
-            Box(_queueFront.rectTransform, Mathf.Min(first - labelWidth / 2, center - labelWidth), y, labelWidth, QueueLabelHeight);
-            Box(_queueRear.rectTransform, Mathf.Max(last - labelWidth / 2, center), y, labelWidth, QueueLabelHeight);
+            const float labelWidth = 54;
+            float y = _queueBounds.y - QueueLabelGap - QueueLabelHeight;
+            Box(_queueFront.rectTransform, Mathf.Min(_queueBounds.x, center - labelWidth - 3), y, labelWidth, QueueLabelHeight);
+            Box(_queueRear.rectTransform, Mathf.Max(_queueBounds.xMax - labelWidth, center + 3), y, labelWidth, QueueLabelHeight);
         }
 
         private Vector2 QueueFrontCenter(int count) => _queueBounds.center -

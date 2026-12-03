@@ -277,6 +277,8 @@ namespace AlgoVenture.Features.WorldMap
                 if (result.Status == "ready" && AdaptivePractice.Resolve(result, _exercises) == null)
                     throw new GameServiceException(T("Đề xuất không khớp danh sách bài hiện tại. Hãy tải lại.", "The recommendation does not match this catalog. Refresh the list."));
                 _recommendation = result;
+                if (result.Status == "ready" && _services.Notifications.ObserveAi(_services.Account.AccountId, result.Id))
+                    AiRecommendationToast.Show((RectTransform)transform, _heading, _services.Audio);
                 SetStatus(result.Status switch
                 {
                     "ready" => "",

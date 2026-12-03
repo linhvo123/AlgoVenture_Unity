@@ -241,6 +241,16 @@ namespace AlgoVenture.Core
             };
         }
 
+        public bool HasClearedAllLessonRounds(string lessonId) => ChallengeProgression.ForLesson(lessonId) switch
+        {
+            ChallengeProgression.Kind.SelectableDifficulties =>
+                DifficultyCleared(lessonId, 0) && DifficultyCleared(lessonId, 1) && DifficultyCleared(lessonId, 2),
+            ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) >= 3 ||
+                (lessonId.StartsWith("linked-", StringComparison.Ordinal) && IsLinkedStageCompleted(lessonId, 1) &&
+                    IsLinkedStageCompleted(lessonId, 2) && IsLinkedStageCompleted(lessonId, 3)),
+            _ => IsCompleted(lessonId)
+        };
+
         public bool CanStartMapRound(string lessonId, int level) =>
             level is >= 0 and <= 2 && (ChallengeProgression.ForLesson(lessonId) switch
             {
@@ -282,6 +292,15 @@ namespace AlgoVenture.Core
         public bool OffersDifficultyChoice(string lessonId) =>
             ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties ||
             TreeLessonRound.TryGetLesson(lessonId, out _) && HasMapCourse(lessonId);
+
+        public bool IsDifficultyCleared(string lessonId, int level)
+        {
+            if (level is < 0 or > 2) return false;
+            if (TreeLessonRound.TryGetLesson(lessonId, out _))
+                return HasMapCourse(lessonId) && (IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) > level);
+            return ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties &&
+                DifficultyCleared(lessonId, level);
+        }
 
         public bool CanSelectDifficulty(string lessonId, int level)
         {

@@ -674,6 +674,8 @@
     {"source":"Khay thẻ","text":"Card tray"},
     {"source":"Khay trống","text":"Tray is empty"},
     {"source":"Khay thẻ · Chạm để chọn","text":"Card tray · Select a card"},
+    {"source":"Chạm để chọn","text":"Select a card"},
+    {"source":"Có gợi ý mới từ AI","text":"New AI recommendation"},
     {"source":"THÊM","text":"ADD"},
     {"source":"LẤY","text":"REMOVE"},
     {"source":"XEM","text":"PEEK"},
@@ -1962,6 +1964,7 @@
     {"source":"Xem demo {0}","text":"Watch the {0} demo"},
     {"source":"Cùng Cáo xem demo {0} · {1} nhé?","text":"Watch the {0} · {1} demo with Fox?"},
     {"source":"Xem demo {0} · {1}","text":"Watch the {0} · {1} demo"},
+    {"source":"Xem demo {0} ({1})","text":"Watch the {0} demo ({1})"},
     {"source":"Chơi {0} · {1}","text":"Play {0} · {1}"},
     {"source":"Chặng 1","text":"Stage 1"}
   ]

@@ -20,16 +20,18 @@ namespace AlgoVenture.Features.Learning
             float tubePadding = lowDemo ? 12 : shortScreen ? 17 : 22;
             float passagePadding = shortScreen ? 8 : 16;
             const float railOffset = 4;
-            const float actionOffset = 29;
+            const float actionOffset = 13;
             float actionHeight = lowDemo ? 44 : ActionHeight;
             if (touch && shortScreen)
             {
                 tubePadding = 12;
                 actionHeight = 44;
             }
-            const float labelRoom = 18;
+            const float labelRoom = 32;
             // Fit the full card outside each mouth during an enqueue or dequeue.
             float widthLimit = (_width - 16 - trayPadding - rimOverhang - gap * (_size - 1)) / (_size + 2.16f);
+            widthLimit = Mathf.Min(widthLimit,
+                (_width - 2 * QueueFeedbackSpace(_width) - trayPadding - rimOverhang - gap * (_size - 1)) / _size);
             float fixedHeight = labelRoom + tubePadding + passagePadding + actionOffset + actionHeight;
             if (touch && (!demo || lowDemo)) fixedHeight -= actionOffset + actionHeight;
             float heightLimit = (boardBottom - boardTop - fixedHeight) / 3;
@@ -51,7 +53,6 @@ namespace AlgoVenture.Features.Learning
             _queuePassageY = tubeBottom + (_tile + passagePadding) / 2;
             _railY = tubeBottom + 2 * _tile + passagePadding;
             Box(_rail.rectTransform, _tubeX - railWidth / 2, _railY + railOffset, railWidth, 3 * _boardScale);
-            Box(_trayLabel.rectTransform, _tubeX - 80, _railY + 8, 160, 18);
             float actionX = touch && lowDemo ? _width - 66 : _tubeX;
             float actionY = touch && lowDemo ? boardTop : _railY + actionOffset;
             LayoutActions(actionX, actionY, Mathf.Min(260 * _boardScale, _width - 32),
@@ -81,7 +82,7 @@ namespace AlgoVenture.Features.Learning
         {
             const float width = 100;
             Box(label.rectTransform, Mathf.Clamp(x - width / 2, 4, _width - width - 4),
-                _queueCenterY - _queueTube.rectTransform.rect.height / 2 - 25, width, 23);
+                _queueCenterY - _queueTube.rectTransform.rect.height / 2 - 31, width, 23);
         }
 
         private Vector2 QueuePath(Vector2 source, Vector2 target, bool add, float progress)

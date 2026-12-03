@@ -24,7 +24,7 @@ namespace AlgoVenture.Features.WorldMap
         private Action _backAction;
         private RectTransform _host, _window, _content, _identity, _avatarFrame, _journey, _collection;
         private ProfileAvatarView _avatar;
-        private Button _back, _settings, _account, _photo, _edit, _next;
+        private Button _back, _account, _photo, _edit, _next;
         private EditProfileDialog _profileEditor;
         private CanvasGroup _profileControls;
         private TMP_Text _title, _name, _medalCount, _topicCount, _streak, _progressTitle, _progressCount, _nextTitle, _nextState, _badgeTitle, _badgeDetail, _notice;
@@ -32,7 +32,7 @@ namespace AlgoVenture.Features.WorldMap
         private Image _fill;
         private Button[] _topics;
         private Image[] _topicOutlines, _topicMarks, _topicSelections;
-        private RawImage _nextTopicIcon, _logoutIcon;
+        private RawImage _nextTopicIcon;
         private Image _nextActionIcon;
         private Material _lockedMedalMaterial;
         private TMP_Text[] _topicNames, _topicCounts;
@@ -113,17 +113,12 @@ namespace AlgoVenture.Features.WorldMap
                 gameObject.SetActive(false);
                 _backAction();
             });
-            var settings = GameSettingsDialog.Create(_host, _services, _heading, _bodyFont);
-            _settings = LessonIconButton.Create(_window, "Settings", "icon-settings", settings.Show);
-            _settings.gameObject.AddComponent<ButtonFeedback>();
             _title = Text(_window, _heading, "Hồ sơ người chơi", 28);
             _title.enableAutoSizing = true;
             _title.fontSizeMin = 14;
             _account = LabelButton(_window, "Account", OpenAccount);
-            _logoutIcon = Art(_account.transform, "Logout icon", "logout");
-            _logoutIcon.rectTransform.anchorMin = _logoutIcon.rectTransform.anchorMax = new Vector2(0, .5f);
-            _logoutIcon.rectTransform.anchoredPosition = new Vector2(18, 2);
-            _logoutIcon.rectTransform.sizeDelta = Vector2.one * 17;
+            _account.GetComponentInChildren<TMP_Text>().text = "Kết nối tài khoản";
+            _account.gameObject.SetActive(!_services.IsSignedIn);
             _notice = Text(_window, _bodyFont, "", 14);
 
             _content = Rect(_window, "Profile content");
@@ -310,7 +305,7 @@ namespace AlgoVenture.Features.WorldMap
             float density = _lastDpi > 0 ? _lastDpi / 160f : 1;
             float width = Mathf.Min((max.x - min.x) / density - 16, 560);
             const float inset = 8, top = 10, hit = LessonIconButton.TouchSize;
-            bool accountOnSecondRow = width < 340;
+            bool accountOnSecondRow = _account.gameObject.activeSelf && width < 340;
             float bodyTop = top + hit + (accountOnSecondRow ? 52 : 8);
             float inner = width - 2 * inset;
             float height = (max.y - min.y) / density - 18;
@@ -448,15 +443,16 @@ namespace AlgoVenture.Features.WorldMap
             float titleSize, float accountFontSize, bool accountOnSecondRow = false)
         {
             const float gap = 6;
-            float settingsX = width - inset - size;
-            float accountX = (accountOnSecondRow ? width - inset : settingsX - gap) - accountWidth;
+            bool showAccount = _account.gameObject.activeSelf;
+            float accountX = width - inset - accountWidth;
             float titleX = inset + size + gap;
-            float titleWidth = (accountOnSecondRow ? settingsX : accountX) - gap - titleX;
+            float titleWidth = showAccount ? (accountOnSecondRow ? width - inset : accountX) - gap - titleX
+                : width - 2 * titleX;
             LessonIconButton.Place(_back, inset, top, size);
-            LessonIconButton.Place(_settings, settingsX, top, size);
             Box(_title.rectTransform, titleX, top, Mathf.Max(1, titleWidth), size);
             _title.text = titleWidth < 104 ? "Hồ sơ" : "Hồ sơ người chơi";
             _title.fontSizeMax = titleSize;
+            if (!showAccount) return;
             float accountHeight = accountOnSecondRow ? 40 : size;
             Box((RectTransform)_account.transform, accountX, accountOnSecondRow ? top + size + gap : top,
                 accountWidth, accountHeight);
@@ -506,11 +502,9 @@ namespace AlgoVenture.Features.WorldMap
             _avatar.Show(profile);
             _name.text = profile.Name;
             LayoutName();
-            bool signedIn = _services.Account?.IsSignedIn == true;
-            _logoutIcon.gameObject.SetActive(signedIn);
-            var accountLabel = _account.GetComponentInChildren<TMP_Text>();
-            accountLabel.text = signedIn ? "Đăng xuất" : "Kết nối tài khoản";
-            accountLabel.rectTransform.offsetMin = new Vector2(signedIn ? 30 : 4, 8);
+            bool signedIn = _services.IsSignedIn;
+            bool accountVisibilityChanged = _account.gameObject.activeSelf != !signedIn;
+            _account.gameObject.SetActive(!signedIn);
             int finished = 0, total = 0, conquered = 0;
             for (int i = 0; i < _catalog.topics.Length; i++)
             {
@@ -574,7 +568,7 @@ namespace AlgoVenture.Features.WorldMap
                     : needsAccount ? "Đăng nhập để nhận" : "Chưa mở khóa";
                 _badgeDetail.text = $"{badge.Description}  <b>{status}</b>";
             }
-            if (isActiveAndEnabled && relayout) Layout();
+            if (isActiveAndEnabled && (relayout || accountVisibilityChanged)) Layout();
             RefreshControls();
         }
 
@@ -623,7 +617,10 @@ namespace AlgoVenture.Features.WorldMap
             return Task.CompletedTask;
         }
 
-        private async void OpenAccount() => await RunAsync("Đang mở tài khoản…", _accountAction);
+        private async void OpenAccount()
+        {
+            if (!_services.IsSignedIn) await RunAsync("Đang mở tài khoản…", _accountAction);
+        }
 
         private Task ReturnToLoginAfterCredentialChange(string notice)
         {
