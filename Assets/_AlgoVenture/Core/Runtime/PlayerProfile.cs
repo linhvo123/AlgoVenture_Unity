@@ -12,13 +12,15 @@ namespace AlgoVenture.Core
             @"\Adata:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+\z", RegexOptions.CultureInvariant);
 
         public string Name { get; }
+        public bool HasCustomName { get; }
         public string Avatar { get; }
         public string AvatarImage { get; }
         public IReadOnlyList<string> PracticeDays { get; }
 
         public PlayerProfile(string name, string avatar, string avatarImage, IEnumerable<string> practiceDays)
         {
-            Name = string.IsNullOrWhiteSpace(name) ? "Nhà thám hiểm" : name;
+            HasCustomName = !string.IsNullOrWhiteSpace(name);
+            Name = HasCustomName ? name : "Nhà thám hiểm";
             Avatar = avatar == "buta" ? avatar : "fox";
             AvatarImage = IsValidAvatar(avatarImage) ? avatarImage : null;
             PracticeDays = Array.AsReadOnly(practiceDays?.Where(IsPracticeDay).Distinct().OrderBy(day => day, StringComparer.Ordinal).ToArray()

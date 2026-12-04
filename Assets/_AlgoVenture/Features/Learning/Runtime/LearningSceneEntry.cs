@@ -114,7 +114,8 @@ namespace AlgoVenture.Features.Learning
             text.rectTransform.anchorMin = Vector2.zero; text.rectTransform.anchorMax = Vector2.one;
             text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
             text.font = bubbleBody; text.fontSize = 16; text.alignment = TMPro.TextAlignmentOptions.Center;
-            text.text = GameLanguage.Text("XEM THỬ · Không lưu tiến độ hoặc kết quả");
+            text.text = "XEM THỬ · Không lưu tiến độ hoặc kết quả";
+            LocalizedText.Bind(text);
             text.raycastTarget = false;
         }
 

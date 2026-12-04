@@ -22,6 +22,25 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AdaptivePracticeSceneTests
     {
+        [TestCase("bubble", "Sắp xếp nổi bọt")]
+        [TestCase("matrix", "Duyệt theo hàng")]
+        [TestCase("stack-pop", "Ngăn xếp · Lấy khỏi đỉnh")]
+        [TestCase("queue", "Hàng đợi (chuỗi lệnh)")]
+        public void SandboxQuestionsTranslateAlgorithmNames(string id, string vietnameseTitle)
+        {
+            var algorithm = SandboxModel.Info(id);
+            var question = SandboxChallenge.ComplexityBank(algorithm).Single(item => item.Id == "worst");
+            bool wasEnglish = GameLanguage.IsEnglish;
+            try
+            {
+                GameLanguage.Select(false);
+                Assert.That(GameLanguage.Text(question.Prompt), Does.Contain(vietnameseTitle));
+                GameLanguage.Select(true);
+                Assert.That(GameLanguage.Text(question.Prompt), Does.Contain(algorithm.Name));
+            }
+            finally { GameLanguage.Select(wasEnglish); }
+        }
+
         [UnityTest]
         public IEnumerator MaintenanceNoticeShowsLocalizedDetails([Values(false, true)] bool portrait)
         {
@@ -506,7 +525,8 @@ namespace AlgoVenture.Tests
             var map = Object.FindAnyObjectByType<WorldMapFlow>();
             var account = new ReviewSignOutAccount();
             var navigation = new ReviewNavigation();
-            map.Initialize(new ApplicationServices(new ProgressService(new Memory()), navigation, account, new Audio()));
+            var progress = new ProgressService(new Memory());
+            map.Initialize(new ApplicationServices(progress, navigation, account, new Audio()));
             var canvas = map.GetComponentInParent<Canvas>().rootCanvas;
             var camera = CameraForCapture(canvas, 1366, 768);
             yield return null;
@@ -555,6 +575,18 @@ namespace AlgoVenture.Tests
             typeof(WorldMapFlow).GetMethod("OpenProfile", Hidden).Invoke(map, null);
             Assert.That(connectAccount.gameObject.activeInHierarchy && connectAccount.IsInteractable(), Is.True);
             Assert.That(VisibleLabel(connectAccount), Is.EqualTo(GameLanguage.Text("Kết nối tài khoản")));
+            var name = (TMP_Text)LessonMember.Get(profile, "_name");
+            bool wasEnglish = GameLanguage.IsEnglish;
+            try
+            {
+                GameLanguage.Select(true);
+                Assert.That(name.text, Is.EqualTo("Explorer"));
+                GameLanguage.Select(false);
+                Assert.That(name.text, Is.EqualTo("Nhà thám hiểm"));
+                progress.SetGuestName("Bubble Sort");
+                Assert.That(name.text, Is.EqualTo("Bubble Sort"));
+            }
+            finally { GameLanguage.Select(wasEnglish); }
             DisposeCapture(camera);
         }
 

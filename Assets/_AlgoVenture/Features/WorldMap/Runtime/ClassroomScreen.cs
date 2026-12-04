@@ -386,7 +386,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             if (IsPreview) return;
             if (_history?.Length > 0)
-                _view.Label(intro, GameLanguage.IsEnglish ? "Already submitted" : "Bạn đã nộp quiz.", 20, false, Muted, localize: false);
+                _view.Label(intro, "Bạn đã nộp bài trắc nghiệm.", 20, false, Muted);
             _view.Label(Content, "Lịch sử làm bài", _view.Narrow ? 27 : 31, true, Dark);
             if (_history == null)
             {

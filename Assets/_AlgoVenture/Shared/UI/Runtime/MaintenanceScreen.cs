@@ -109,7 +109,7 @@ namespace AlgoVenture.UI
             screen._times = ProfileUi.Text(screen._info, body, "", 18, TextAlignmentOptions.TopLeft, localize: false);
             screen._times.name = "Maintenance timeline";
             screen._times.color = ProfileUi.Plum;
-            screen._status = ProfileUi.Text(screen._details, body, "", 17, localize: false);
+            screen._status = ProfileUi.Text(screen._details, body, "", 17);
             screen._status.color = ProfileUi.Plum;
             screen._status.gameObject.SetActive(false);
             var exitButton = ProfileUi.Action(screen._details, "Exit game", ProfileUi.Gold, exit ?? GameSettingsDialog.QuitGame);
@@ -183,7 +183,7 @@ namespace AlgoVenture.UI
             const float titleHeight = 76, buttonHeight = 54;
             float timeHeight = _times.GetPreferredValues(_times.text, textWidth, 0).y + 2;
             float statusHeight = _status.gameObject.activeSelf
-                ? _status.GetPreferredValues(_status.text, detailsWidth, 0).y + 8 : 0;
+                ? _status.GetPreferredValues(GameLanguage.Text(_status.text), detailsWidth, 0).y + 8 : 0;
             float fixedHeight = titleHeight + buttonHeight + timeHeight + statusHeight + 82;
             float reasonLimit = Mathf.Max(26, Mathf.Min(120, maxHeight - 2 * padding - fixedHeight - (stacked ? 170 : 0)));
             float reasonHeight = Mathf.Clamp(_reason.GetPreferredValues(_reason.text, textWidth, 0).y + 2, 28, Mathf.Max(28, reasonLimit));
@@ -230,7 +230,7 @@ namespace AlgoVenture.UI
         public void SetStatus(string message)
         {
             _statusMessage = message;
-            _status.text = GameLanguage.Text(message ?? "");
+            _status.text = message ?? "";
             _status.gameObject.SetActive(!string.IsNullOrWhiteSpace(_status.text));
             _layoutDirty = true;
         }

@@ -128,13 +128,13 @@ namespace AlgoVenture.Features.WorldMap
             string lesson = DescribeRound(launch.LessonId, launch.Title, launch.DifficultyLevel);
             if (launch.NextPlayReasonCode == "review_dequeue")
             {
-                lesson = T("Ôn Queue · Dequeue", "Review Queue · Dequeue");
+                lesson = T("Ôn hàng đợi · Lấy khỏi đầu hàng", "Review Queue · Dequeue");
                 reason = T("Gần đây bạn hay sai khi lấy phần tử đầu hàng đợi.", "You have recently made mistakes removing the front of the queue.");
             }
             else if (launch.NextPlayReasonCode == "queue_ready")
             {
                 lesson = T("Tiếp tục BFS", "Continue BFS");
-                reason = T("Bạn đã làm tốt các lượt Queue gần đây.", "You did well in your recent Queue rounds.");
+                reason = T("Bạn đã làm tốt các lượt chơi hàng đợi gần đây.", "You did well in your recent queue rounds.");
             }
             else if (launch.NextPlayReasonCode is "review_ai" or "review_history")
             {

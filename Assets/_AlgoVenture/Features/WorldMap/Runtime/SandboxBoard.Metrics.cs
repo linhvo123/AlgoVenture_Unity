@@ -84,7 +84,7 @@ namespace AlgoVenture.Features.WorldMap
                     break;
             }
             string time = info.Id is "stack-push" or "stack-pop" or "stack-peek" or "queue-enqueue" or "queue-dequeue" or "queue-peek"
-                ? Local("Big O / lệnh", "Big O / command") : "Big O";
+                ? Local("Độ phức tạp mỗi lệnh", "Big O / command") : Local("Độ phức tạp", "Big O");
             metrics.Add((time, info.Complexity));
             return metrics;
         }

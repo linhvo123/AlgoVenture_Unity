@@ -1234,7 +1234,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 ApiError error = null;
                 try { error = JsonConvert.DeserializeObject<ApiError>(request.downloadHandler.text, Json); }
                 catch (JsonException) { }
-                string message = error?.Message;
+                string message = ErrorMessage(error);
                 if (request.responseCode == 503 && error?.Code == "MAINTENANCE")
                 {
                     Settings.Maintenance = true;
@@ -1260,6 +1260,15 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             catch (JsonException) { }
             throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
+        }
+
+        private static string ErrorMessage(ApiError error)
+        {
+            if (error?.Errors == null) return error?.Message;
+            foreach (var (field, detail) in error.Errors)
+                if (!string.IsNullOrWhiteSpace(detail) && error.Message == $"{field}: {detail}")
+                    return detail;
+            return error.Message;
         }
 
         private sealed class AuthResponse
@@ -1371,6 +1380,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             public MaintenanceState Maintenance { get; set; }
             public string Message { get; set; }
             public string Code { get; set; }
+            public Dictionary<string, string> Errors { get; set; }
         }
     }
 }

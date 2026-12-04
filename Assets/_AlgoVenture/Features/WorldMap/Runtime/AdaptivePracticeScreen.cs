@@ -98,10 +98,10 @@ namespace AlgoVenture.Features.WorldMap
             var knowledgeHeader = Rect(knowledgeCard, "Progress heading");
             Horizontal(knowledgeHeader, 10).childAlignment = TextAnchor.MiddleLeft;
             Badge(knowledgeHeader, ClassroomSymbol.Trophy, Leaf, Ink, 34);
-            Flex(Label(knowledgeHeader, _heading, T("Tiến độ Bubble", "Bubble progress"), 21, bold: true).transform);
+            Flex(Label(knowledgeHeader, _heading, T("Tiến độ sắp xếp nổi bọt", "Bubble Sort progress"), 21, bold: true).transform);
             _knowledge = Label(knowledgeCard, _body, "", 16);
             _knowledge.color = Muted;
-            _playMinigame = CardAction(knowledgeCard, "Play Bubble minigame", T("Chơi minigame Bubble", "Play Bubble minigame"),
+            _playMinigame = CardAction(knowledgeCard, "Play Bubble minigame", T("Chơi sắp xếp nổi bọt", "Play Bubble Sort"),
                 Pale, () => _ = OpenMinigameAsync());
 
             _catalog = Rect(content, "Practice catalog");
@@ -157,7 +157,7 @@ namespace AlgoVenture.Features.WorldMap
                     $"{selected.Title}\nXác suất đúng bước đổi chỗ đầu tiên: {Percent(_recommendation.PredictedCorrectness)}. Mục tiêu chọn bài: 70%.",
                     $"{selected.Title}\nChance of a correct first swap: {Percent(_recommendation.PredictedCorrectness)}. Selection target: 70%.");
                 if (_recommendation.HistorySkipped > 0)
-                    _recommendationText.text += T($"\nĐã dùng {_recommendation.HistoryUsed} lượt; bỏ qua {_recommendation.HistorySkipped} lượt ngoài phạm vi model.",
+                    _recommendationText.text += T($"\nĐã dùng {_recommendation.HistoryUsed} lượt. Bỏ qua {_recommendation.HistorySkipped} lượt ngoài phạm vi mô hình.",
                         $"\nUsed {_recommendation.HistoryUsed} responses; skipped {_recommendation.HistorySkipped} outside model coverage.");
                 if (!_recommendation.QualityValidated)
                     _recommendationText.text += T("\nChất lượng đề xuất đang được đánh giá; bạn có thể tự chọn bài khác.",
@@ -199,16 +199,16 @@ namespace AlgoVenture.Features.WorldMap
             var kc = _state?.KnowledgeComponents?.FirstOrDefault(row => row.KcId == "bubble.next_swap.v1");
             string observed = _knowledgeUnavailable || _state == null ? T("Chưa tải được thống kê học tập. Danh sách bài luyện vẫn sử dụng được.",
                 "Learning statistics are unavailable. You can still use the exercise list.") : kc?.ObservationCount > 0 ? T(
-                $"Minigame và bài bổ trợ: {kc.CorrectCount}/{kc.ObservationCount} câu trả lời đầu tiên đúng ({Percent(kc.ObservedCorrectnessRate)}).",
+                $"Thử thách và bài bổ trợ: {kc.CorrectCount}/{kc.ObservationCount} câu trả lời đầu tiên đúng ({Percent(kc.ObservedCorrectnessRate)}).",
                 $"Minigame and extra practice: {kc.CorrectCount}/{kc.ObservationCount} first responses correct ({Percent(kc.ObservedCorrectnessRate)}).")
-                : T("Chưa có lịch sử minigame phù hợp. Chơi minigame Bubble rồi quay lại để nhận đề xuất.",
+                : T("Chưa có lịch sử chơi phù hợp. Chơi bài sắp xếp nổi bọt rồi quay lại để nhận đề xuất.",
                     "No matching minigame history yet. Play the Bubble minigame, then return for a recommendation.");
             string predicted = kc?.PredictedCorrectnessMean.HasValue == true ? T(
                 $"Ước lượng trên {kc.ReferenceExerciseCount} bài tham chiếu: {Percent(kc.PredictedCorrectnessMean)}. Đây là dự đoán thử nghiệm, chưa phải mức thành thạo.",
                 $"Estimate over {kc.ReferenceExerciseCount} reference exercises: {Percent(kc.PredictedCorrectnessMean)}. This experimental estimate is not a mastery score.") : "";
             _knowledge.text = observed + (predicted.Length > 0 ? "\n" + predicted : "");
             if (_state != null && _state.ObservationCount > 0 && _state.ModelObservationCount == 0)
-                _knowledge.text += T("\nAI cần lịch sử minigame Bubble; kết quả bài bổ trợ không thay thế lịch sử này.",
+                _knowledge.text += T("\nAI cần lịch sử chơi thử thách sắp xếp nổi bọt. Kết quả bài bổ trợ được tính riêng.",
                     "\nAI needs Bubble minigame history; extra-practice results do not replace it.");
         }
 
@@ -243,7 +243,7 @@ namespace AlgoVenture.Features.WorldMap
                 var exercises = await _services.Account.LoadPracticeExercisesAsync(null, token);
                 if (!Current(token)) return;
                 _exercises = exercises; _recommendation = null;
-                SetStatus(_exercises.Any(AdaptivePractice.IsPlayable) ? "" : T("Chưa có bài luyện Bubble phù hợp đang mở.", "No eligible Bubble exercises are available."));
+                SetStatus(_exercises.Any(AdaptivePractice.IsPlayable) ? "" : T("Chưa có bài luyện sắp xếp nổi bọt phù hợp.", "No eligible Bubble Sort exercises are available."));
                 await LoadKnowledgeAsync(token);
             }
             catch (OperationCanceledException) { }
@@ -282,8 +282,8 @@ namespace AlgoVenture.Features.WorldMap
                 SetStatus(result.Status switch
                 {
                     "ready" => "",
-                    "insufficient_history" => T("Chưa đủ lịch sử minigame. Hãy chơi minigame Bubble rồi thử lại.", "Not enough minigame history. Play the Bubble minigame, then try again."),
-                    "model_not_ready" => T("Model chưa hỗ trợ dữ liệu này. Bạn vẫn có thể tự luyện.", "The model is not ready for this data. Manual practice is available."),
+                    "insufficient_history" => T("Chưa đủ lịch sử chơi. Hãy chơi bài sắp xếp nổi bọt rồi thử lại.", "Not enough play history. Play Bubble Sort and try again."),
+                    "model_not_ready" => T("Mô hình chưa hỗ trợ dữ liệu này. Bạn vẫn có thể tự luyện.", "The model is not ready for this data. Manual practice is available."),
                     _ => T("AI tạm thời chưa khả dụng. Hãy thử lại hoặc tự chọn bài.", "AI is temporarily unavailable. Retry or choose an exercise.")
                 });
                 await LoadKnowledgeAsync(token);
@@ -336,7 +336,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             catch (OperationCanceledException) { }
             catch (GameServiceException error) { if (this) SetStatus(error.Message, reveal: true); }
-            catch (Exception error) { Debug.LogException(error); if (this) SetStatus(T("Chưa mở được minigame. Hãy thử lại.", "Could not open the minigame. Try again."), reveal: true); }
+            catch (Exception error) { Debug.LogException(error); if (this) SetStatus(T("Chưa mở được thử thách. Hãy thử lại.", "Could not open the challenge. Try again."), reveal: true); }
             finally { if (this) { _busy = false; Render(); } }
         }
 

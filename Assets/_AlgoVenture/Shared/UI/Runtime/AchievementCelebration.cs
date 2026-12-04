@@ -55,11 +55,11 @@ namespace AlgoVenture.UI
             _labels = Rect(_stage, "Achievement text");
             Place(_labels, 0, -45, 368, 220);
 
-            _kicker = Text(_labels, heading, "", 15, localize: false);
+            _kicker = Text(_labels, heading, "MỞ KHÓA THÀNH TỰU", 15);
             _kicker.color = Gold;
             Place(_kicker.rectTransform, 0, 42, 340, 31);
 
-            _title = Text(_labels, heading, "", 34, localize: false);
+            _title = Text(_labels, heading, "", 34);
             _title.name = "Achievement name";
             _title.color = Color.white;
             _title.richText = false;
@@ -67,7 +67,7 @@ namespace AlgoVenture.UI
             _title.fontSizeMin = 23;
             _title.fontSizeMax = 36;
             Place(_title.rectTransform, 0, 0, 340, 53);
-            _description = Text(_labels, body, "", 17, localize: false);
+            _description = Text(_labels, body, "", 17);
             _description.name = "Achievement description";
             _description.richText = false;
             _description.enableAutoSizing = true;
@@ -76,7 +76,7 @@ namespace AlgoVenture.UI
             _description.color = Color.white;
             Place(_description.rectTransform, 0, -52, 326, 49);
 
-            _hint = Text(_labels, body, "", 15, localize: false);
+            _hint = Text(_labels, body, UnityEngine.Device.Application.isMobilePlatform ? "Chạm để tiếp tục" : "Nhấp để tiếp tục", 15);
             _hint.color = Lilac;
             Place(_hint.rectTransform, 0, -104, 326, 27);
 
@@ -94,14 +94,9 @@ namespace AlgoVenture.UI
 
         public void Show(AchievementDefinition award)
         {
-            _kicker.text = GameLanguage.IsEnglish ? "ACHIEVEMENT UNLOCKED" : "MỞ KHÓA THÀNH TỰU";
-            _title.text = GameLanguage.Text(award.Name);
-            _description.text = GameLanguage.Text(award.Description);
+            _title.text = award.Name;
+            _description.text = award.Description;
             _medal.texture = Texture("medal-" + award.Id + "-v2");
-            bool touch = UnityEngine.Device.Application.isMobilePlatform;
-            _hint.text = GameLanguage.IsEnglish
-                ? (touch ? "Tap to continue" : "Click to continue")
-                : (touch ? "Chạm để tiếp tục" : "Nhấp để tiếp tục");
             _elapsed = 0f;
             _dismissElapsed = -1f;
             gameObject.SetActive(true);

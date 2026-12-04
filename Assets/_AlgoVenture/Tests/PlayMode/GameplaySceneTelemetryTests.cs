@@ -854,11 +854,16 @@ namespace AlgoVenture.Tests
                 try
                 {
                     GameLanguage.Select(false);
-                    Assert.That(actions.Select(action =>
+                    string[] Labels() => actions.Select(action =>
                     {
                         var label = action.GetComponentInChildren<TMP_Text>();
                         return label.textPreprocessor.PreprocessText(label.text);
-                    }), Is.EqualTo(expectedLabels));
+                    }).ToArray();
+                    Assert.That(Labels(), Is.EqualTo(lesson == "queue-mixed"
+                        ? new[] { "THÊM VÀO HÀNG", "LẤY KHỎI HÀNG", "XEM PHẦN TỬ" }
+                        : new[] { "THÊM VÀO ĐỈNH", "LẤY KHỎI ĐỈNH", "XEM PHẦN TỬ" }));
+                    GameLanguage.Select(true);
+                    Assert.That(Labels(), Is.EqualTo(expectedLabels));
                 }
                 finally { GameLanguage.Select(english); }
 
@@ -1332,7 +1337,7 @@ namespace AlgoVenture.Tests
                 var overlay = (RectTransform)Field(result, "_overlay");
                 var movingCard = (Image)Field(controller, "_movingCard");
                 var movingNumber = (TMP_Text)Field(controller, "_movingNumber");
-                string direction = GameLanguage.Text(order == SortDirection.Ascending ? "từ nhỏ đến lớn" : "từ lớn đến nhỏ");
+                string direction = order == SortDirection.Ascending ? "từ nhỏ đến lớn" : "từ lớn đến nhỏ";
                 var goal = (TMP_Text)Field(controller, "_goal");
                 Assert.That(goal.text, Does.Contain($"Xếp đủ {count} thẻ " + direction));
                 Assert.That(goal.text, Does.Contain(board.Queue ? "từ đầu đến cuối hàng" : "từ đỉnh xuống đáy"));

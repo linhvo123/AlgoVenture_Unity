@@ -72,6 +72,7 @@ namespace AlgoVenture.Features.WorldMap
             screen._backAction = back;
             screen.Build();
             screen._progress.Changed += screen.Refresh;
+            GameLanguage.Changed += screen.Refresh;
             if (services.Account != null)
             {
                 services.Account.ProfileChanged += screen.Refresh;
@@ -505,7 +506,7 @@ namespace AlgoVenture.Features.WorldMap
             if (!this || !_name) return;
             var profile = _services.Profile;
             _avatar.Show(profile);
-            _name.text = profile.Name;
+            _name.text = profile.HasCustomName ? profile.Name : GameLanguage.Text(profile.Name);
             LayoutName();
             bool signedIn = _services.IsSignedIn;
             bool accountVisibilityChanged = _account.gameObject.activeSelf != !signedIn;
@@ -686,6 +687,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_lockedMedalMaterial) Destroy(_lockedMedalMaterial);
             if (_progress != null) _progress.Changed -= Refresh;
+            GameLanguage.Changed -= Refresh;
             if (_services?.Account != null)
             {
                 _services.Account.ProfileChanged -= Refresh;

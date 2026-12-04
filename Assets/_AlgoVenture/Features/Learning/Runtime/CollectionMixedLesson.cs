@@ -92,7 +92,7 @@ namespace AlgoVenture.Features.Learning
             {
                 var operation = operations[i];
                 string label = Name(operation);
-                var button = _actions[i] = _ui.Action(stage, label, label, null, () => Act(operation), literal: true);
+                var button = _actions[i] = _ui.Action(stage, label, label, null, () => Act(operation));
                 BindHover(button);
                 var caption = Label(button);
                 caption.enableAutoSizing = true;
@@ -310,7 +310,7 @@ namespace AlgoVenture.Features.Learning
 
         private string GoalText()
         {
-            string direction = GameLanguage.Text(SortDirection.IsDescending(_board.Order) ? "từ lớn đến nhỏ" : "từ nhỏ đến lớn");
+            string direction = SortDirection.IsDescending(_board.Order) ? "từ lớn đến nhỏ" : "từ nhỏ đến lớn";
             string goal = _queue ? $"Xếp đủ {_board.Values.Count} thẻ {direction}, đọc từ đầu đến cuối hàng."
                 : $"Xếp đủ {_board.Values.Count} thẻ {direction}, đọc từ đỉnh xuống đáy.";
             return _demo ? goal : goal + " Bấm PEEK để xem số.";
@@ -321,8 +321,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderStatus()
         {
             if (_demo) return;
-            string progress = GameLanguage.Text($"{_board.Steps} thao tác");
-            _ui.UpdateChallengeClock(_status, _seconds, _limit, progress + "  ·  ");
+            _ui.UpdateChallengeClock(_status, _seconds, _limit, $"{_board.Steps} thao tác  ·  ");
         }
 
         private void Layout()

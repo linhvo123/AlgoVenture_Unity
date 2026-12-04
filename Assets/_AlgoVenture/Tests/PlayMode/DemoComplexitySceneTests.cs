@@ -23,6 +23,45 @@ namespace AlgoVenture.Tests
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         public void Setup() => new LinkedConstructionServerTests().Setup();
+
+        [TestCase("Duyệt <b>A</b> và đưa ô này lên đỉnh ngăn xếp. Đi tiếp qua ô kề chưa duyệt <b>B</b>.",
+            "Duyệt <b>A</b> và đưa ô này lên đỉnh ngăn xếp. Đi tiếp qua ô kề chưa duyệt <b>B</b>.",
+            "Visit <b>A</b> and push it onto the stack. Continue to the unvisited neighbor <b>B</b>.")]
+        [TestCase("Hàng trước đã duyệt hết. Duyệt hàng 2 từ cột 0. Xét <b>A[2][0]</b>.",
+            "Hàng trước đã duyệt hết. Duyệt hàng 2 từ cột 0. Xét <b>A[2][0]</b>.",
+            "The previous row is complete. Start row 2 at column 0 and visit <b>A[2][0]</b>.")]
+        [TestCase("Stack · Tổng hợp", "Ngăn xếp · Tổng hợp", "Stack · Operations Challenge")]
+        [TestCase("Xếp đủ 4 thẻ từ nhỏ đến lớn, đọc từ đỉnh xuống đáy. Bấm PEEK để xem số.",
+            "Xếp đủ 4 thẻ từ nhỏ đến lớn, đọc từ đỉnh xuống đáy. Bấm Xem phần tử để xem số.",
+            "Sort all 4 cards from smallest to largest, from top to bottom. Press PEEK to reveal a number.")]
+        [TestCase("4 thao tác  ·  Còn lại  <b>04:55</b>  ·  <b>983 điểm</b>",
+            "4 thao tác  ·  Còn lại  <b>04:55</b>  ·  <b>983 điểm</b>",
+            "4 moves  ·  Time left  <b>04:55</b>  ·  <b>983 points</b>")]
+        public void LessonTextUsesTheSelectedLanguage(string source, string vietnamese, string english)
+        {
+            bool bilingual = AlgoVenture.UI.GameLanguage.BilingualEnabled;
+            AlgoVenture.UI.GameLanguage.SetBilingualEnabled(true);
+            bool wasEnglish = AlgoVenture.UI.GameLanguage.IsEnglish;
+            var root = new GameObject("Lesson label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            try
+            {
+                var label = root.GetComponent<TextMeshProUGUI>();
+                label.text = source;
+                AlgoVenture.UI.LocalizedText.Bind(label);
+                AlgoVenture.UI.GameLanguage.Select(false);
+                Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(vietnamese));
+                AlgoVenture.UI.GameLanguage.Select(true);
+                Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(english));
+                AlgoVenture.UI.GameLanguage.Select(false);
+                Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(vietnamese));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                AlgoVenture.UI.GameLanguage.Select(wasEnglish);
+                AlgoVenture.UI.GameLanguage.SetBilingualEnabled(bilingual);
+            }
+        }
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
 
         internal static void AssertVerticalTraversal(RectTransform content, string context, bool showsPending, GraphBoard layersFrom = null)

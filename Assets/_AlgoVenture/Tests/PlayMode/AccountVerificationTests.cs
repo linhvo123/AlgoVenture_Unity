@@ -120,6 +120,21 @@ namespace AlgoVenture.Tests
             Assert.That(AccountValidator.ValidateNewPassword("LongPassword1!", "Mismatch"), Does.Contain("chưa khớp"));
         }
 
+        [TestCase("identifierProvided: Hãy nhập một email hoặc tên đăng nhập.", "Hãy nhập một email hoặc tên đăng nhập.")]
+        [TestCase("Dữ liệu không hợp lệ.", "Dữ liệu không hợp lệ.")]
+        public void ServerValidationUsesTheMessageWithoutAnInternalFieldName(string message, string expected)
+        {
+            var type = typeof(GameAccountService);
+            var payload = new JObject
+            {
+                ["Message"] = message,
+                ["Errors"] = new JObject { ["identifierProvided"] = "Hãy nhập một email hoặc tên đăng nhập." }
+            };
+            var error = payload.ToObject(type.GetNestedType("ApiError", BindingFlags.NonPublic));
+            var normalize = type.GetMethod("ErrorMessage", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(normalize.Invoke(null, new[] { error }), Is.EqualTo(expected));
+        }
+
         [UnityTest]
         public IEnumerator RealBackendRegistersResetsAndReopensTheSameAccountProgress()
         {
