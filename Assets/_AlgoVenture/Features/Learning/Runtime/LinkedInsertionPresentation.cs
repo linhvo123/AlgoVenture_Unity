@@ -35,10 +35,11 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<int, Button> _supplies = new();
         private readonly Dictionary<int, Vector2> _positions = new(), _drawn = new();
         private readonly Button[] _gaps = new Button[8];
-        private readonly Image[] _levels = new Image[3];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly Sprite[,] _skins = new Sprite[2, 3];
         private readonly Sprite[] _nullSkins = new Sprite[3];
-        private Sprite _socket, _gap, _levelOn, _levelOff, _openHand, _closedHand;
+        private Sprite _socket, _gap, _openHand, _closedHand;
         private RectTransform _board, _cards, _ports, _footer, _settings;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private Button _head, _headInput, _null;
@@ -126,9 +127,8 @@ namespace AlgoVenture.Features.Learning
             _clock = Text(stage, "Đồng hồ", "", 15);
             _caption = Text(stage, "Hướng dẫn", "", 19);
             _caption.fontWeight = FontWeight.SemiBold;
-            _levelOn = Resources.Load<Sprite>("Search/level-on");
-            _levelOff = Resources.Load<Sprite>("Search/level-off");
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = Picture(stage, $"Chặng {i + 1}", _levelOff);
+            _headerProgress = LessonProgressMarks.Create(stage, services, _lessonId);
+            _levels = _headerProgress.Marks;
 
             for (int i = 0; i < Tones.Length; i++)
             {
@@ -281,11 +281,8 @@ namespace AlgoVenture.Features.Learning
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = i < Stage ? _levelOn : _levelOff;
-            }
+            _headerProgress.Render(_demo, Stage - 1,
+                _assignment != null && !_demo ? Stage - (StageAccepted ? 0 : 1) : 0);
             _caption.text = _demo ? (DemoDone ? DemoComplexity.Text(_lessonId) : IsReversal ? ReversalDemoCaption() : Frame.Note)
                 : ChallengeObjective();
             _caption.color = Ink;

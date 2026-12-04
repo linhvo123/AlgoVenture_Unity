@@ -64,6 +64,7 @@ namespace AlgoVenture.Features.Learning
         private readonly CanvasGroup _stageInput;
         private readonly TextMeshProUGUI _title, _notice, _clock, _stats, _complexity, _position;
         private readonly TextMeshProUGUI _pendingName, _outputName, _ghostText, _comparison;
+        private readonly TextMeshProUGUI _pendingEnd;
         private readonly TextMeshProUGUI _insertDockLabel;
         private readonly RectTransform _comparisonCard;
         private readonly RectTransform _insertDock;
@@ -72,8 +73,9 @@ namespace AlgoVenture.Features.Learning
         private readonly UnityEngine.UI.Image _track, _fill, _nextIcon, _pendingLine, _outputLine;
         private readonly UnityEngine.UI.Image _supplyLine, _hand;
         private readonly UnityEngine.UI.Image _ghostBadge;
-        private readonly UnityEngine.UI.Image[] _levels = new UnityEngine.UI.Image[3];
-        private readonly Sprite _levelOn, _levelOff, _conceptTag, _conceptCard;
+        private readonly UnityEngine.UI.Image[] _levels;
+        private readonly LessonProgressMarks _headerProgress;
+        private readonly Sprite _conceptTag, _conceptCard;
         private readonly TreeNodeDisc _ring, _ghost;
         private readonly GraphLinkGraphic _cueArrow;
         private readonly List<NodeControl> _nodePool = new();
@@ -82,14 +84,14 @@ namespace AlgoVenture.Features.Learning
         private readonly List<TreeNodeDisc> _supplyFaces = new();
         private readonly List<RailTile> _pending = new(), _output = new();
         private readonly List<TextMeshProUGUI> _teachingGuide = new();
-        private readonly TextMeshProUGUI[] _guideArrows;
+        private readonly TextMeshProUGUI _dfsGuide;
         private readonly Dictionary<int, Vector2> _points = new();
         private readonly Dictionary<int, (Vector2 Point, CanvasGroup Art)> _supplyItems = new();
         private CanvasGroup _movingSource;
         private bool _restoreRing;
         private int[] _visibleSlots = Array.Empty<int>();
         private float _width, _height, _nodeSize, _railY, _railSize, _railLeft, _railStep, _headerBottom, _footerTop;
-        private float _pendingSize, _pendingLeft, _railLabelWidth;
+        private float _pendingSize, _pendingLeft;
         private float _hudBottom, _boardBottom;
         private Rect _supplyReturnArea;
         private Rect _insertDockBounds;
@@ -104,12 +106,25 @@ namespace AlgoVenture.Features.Learning
         private bool CompactBstDemo => _demo && _shortScreen && _width >= 700;
         private bool InsertionDemo => _demo && _lesson.Kind == TreeLessonKind.Insert;
         private bool DfsDemo => _demo && _lesson.Kind == TreeLessonKind.Dfs;
+        private bool BfsDemo => _demo && _lesson.Kind == TreeLessonKind.Bfs;
         private bool TraversalDemo => _demo && _lesson.Traversal;
         private bool CompactTraversalDemo => TraversalDemo && _height <= 600;
         private float DemoNodeDiameter => _shortScreen ? 68 : _narrow ? 82 : 108;
         private float DemoTextSize => _shortScreen || _narrow ? 17 : 20;
         private float DemoTextHeight => Mathf.Ceil(DemoTextSize * 1.25f);
+        private float BfsLevelFontSize => _shortScreen ? 14 : DemoTextSize;
+        private float BfsLevelTextHeight => Mathf.Ceil(BfsLevelFontSize * 1.25f);
         private const float RailGap = 4;
+        private const float RailBaselineGap = 3;
+        private const float TraversalRailGroupGap = 16;
+        private const float BfsLevelLabelGap = 8;
+        private const float BfsLevelGuideOffset = 4;
+        private const float BfsLevelGuideHeight = 2;
+        private const float BfsDemoRowGap = BfsLevelGuideOffset + BfsLevelGuideHeight + 2;
+        private float _bfsLevelLabelWidth;
+        private float _pendingDemoLabelWidth, _resultDemoLabelWidth;
+        private float _traversalDemoNodeSize;
+        private bool DfsStack => _lesson.Kind == TreeLessonKind.Dfs;
         private bool SideInsertionSupply => InsertionDemo && (_width >= 700 || _shortScreen && _width >= 480);
         private bool SideDeletionTray => CompactBstDemo && _lesson.Kind == TreeLessonKind.Delete;
         private const float InsertionDockGap = 22;
@@ -117,7 +132,8 @@ namespace AlgoVenture.Features.Learning
         private const float CompactDeletionSideSpace = CompactDeletionTraySize + 28;
         private float BstSideSpace => SideDeletionTray ? CompactDeletionSideSpace : 0;
 
-        internal TreeLessonView(RectTransform root, ApplicationServices services, TreeLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
+        internal TreeLessonView(RectTransform root, ApplicationServices services, TreeLesson lesson, string lessonId,
+            TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _lesson = lesson;
@@ -132,15 +148,10 @@ namespace AlgoVenture.Features.Learning
             _notice = _ui.Text(stage, "Tree instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 15);
-            _levelOn = _ui.Sprite("fill");
-            _levelOff = _ui.Sprite("level");
             _conceptTag = Resources.Load<Sprite>("LinkedConstruction/concept-tag");
             _conceptCard = Resources.Load<Sprite>("Search/remember-pill");
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i] = Line(stage, $"Chặng {i + 1}");
-                _levels[i].color = Color.white;
-            }
+            _headerProgress = LessonProgressMarks.Create(stage, services, lessonId);
+            _levels = _headerProgress.Marks;
             _board = Rect(stage, "Tree board");
             Stretch(_board);
             _wires = Rect(_board, "Wires");
@@ -155,17 +166,25 @@ namespace AlgoVenture.Features.Learning
             _outputLine = Line(_board, "Result baseline");
             _pendingName = _ui.Text(_board, "Pending label", "", 12, true);
             _outputName = _ui.Text(_board, "Output label", "Kết quả", 12, true);
+            if (_lesson.Traversal)
+            {
+                _pendingEnd = _ui.Text(_board, "Pending end", DfsStack ? "Top" : "Front", 13, true);
+                _pendingEnd.gameObject.SetActive(false);
+            }
             _supplyLine = Line(_board, "Supply baseline");
             if (_lesson.Kind == TreeLessonKind.Insert)
             {
                 _insertDock = _ui.Art(_board, "Insertion supply panel", "panel", true).rectTransform;
                 _insertDockLabel = _ui.Text(_insertDock, "Insertion supply label", "Thẻ mới", 14, true);
             }
-            _guideArrows = _lesson.Kind == TreeLessonKind.Dfs ? new[]
+            if (_lesson.Kind == TreeLessonKind.Dfs)
             {
-                _ui.Text(_board, "Order arrow 1", "→", 17, true),
-                _ui.Text(_board, "Order arrow 2", "→", 17, true)
-            } : Array.Empty<TextMeshProUGUI>();
+                _dfsGuide = _ui.Text(_board, "DFS order", "Gốc → Trái → Phải", 16);
+                _dfsGuide.color = Color.black;
+                _dfsGuide.fontStyle = FontStyles.Bold;
+                _dfsGuide.textWrappingMode = TextWrappingModes.NoWrap;
+                _dfsGuide.gameObject.SetActive(false);
+            }
             _tray = _ui.Action(_board, "Remove tray", null, null, _lesson.RemoveSelected);
             _tray.image.sprite = Resources.Load<Sprite>("LinkedDeletion/trash");
             _tray.image.type = UnityEngine.UI.Image.Type.Simple;
@@ -230,7 +249,9 @@ namespace AlgoVenture.Features.Learning
             _title.text = title;
         }
 
-        internal void Layout(Vector2 available, bool demo, int round)
+        internal void RenderProgress(bool demo, int round, int cleared) => _headerProgress.Render(demo, round, cleared);
+
+        internal void Layout(Vector2 available, bool demo)
         {
             if (available.x <= 0 || available.y <= 0) return;
             _demo = demo;
@@ -255,11 +276,6 @@ namespace AlgoVenture.Features.Learning
                 if (emphasizeRule) _notice.textWrappingMode = TextWrappingModes.Normal;
                 (_headerBottom, _hudBottom) = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart,
                     _gear, _levels, _clock, _notice, emphasizeInstruction: emphasizeRule, touchControls: true);
-            }
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!demo);
-                _levels[i].sprite = i <= round ? _levelOn : _levelOff;
             }
             _clock.gameObject.SetActive(!demo);
             _footer.gameObject.SetActive(demo);
@@ -301,8 +317,7 @@ namespace AlgoVenture.Features.Learning
             var open = new HashSet<int>(round.OpenSlots);
             _visibleSlots = round.Nodes.Keys.Concat(open).Distinct().OrderBy(slot => slot).ToArray();
             bool traversal = _lesson.Traversal;
-            string pendingLabel = _demo ? round.PendingName.Split('·')[0].Trim() :
-                _lesson.Kind == TreeLessonKind.Bfs ? "Hàng đợi · Front" : round.ManualTraversal ? "Stack · Top →" : "Stack";
+            string pendingLabel = DfsStack ? "Stack" : "Queue";
             if (InsertionDemo) LayoutInsertionDock();
             float railWidth = Mathf.Min(820, _width - 24), railLabel = _narrow ? 72 : 108;
             _railLeft = (_width - railWidth) / 2 + railLabel;
@@ -310,7 +325,11 @@ namespace AlgoVenture.Features.Learning
             if (_demo) _railSize = Mathf.Min(_railSize, _shortScreen ? 29 : 42);
             _pendingSize = _railSize;
             _pendingLeft = _railLeft;
-            if (TraversalDemo) LayoutTraversalDemoRails(round.Nodes.Count, pendingLabel);
+            if (TraversalDemo)
+            {
+                LayoutTraversalDemoRails();
+                CenterTraversalDemoRails(round.Pending.Count, round.Output.Count);
+            }
 
             bool deletion = _lesson.Kind == TreeLessonKind.Delete;
             bool showBin = deletion && !round.Finished;
@@ -326,13 +345,10 @@ namespace AlgoVenture.Features.Learning
             if (deletion && !_demo) _boardBottom = Mathf.Min(_boardBottom, binPoint.y - bin / 2);
             if (traversal)
             {
-                float upperTileSize = _railStep == 0 ? Mathf.Max(_pendingSize, _railSize) : _pendingSize;
-                if (TraversalDemo) upperTileSize = Mathf.Max(upperTileSize, DemoTextHeight);
-                _boardBottom = Mathf.Min(_boardBottom, _railY - _railStep - upperTileSize / 2 - (TraversalDemo ? 5 : 0));
+                _boardBottom = Mathf.Min(_boardBottom, TraversalRailTop(_railY, _railStep, _pendingSize, _railSize));
             }
             var concepts = _visibleSlots.ToDictionary(slot => slot, slot => round.LabelAt(slot).Replace(" · ", "\n"));
-            float labelRoom = TraversalDemo && !DfsDemo ? DemoTextHeight + 6 : 0;
-            BuildPoints(round.LayoutSlots, labelRoom, concepts);
+            BuildPoints(round.LayoutSlots, concepts);
             if (deletion && _demo) binPoint.y = _points[0].y;
             int drawnEdges = 0;
             for (int i = 0; i < _visibleSlots.Length; i++)
@@ -371,6 +387,7 @@ namespace AlgoVenture.Features.Learning
 
             DrawRail(_pending, _pendingName, _pendingLine, pendingLabel,
                 round.Pending.Select(entry => PendingText(round, entry)), _railY - _railStep, traversal);
+            if (traversal) ShowPendingEnd(PendingEndIndex(round.Pending.Count));
             if (interactive && _lesson.Kind == TreeLessonKind.Dfs && round.ManualTraversal &&
                 round.Pending.Count > 0 && round.Expected.Kind != TreeMoveKind.AddChild)
             {
@@ -382,7 +399,7 @@ namespace AlgoVenture.Features.Learning
                     top.Face.raycastPadding = Vector4.one * Mathf.Min(0, (_pendingSize - 44) / 2);
             }
             DrawRail(_output, _outputName, _outputLine, "Kết quả", round.Output.Select(value => value.ToString()), _railY, traversal);
-            DrawTeachingGuide(round);
+            DrawTeachingGuide();
             bool mobileInsertion = InsertionDemo && UnityEngine.Device.Application.isMobilePlatform;
             if (_insertDock != null) _insertDock.gameObject.SetActive(InsertionDemo && round.Supply.Count > 0 && !mobileInsertion);
             if (InsertionDemo)
@@ -404,41 +421,99 @@ namespace AlgoVenture.Features.Learning
             At(RectOf(_tray), binPoint, bin, bin);
         }
 
-        private void LayoutTraversalDemoRails(int nodeCount, string pendingLabel)
+        private void LayoutTraversalDemoRails()
+        {
+            _outputName.fontSize = BfsLevelFontSize;
+            _bfsLevelLabelWidth = Mathf.Max(DemoLabelWidth(_outputName, "Tầng 0"),
+                DemoLabelWidth(_outputName, "Tầng 1"), DemoLabelWidth(_outputName, "Tầng 2"));
+            _pendingName.fontSize = _outputName.fontSize = DemoTextSize;
+            _pendingDemoLabelWidth = DemoLabelWidth(_pendingName, DfsDemo ? "Stack" : "Queue");
+            _resultDemoLabelWidth = DemoLabelWidth(_outputName, "Kết quả");
+            var dfs = MeasureTraversalDemoRails(3, 5, "Stack");
+            var bfs = MeasureTraversalDemoRails(4, 7, "Queue");
+            var rails = DfsDemo ? dfs : bfs;
+            _pendingSize = rails.PendingSize;
+            _railSize = rails.ResultSize;
+            _railY = rails.ResultY;
+            _railStep = rails.RowStep;
+
+            // Fit the same diameter to the five-node DFS example and the four-leaf BFS example.
+            float dfsHeight = TraversalRailTop(dfs.ResultY, dfs.RowStep, dfs.PendingSize, dfs.ResultSize) - _hudBottom - DfsGuideHeight;
+            float dfsRoleSpace = CompactTraversalDemo ? 0 : 2 * (DemoTextHeight + 4);
+            const int depth = 2;
+            float dfsSize = Mathf.Min(DemoNodeDiameter * 1.30f,
+                FitNodeDiameter(depth, DfsDemoSpan * .87f / 3, dfsHeight, 11, .55f, 4, dfsRoleSpace));
+
+            float bfsHeight = TraversalRailTop(bfs.ResultY, bfs.RowStep, bfs.PendingSize, bfs.ResultSize) - _hudBottom;
+            float bfsWidthLimit = BfsDemoSpan * .94f / 4;
+            float levelGuideSpace = BfsLevelGuideOffset + BfsLevelGuideHeight;
+            float bfsSize = FitNodeDiameter(depth, bfsWidthLimit, bfsHeight, 4, .50f, BfsDemoRowGap, levelGuideSpace);
+            _traversalDemoNodeSize = Mathf.Max(16, Mathf.Min(dfsSize, bfsSize));
+        }
+
+        private float DfsDemoSpan => Mathf.Min(820, _width * .95f);
+        private float BfsLevelGutter => _bfsLevelLabelWidth + BfsLevelLabelGap;
+        private float BfsDemoSpan => Mathf.Min(650, _width * .92f, _width - BfsLevelGutter - 24);
+
+        private static float RailCardWidth(float count, float size) => size + Mathf.Max(0, count - 1) * (size + RailGap);
+
+        private void CenterTraversalDemoRails(float pendingCount, float resultCount)
+        {
+            float pendingWidth = _pendingDemoLabelWidth + RailCardWidth(pendingCount, _pendingSize);
+            float resultWidth = _resultDemoLabelWidth + RailCardWidth(resultCount, _railSize);
+            if (_railStep == 0)
+            {
+                float left = (_width - pendingWidth - TraversalRailGroupGap - resultWidth) / 2;
+                _pendingLeft = left + _pendingDemoLabelWidth;
+                _railLeft = left + pendingWidth + TraversalRailGroupGap + _resultDemoLabelWidth;
+            }
+            else
+            {
+                _pendingLeft = (_width - pendingWidth) / 2 + _pendingDemoLabelWidth;
+                _railLeft = (_width - resultWidth) / 2 + _resultDemoLabelWidth;
+            }
+        }
+
+        private static float FitNodeDiameter(int depth, float widthLimit, float height,
+            float padding, float radiusScale, float rowGap, float labelSpace)
+        {
+            float vertical = (height - 2 * padding - depth * rowGap - labelSpace) / (depth + 2 * radiusScale);
+            return Mathf.Min(widthLimit, vertical);
+        }
+
+        private float TraversalRailTop(float resultY, float rowStep, float pendingSize, float resultSize)
+        {
+            float upperTileSize = rowStep == 0 ? Mathf.Max(pendingSize, resultSize) : pendingSize;
+            if (TraversalDemo) upperTileSize = Mathf.Max(upperTileSize, DemoTextHeight);
+            return resultY - rowStep - upperTileSize / 2 - TraversalRailMarker.Clearance - (TraversalDemo ? 7 : 2);
+        }
+
+        private (float PendingSize, float ResultSize, float ResultY, float RowStep) MeasureTraversalDemoRails(
+            int waitingSlots, int resultSlots, string pendingLabel)
         {
             var reference = GraphLessonView.MeasureTraversalCards(_width, _height);
-            // One full result row and at most one tree level in the waiting row.
-            int waitingSlots = DfsDemo ? 3 : 4;
-            int resultSlots = Mathf.Max(1, nodeCount);
-            _pendingName.fontSize = _outputName.fontSize = DemoTextSize;
             float textWidth = Mathf.Max(DemoLabelWidth(_pendingName, pendingLabel), DemoLabelWidth(_outputName, "Kết quả"));
-            float labelWidth = _railLabelWidth = Mathf.Max(_narrow ? 72 : 108, textWidth);
+            float labelWidth = Mathf.Max(_narrow ? 72 : 108, textWidth);
             float maxSize(int slots, float label) => (_width - 24 - label - (slots - 1) * RailGap) / slots;
-            _pendingSize = Mathf.Min(reference.Pending, maxSize(waitingSlots, labelWidth));
-            _railSize = Mathf.Min(reference.Result, maxSize(resultSlots, labelWidth));
-            float pendingWidth = waitingSlots * (_pendingSize + RailGap) - RailGap;
-            float resultWidth = resultSlots * (_railSize + RailGap) - RailGap;
+            float pendingSize = Mathf.Min(reference.Pending, maxSize(waitingSlots, labelWidth));
+            float resultSize = Mathf.Min(reference.Result, maxSize(resultSlots, labelWidth));
+            float pendingWidth = waitingSlots * (pendingSize + RailGap) - RailGap;
+            float resultWidth = resultSlots * (resultSize + RailGap) - RailGap;
             float inlineLabel = Mathf.Max(78, textWidth);
-            const float groupGap = 16;
-            float inlineWidth = 2 * inlineLabel + pendingWidth + groupGap + resultWidth;
+            float inlineWidth = 2 * inlineLabel + pendingWidth + TraversalRailGroupGap + resultWidth;
             if (CompactTraversalDemo && inlineWidth <= _width - 24)
             {
-                _railLabelWidth = inlineLabel;
-                _pendingLeft = (_width - inlineWidth) / 2 + inlineLabel;
-                _railLeft = _pendingLeft + pendingWidth + groupGap + inlineLabel;
-                _railStep = 0;
-                _railY = _footerTop - Mathf.Max(15, Mathf.Max(_pendingSize, _railSize) / 2) - 10;
-                return;
+                float resultY = _footerTop - Mathf.Max(15, Mathf.Max(pendingSize, resultSize) / 2) - 10;
+                return (pendingSize, resultSize, resultY, 0);
             }
-            _pendingLeft = _railLeft = (_width - labelWidth - Mathf.Max(pendingWidth, resultWidth)) / 2 + labelWidth;
-            _railStep = Mathf.Max((_pendingSize + _railSize) / 2 + 9, DemoTextHeight + 6);
-            _railY = _footerTop - Mathf.Max(15, _railSize / 2) - 8;
+            float step = Mathf.Max((pendingSize + resultSize) / 2 + 9, DemoTextHeight + 6);
+            return (pendingSize, resultSize, _footerTop - Mathf.Max(15, resultSize / 2) - 8, step);
         }
 
         private static float DemoLabelWidth(TMP_Text label, string text) =>
             Mathf.Ceil(label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(text)).x) + 8;
 
-        private void BuildPoints(IEnumerable<int> layout, float labelRoom, IReadOnlyDictionary<int, string> concepts)
+        private void BuildPoints(IEnumerable<int> layout, IReadOnlyDictionary<int, string> concepts)
         {
             _points.Clear();
             var slots = new HashSet<int>(layout);
@@ -480,14 +555,13 @@ namespace AlgoVenture.Features.Learning
                 bottom = middle + (_shortScreen ? 71 : _narrow ? 115 : 95);
                 if (DfsDemo)
                 {
-                    diameter = DemoNodeDiameter * 1.30f;
-                    span = Mathf.Min(820, _width * .95f);
+                    span = DfsDemoSpan;
                 }
-                else if (_lesson.Kind == TreeLessonKind.Bfs)
+                else if (BfsDemo)
                 {
                     bottom = middle + (_shortScreen ? 91 : _narrow ? 173 : 156);
-                    diameter = DemoNodeDiameter;
-                    span = Mathf.Min(744, _width * .92f);
+                    span = BfsDemoSpan;
+                    centerX = Mathf.Max(centerX, 12 + BfsLevelGutter + span / 2);
                 }
                 else if (_lesson.IsBasics)
                 {
@@ -532,9 +606,11 @@ namespace AlgoVenture.Features.Learning
             float columnPitch = touchPortrait ? span / (lastColumn - firstColumn + 1.12f) : 0;
             bool demoBst = _demo && balancedBst;
             float safeTop = _hudBottom + (demoBst ? DemoTextHeight + 10 : DfsDemo ? DfsGuideHeight : 0);
-            var labelSpace = Enumerable.Repeat(labelRoom, layers + 1).ToArray();
+            var labelSpace = new float[layers + 1];
             if (DfsDemo && !CompactTraversalDemo)
                 for (int row = 0; row <= Mathf.Min(1, layers); row++) labelSpace[row] = DemoTextHeight + 4;
+            if (BfsDemo)
+                labelSpace[layers] = BfsLevelGuideOffset + BfsLevelGuideHeight;
             // In the complete Tree Basics board, adjacent rows are offset by at least half a leaf lane.
             float diameterBetweenLabels = (touchPortrait ? columnPitch : span / leaves) - ConceptWidthLimit - 8;
             bool cardsFitBetweenNodes = _lesson.IsBasics && diameterBetweenLabels >= (_demo ? DemoNodeDiameter : diameter);
@@ -549,7 +625,7 @@ namespace AlgoVenture.Features.Learning
                 else labelSpace[row] = Mathf.Max(labelSpace[row], room);
             }
             float gapSpace = labelSpace.Take(layers).Sum();
-            float edgePadding = balancedBst ? (_demo ? 5 : 8) : 11;
+            float edgePadding = BfsDemo ? 4 : balancedBst ? (_demo ? 5 : 8) : 11;
             // Give the busier branch more room while reserving space for the other side.
             float leftShare = splitRoot && insertion && !_demo
                 ? Mathf.Clamp(leftLeaves / leaves, .28f, .72f) : .5f;
@@ -557,11 +633,13 @@ namespace AlgoVenture.Features.Learning
             float leftLane = splitRoot ? leftSpan / leftLeaves : 0;
             float rightLane = splitRoot ? (span - leftSpan) / rightLeaves : 0;
             float lane = touchPortrait ? columnPitch : InsertionDemo ? span / 4 : splitRoot ? Mathf.Min(leftLane, rightLane) : span / leaves;
-            float spare = _boardBottom - safeTop - 2 * edgePadding - labelSpace[layers] - gapSpace - layers * 4;
-            float sizeLimit = spare / (layers + 1.10f);
+            float rowGap = BfsDemo ? BfsDemoRowGap : 4;
+            float radiusScale = BfsDemo ? .50f : .55f;
             float nodeLaneShare = touchPortrait ? .96f : balancedBst ? .92f : .87f;
-            _nodeSize = Mathf.Max(16, Mathf.Min(diameter, lane * nodeLaneShare, sizeLimit));
-            float radius = _nodeSize * .55f + edgePadding;
+            _nodeSize = TraversalDemo ? _traversalDemoNodeSize : Mathf.Max(16, Mathf.Min(diameter,
+                FitNodeDiameter(layers, lane * nodeLaneShare, _boardBottom - safeTop, edgePadding, radiusScale,
+                    rowGap, labelSpace[layers] + gapSpace)));
+            float radius = _nodeSize * radiusScale + edgePadding;
             float firstY = safeTop + radius;
             float lastY = Mathf.Max(firstY, _boardBottom - radius - labelSpace[layers]);
             if (DfsDemo)
@@ -587,7 +665,7 @@ namespace AlgoVenture.Features.Learning
                 bottom = layers == 0 ? top : middle + halfTree;
             }
             float pitch = layers == 0 ? 0 : Mathf.Max(0, Mathf.Min((lastY - firstY - gapSpace) / layers,
-                Mathf.Max(_nodeSize + 4, (bottom - top - gapSpace) / layers)));
+                Mathf.Max(_nodeSize + rowGap, (bottom - top - gapSpace) / layers)));
             var rowY = new float[layers + 1];
             rowY[0] = layers == 0 ? Mathf.Clamp((top + bottom) / 2, firstY, lastY)
                 : Mathf.Clamp(top, firstY, Mathf.Max(firstY, lastY - layers * pitch - gapSpace));
@@ -624,7 +702,7 @@ namespace AlgoVenture.Features.Learning
                 Assign(BinaryTreeSlots.Left(0), leftEdge, leftLane);
                 Assign(BinaryTreeSlots.Right(0), leftEdge + leftSpan, rightLane);
             }
-            else Assign(0, (_width - span) / 2, lane);
+            else Assign(0, centerX - span / 2, lane);
         }
 
         private static Dictionary<int, float> CompactTreeColumns(HashSet<int> slots)
@@ -734,7 +812,8 @@ namespace AlgoVenture.Features.Learning
             line.gameObject.SetActive(true);
             float stroke = connected ? (_shortScreen ? 6 : _narrow ? 7 : _demo ? 11 : 9) : 3;
             var core = !connected ? new Color32(85, 72, 135, 200) : lit ? Mint : new Color32(107, 114, 128, 255);
-            line.Draw(from, to, (from + to) / 2, _nodeSize * .42f, core, stroke, false,
+            float trim = _nodeSize * (BfsDemo ? .48f : .42f);
+            line.Draw(from, to, (from + to) / 2, trim, core, stroke, false,
                 connected ? new Color32(48, 52, 59, 255) : null, dashed: !connected);
         }
 
@@ -834,21 +913,28 @@ namespace AlgoVenture.Features.Learning
             PositionSupplyLine();
         }
 
-        private float DfsGuideHeight => DemoTextHeight + 8;
+        private float DfsGuideHeight => Mathf.Ceil(_notice.fontSizeMax * 1.25f) + 4;
         private float BstGuideOffset => DemoTextHeight / 2 + 6;
 
-        private void DrawTeachingGuide(TreeLessonRound round)
+        private void DrawTeachingGuide()
         {
-            bool bfs = _lesson.Kind == TreeLessonKind.Bfs;
-            bool traversal = _demo && _lesson.Traversal;
+            if (_dfsGuide)
+            {
+                _dfsGuide.gameObject.SetActive(DfsDemo);
+                if (DfsDemo)
+                {
+                    _dfsGuide.fontSize = _notice.fontSize;
+                    Box(_dfsGuide.rectTransform, 0, _hudBottom, _width, DfsGuideHeight);
+                }
+            }
+
             bool bst = _demo && !_lesson.IsBasics && !_lesson.Traversal;
-            foreach (var arrow in _guideArrows) arrow.gameObject.SetActive(traversal);
-            int count = traversal ? 3 : bst ? 1 : 0;
+            int count = BfsDemo ? 3 : bst ? 1 : 0;
             for (int i = 0; i < count; i++)
             {
                 if (i == _teachingGuide.Count)
                 {
-                    var host = bfs ? Line(_board, "Level guide").rectTransform :
+                    var host = BfsDemo ? Line(_board, "Level guide").rectTransform :
                         _ui.Art(_board, "Traversal step", "tile").rectTransform;
                     var label = _ui.Text(host, "Guide label", "", 14, true);
                     Stretch(label.rectTransform);
@@ -859,42 +945,28 @@ namespace AlgoVenture.Features.Learning
                 var image = rect.GetComponent<UnityEngine.UI.Image>();
                 rect.gameObject.SetActive(true);
                 text.fontSize = DemoTextSize;
-                if (bfs)
+                if (BfsDemo)
                 {
                     var nodes = _points.Where(pair => BinaryTreeSlots.Depth(pair.Key) == i).Select(pair => pair.Value).ToArray();
                     rect.gameObject.SetActive(nodes.Length > 0);
                     if (nodes.Length == 0) continue;
                     float left = nodes.Min(point => point.x) - _nodeSize / 2;
                     float right = nodes.Max(point => point.x) + _nodeSize / 2;
-                    Box(rect, left, nodes[0].y + _nodeSize / 2 + 4, right - left, 2);
+                    Box(rect, left, nodes[0].y + _nodeSize / 2 + BfsLevelGuideOffset,
+                        right - left, BfsLevelGuideHeight);
                     image.color = new Color32(81, 71, 138, 255);
                     text.text = $"Tầng {i}";
-                    text.alignment = TextAlignmentOptions.Left;
-                    Box(text.rectTransform, 0, 2, DemoLabelWidth(text, text.text), DemoTextHeight);
+                    text.alignment = TextAlignmentOptions.MidlineRight;
+                    text.fontSize = BfsLevelFontSize;
+                    Box(text.rectTransform, -BfsLevelGutter, -(_nodeSize + BfsLevelTextHeight) / 2 - BfsLevelGuideOffset,
+                        _bfsLevelLabelWidth, BfsLevelTextHeight);
                 }
-                else if (bst)
+                else
                 {
                     image.color = Color.clear;
                     text.text = "Trái < Gốc < Phải";
                     At(rect, new Vector2(_points[0].x, _points[0].y - _nodeSize / 2 - BstGuideOffset),
                         DemoLabelWidth(text, text.text), DemoTextHeight);
-                }
-                else
-                {
-                    string[] labels = { "Gốc", "Trái", "Right" };
-                    int next = round.Finished ? 3 : round.Expected.Slot == 0 ? 0 :
-                        BinaryTreeSlots.Route(0, round.Expected.Slot)[1];
-                    float width = Mathf.Max(_shortScreen ? 42 : 58, DemoTextSize * 3.6f);
-                    float pitch = width + 22;
-                    float y = _hudBottom + DfsGuideHeight / 2;
-                    image.sprite = _ui.Sprite(next > i ? "tile-correct" : "tile");
-                    At(rect, new Vector2(_width / 2 + (i - 1) * pitch, y), width, DfsGuideHeight);
-                    if (i < _guideArrows.Length)
-                    {
-                        _guideArrows[i].fontSize = DemoTextSize;
-                        At(_guideArrows[i].rectTransform, new Vector2(_width / 2 + (i - .5f) * pitch, y), 22, DemoTextHeight);
-                    }
-                    text.text = labels[i];
                 }
             }
             for (int i = count; i < _teachingGuide.Count; i++) _teachingGuide[i].transform.parent.gameObject.SetActive(false);
@@ -905,7 +977,6 @@ namespace AlgoVenture.Features.Learning
         {
             bool pending = pool == _pending;
             float size = pending ? _pendingSize : _railSize;
-            float left = pending ? _pendingLeft : _railLeft;
             var entries = visible ? values.ToArray() : Array.Empty<string>();
             for (int i = 0; i < entries.Length; i++)
                 PaintRailTile(pool, i, entries[i], RailPoint(i, y, pending), Vector2.one * size, 1);
@@ -915,21 +986,48 @@ namespace AlgoVenture.Features.Learning
             line.gameObject.SetActive(visible);
             label.alignment = TextAlignmentOptions.Left;
             label.fontSize = TraversalDemo ? DemoTextSize : 12;
-            float labelRoom = TraversalDemo ? _railLabelWidth : _narrow ? 70 : 108;
-            float height = TraversalDemo ? Mathf.Max(30, DemoTextHeight) : 30;
-            Box(label.rectTransform, Mathf.Max(8, left - labelRoom), y - height / 2, labelRoom - 5, height);
+            PositionRailLabel(label, y, pending);
             line.color = new Color32(85, 72, 135, 255);
             int slots = visible && !pending && !_demo
                 ? Mathf.Min(entries.Length + 1, _visibleSlots.Length) : entries.Length;
             RailLength(line, y, slots, pending);
         }
 
+        private void PositionRailLabel(TextMeshProUGUI label, float y, bool pending)
+        {
+            float left = pending ? _pendingLeft : _railLeft;
+            float labelRoom = TraversalDemo ? (pending ? _pendingDemoLabelWidth : _resultDemoLabelWidth) : _narrow ? 70 : 108;
+            float height = TraversalDemo ? Mathf.Max(30, DemoTextHeight) : 30;
+            Box(label.rectTransform, Mathf.Max(8, left - labelRoom), y - height / 2, labelRoom - 5, height);
+        }
+
+        private void MoveTraversalDemoRails(TreeLessonRound round, float pendingCount, float outputCount)
+        {
+            CenterTraversalDemoRails(pendingCount, outputCount);
+            PositionRailLabel(_pendingName, _railY - _railStep, pending: true);
+            DrawRail(_output, _outputName, _outputLine, "Kết quả",
+                round.Output.Select(value => value.ToString()), _railY, true);
+        }
+
         private void RailLength(UnityEngine.UI.Image line, float y, float count, bool pending)
         {
             float size = pending ? _pendingSize : _railSize;
             float left = pending ? _pendingLeft : _railLeft;
-            Box(line.rectTransform, left, y + size * .42f, size + Mathf.Max(0, count - 1) * (size + RailGap), 3);
+            Box(line.rectTransform, left, y + size / 2 + RailBaselineGap, RailCardWidth(count, size), 3);
         }
+
+        private int PendingEndIndex(int count) => count <= 0 ? -1 : DfsStack ? count - 1 : 0;
+
+        private Vector2? PendingEndOrigin(int count, float y)
+        {
+            int index = PendingEndIndex(count);
+            if (index < 0) return null;
+            Vector2 point = RailPoint(index, y, true);
+            return TraversalRailMarker.Above(new Vector2(point.x, -point.y), _pendingSize);
+        }
+
+        private void ShowPendingEnd(int index, Vector2? origin = null, float progress = 1) =>
+            TraversalRailMarker.Follow(_pendingEnd, index < 0 ? null : _pending[index].Face.rectTransform, origin, progress);
 
         private static void HideRailTiles(List<RailTile> pool, int from)
         {
@@ -996,7 +1094,7 @@ namespace AlgoVenture.Features.Learning
             PaintRailTile(pool, index, value.ToString(), point, shape, square);
         }
 
-        internal void AddChildMotion(TreeLessonRound round, int slot, bool accepted, float progress)
+        internal void AddChildMotion(TreeLessonRound before, TreeLessonRound after, int slot, bool accepted, float progress)
         {
             if (!accepted)
             {
@@ -1005,15 +1103,54 @@ namespace AlgoVenture.Features.Learning
             }
 
             float y = _railY - _railStep;
-            int index = round.Pending.Count;
-            FlyToRail(_pending, index, round.Nodes[slot], _points[slot], RailPoint(index, y, true), _nodeSize, 20, progress, true);
-            RailLength(_pendingLine, y, index + Mathf.SmoothStep(0, 1, progress), true);
+            int start = before.Pending.Count;
+            int end = PendingEndIndex(start);
+            Vector2? origin = null;
+            float handoff = 1;
+            float waitingCount = start;
+            float stagger = after.Pending.Count - start > 1 ? .20f : 0;
+            for (int i = start; i < after.Pending.Count; i++)
+            {
+                float delay = (i - start) * stagger;
+                if (progress < delay) break;
+                int entry = after.Pending[i];
+                int node = entry < 0 ? ~entry : entry;
+                float arrival = Mathf.InverseLerp(delay, delay + 1 - stagger, progress);
+                FlyToRail(_pending, i, after.Nodes[node], _points[node], RailPoint(i, y, true), _nodeSize, 20, arrival, true);
+                waitingCount = i + Mathf.SmoothStep(0, 1, arrival);
+                if ((DfsStack || end < 0) && arrival >= TraversalRailMarker.ArrivalStart)
+                {
+                    origin = end < 0 ? null : TraversalRailMarker.Above(_pending[end].Face.rectTransform);
+                    end = i;
+                    handoff = Mathf.InverseLerp(TraversalRailMarker.ArrivalStart, 1, arrival);
+                }
+            }
+            RailLength(_pendingLine, y, waitingCount, true);
+            ShowPendingEnd(end, origin, handoff);
+        }
+
+        internal void RemoveStackTopMotion(int before, int after, float progress)
+        {
+            if (after == before) return;
+            float y = _railY - _railStep;
+            HideRailTiles(_pending, after);
+            RailLength(_pendingLine, y, Mathf.SmoothStep(before, after, progress), true);
+            ShowPendingEnd(PendingEndIndex(after), PendingEndOrigin(before, y), progress);
         }
 
         internal void Transfer(TreeLessonRound round, TraversalTransfer transfer, int[] route, float progress, Vector2? dropPoint)
         {
             float time = progress * transfer.Duration;
             float pendingY = _railY - _railStep;
+            float collect = Mathf.InverseLerp(transfer.TakeAt, transfer.DropAt, time);
+            if (TraversalDemo)
+            {
+                float count = time >= transfer.TakeAt
+                    ? Mathf.SmoothStep(transfer.Before.Length, transfer.After.Length,
+                        Mathf.InverseLerp(transfer.TakeAt, transfer.Duration, time))
+                    : transfer.Opening ? Mathf.Min(transfer.Before.Length, time / TraversalTransfer.PushGap) : transfer.Before.Length;
+                MoveTraversalDemoRails(round, count, round.Output.Count + Mathf.SmoothStep(0, 1, collect));
+            }
             float travel = Mathf.InverseLerp(0, Mathf.Max(.24f, transfer.TakeAt), time);
             bool recorded = _lesson.Kind == TreeLessonKind.Dfs && time >= transfer.DropAt;
             PlaceRing(_demo ? _points[transfer.Slot] : RoutePoint(route, travel), recorded ? Mint : Gold);
@@ -1026,6 +1163,8 @@ namespace AlgoVenture.Features.Learning
             if (time < transfer.TakeAt)
             {
                 int shown = 0;
+                int arrived = 0;
+                float arrivalProgress = 1;
                 for (int i = 0; i < transfer.Before.Length; i++)
                 {
                     int slot = transfer.Before[i];
@@ -1033,18 +1172,26 @@ namespace AlgoVenture.Features.Learning
                     if (transfer.Opening && time < start) break;
                     Vector2 destination = RailPoint(i, pendingY, true);
                     if (transfer.Opening)
-                        FlyToRail(_pending, i, round.Nodes[slot], _points[slot], destination, _nodeSize, 20,
-                            Mathf.InverseLerp(start, start + TraversalTransfer.PushDuration, time), true);
+                    {
+                        float arrival = Mathf.InverseLerp(start, start + TraversalTransfer.PushDuration, time);
+                        FlyToRail(_pending, i, round.Nodes[slot], _points[slot], destination, _nodeSize, 20, arrival, true);
+                        if (arrival >= TraversalRailMarker.ArrivalStart)
+                        {
+                            arrived++;
+                            if (DfsStack || i == 0) arrivalProgress = Mathf.InverseLerp(TraversalRailMarker.ArrivalStart, 1, arrival);
+                        }
+                    }
                     else PaintRailTile(_pending, i, PendingText(round, slot), destination, Vector2.one * _pendingSize, 1);
                     shown++;
                 }
                 HideRailTiles(_pending, shown);
                 RailLength(_pendingLine, pendingY, shown, true);
+                ShowPendingEnd(PendingEndIndex(transfer.Opening ? arrived : shown),
+                    transfer.Opening && DfsStack ? PendingEndOrigin(arrived - 1, pendingY) : null, arrivalProgress);
                 if (_demo) DrawDemoHand(_points[transfer.Slot], travel, _nodeSize / 2);
                 return;
             }
 
-            float collect = Mathf.InverseLerp(transfer.TakeAt, transfer.DropAt, time);
             if (dropPoint.HasValue && collect < 1) MoveSource(transfer.Slot, false);
             else RestoreSource();
             int outputIndex = round.Output.Count;
@@ -1064,6 +1211,9 @@ namespace AlgoVenture.Features.Learning
             float slide = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(transfer.TakeAt, transfer.TakeAt + .24f, time));
             int arrivals = 0;
             float waitingCount = 0;
+            int endIndex = -1;
+            Vector2? endOrigin = PendingEndOrigin(transfer.Before.Length, pendingY);
+            float endProgress = Mathf.InverseLerp(transfer.TakeAt, transfer.TakeAt + .22f, time);
             for (int i = 0; i < transfer.After.Length; i++)
             {
                 int slot = transfer.After[i];
@@ -1074,6 +1224,7 @@ namespace AlgoVenture.Features.Learning
                     PaintRailTile(_pending, i, PendingText(round, slot), Vector2.Lerp(RailPoint(previous, pendingY, true), destination, slide),
                         Vector2.one * _pendingSize, 1);
                     waitingCount = Mathf.Max(waitingCount, Mathf.Lerp(previous + 1, i + 1, slide));
+                    if (DfsStack || i == 0) endIndex = i;
                     continue;
                 }
                 float start = previous >= 0 ? previous * .06f : transfer.PushAt + arrivals++ * TraversalTransfer.PushGap;
@@ -1082,11 +1233,18 @@ namespace AlgoVenture.Features.Learning
                 {
                     FlyToRail(_pending, i, round.Nodes[slot], _points[slot], destination, _nodeSize, 20, arrival, true);
                     waitingCount = Mathf.Max(waitingCount, i + Mathf.SmoothStep(0, 1, arrival));
+                    if ((DfsStack || i == 0) && arrival >= TraversalRailMarker.ArrivalStart)
+                    {
+                        endOrigin = endIndex >= 0 ? TraversalRailMarker.Above(_pending[endIndex].Face.rectTransform) : null;
+                        endIndex = i;
+                        endProgress = Mathf.InverseLerp(TraversalRailMarker.ArrivalStart, 1, arrival);
+                    }
                 }
                 else if (i < _pending.Count) _pending[i].Face.gameObject.SetActive(false);
             }
             HideRailTiles(_pending, transfer.After.Length);
             RailLength(_pendingLine, pendingY, waitingCount, true);
+            ShowPendingEnd(endIndex, endOrigin, endProgress);
         }
 
         private Vector2 RoutePoint(int[] route, float progress)
@@ -1241,8 +1399,11 @@ namespace AlgoVenture.Features.Learning
                     var waiting = round.VisitFrontier;
                     float y = _railY - _railStep;
                     if (round.Pending.Count == 0)
+                    {
+                        MoveTraversalDemoRails(round, waiting.Count, round.Output.Count);
                         DrawRail(_pending, _pendingName, _pendingLine, _lesson.Kind == TreeLessonKind.Bfs ? "Queue" : "Stack",
                             waiting.Select(entry => PendingText(round, entry)), y, true);
+                    }
                     for (int i = 0; i < waiting.Count; i++)
                     {
                         if (waiting[i] != step.To) continue;
@@ -1250,6 +1411,7 @@ namespace AlgoVenture.Features.Learning
                         At(_pending[i].Face.rectTransform, tilePoint, _pendingSize);
                         break;
                     }
+                    ShowPendingEnd(PendingEndIndex(waiting.Count));
                     FloatDemoNode(step.To, lift);
                     break;
                 case TreeDemoCue.Explain:

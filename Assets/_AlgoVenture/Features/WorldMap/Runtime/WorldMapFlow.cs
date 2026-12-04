@@ -971,7 +971,7 @@ namespace AlgoVenture.Features.WorldMap
                     throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                 if (!catalog.CanPlayLesson(progress, lesson))
                     throw new GameServiceException("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
-                if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null &&
+                if (mode == LearningMode.Challenge && (needsDifficulty || !bubbleLevel.HasValue) && exercise == null &&
                     account is IMapLessonResume resume && resume.HasPendingMapWin(lesson.id))
                 {
                     await resume.ResolvePendingMapWinsAsync(lesson.id, cancellation);
@@ -1000,8 +1000,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     bool restorePopup = lessonPopup && lessonPopup.IsShowingLesson;
                     if (restorePopup) lessonPopup.Hide();
-                    bubbleLevel = await ChallengeDifficultyPicker.ChooseAsync(transform, progress, lesson.id, HeadingFont, profile.font,
-                        PrepareLesson);
+                    bubbleLevel = await ChallengeDifficultyPicker.ChooseAsync(transform, progress, lesson.id, HeadingFont, profile.font);
                     if (!bubbleLevel.HasValue)
                     {
                         if (this && restorePopup && !_services.AccessRevoked && ReferenceEquals(progress, _services.Progress))
@@ -1015,13 +1014,9 @@ namespace AlgoVenture.Features.WorldMap
                     if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
                         _services.Navigation.IsLoading || !_services.CanAccessLesson(lesson.id) || !catalog.CanPlayLesson(progress, lesson) ||
                         !progress.CanSelectDifficulty(lesson.id, bubbleLevel.Value)) return;
-                    StartLoading();
                 }
-                else
-                {
-                    StartLoading();
-                    await PrepareLesson(destroyCancellationToken);
-                }
+                StartLoading();
+                await PrepareLesson(destroyCancellationToken);
                 if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&
                     !progress.CanStartMapRound(lesson.id, plannedLevel))
                 {

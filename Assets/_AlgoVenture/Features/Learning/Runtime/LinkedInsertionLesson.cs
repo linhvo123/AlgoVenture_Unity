@@ -217,7 +217,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (DemoDone)
             {
-                if (!LearningSceneEntry.StartProgressionChallenge(this)) Begin(LaunchStage);
+                LearningSceneEntry.StartDemoChallenge(this, LaunchStage - 1, level => Begin(level + 1));
                 return;
             }
             _playing = !_playing;

@@ -1,5 +1,3 @@
-using System;
-using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using TMPro;
@@ -17,22 +15,25 @@ namespace AlgoVenture.UI
         private static readonly Color32 CompletedFill = new(137, 102, 197, 255);
         private static readonly Color32 GoldDepth = new(174, 130, 39, 255);
         private readonly TaskCompletionSource<int?> _choice = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly Button[] _buttons = new Button[3];
-        private readonly RawImage[] _locks = new RawImage[3];
-        private readonly RawImage[] _checks = new RawImage[3];
+        private Button[] _buttons;
+        private RawImage[] _locks;
+        private RawImage[] _checks;
+        private LessonStars[] _stars;
         private Button _close;
-        private TMP_Text _caption;
         private Canvas _canvas;
         private Canvas _mobileModalRoot;
+        private CanvasGroup _panelReveal;
+        private float _openedAt;
         private ReferenceStage _layout;
         private GameObject _previousSelection;
         private ProgressService _progress;
         private string _lessonId;
-        private bool _checking;
 
         public static Task<int?> ChooseAsync(Transform parent, ProgressService progress, string lessonId,
-            TMP_FontAsset heading, TMP_FontAsset body, Func<CancellationToken, Task> prepare = null)
+            TMP_FontAsset heading, TMP_FontAsset body)
         {
+            int count = progress.MapDifficultyCount(lessonId);
+            if (count == 0) return Task.FromResult<int?>(null);
             var root = Rect(parent, "Challenge difficulty");
             Fill(root);
             root.gameObject.AddComponent<Image>().color = new Color32(34, 23, 59, 166);
@@ -40,31 +41,12 @@ namespace AlgoVenture.UI
             picker._mobileModalRoot = AddMobileModalCanvas(root);
             picker._progress = progress;
             picker._lessonId = lessonId;
-            picker._checking = prepare != null;
             picker._previousSelection = EventSystem.current?.currentSelectedGameObject;
-            picker.Build(heading, body);
+            picker.Build(heading, body, count);
             progress.Changed += picker.Refresh;
             picker.Refresh();
             picker.FocusAvailableAction();
-            if (prepare != null) _ = picker.PrepareAsync(prepare);
             return picker._choice.Task;
-        }
-
-        private async Task PrepareAsync(Func<CancellationToken, Task> prepare)
-        {
-            try
-            {
-                await prepare(destroyCancellationToken);
-                if (!this || _choice.Task.IsCompleted) return;
-                _checking = false;
-                Refresh();
-                FocusAvailableAction();
-            }
-            catch (OperationCanceledException) { if (this) Finish(null); }
-            catch (Exception error)
-            {
-                if (this && _choice.TrySetException(error)) ClosePicker();
-            }
         }
 
         private void FocusAvailableAction()
@@ -74,48 +56,74 @@ namespace AlgoVenture.UI
             _close.Select();
         }
 
-        private void Build(TMP_FontAsset heading, TMP_FontAsset body)
+        private void Build(TMP_FontAsset heading, TMP_FontAsset body, int count)
         {
+            _buttons = new Button[count];
+            _locks = new RawImage[count];
+            _checks = new RawImage[count];
+            _stars = new LessonStars[count];
             var stage = Rect(transform, "Difficulty panel");
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _layout = stage.gameObject.AddComponent<ReferenceStage>();
-            _layout.landscapeSize = _layout.portraitSize = new Vector2(362, 282);
+            _layout.landscapeSize = _layout.portraitSize = new Vector2(472, 202 + (count - 1) * 76);
             FitToDisplay();
-            var card = Outline(stage, "Panel", Pale, Ink, 3, radius: 20, highlight: 3);
+            var content = Rect(stage, "Difficulty content");
+            Fill(content);
+            _panelReveal = content.gameObject.AddComponent<CanvasGroup>();
+            _openedAt = Time.unscaledTime;
+            AnimateOpening(0);
+            var card = Outline(content, "Panel", Pale, Ink, 3, radius: 24, highlight: 3);
             Depth(card, Plum, 5);
             Fill(card.rectTransform, 8);
 
-            _caption = Text(stage, heading, "Chọn độ khó", 25, TextAlignmentOptions.MidlineLeft);
-            Place(_caption.rectTransform, 27, 16, 244, 49);
-            _close = LessonIconButton.Create(stage, "Close difficulty", "icon-close", () => Finish(null));
-            Place((RectTransform)_close.transform, 294, 18, 44, 44);
-            LessonIconButton.FitArtwork(_close, 44);
+            var header = Outline(content, "Difficulty header", Lilac, Plum, 2, radius: 17, highlight: 3);
+            Place(header.rectTransform, 24, 23, 424, 67);
+            var caption = Text(content, heading, "Chọn độ khó", 29, TextAlignmentOptions.MidlineLeft);
+            caption.enableAutoSizing = true;
+            caption.fontSizeMin = 24;
+            caption.fontSizeMax = 29;
+            caption.textWrappingMode = TextWrappingModes.NoWrap;
+            Place(caption.rectTransform, 44, 24, 232, 65);
+
+            var fox = Rect(content, "Difficulty fox").gameObject.AddComponent<Image>();
+            fox.sprite = Resources.Load<Sprite>("LessonResults/fox-three-stars");
+            fox.preserveAspect = true;
+            fox.raycastTarget = false;
+            Place(fox.rectTransform, 281, 12, 78, 85);
+
+            _close = LessonIconButton.Create(content, "Close difficulty", "icon-close", () => Finish(null));
+            Place((RectTransform)_close.transform, 387, 32, 47, 47);
+            LessonIconButton.FitArtwork(_close, 47);
 
             string[] names = { "Dễ", "Thường", "Khó" };
             var checkTexture = Resources.Load<Texture2D>("Search/check");
-            for (int i = 0; i < names.Length; i++)
+            for (int i = 0; i < count; i++)
             {
                 int level = i;
-                var button = Action(stage, "Difficulty " + i, Gold, () =>
+                var button = Action(content, "Difficulty " + i, Gold, () =>
                 {
-                    if (!_checking && _progress.CanSelectDifficulty(_lessonId, level)) Finish(level);
+                    if (_progress.CanSelectDifficulty(_lessonId, level)) Finish(level);
                 });
-                Place((RectTransform)button.transform, 24, 72 + i * 65, 314, 53);
-                var captionLevel = Text(button.transform, body, names[i], 23, TextAlignmentOptions.MidlineLeft);
+                Place((RectTransform)button.transform, 24, 105 + i * 76, 424, 62);
+                var captionLevel = Text(button.transform, body, names[i], 25, TextAlignmentOptions.MidlineLeft);
                 captionLevel.fontStyle = FontStyles.Bold;
-                Place(captionLevel.rectTransform, 22, 0, 232, 53);
+                Place(captionLevel.rectTransform, 20, 0, 202, 62);
                 _buttons[i] = button;
+                var ratingSurface = Surface(button.transform, "Rating background", new Color32(43, 28, 68, 42));
+                ratingSurface.raycastTarget = false;
+                Place(ratingSurface.rectTransform, 225, 11, 143, 39);
+                _stars[i] = new LessonStars(button.transform, "Difficulty stars", 5);
+                Place(_stars[i].Rect, 235, 15, 123, 31);
                 _locks[i] = Art(button.transform, "Lock", "lock");
-                Place(_locks[i].rectTransform, 266, 13, 27, 27);
+                Place(_locks[i].rectTransform, 380, 17, 28, 28);
                 _checks[i] = Art(button.transform, "Check", null);
                 _checks[i].texture = checkTexture;
-                Place(_checks[i].rectTransform, 266, 13, 27, 27);
+                Place(_checks[i].rectTransform, 380, 17, 28, 28);
             }
         }
 
         private void Refresh()
         {
-            _caption.text = _checking ? "Đang tải…" : "Chọn độ khó";
             // Wire keyboard/controller navigation only to actions available in this dialog.
             Button previous = _close;
             for (int i = 0; i < _buttons.Length; i++)
@@ -123,9 +131,10 @@ namespace AlgoVenture.UI
                 bool available = _progress.CanSelectDifficulty(_lessonId, i);
                 bool completed = available && _progress.IsDifficultyCleared(_lessonId, i);
                 var button = _buttons[i];
-                button.interactable = !_checking && available;
+                button.interactable = available;
                 _locks[i].gameObject.SetActive(!available);
                 _checks[i].gameObject.SetActive(completed);
+                _stars[i].Set(_progress.MapBestStars(_lessonId, i));
                 Color fill = completed ? CompletedFill : available ? Gold : Lilac;
                 button.transform.Find("Fill").GetComponent<Image>().color = fill;
                 button.transform.Find("Top highlight").GetComponent<Image>().color = Color.Lerp(fill, Color.white, .6f);
@@ -177,7 +186,14 @@ namespace AlgoVenture.UI
         private void Update()
         {
             FitToDisplay();
+            if (_panelReveal.alpha < 1) AnimateOpening(Mathf.Clamp01((Time.unscaledTime - _openedAt) / .19f));
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) Finish(null);
+        }
+
+        private void AnimateOpening(float progress)
+        {
+            _panelReveal.alpha = Mathf.SmoothStep(0, 1, progress);
+            _panelReveal.transform.localScale = Vector3.one * Mathf.Lerp(.94f, 1, _panelReveal.alpha);
         }
 
         private void Finish(int? level)

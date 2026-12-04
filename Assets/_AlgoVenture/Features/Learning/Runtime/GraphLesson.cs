@@ -86,7 +86,7 @@ namespace AlgoVenture.Features.Learning
             _updateClip = Resources.Load<AudioClip>("Queue/sfx-queue-land");
             _retryClip = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _finishClip = Resources.Load<AudioClip>("Bubble/sfx-finish");
-            _view = new GraphLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+            _view = new GraphLessonView((RectTransform)transform, services, this, request.LessonId, heading, body, happy, encouraging, back);
             _view.SetTitle(request.Title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             if (request.Mode == LearningMode.Demo)

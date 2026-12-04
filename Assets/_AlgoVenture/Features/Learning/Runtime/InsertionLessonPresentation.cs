@@ -11,7 +11,9 @@ namespace AlgoVenture.Features.Learning
 {
     internal sealed partial class InsertionLesson
     {
-        private readonly Image[] _tiles = new Image[8], _levels = new Image[3];
+        private readonly Image[] _tiles = new Image[8];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly TextMeshProUGUI[] _indexLabels = new TextMeshProUGUI[8];
         private readonly Button[] _tileButtons = new Button[8];
@@ -44,7 +46,8 @@ namespace AlgoVenture.Features.Learning
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
+            _headerProgress = LessonProgressMarks.Create(stage, services, "insertion");
+            _levels = _headerProgress.Marks;
 
             _board = Rect(stage, "Insertion board");
             var slot = Resources.Load<Sprite>("Insertion/slot");
@@ -426,11 +429,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderLevels()
         {
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = _view.Sprite(_progress.IsInsertionLevelCompleted(i) ? "fill" : "level");
-            }
+            _headerProgress.Render(_demo, _level);
         }
 
         private void RenderSync()

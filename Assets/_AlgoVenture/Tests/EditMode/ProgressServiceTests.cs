@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System;
 using System.IO;
+using System.Linq;
 using AlgoVenture.Core;
 using NUnit.Framework;
 
@@ -143,6 +144,52 @@ namespace AlgoVenture.Tests
             Assert.That(reopened.StartGuestBubbleTrial(), Is.Not.EqualTo(trial.Id));
         }
 
+        [TestCase(0, 0)]
+        [TestCase(1, 1)]
+        [TestCase(2, 0)]
+        [TestCase(3, 2)]
+        [TestCase(4, 0)]
+        [TestCase(5, 1)]
+        [TestCase(6, 0)]
+        [TestCase(7, 2)]
+        public void BubbleDifficultyAccessUsesTheFirstMissingPrerequisite(int mask, int availableThrough)
+        {
+            var store = new Store();
+            var guest = new ProgressService(store);
+            for (int level = 0; level < 3; level++)
+                if ((mask & (1 << level)) != 0) guest.CompleteBubbleLevel(level);
+            guest = new ProgressService(store);
+            var account = new ProgressService(new Store());
+            account.ApplyServerCompletions(mask == 0 ? Array.Empty<string>() : new[] { "bubble" },
+                bubbleDifficulties: Enumerable.Range(0, 3).Where(level => (mask & (1 << level)) != 0)
+                    .Select(BubbleNextAction.DifficultyKey));
+            foreach (var progress in new[] { guest, account })
+            for (int level = 0; level < 3; level++)
+            {
+                Assert.That(progress.CanSelectDifficulty("bubble", level), Is.EqualTo(level <= availableThrough));
+                Assert.That(progress.IsBubbleLevelCompleted(level), Is.EqualTo((mask & (1 << level)) != 0));
+            }
+        }
+
+        [Test]
+        public void WinningTheMissingMediumRoundCanContinueToSelection()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "hard" });
+            progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection" }, Array.Empty<string>());
+            Assert.That(progress.NextBubbleLevel, Is.EqualTo(1));
+            Assert.That(progress.CanSelectDifficulty("bubble", 2), Is.False);
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "bubble", 1), Is.False);
+
+            progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "medium" } });
+            Assert.That(progress.NextBubbleLevel, Is.EqualTo(2));
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "medium", "hard" });
+            progress.ApplyServerMapProgress(Array.Empty<string>(), new[] { "bubble" }, Array.Empty<string>());
+            Assert.That(progress.HasMapLessonAccess("selection"), Is.True);
+            Assert.That(progress.CanSelectDifficulty("bubble", 2), Is.True);
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "bubble", 1), Is.True);
+        }
+
         [Test]
         public void AWinIsPersistedOnceAndUnlocksItsDependants()
         {
@@ -152,6 +199,41 @@ namespace AlgoVenture.Tests
             Assert.That(progress.CompleteLesson("linear"), Is.False);
             Assert.That(progress.CompletedCount, Is.EqualTo(1));
             Assert.That(new ProgressService(store).CanPlay(new[] { "linear" }), Is.True);
+        }
+
+        [Test]
+        public void BubbleGuestsKeepTheirBestStarsUntilTheTrialIsRetired()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            var trial = progress.StartGuestBubbleTrial();
+            progress.CompleteBubbleLevel(0, stars: 2);
+            progress.CompleteBubbleLevel(0, stars: 1);
+            progress.CompleteBubbleLevel(1, stars: 3);
+            var reopened = new ProgressService(store);
+            Assert.That(reopened.MapBestStars("bubble", 0), Is.EqualTo(2));
+            Assert.That(reopened.MapBestStars("bubble", 1), Is.EqualTo(3));
+            Assert.That(reopened.MapBestStars("bubble", 2), Is.Zero);
+            reopened.RetireGuestBubbleTrial(trial);
+            Assert.That(new ProgressService(store).MapBestStars("bubble", 0), Is.Zero);
+        }
+
+        [Test]
+        public void ServerStarsNeverRegressWhenAnOlderResponseArrives()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>>
+            {
+                ["insertion"] = new() { [1] = 3, [2] = 1 }
+            });
+            progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>>
+            {
+                ["insertion"] = new() { [1] = 1, [2] = 2 }
+            });
+            Assert.That(progress.MapBestStars("insertion", 0), Is.EqualTo(3));
+            Assert.That(progress.MapBestStars("insertion", 1), Is.EqualTo(2));
+            Assert.That(progress.MapBestStars("insertion", 2), Is.Zero);
+            Assert.That(progress.MapBestStars("selection", 0), Is.Zero);
         }
 
         [Test]
@@ -282,7 +364,6 @@ namespace AlgoVenture.Tests
             Assert.That(fresh.CanSelectDifficulty("selection", 2), Is.False);
             fresh.CompleteSelectionLevel(1, guest: true);
             Assert.That(fresh.CanSelectDifficulty("selection", 2), Is.True);
-            Assert.That(fresh.CanSelectDifficulty("queue-peek", 0), Is.False);
         }
 
         [TestCase("tree-basics")]
@@ -291,7 +372,12 @@ namespace AlgoVenture.Tests
         [TestCase("bst-search")]
         [TestCase("bst-insert")]
         [TestCase("bst-delete")]
-        public void TreeChoicesFollowVerifiedStagesAndPreserveFinalCompletions(string id)
+        [TestCase("matrix")]
+        [TestCase("matrix-transpose")]
+        [TestCase("matrix-spiral")]
+        [TestCase("matrix-bfs")]
+        [TestCase("matrix-dfs")]
+        public void MapCourseChoicesFollowVerifiedStagesAndPreserveFinalCompletions(string id)
         {
             var progress = new ProgressService(new Store());
             Assert.That(progress.OffersDifficultyChoice(id), Is.False);
@@ -306,7 +392,44 @@ namespace AlgoVenture.Tests
             progress.ApplyServerCourseStages(new Dictionary<string, int> { [id] = 0 });
             Assert.That(progress.CanSelectDifficulty(id, 2), Is.True);
             Assert.That(progress.CanSelectDifficulty(id, 3), Is.False);
-            Assert.That(progress.OffersDifficultyChoice("stack-peek"), Is.False);
+        }
+
+        [Test]
+        public void LinkedListChoicesFollowTheRecordedStages()
+        {
+            foreach (string id in new[] { "linked-list", LinkedTraversal.LessonId, LinkedTraversal.SearchLessonId,
+                LinkedInsertion.LessonId, LinkedInsertion.DeletionLessonId, LinkedReversal.LessonId })
+            {
+                var progress = new ProgressService(new Store());
+                Assert.That(progress.MapDifficultyCount(id), Is.EqualTo(3), id);
+                for (int stage = 1; stage <= 3; stage++)
+                {
+                    Assert.That(progress.CanSelectDifficulty(id, stage - 1), Is.True, id);
+                    Assert.That(progress.IsDifficultyCleared(id, stage - 1), Is.False, id);
+                    Assert.That(progress.CanSelectDifficulty(id, stage), Is.False, id);
+                    progress.CompleteGuestLinkedStage(id, stage);
+                    Assert.That(progress.IsDifficultyCleared(id, stage - 1), Is.True, id);
+                }
+            }
+        }
+
+        [TestCase("stack-push")]
+        [TestCase("stack-pop")]
+        [TestCase("stack-peek")]
+        [TestCase("queue-enqueue")]
+        [TestCase("queue-dequeue")]
+        [TestCase("queue-peek")]
+        public void SingleStageChoicesOfferOnlyEasy(string id)
+        {
+            var progress = new ProgressService(new Store());
+            Assert.That(ChallengeProgression.ForLesson(id), Is.EqualTo(ChallengeProgression.Kind.SingleStage));
+            Assert.That(progress.MapDifficultyCount(id), Is.EqualTo(1));
+            Assert.That(progress.CanSelectDifficulty(id, 0), Is.True);
+            Assert.That(progress.IsDifficultyCleared(id, 0), Is.False);
+            progress.ApplyServerCompletions(new[] { id });
+            Assert.That(progress.IsDifficultyCleared(id, 0), Is.True);
+            Assert.That(progress.CanSelectDifficulty(id, 1), Is.False);
+            Assert.That(progress.CanSelectDifficulty(id, 2), Is.False);
         }
 
         [Test]

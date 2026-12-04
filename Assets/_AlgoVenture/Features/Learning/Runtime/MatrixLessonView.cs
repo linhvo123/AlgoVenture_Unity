@@ -19,7 +19,8 @@ namespace AlgoVenture.Features.Learning
         private readonly CanvasGroup _input;
         private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
         private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle, _demoPosition, _complexity;
-        private readonly Image[] _marks = new Image[3], _outlines = new Image[16], _pathLines = new Image[32];
+        private readonly Image[] _marks, _outlines = new Image[16], _pathLines = new Image[32];
+        private readonly LessonProgressMarks _headerProgress;
         private readonly Button[] _cells = new Button[16], _cards = new Button[16];
         private readonly TextMeshProUGUI[] _rowLabels = new TextMeshProUGUI[4], _columnLabels = new TextMeshProUGUI[4];
         private readonly TextMeshProUGUI[] _sourceRows = new TextMeshProUGUI[4], _sourceColumns = new TextMeshProUGUI[4];
@@ -42,7 +43,8 @@ namespace AlgoVenture.Features.Learning
         internal bool ResultOpen => _result.IsOpen;
         internal float CanvasScale => _canvas.scaleFactor;
 
-        internal MatrixLessonView(RectTransform root, ApplicationServices services, MatrixLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
+        internal MatrixLessonView(RectTransform root, ApplicationServices services, MatrixLesson lesson, string lessonId,
+            TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
@@ -56,8 +58,8 @@ namespace AlgoVenture.Features.Learning
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => lesson.Settings(true));
             _prompt = _ui.Text(stage, "Instruction", "", 16);
             _clock = _ui.Text(stage, "Remaining time", "", 16);
-            for (int i = 0; i < 3; i++)
-                _marks[i] = _ui.Art(stage, "Stage mark " + i, "level");
+            _headerProgress = LessonProgressMarks.Create(stage, services, lessonId);
+            _marks = _headerProgress.Marks;
             for (int i = 0; i < 4; i++)
             {
                 _rowLabels[i] = _ui.Text(stage, "Row " + i, i.ToString(), 22);
@@ -170,6 +172,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void SetTitle(string title) => _title.text = title;
+        internal void RenderProgress(bool demo, int stage, int cleared) => _headerProgress.Render(demo, stage, cleared);
 
         internal void Layout(Vector2 available, MatrixExercise round, bool demo)
         {
@@ -191,7 +194,6 @@ namespace AlgoVenture.Features.Learning
             Center(_ui.Stage, 0, 0, width, height);
             _ui.Stage.localScale = Vector3.one * scale;
             _result.Layout();
-            foreach (var mark in _marks) mark.gameObject.SetActive(!demo);
             _clock.gameObject.SetActive(!demo);
             _demoControls.gameObject.SetActive(demo);
             _title.enableAutoSizing = _clock.enableAutoSizing = mobile;
@@ -470,8 +472,6 @@ namespace AlgoVenture.Features.Learning
             bool showDiscovered = demo || round.Algorithm != MatrixAlgorithm.BreadthFirst;
             bool showLabels = rowTraversal || demo && !round.IsWalk;
             bool celebrate = round.PhaseComplete;
-            for (int i = 0; i < 3; i++)
-                _marks[i].sprite = _ui.Sprite(i < round.Stage || round.PhaseComplete && i == round.Stage ? "fill" : "level");
             _prompt.text = demo ? frame.Caption : round.PhaseComplete ? "" : round.Graph != null ? WalkInstruction(round) :
                 round.Algorithm switch
             {

@@ -14,6 +14,7 @@ namespace AlgoVenture.Core
         public long guestAchievementFlags; // Keep the save key used by the original four badges.
         public bool soundEnabled = true;
         public int bubbleLevels;
+        public int[] guestBubbleBestStars = new int[3];
         public string guestBubbleTrialId;
         public BubbleNextAction bubbleNextAction;
         public bool selectionStarted;
@@ -45,6 +46,7 @@ namespace AlgoVenture.Core
             guestAchievementFlags = guestAchievementFlags,
             soundEnabled = soundEnabled,
             bubbleLevels = bubbleLevels,
+            guestBubbleBestStars = guestBubbleBestStars is { Length: 3 } stars ? (int[])stars.Clone() : new int[3],
             guestBubbleTrialId = guestBubbleTrialId,
             bubbleNextAction = bubbleNextAction,
             selectionStarted = selectionStarted,
@@ -85,6 +87,9 @@ namespace AlgoVenture.Core
                 !PlayerProfile.IsValidAvatar(guestAvatarImage) ||
                 (guestPracticeDays != null && !guestPracticeDays.TrueForAll(PlayerProfile.IsPracticeDay)))
                 throw new FormatException("Invalid guest profile.");
+            if (guestBubbleBestStars != null && (guestBubbleBestStars.Length is not (0 or 3) ||
+                Array.Exists(guestBubbleBestStars, stars => stars is < 0 or > 3)))
+                throw new FormatException("Invalid guest Bubble rating.");
             var unique = new HashSet<string>(StringComparer.Ordinal);
             foreach (string id in completedLessonIds)
                 if (string.IsNullOrWhiteSpace(id) || !unique.Add(id)) throw new FormatException("Invalid completed lesson ID.");
@@ -102,6 +107,7 @@ namespace AlgoVenture.Core
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
         private Dictionary<string, SearchLessonRule> _lessonRules;
+        private readonly Dictionary<(string Lesson, int Level), int> _mapBestStars = new();
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
             _snapshot.guestName, "fox", _snapshot.guestAvatarImage, _snapshot.guestPracticeDays);
@@ -125,8 +131,7 @@ namespace AlgoVenture.Core
             return earned;
         }
         public int CompletedCount => _snapshot.completedLessonIds.Count;
-        public int NextBubbleLevel => LessonStartingDifficulty("bubble",
-            !IsBubbleLevelCompleted(0) ? 0 : !IsBubbleLevelCompleted(1) ? 1 : 2);
+        public int NextBubbleLevel => FirstUnclearedDifficulty("bubble", minimum: LessonDifficulty("bubble", 0)) ?? 2;
         public BubbleNextAction BubbleNextAction => _snapshot.bubbleNextAction;
         public bool SelectionStarted => _snapshot.selectionStarted || IsSelectionLevelCompleted(0) ||
             IsSelectionLevelCompleted(1) || IsSelectionLevelCompleted(2) || IsCompleted("selection");
@@ -226,6 +231,32 @@ namespace AlgoVenture.Core
             if (changed) Changed?.Invoke();
         }
 
+        public void ApplyServerMapBestStars(IReadOnlyDictionary<string, Dictionary<int, int>> ratings)
+        {
+            if (ratings == null) return;
+            bool changed = false;
+            foreach (var lesson in ratings)
+            {
+                if (lesson.Value == null) continue;
+                foreach (var rating in lesson.Value)
+                {
+                    var key = (lesson.Key, rating.Key - 1);
+                    if (rating.Key is < 1 or > 3 || rating.Value is < 1 or > 3 ||
+                        rating.Value <= _mapBestStars.GetValueOrDefault(key)) continue;
+                    _mapBestStars[key] = rating.Value;
+                    changed = true;
+                }
+            }
+            if (changed) Changed?.Invoke();
+        }
+
+        public int MapBestStars(string lessonId, int level)
+        {
+            if (level is < 0 or > 2) return 0;
+            if (_mapBestStars.TryGetValue((lessonId, level), out int stars)) return stars;
+            return lessonId == "bubble" && _snapshot.guestBubbleBestStars is { Length: 3 } guest ? guest[level] : 0;
+        }
+
         public bool IsMapRoundCleared(string lessonId, int level)
         {
             if (level == 0) return HasPassedMapEasy(lessonId);
@@ -256,9 +287,7 @@ namespace AlgoVenture.Core
             {
                 ChallengeProgression.Kind.SingleStage => level == 0,
                 ChallengeProgression.Kind.SelectableDifficulties => CanSelectDifficulty(lessonId, level),
-                ChallengeProgression.Kind.SequentialStages => level == 0 || (lessonId.StartsWith("linked-", StringComparison.Ordinal)
-                    ? IsLinkedStageCompleted(lessonId, level) || level == 1 && HasPassedMapEasy(lessonId)
-                    : HasMapCourse(lessonId) && (IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) >= level)),
+                ChallengeProgression.Kind.SequentialStages => level == 0 || CanSelectDifficulty(lessonId, level),
                 _ => false
             });
 
@@ -289,32 +318,40 @@ namespace AlgoVenture.Core
         public int ClearedMapCourseStages(string lessonId) =>
             _mapCourseStages != null && _mapCourseStages.TryGetValue(lessonId, out int stages) ? stages : 0;
 
-        public bool OffersDifficultyChoice(string lessonId) =>
-            ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties ||
-            TreeLessonRound.TryGetLesson(lessonId, out _) && HasMapCourse(lessonId);
+        public bool OffersDifficultyChoice(string lessonId) => MapDifficultyCount(lessonId) > 0;
+
+        public int MapDifficultyCount(string lessonId) => ChallengeProgression.ForLesson(lessonId) switch
+        {
+            ChallengeProgression.Kind.SingleStage => 1,
+            ChallengeProgression.Kind.SelectableDifficulties => 3,
+            ChallengeProgression.Kind.SequentialStages when lessonId.StartsWith("linked-", StringComparison.Ordinal) ||
+                HasMapCourse(lessonId) => 3,
+            _ => 0
+        };
 
         public bool IsDifficultyCleared(string lessonId, int level)
         {
             if (level is < 0 or > 2) return false;
-            if (TreeLessonRound.TryGetLesson(lessonId, out _))
-                return HasMapCourse(lessonId) && (IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) > level);
-            return ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties &&
-                DifficultyCleared(lessonId, level);
+            return ChallengeProgression.ForLesson(lessonId) switch
+            {
+                ChallengeProgression.Kind.SingleStage => level == 0 && (HasPassedMapEasy(lessonId) || IsCompleted(lessonId)),
+                ChallengeProgression.Kind.SelectableDifficulties => DifficultyCleared(lessonId, level),
+                ChallengeProgression.Kind.SequentialStages when lessonId.StartsWith("linked-", StringComparison.Ordinal) =>
+                    IsLinkedStageCompleted(lessonId, level + 1) || level == 0 && HasPassedMapEasy(lessonId),
+                ChallengeProgression.Kind.SequentialStages =>
+                    IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) > level || level == 0 && HasPassedMapEasy(lessonId),
+                _ => false
+            };
         }
 
         public bool CanSelectDifficulty(string lessonId, int level)
         {
-            if (TreeLessonRound.TryGetLesson(lessonId, out _))
-                return HasMapCourse(lessonId) && level is >= 0 and <= 2 &&
-                    (IsCompleted(lessonId) || level <= ClearedMapCourseStages(lessonId));
-            int minimum = LessonDifficulty(lessonId, 0);
-            if (ChallengeProgression.ForLesson(lessonId) != ChallengeProgression.Kind.SelectableDifficulties ||
-                level < 0 || level > 2) return false;
-            if (level <= minimum) return true;
-            // A recorded win also preserves replay access on older profiles that only retained higher-level wins.
-            for (int cleared = level - 1; cleared <= 2; cleared++)
-                if (DifficultyCleared(lessonId, cleared)) return true;
-            return false;
+            if (level < 0 || level >= MapDifficultyCount(lessonId)) return false;
+            int minimum = ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties
+                ? LessonDifficulty(lessonId, 0) : 0;
+            for (int prerequisite = minimum; prerequisite < level; prerequisite++)
+                if (!IsDifficultyCleared(lessonId, prerequisite)) return false;
+            return true;
         }
 
         private bool DifficultyCleared(string lessonId, int level) => level == 0 && HasPassedMapEasy(lessonId) ||
@@ -690,23 +727,26 @@ namespace AlgoVenture.Core
             var next = _snapshot.Copy();
             next.guestBubbleTrialId = null;
             next.bubbleLevels = 0;
+            next.guestBubbleBestStars = new int[3];
             next.bubbleNextAction = null;
             next.completedLessonIds.Remove("bubble");
             Commit(next);
         }
 
-        public void CompleteBubbleLevel(int level, bool recordGuestPractice = true)
+        public void CompleteBubbleLevel(int level, bool recordGuestPractice = true, int stars = 0)
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             int completed = _snapshot.bubbleLevels | (1 << level);
             bool markLesson = (level == 0 || level == 2) && !IsCompleted("bubble");
             string day = recordGuestPractice ? PlayerProfile.DayKey(VietnamTime.Today) : null;
             bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
-            if (completed == _snapshot.bubbleLevels && !markLesson && !recordDay) return;
+            bool recordStars = recordGuestPractice && stars is >= 1 and <= 3 && stars > MapBestStars("bubble", level);
+            if (completed == _snapshot.bubbleLevels && !markLesson && !recordDay && !recordStars) return;
             ProgressSnapshot next = _snapshot.Copy();
             next.bubbleLevels = completed;
             if (markLesson) next.completedLessonIds.Add("bubble");
             if (recordDay) next.guestPracticeDays.Add(day);
+            if (recordStars) next.guestBubbleBestStars[level] = stars;
             Commit(next);
         }
 

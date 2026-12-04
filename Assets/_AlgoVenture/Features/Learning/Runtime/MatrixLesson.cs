@@ -87,7 +87,7 @@ namespace AlgoVenture.Features.Learning
             _retry = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _finish = Resources.Load<AudioClip>("Bubble/sfx-finish");
             _waveSound = Resources.Load<AudioClip>("Bubble/sfx-bubble-wave");
-            _view = new MatrixLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+            _view = new MatrixLessonView((RectTransform)transform, services, this, _lessonId, heading, body, happy, encouraging, back);
             _view.SetTitle(launch.Title);
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             ResetLesson(launch.Mode == LearningMode.Demo);
@@ -105,6 +105,7 @@ namespace AlgoVenture.Features.Learning
         private void LoadRound(bool demo, LessonChallenge challenge)
         {
             _course = new MatrixLessonCourse(_algorithm, challenge, demo, _services.Progress.LessonTimeLimit(_lessonId, 300));
+            if (IsMapCourse) _requestedMapStage = _mapStage;
             _course.Moved += _telemetry.Action;
             CancelDrag();
             ClearFlight();
@@ -131,7 +132,17 @@ namespace AlgoVenture.Features.Learning
         internal void Restart() => ResetLesson(_demo);
         internal void Challenge()
         {
-            if (!LearningSceneEntry.StartProgressionChallenge(this)) ResetLesson(false);
+            if (_courseAccount?.CanResumeMapCourse(_lessonId) != true)
+            {
+                if (!LearningSceneEntry.StartProgressionChallenge(this)) ResetLesson(false);
+                return;
+            }
+            int currentStage = _requestedMapStage ?? Mathf.Min(3, _services.Progress.ClearedMapCourseStages(_lessonId) + 1);
+            LearningSceneEntry.StartDemoChallenge(this, currentStage - 1, level =>
+            {
+                _requestedMapStage = level + 1;
+                ResetLesson(false);
+            });
         }
         internal void Continue()
         {
@@ -140,7 +151,7 @@ namespace AlgoVenture.Features.Learning
             {
                 case LessonStageChange.AdvanceLocally: AdvanceStage(); break;
                 case LessonStageChange.RequestNextStage:
-                    _requestedMapStage = null;
+                    _requestedMapStage = _mapStage + 1;
                     ResetLesson(false);
                     break;
             }
@@ -638,6 +649,9 @@ namespace AlgoVenture.Features.Learning
             if (_round == null) return;
             if (DemoFinished) _playing = false;
             int selected = _demo && _flyingCard >= 0 ? _flyingCard : _selected;
+            int cleared = IsMapCourse ? 0 : _round.Stage + (_session.Won &&
+                (!_round.Finished || !_services.IsSignedIn) ? 1 : 0);
+            _view.RenderProgress(_demo, _round.Stage, cleared);
             _view.Render(_round, _demo, selected, _wrong, _recent, _dragging ? _hover : -1,
                 _demoCursor, !_demoPaused && (_playing || _demoSequence), SpeedLabels[_speed], _demoFrames.Length - 1,
                 Animating || _demoSequence || WavePending, _landingCell, _demo ? DemoFrame : default);

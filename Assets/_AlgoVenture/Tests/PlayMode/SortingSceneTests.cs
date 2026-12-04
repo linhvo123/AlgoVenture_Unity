@@ -264,10 +264,15 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator LegacyBubbleResultWithoutEasyReceiptsOffersTheNextChallengeAfterHard()
+        public IEnumerator BubbleResultOffersSelectionAfterTheRemainingDifficulty([Values(false, true)] bool transferredHard)
         {
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
+            if (transferredHard)
+            {
+                progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "hard" });
+                progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection" }, System.Array.Empty<string>());
+            }
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
             var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
@@ -279,7 +284,7 @@ namespace AlgoVenture.Tests
                         prerequisites = new[] { "bubble" } }
                 } } };
                 services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
-                services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge);
+                services.SelectLesson("bubble", "Bubble Sort", transferredHard ? LearningMode.Demo : LearningMode.Challenge);
                 yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                 entry.Initialize(services);
@@ -291,40 +296,56 @@ namespace AlgoVenture.Tests
                 var bubble = Object.FindAnyObjectByType(bubbleType);
                 const BindingFlags nonPublic = BindingFlags.NonPublic | BindingFlags.Instance;
                 var showResult = bubbleType.GetMethod("ShowResult", nonPublic);
-                showResult.Invoke(bubble, null);
                 bool HasNextAlgorithm() => Object.FindObjectsByType<Button>().Any(b => b.name == "Thuật toán tiếp theo");
-                var replay = ButtonNamed("Chơi lại");
-                var difficulty = ButtonNamed("Tăng độ khó");
-                var later = ButtonNamed("Về bản đồ");
-                Assert.That(HasNextAlgorithm(), Is.False);
-                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Thường"));
-                Assert.That(difficulty.transform.position.y, Is.EqualTo(replay.transform.position.y).Within(.01f));
-                Assert.That(difficulty.transform.position.x, Is.GreaterThan(replay.transform.position.x));
-                Assert.That(later.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Để sau"));
-                Assert.That(later.transform.position.y, Is.LessThan(replay.transform.position.y));
-
-                // This profile predates map Easy receipts. Its original challenge shortcut still requires three wins.
-                progress.CompleteBubbleLevel(0);
-                Assert.That(HasNextAlgorithm(), Is.False);
-                progress.CompleteBubbleLevel(2);
-                Assert.That(HasNextAlgorithm(), Is.False);
-                progress.CompleteBubbleLevel(1);
-                Assert.That(HasNextAlgorithm(), Is.False);
-                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Thường"));
-                difficulty.onClick.Invoke();
-                yield return null;
+                if (transferredHard)
+                {
+                    var lastStep = bubbleType.GetProperty("LastDemoStep", nonPublic).GetValue(bubble);
+                    bubbleType.GetMethod("ShowFrame", nonPublic).Invoke(bubble, new[] { lastStep, (object)false });
+                    bubbleType.GetMethod("TogglePlayback", nonPublic).Invoke(bubble, null);
+                    Assert.That(ButtonNamed("Difficulty 2").IsInteractable(), Is.False);
+                    ButtonNamed("Difficulty 1").onClick.Invoke();
+                    for (int frame = 0; frame < 60 && services.PendingLesson.DifficultyLevel != 1; frame++) yield return null;
+                    Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(1));
+                }
+                else
+                {
+                    progress.CompleteBubbleLevel(0);
+                    showResult.Invoke(bubble, null);
+                    var easyReplay = ButtonNamed("Chơi lại");
+                    var playMedium = ButtonNamed("Tăng độ khó");
+                    var later = ButtonNamed("Về bản đồ");
+                    Assert.That(HasNextAlgorithm(), Is.False);
+                    Assert.That(playMedium.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Thường"));
+                    Assert.That(playMedium.transform.position.y, Is.EqualTo(easyReplay.transform.position.y).Within(.01f));
+                    Assert.That(playMedium.transform.position.x, Is.GreaterThan(easyReplay.transform.position.x));
+                    Assert.That(later.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Để sau"));
+                    Assert.That(later.transform.position.y, Is.LessThan(easyReplay.transform.position.y));
+                    playMedium.onClick.Invoke();
+                    yield return null;
+                }
 
                 showResult.Invoke(bubble, null);
                 Assert.That(HasNextAlgorithm(), Is.False);
-                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Khó"));
-                difficulty.onClick.Invoke();
-                yield return null;
+                var replay = ButtonNamed("Chơi lại");
+                if (transferredHard)
+                {
+                    progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "medium", "hard" });
+                }
+                else
+                {
+                    progress.CompleteBubbleLevel(1);
+                    var difficulty = ButtonNamed("Tăng độ khó");
+                    Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Khó"));
+                    difficulty.onClick.Invoke();
+                    yield return null;
+                    progress.CompleteBubbleLevel(2);
+                }
 
                 showResult.Invoke(bubble, null);
                 var next = ButtonNamed("Thuật toán tiếp theo");
-                Assert.That(difficulty.gameObject.activeSelf, Is.False);
+                Assert.That(Object.FindObjectsByType<Button>().Any(b => b.name == "Tăng độ khó"), Is.False);
                 Assert.That(next.transform.position.y, Is.EqualTo(replay.transform.position.y).Within(.01f));
-                Assert.That(next.transform.position.x, Is.EqualTo(difficulty.transform.position.x).Within(.01f));
+                Assert.That(next.transform.position.x, Is.GreaterThan(replay.transform.position.x));
                 next.onClick.Invoke();
                 yield return null;
 
@@ -537,9 +558,9 @@ namespace AlgoVenture.Tests
             Assert.That(LessonMember.Get(bubble, "_level"), Is.EqualTo(1));
         }
 
-        private sealed class TreeCourseAccount : GameplaySceneTelemetryTests.TestAccount, IMapCourseAccount
+        private sealed class MapCourseAccount : GameplaySceneTelemetryTests.TestAccount, IMapCourseAccount
         {
-            public bool CanResumeMapCourse(string id) => id == "tree-basics";
+            public bool CanResumeMapCourse(string id) => id is "tree-basics" or "matrix";
             public int ClearedMapCourseStages(string id) => 1;
             public async Task<LessonChallenge> IssueMapCourseChallengeAsync(string id, CancellationToken cancellation, int? stage = null)
             {
@@ -574,6 +595,10 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new MemoryProgress());
             progress.CompleteBubbleLevel(0);
             progress.CompleteSelectionLevel(0, guest: false);
+            progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>>
+            {
+                ["selection"] = new() { [1] = 2 }
+            });
             var account = new TransitionAccount();
             var services = new ApplicationServices(progress, navigation, account, new SilentAudio());
             void Initialize(Scene scene, LoadSceneMode mode)
@@ -596,21 +621,32 @@ namespace AlgoVenture.Tests
                 var popup = Object.FindAnyObjectByType<MapLessonPopup>();
                 popup.challenge.onClick.Invoke();
                 popup.challenge.onClick.Invoke();
-                Assert.That(account.RulesRequests, Is.EqualTo(1));
-                Assert.That(ButtonNamed("Difficulty 1").interactable, Is.False);
+                Assert.That(account.RulesRequests, Is.Zero);
+                Assert.That(ButtonNamed("Difficulty 1").interactable, Is.True);
+                var easyStars = ButtonNamed("Difficulty 0").transform.Find("Difficulty stars");
+                int GoldStars() => easyStars.GetComponentsInChildren<Image>().Count(icon => icon.sprite.name == "icon-star");
+                Assert.That(GoldStars(), Is.EqualTo(2));
+                progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>>
+                {
+                    ["selection"] = new() { [1] = 3 }
+                });
+                Assert.That(GoldStars(), Is.EqualTo(3));
                 Assert.That(overlay.gameObject.activeSelf, Is.False);
                 ButtonNamed("Close difficulty").onClick.Invoke();
                 for (int i = 0; i < 100 && !popup.IsShowingLesson; i++) yield return null;
                 Assert.That(popup.IsShowingLesson, Is.True);
                 Assert.That(services.PendingLesson, Is.Null);
+                Assert.That(account.RulesRequests, Is.Zero);
 
                 popup.challenge.onClick.Invoke();
-                account.Rules.TrySetResult(true);
                 var normal = ButtonNamed("Difficulty 1");
-                for (int i = 0; i < 100 && !normal.interactable; i++) yield return null;
                 Assert.That(normal.interactable, Is.True);
                 Assert.That(overlay.gameObject.activeSelf, Is.False);
                 normal.onClick.Invoke();
+                for (int i = 0; i < 100 && account.RulesRequests == 0; i++) yield return null;
+                Assert.That(account.RulesRequests, Is.EqualTo(1));
+                Assert.That(account.Issues, Is.Zero);
+                account.Rules.TrySetResult(true);
                 for (int i = 0; i < 240 && account.Issues == 0; i++)
                 {
                     if (overlay.gameObject.activeSelf) AssertSingleOverlay();
@@ -648,6 +684,8 @@ namespace AlgoVenture.Tests
                 Object.FindAnyObjectByType<MapLessonPopup>().demo.onClick.Invoke();
                 AssertSingleOverlay();
                 Assert.That(Object.FindAnyObjectByType<ChallengeDifficultyPicker>(), Is.Null);
+                Assert.That(account.RulesRequests, Is.EqualTo(2));
+                account.Rules.TrySetResult(true);
                 for (int i = 0; i < 240 && overlay.gameObject.activeSelf; i++) yield return null;
                 Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(LearningScene));
                 Assert.That(services.PendingLesson.Mode, Is.EqualTo(LearningMode.Demo));
@@ -690,18 +728,26 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator TreeMapDifficultyLoadsTheSelectedServerStage()
+        public IEnumerator MapDifficultyLoadsTheSelectedStage([Values("tree-basics", "matrix", "linked-list")] string id)
         {
             var progress = new ProgressService(new MemoryProgress(new ProgressSnapshot()));
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "tree-basics", Published = true } });
-            progress.ApplyServerCourseStages(new Dictionary<string, int> { ["tree-basics"] = 1 });
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true } });
+            if (id == "linked-list") progress.ApplyServerCompletions(System.Array.Empty<string>(), new[] { 1 });
+            else progress.ApplyServerCourseStages(new Dictionary<string, int> { [id] = 1 });
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
-            var services = new ApplicationServices(progress, navigation, new TreeCourseAccount(), new SilentAudio());
+            var services = new ApplicationServices(progress, navigation, new MapCourseAccount(), new SilentAudio());
             yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
             Object.FindAnyObjectByType<WorldMapFlow>().Initialize(services);
-            ButtonNamed("Topic_tree").onClick.Invoke();
+            var (topic, controllerName, stageMember, expectedStage) = id switch
+            {
+                "matrix" => ("array", "MatrixLesson", "_mapStage", 2),
+                "linked-list" => ("linked", "LinkedConstructionLesson", "LaunchStage", 2),
+                _ => ("tree", "TreeLesson", "_round", 1)
+            };
+            var node = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(button => button.name == "Lesson_" + id);
+            if (!node.gameObject.activeInHierarchy) ButtonNamed("Topic_" + topic).onClick.Invoke();
             yield return null;
-            ButtonNamed("Lesson_tree-basics").onClick.Invoke();
+            node.onClick.Invoke();
             Object.FindAnyObjectByType<MapLessonPopup>().challenge.onClick.Invoke();
             Assert.That(ButtonNamed("Difficulty 0").interactable, Is.True);
             Assert.That(ButtonNamed("Difficulty 1").interactable, Is.True);
@@ -716,31 +762,41 @@ namespace AlgoVenture.Tests
             var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
             entry.Initialize(services);
             yield return null;
-            var tree = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "TreeLesson");
-            Assert.That(LessonMember.Get(tree, "_round"), Is.EqualTo(1));
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == controllerName);
+            Assert.That(LessonMember.Get(controller, stageMember), Is.EqualTo(expectedStage));
+            AssertChallengeProgress(entry, 1, true, false, false);
         }
 
         [UnityTest]
-        public IEnumerator SingleEasyMapLessonSkipsTheDifficultyPicker()
+        public IEnumerator SingleStageMapLessonShowsOnlyEasyWithTheSavedRating([Values("stack-peek", "queue-peek")] string id)
         {
             const string mapScene = "Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity";
             var progress = new ProgressService(new MemoryProgress(new ProgressSnapshot
             {
-                completedLessonIds = new List<string> { "stack-peek", "stack-pop" }
+                completedLessonIds = new List<string> { id }
             }));
+            progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>> { [id] = new() { [1] = 2 } });
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
             var services = new ApplicationServices(progress, navigation, new GameplaySceneTelemetryTests.TestAccount(), new SilentAudio());
             yield return SceneManager.LoadSceneAsync(mapScene);
             Object.FindAnyObjectByType<WorldMapFlow>().Initialize(services);
-            var node = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(button => button.name == "Lesson_stack-peek");
-            if (!node.gameObject.activeInHierarchy) ButtonNamed("Topic_stack").onClick.Invoke();
+            var node = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(button => button.name == "Lesson_" + id);
+            if (!node.gameObject.activeInHierarchy) ButtonNamed(id == "stack-peek" ? "Topic_stack" : "Topic_queue").onClick.Invoke();
             yield return null;
             node.onClick.Invoke();
             Object.FindAnyObjectByType<MapLessonPopup>().challenge.onClick.Invoke();
+            var picker = Object.FindAnyObjectByType<ChallengeDifficultyPicker>();
+            Assert.That(picker, Is.Not.Null);
+            var easy = picker.GetComponentsInChildren<Button>().Single(button => button.name.StartsWith("Difficulty "));
+            Assert.That(easy.name, Is.EqualTo("Difficulty 0"));
+            var stars = easy.transform.Find("Difficulty stars").GetComponentsInChildren<Image>();
+            Assert.That(stars.Length, Is.EqualTo(3));
+            Assert.That(stars.Count(icon => icon.sprite.name == "icon-star"), Is.EqualTo(2));
+            easy.onClick.Invoke();
             for (int i = 0; i < 180 && SceneManager.GetActiveScene().path != LearningScene; i++) yield return null;
             Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(LearningScene));
-            Assert.That(services.PendingLesson.LessonId, Is.EqualTo("stack-peek"));
-            Assert.That(services.PendingLesson.DifficultyLevel, Is.Null);
+            Assert.That(services.PendingLesson.LessonId, Is.EqualTo(id));
+            Assert.That(services.PendingLesson.DifficultyLevel, Is.Zero);
             Assert.That(Object.FindAnyObjectByType<ChallengeDifficultyPicker>(), Is.Null);
         }
 
@@ -780,9 +836,23 @@ namespace AlgoVenture.Tests
                 var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(component => component.GetType().Name == controller);
                 var played = (int)LessonMember.Get(lesson, "_level");
                 Assert.That(played, Is.EqualTo(level), id);
+                AssertChallengeProgress(entry, level, true, true, true);
                 if (account.LastIssued?.Difficulty != null)
                     Assert.That(account.LastIssued.Difficulty, Is.EqualTo(BubbleNextAction.DifficultyKey(level)), id);
             }
+        }
+
+        private static void AssertChallengeProgress(LearningSceneEntry entry, int active, params bool[] completed)
+        {
+            var marks = entry.GetComponentsInChildren<Image>().Where(image => image.name.StartsWith("Challenge progress "))
+                .OrderBy(image => image.name).ToArray();
+            Assert.That(marks.Select(mark =>
+            {
+                Color color = mark.transform.Find("Fill").GetComponent<Image>().color;
+                return color.g > color.r && color.g > color.b;
+            }), Is.EqualTo(completed));
+            var pointer = entry.GetComponentsInChildren<Image>().Single(image => image.name == "Current challenge stage");
+            Assert.That(pointer.transform.parent, Is.EqualTo(marks[active].transform));
         }
 
         private static IEnumerator OpenSortDemo(string lesson)
@@ -926,7 +996,8 @@ namespace AlgoVenture.Tests
                 Assert.That(ChallengeProgression.CanOpenNextLesson(progress, id, finalLevel), Is.False, id);
                 for (int played = 0; played < 3; played++)
                 {
-                    Assert.That(ChallengeProgression.CanOpenNextLesson(mastered, id, played), Is.EqualTo(played == finalLevel), id);
+                    Assert.That(ChallengeProgression.CanOpenNextLesson(mastered, id, played),
+                        Is.EqualTo(played == finalLevel || id == "bubble" && played == 1), id);
                     int? nextDifficulty = !singleStage && played < 2 ? played + 1 : null;
                     Assert.That(ChallengeProgression.NextDifficulty(mastered, id, played, canContinueStage: true),
                         Is.EqualTo(nextDifficulty), id);

@@ -157,20 +157,31 @@ namespace AlgoVenture.Tests
                             Assert.That(bounds[0].y, Is.GreaterThan(bottom), context);
                             Assert.That(bounds[1].y, Is.LessThan(boardBottom), context);
                         }
-                        if (id == "bfs")
-                        {
-                            var front = rects.Single(rect => rect.name == "Memory end");
-                            var firstCard = rects.Single(rect => rect.name == "Waiting 0");
-                            var queue = rects.Single(rect => rect.name == "Memory label");
-                            Assert.That(front.GetComponent<TMP_Text>().fontSize, Is.GreaterThanOrEqualTo(13), context);
-                            front.GetWorldCorners(bounds);
-                            var frontBounds = (Left: bounds[0].x, Right: bounds[2].x, Top: bounds[2].y);
-                            firstCard.GetWorldCorners(bounds);
-                            Assert.That(frontBounds.Right, Is.LessThan(bounds[0].x), context);
-                            Assert.That(frontBounds.Left, Is.GreaterThanOrEqualTo(left), context);
-                            queue.GetWorldCorners(bounds);
-                            Assert.That(frontBounds.Top, Is.LessThan(bounds[0].y), context);
-                        }
+                        bool stack = id == "dfs";
+                        var end = rects.Single(rect => rect.name == "Memory end");
+                        int endIndex = stack ? fullRails.Waiting.Length - 1 : 0;
+                        var cardAtEnd = rects.Single(rect => rect.name == "Waiting " + endIndex);
+                        Assert.That(end.GetComponent<TMP_Text>().text, Is.EqualTo(stack ? "Top" : "Front"), context);
+                        Assert.That(end.anchoredPosition.x, Is.EqualTo(cardAtEnd.anchoredPosition.x).Within(.01f), context);
+                        end.GetWorldCorners(bounds);
+                        float labelBottom = bounds[0].y;
+                        cardAtEnd.GetWorldCorners(bounds);
+                        Assert.That(labelBottom, Is.GreaterThan(bounds[1].y), context);
+
+                        var remaining = stack ? fullRails.Waiting.Take(fullRails.Waiting.Length - 1) : fullRails.Waiting.Skip(1);
+                        var after = new GraphFrame { Board = fullRails.Board, DfsStack = stack,
+                            Waiting = remaining.ToArray(), Visited = fullRails.Visited };
+                        float startX = end.anchoredPosition.x;
+                        view.Board(after, false, false);
+                        view.Transfer(after, fullRails, .11f);
+                        float duringX = end.anchoredPosition.x;
+                        view.Transfer(after, fullRails, GraphLessonView.MemoryDuration(after, fullRails));
+                        float finalX = end.anchoredPosition.x;
+                        Assert.That(end.gameObject.activeSelf, Is.True, context);
+                        if (stack) Assert.That(duringX, Is.InRange(finalX + .01f, startX - .01f), context);
+                        else Assert.That(duringX, Is.GreaterThan(finalX), context);
+                        var newEnd = rects.Single(rect => rect.name == "Waiting " + (stack ? after.Waiting.Length - 1 : 0));
+                        Assert.That(finalX, Is.EqualTo(newEnd.anchoredPosition.x).Within(.01f), context);
                     }
                     finally { Object.DestroyImmediate(entry.gameObject); }
                 }
@@ -250,6 +261,7 @@ namespace AlgoVenture.Tests
                     new Vector2(390, 844), new Vector2(844, 390), new Vector2(1756, 988) })
                 {
                     Vector3[] reference = null;
+                    float bfsDiameter = 0, dfsDiameter = 0;
                     foreach (var lesson in lessons)
                     {
                         var entry = new GameObject(lesson.id, typeof(RectTransform)).AddComponent<LearningSceneEntry>();
@@ -298,6 +310,23 @@ namespace AlgoVenture.Tests
                             if (lesson.id is "bfs" or "dfs")
                                 AssertVerticalTraversal(content, context, true,
                                     GraphDemo.Create(lesson.id == "bfs" ? GraphLessonKind.Bfs : GraphLessonKind.Dfs)[0].Board);
+                            if (lesson.id is "tree-dfs" or "tree-bfs")
+                            {
+                                AssertTreeDemoLayout(content, visibleRects, lesson.id, size, context);
+                                var root = visibleRects.Single(rect => rect.name == "Node 0");
+                                float diameter = root.rect.width * root.lossyScale.x;
+                                if (lesson.id == "tree-bfs") bfsDiameter = diameter;
+                                else dfsDiameter = diameter;
+                                AssertTreeDemoRailsCentered(content, context);
+                                var tree = content.GetComponentInChildren<TreeLesson>();
+                                var steps = (IReadOnlyList<TreeDemoStep>)LessonMember.Get(tree, "_demoSteps");
+                                int midway = steps.Select((step, index) => (step, index))
+                                    .Where(item => item.step.Commits).Skip(1).First().index + 1;
+                                typeof(TreeLesson).GetMethod("RestoreDemo", Members).Invoke(tree, new object[] { midway });
+                                typeof(TreeLesson).GetMethod("Render", Members).Invoke(tree, null);
+                                AssertTreeDemoRailsCentered(content, context);
+                                if (lesson.id == "tree-bfs") AssertBfsDemoArrow(tree, steps, context);
+                            }
                             if (lesson.id == "selection")
                             {
                                 var board = visibleRects.Single(rect => rect.name == "Selection board");
@@ -325,9 +354,113 @@ namespace AlgoVenture.Tests
                         }
                         finally { Object.DestroyImmediate(entry.gameObject); }
                     }
+                    Assert.That(dfsDiameter, Is.Positive, size.ToString());
+                    Assert.That(bfsDiameter, Is.EqualTo(dfsDiameter).Within(.01f), size.ToString());
                 }
             }
             finally { Object.DestroyImmediate(canvas); }
+        }
+
+        private static void AssertTreeDemoLayout(Transform content, RectTransform[] rects, string id, Vector2 size, string context)
+        {
+            if (id == "tree-dfs")
+            {
+                var order = rects.Single(rect => rect.name == "DFS order").GetComponent<TMP_Text>();
+                var instruction = rects.Single(rect => rect.name == "Tree instruction").GetComponent<TMP_Text>();
+                string expected = AlgoVenture.UI.GameLanguage.IsEnglish ? "Root → Left → Right" : "Gốc → Trái → Phải";
+                Assert.That(order.textPreprocessor.PreprocessText(order.text), Is.EqualTo(expected), context);
+                Assert.That(order.fontSize, Is.EqualTo(instruction.fontSize).Within(.01f), context);
+                Assert.That(order.fontStyle, Is.EqualTo(FontStyles.Bold), context);
+                Assert.That(order.color, Is.EqualTo(Color.black), context);
+                Assert.That(rects.Any(rect => rect.name == "Traversal step"), Is.False, context);
+                return;
+            }
+
+            var nodes = rects.Where(rect => rect.name.StartsWith("Node ", StringComparison.Ordinal)).ToArray();
+            Assert.That(nodes.Length, Is.EqualTo(7), context);
+            foreach (var node in nodes)
+            foreach (var other in nodes.Where(other => other != node))
+                Assert.That(Vector2.Distance(node.anchoredPosition, other.anchoredPosition),
+                    Is.GreaterThan((node.rect.width + other.rect.width) / 2), context);
+
+            var bounds = new Vector3[4];
+            rects.Single(rect => rect.name == "Tree board").GetWorldCorners(bounds);
+            float boardLeft = bounds[0].x;
+            var labels = rects.Where(rect => rect.name == "Guide label").ToArray();
+            Assert.That(labels.Length, Is.EqualTo(3), context);
+            foreach (var label in labels)
+            {
+                int depth = int.Parse(label.GetComponent<TMP_Text>().text.Split(' ')[^1]);
+                var firstNode = nodes.Where(node => BinaryTreeSlots.Depth(int.Parse(node.name["Node ".Length..])) == depth)
+                    .OrderBy(node => node.position.x).First();
+                firstNode.GetWorldCorners(bounds);
+                float nodeLeft = bounds[0].x;
+                label.GetWorldCorners(bounds);
+                Assert.That(bounds[0].x, Is.GreaterThanOrEqualTo(boardLeft), context);
+                Assert.That(bounds[2].x, Is.LessThan(nodeLeft), context);
+                Assert.That((bounds[0].y + bounds[2].y) / 2, Is.EqualTo(firstNode.position.y).Within(.01f), context);
+                foreach (var node in nodes)
+                {
+                    Vector2 nearest = new(Mathf.Clamp(node.position.x, bounds[0].x, bounds[2].x),
+                        Mathf.Clamp(node.position.y, bounds[0].y, bounds[2].y));
+                    Assert.That(Vector2.Distance(node.position, nearest), Is.GreaterThan(node.rect.width * node.lossyScale.x / 2), context);
+                }
+            }
+
+            if (size.x == 1440)
+            {
+                var edge = content.GetComponentsInChildren<GraphLinkGraphic>().First(path => path.name == "Parent–child wire");
+                Assert.That(Vector2.Distance(edge.PointAt(0), edge.PointAt(1)), Is.LessThan(150), context);
+            }
+        }
+
+        private static void AssertBfsDemoArrow(TreeLesson tree, IReadOnlyList<TreeDemoStep> steps, string context)
+        {
+            // Reproduce the curved transition from 50 to 70 in the BFS example.
+            int follow = steps.Select((step, index) => (step, index))
+                .Single(item => item.step.Cue == TreeDemoCue.Follow && item.step.From == 5 && item.step.To == 6).index + 1;
+            typeof(TreeLesson).GetMethod("RestoreDemo", Members).Invoke(tree, new object[] { follow - 1 });
+            typeof(TreeLesson).GetMethod("StartDemoStep", Members).Invoke(tree, new object[] { follow });
+            var arrow = tree.GetComponentsInChildren<GraphLinkGraphic>().Single(link => link.name == "Demo direction");
+
+            using var mesh = new UnityEngine.UI.VertexHelper();
+            typeof(GraphLinkGraphic).GetMethod("OnPopulateMesh", Members | BindingFlags.DeclaredOnly).Invoke(arrow, new object[] { mesh });
+            var vertices = new List<UIVertex>();
+            mesh.GetUIVertexStream(vertices);
+            Vector2 Local(Vector2 point) => new(arrow.rectTransform.rect.xMin + point.x, arrow.rectTransform.rect.yMax - point.y);
+            Vector2 tip = Local(arrow.PointAt(1));
+            Vector2 forward = (tip - Local(arrow.PointAt(.99f))).normalized;
+            Vector2 side = new(-forward.y, forward.x);
+            var nearTip = vertices.Where(vertex => vertex.color.a > 0 && Vector2.Dot((Vector2)vertex.position - tip, forward) >= -.5f).ToArray();
+            Assert.That(nearTip, Is.Not.Empty, context);
+            foreach (var vertex in nearTip)
+                Assert.That(Mathf.Abs(Vector2.Dot((Vector2)vertex.position - tip, side)), Is.LessThan(.6f), context);
+        }
+
+        private static void AssertTreeDemoRailsCentered(Transform content, string context)
+        {
+            var rects = content.GetComponentsInChildren<RectTransform>();
+            var corners = new Vector3[4];
+            (float Left, float Right) Span(string name)
+            {
+                rects.Single(rect => rect.name == name).GetWorldCorners(corners);
+                return (corners[0].x, corners[2].x);
+            }
+
+            var board = Span("Tree board");
+            float center = (board.Left + board.Right) / 2;
+            var pending = Span("Pending label");
+            var result = Span("Output label");
+            float pendingEnd = Span("Pending baseline").Right;
+            float resultEnd = Span("Result baseline").Right;
+            var view = LessonMember.Get(content.GetComponentInChildren<TreeLesson>(), "_view");
+            if ((float)LessonMember.Get(view, "_railStep") == 0)
+                Assert.That((pending.Left + resultEnd) / 2, Is.EqualTo(center).Within(.05f), context);
+            else
+            {
+                Assert.That((pending.Left + pendingEnd) / 2, Is.EqualTo(center).Within(.05f), context);
+                Assert.That((result.Left + resultEnd) / 2, Is.EqualTo(center).Within(.05f), context);
+            }
         }
 
         [UnityTest]

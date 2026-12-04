@@ -13,7 +13,7 @@ namespace AlgoVenture.Features.Learning
         private static readonly Color32 Red = new Color32(92, 18, 38, 255);
         private const int MaxCards = 11;
         private BubbleLessonView _view;
-        private Sprite _happy, _encouraging, _covered, _face, _found, _missed, _badge, _badgeWrong, _levelOn, _levelOff;
+        private Sprite _happy, _encouraging, _covered, _face, _found, _missed, _badge, _badgeWrong;
         private RectTransform _board, _footer, _settings;
         private LessonResultView _result;
         private Button _mapBack, _gear, _restart, _previous, _play, _next, _speedButton;
@@ -22,7 +22,8 @@ namespace AlgoVenture.Features.Learning
         private Image _hand, _guide, _track, _fill, _ghost, _rememberBadge;
         private TMP_Text _rememberLabel;
         private TextMeshProUGUI _ghostLabel;
-        private readonly Image[] _levels = new Image[3];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly SearchCard[] _cards = new SearchCard[MaxCards];
         private readonly Button[] _bounds = new Button[2];
         private Vector2 _lastSize;
@@ -70,8 +71,6 @@ namespace AlgoVenture.Features.Learning
             _missed = ArtSprite("card-wrong");
             _badge = ArtSprite("bound");
             _badgeWrong = ArtSprite("bound-wrong");
-            _levelOn = ArtSprite("level-on");
-            _levelOff = ArtSprite("level-off");
             _title = Text(stage, "Title", title, 32, true);
             _mapBack = _view.HeaderButton("Về bản đồ", "icon-back", _back);
             _gear = _view.HeaderButton("Cài đặt", "icon-settings", ToggleSettings);
@@ -79,7 +78,8 @@ namespace AlgoVenture.Features.Learning
             _clock = Text(stage, "Thời gian còn lại");
             _objective = Text(stage, "Mục tiêu", "Hai vị trí giữa: chọn trái hoặc phải.");
             _narration = Text(stage, "Lời dẫn", size: 20);
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = Art(stage, $"Chặng {i + 1}", _levelOff);
+            _headerProgress = LessonProgressMarks.Create(stage, _services, Linear ? "linear" : "binary");
+            _levels = _headerProgress.Marks;
 
             _board = Rect(stage, "Bộ thẻ");
             Stretch(_board);
@@ -257,11 +257,7 @@ namespace AlgoVenture.Features.Learning
             _objective.text = Linear ? "Mở từng thẻ từ trái sang phải để tìm số cần tìm."
                 : !Intro && (_round.High - _round.Low + 1) % 2 == 0 ? "Hai vị trí giữa: chọn trái hoặc phải."
                 : "Chọn thẻ ở giữa khoảng đang tìm.";
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = i <= _level ? _levelOn : _levelOff;
-            }
+            _headerProgress.Render(_demo, _level);
             RenderCards();
             RenderHand();
             if (_demo) RenderDemo();

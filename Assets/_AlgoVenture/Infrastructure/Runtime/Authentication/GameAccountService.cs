@@ -1146,6 +1146,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 state.BubbleDifficulties);
             progress.ApplyServerCourseStages(state.MapCourseStages);
             progress.ApplyServerMapDifficulties(state.MapPassedDifficulties);
+            progress.ApplyServerMapBestStars(state.MapBestStars);
             progress.ApplyServerMapProgress(state.MapEasyPassedLessonIds, state.UnlockedLessonIds, state.UnlockedTopicIds);
             progress.ApplyServerMixedLevels(state.MixedDifficulties);
             if (state.BubbleDifficulties != null)
@@ -1283,6 +1284,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string[] UnlockedLessonIds { get; set; }
             public string[] MapEasyPassedLessonIds { get; set; }
             public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
+            public Dictionary<string, Dictionary<int, int>> MapBestStars { get; set; }
             public string NewlyUnlockedLessonId { get; set; }
             public string NewlyUnlockedTopicId { get; set; }
             public Dictionary<string, int[]> LinkedLevels { get; set; }
@@ -1325,6 +1327,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private void ApplyMapAcknowledgement(Guid attempt, LogAcknowledgement ack)
         {
             _progress.ApplyServerMapDifficulties(ack.MapPassedDifficulties);
+            _progress.ApplyServerMapBestStars(ack.MapBestStars);
             _progress.ApplyServerMapProgress(ack.MapEasyPassedLessonIds, ack.UnlockedLessonIds, ack.UnlockedTopicIds);
             _progress.ApplyServerMapUnlock(attempt, ack.NewlyUnlockedLessonId, ack.NewlyUnlockedTopicId);
         }
@@ -1333,6 +1336,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             public string[] MapEasyPassedLessonIds { get; set; }
             public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
+            public Dictionary<string, Dictionary<int, int>> MapBestStars { get; set; }
             public string[] UnlockedLessonIds { get; set; }
             public string[] UnlockedTopicIds { get; set; }
             public string NewlyUnlockedLessonId { get; set; }

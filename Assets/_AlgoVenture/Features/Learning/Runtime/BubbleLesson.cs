@@ -37,7 +37,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Image[] _tiles = new Image[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly TextMeshProUGUI[] _slotLabels = new TextMeshProUGUI[8];
-        private readonly Image[] _levelMarks = new Image[3];
+        private Image[] _levelMarks;
+        private LessonProgressMarks _headerProgress;
         private ApplicationServices _services;
         private BubbleLessonView _view;
         private AudioSource _audio;
@@ -91,6 +92,7 @@ namespace AlgoVenture.Features.Learning
             Sprite foxHappy, Sprite foxEncouraging, Action back)
         {
             _services = services;
+            _lessonId = request.LessonId;
             _assignmentId = request.AssignmentId;
             _preview = request.Preview?.Configuration(request.LessonId);
             _practice = request.PracticeExercise;
@@ -108,8 +110,6 @@ namespace AlgoVenture.Features.Learning
                 _sounds.Add(cue, Resources.Load<AudioClip>("Bubble/sfx-" + cue));
             Build(back);
             _title.text = request.Title;
-            _lessonId = request.LessonId;
-            _services.Progress.Changed += RenderLevelMarks;
             _services.Progress.Changed += RenderRecommendation;
             if (_services.Account != null) _services.Account.SyncChanged += RenderAccountResult;
             if (request.Mode == LearningMode.Demo) StartDemo(request.BubbleLevel);
@@ -131,7 +131,8 @@ namespace AlgoVenture.Features.Learning
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
-            for (int i = 0; i < _levelMarks.Length; i++) _levelMarks[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
+            _headerProgress = LessonProgressMarks.Create(stage, _services, _lessonId);
+            _levelMarks = _headerProgress.Marks;
 
             _board = Rect(stage, "Bubble board");
             _guide = Rect(_board, "Comparison guide");
@@ -219,6 +220,8 @@ namespace AlgoVenture.Features.Learning
         private async void LoadChallenge(int level, bool playStartSound)
         {
             if (_requestingChallenge) return;
+            if (UsesNextActions && !_services.Progress.CanSelectDifficulty("bubble", level))
+                level = _services.Progress.NextBubbleLevel;
             var setup = new BubbleLessonSetup(level, _preview, _practice, _assignmentId,
                 difficulty => _services.Progress.LessonTimeLimit(_lessonId, 300, difficulty));
             level = setup.Level;
@@ -374,8 +377,7 @@ namespace AlgoVenture.Features.Learning
             _instruction.gameObject.SetActive(showChallengeHeader);
             _clockSeconds = -1;
             if (!_demo) RenderClock();
-            for (int i = 0; i < _levelMarks.Length; i++)
-                _levelMarks[i].gameObject.SetActive(!_demo);
+            RenderLevelMarks();
 
             if (_demo) _view.LayoutDemoFooter(_footer, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
             int count = _items.Count;
@@ -867,11 +869,7 @@ namespace AlgoVenture.Features.Learning
             catch (Exception error) { Debug.LogWarning("Could not checkpoint Bubble attempt (" + error.GetType().Name + ")."); }
         }
 
-        private void RenderLevelMarks()
-        {
-            for (int i = 0; i < _levelMarks.Length; i++)
-                _levelMarks[i].sprite = _view.Sprite(_services.Progress.IsBubbleLevelCompleted(i) ? "fill" : "level");
-        }
+        private void RenderLevelMarks() => _headerProgress.Render(_demo || _waitingForChallenge, _level);
 
         private void ResetWave()
         {
@@ -985,8 +983,8 @@ namespace AlgoVenture.Features.Learning
                         ? ReplayExplanation(replay)
                         : waiting ? "Đang đồng bộ kết quả để chọn đề chơi lại…" : null);
                 }
-                else if (_level == 2 && !_services.IsSignedIn && !_services.Progress.FirstUnclearedDifficulty(_lessonId).HasValue)
-                    _result.SetRecommendation("Bạn đã vượt qua Bubble Sort mức Khó. Đăng nhập để mở các bài khác.",
+                else if (_level is 1 or 2 && !_services.IsSignedIn && _services.Progress.HasClearedAllLessonRounds(_lessonId))
+                    _result.SetRecommendation("Bạn đã vượt qua cả ba mức Bubble Sort. Đăng nhập để mở các bài khác.",
                         "Đăng nhập", () => _ = OpenGuestLoginAsync());
                 else
                     _result.SetRecommendation(null);
@@ -1081,7 +1079,6 @@ namespace AlgoVenture.Features.Learning
             _loadingScreen?.Hide();
             if (_services == null) return;
             EndAttempt("leave");
-            _services.Progress.Changed -= RenderLevelMarks;
             _services.Progress.Changed -= RenderRecommendation;
             if (_services.Account != null) _services.Account.SyncChanged -= RenderAccountResult;
         }

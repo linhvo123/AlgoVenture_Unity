@@ -14,7 +14,6 @@ namespace AlgoVenture.Features.Entry
     internal sealed class AccountVerificationView : MonoBehaviour
     {
         private const string Working = "Đang xử lý…";
-        private const string PasswordHint = "Ít nhất 10 ký tự, tối đa 72 byte UTF-8. Cần chữ hoa, chữ thường, chữ số và ký tự đặc biệt.";
         internal const int ContentTop = 48;
         internal const int ContentBottom = 24;
         private static readonly Color32 NoticeSurface = new Color32(255, 229, 235, 255);
@@ -98,11 +97,12 @@ namespace AlgoVenture.Features.Entry
             _description.text = step switch
             {
                 Step.RegistrationEmail => "Nhập email để nhận mã xác thực. Bạn sẽ điền họ tên và mật khẩu ở bước tiếp theo.",
-                Step.RegistrationOtp => $"Mã đã được gửi đến {_challenge.MaskedEmail}.\n{PasswordHint}",
+                Step.RegistrationOtp => "",
                 Step.ResetEmail => "Nhập địa chỉ email của tài khoản AlgoVenture.",
                 Step.ResetOtp => _instructions,
                 _ => "Ít nhất 6 ký tự, gồm một chữ hoa và một ký tự đặc biệt. Tối đa 72 byte UTF-8."
             };
+            _description.gameObject.SetActive(step != Step.RegistrationOtp);
             if (step != Step.NewPassword) _grant = null;
             EventSystem.current?.SetSelectedGameObject(null);
             RefreshActions();

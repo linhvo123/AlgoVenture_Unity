@@ -19,8 +19,8 @@ namespace AlgoVenture.Features.Learning
         private readonly TextMeshProUGUI _title, _notice, _clock, _stats, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _restart, _gear, _previous, _play, _next, _speed, _dfsAction;
         private readonly UnityEngine.UI.Image _track, _fill, _nextIcon;
-        private readonly UnityEngine.UI.Image[] _levels = new UnityEngine.UI.Image[3];
-        private readonly Sprite _levelOn, _levelOff;
+        private readonly UnityEngine.UI.Image[] _levels;
+        private readonly LessonProgressMarks _headerProgress;
         private float _width, _height;
 
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
@@ -28,7 +28,8 @@ namespace AlgoVenture.Features.Learning
         internal float CanvasScale => _canvas.scaleFactor;
         private bool ShortLandscape => _height <= 500 && _width >= 440 && _width > _height * 1.35f;
 
-        internal GraphLessonView(RectTransform root, ApplicationServices services, GraphLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
+        internal GraphLessonView(RectTransform root, ApplicationServices services, GraphLesson lesson, string lessonId,
+            TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
         {
             _lesson = lesson;
@@ -44,9 +45,8 @@ namespace AlgoVenture.Features.Learning
             _notice = _ui.Text(stage, "Graph instruction", "", 16);
             _notice.fontWeight = FontWeight.SemiBold;
             _clock = _ui.Text(stage, "Remaining time", "", 15);
-            _levelOn = _ui.Sprite("fill");
-            _levelOff = _ui.Sprite("level");
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = Line(stage, "Difficulty mark " + i);
+            _headerProgress = LessonProgressMarks.Create(stage, services, lessonId);
+            _levels = _headerProgress.Marks;
             BuildBoard(stage);
             if (lesson.IsDijkstra)
                 _numberLine = DijkstraNumberLine.Create(_ui, _lesson.ConfirmDijkstraEdge, _lesson.DijkstraTokenPlaced,
@@ -88,12 +88,7 @@ namespace AlgoVenture.Features.Learning
             _result.Layout();
             float header;
             float captionBottom = 0;
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!demo);
-                _levels[i].sprite = i <= level ? _levelOn : _levelOff;
-                _levels[i].color = Color.white;
-            }
+            _headerProgress.Render(demo, level);
             _clock.gameObject.SetActive(!demo);
             if (_lesson.IsDijkstra) _clock.textWrappingMode = TextWrappingModes.Normal;
             _footer.gameObject.SetActive(demo);

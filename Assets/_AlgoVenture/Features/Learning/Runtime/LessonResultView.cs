@@ -1,5 +1,6 @@
 using System;
 using AlgoVenture.Core;
+using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,6 +19,7 @@ namespace AlgoVenture.Features.Learning
         private CanvasGroup _reveal;
         private readonly TextMeshProUGUI _title, _time, _timeScore, _mistakes, _note, _sync;
         private readonly Image _fox;
+        private readonly LessonStars _stars;
         private readonly Button _retry, _next, _algorithm, _map;
         private readonly Action<int> _playDifficulty;
         private readonly string _nextLabel;
@@ -105,6 +107,7 @@ namespace AlgoVenture.Features.Learning
             _panel = ui.Art(_overlay, "Khung kết quả", "panel", true).rectTransform;
             _title = Text("Tiêu đề kết quả", 28, bold: true);
             _title.alignment = TextAlignmentOptions.Center;
+            _stars = new LessonStars(_panel, "Result stars", 9);
             _time = Text("Thời gian", 20);
             _timeScore = Text("Điểm thời gian", 20, bold: true);
             _mistakes = Text("Số lỗi", 20);
@@ -179,6 +182,7 @@ namespace AlgoVenture.Features.Learning
             _mistakes.text = $"Số lỗi: {mistakes}";
             _note.text = note ?? "";
             DrawFox(stars, completed);
+            _stars.Set(stars);
 
             _nextStage = next;
             _next.interactable = true;
@@ -256,10 +260,11 @@ namespace AlgoVenture.Features.Learning
             if (_officialResults == null || !IsOpen) return;
             var result = _officialResults.ResultFor(_officialAttempt);
             var score = result?.AttemptScore;
-            if (score?.TimeScore is int points)
+            if (score != null)
             {
-                _timeScore.text = $"Điểm: {points}";
+                if (score.TimeScore is int points) _timeScore.text = $"Điểm: {points}";
                 DrawFox(score.Stars, completed: true);
+                _stars.Set(score.Stars);
             }
             _officialState = _officialResults.SyncStateFor(_officialAttempt);
             if (_officialState == AttemptSyncState.Rejected && _requestedAdvice != Guid.Empty)
@@ -375,6 +380,15 @@ namespace AlgoVenture.Features.Learning
             float detailWidth = width - detailX - edge;
             _title.fontSize = compact ? 22 : 28;
             Box(_title.rectTransform, 16, 18, width - 32, 48);
+            bool showStars = _completed && _officialState != AttemptSyncState.Rejected && _stars.Earned > 0;
+            _stars.Rect.gameObject.SetActive(showStars);
+            if (showStars)
+            {
+                float starWidth = compact ? 144 : 174;
+                float starHeight = compact ? 40 : 48;
+                Box(_stars.Rect, (width - starWidth) / 2, bodyTop - 12, starWidth, starHeight);
+                bodyTop += starHeight + 3;
+            }
             Box(_fox.rectTransform, edge, bodyTop, compact ? 66 : 86, compact ? 90 : 102);
             float y = bodyTop;
             if (_time.enabled)

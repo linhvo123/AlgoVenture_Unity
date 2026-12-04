@@ -82,7 +82,7 @@ namespace AlgoVenture.Features.Learning
             _stepSound = Resources.Load<AudioClip>("Bubble/sfx-correct");
             _retrySound = Resources.Load<AudioClip>("Bubble/sfx-retry");
             _winSound = Resources.Load<AudioClip>("Bubble/sfx-finish");
-            _view = new TreeLessonView((RectTransform)transform, services, this, heading, body, happy, encouraging, back);
+            _view = new TreeLessonView((RectTransform)transform, services, this, _id, heading, body, happy, encouraging, back);
             _view.Configure(request.Title);
 
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
@@ -342,8 +342,14 @@ namespace AlgoVenture.Features.Learning
         private void RenderMotion()
         {
             if (_transfer != null) _view.Transfer(VisibleState, _transfer, _route, _motion, _dropPoint);
-            else if (_move.Value.Kind == TreeMoveKind.AddChild) _view.AddChildMotion(VisibleState, _move.Value.Slot, _accepted, _motion);
-            else _view.Motion(VisibleState, _move.Value, _route, _accepted, _motion, _dropPoint);
+            else if (_move.Value.Kind == TreeMoveKind.AddChild)
+                _view.AddChildMotion(VisibleState, _state, _move.Value.Slot, _accepted, _motion);
+            else
+            {
+                _view.Motion(VisibleState, _move.Value, _route, _accepted, _motion, _dropPoint);
+                if (Traversal && _accepted && _move.Value.Kind == TreeMoveKind.Expand)
+                    _view.RemoveStackTopMotion(VisibleState.Pending.Count, _state.Pending.Count, _motion);
+            }
         }
 
         private void Land()
@@ -597,7 +603,7 @@ namespace AlgoVenture.Features.Learning
             _lastCanvasScale = _view.CanvasScale;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             CancelDrag();
-            _view.Layout(_lastSize, _demo, _round);
+            _view.Layout(_lastSize, _demo);
             Render();
             if (_move.HasValue) RenderMotion();
         }
@@ -613,6 +619,9 @@ namespace AlgoVenture.Features.Learning
             if (VisibleState.ManualTraversal && !VisibleState.Finished) prompt = _feedback + prompt + " · " + ManualTraversalPrompt();
             string text = _demo ? DemoNarration() : VisibleState.ManualTraversal ? prompt : _feedback ?? prompt;
             _view.Notice(text);
+            int cleared = IsMapCourse ? 0 : _round + (_course.Session.Won &&
+                (!FinalRound || !_services.IsSignedIn) ? 1 : 0);
+            _view.RenderProgress(_demo, _round, cleared);
             _view.Render(VisibleState, selection, _selectedNode, CanInteract, removable);
             if (_demo)
             {

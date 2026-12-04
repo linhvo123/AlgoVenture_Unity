@@ -391,14 +391,19 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator ReviewCaptureCompletedDifficultiesInPicker()
+        public IEnumerator ReviewCaptureCompletedDifficultiesInPicker([Values(false, true)] bool legacyHard)
         {
             yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
             var map = Object.FindAnyObjectByType<WorldMapFlow>();
             var services = Services(new TopicAccount());
             var progress = services.Progress;
             progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection" }, Array.Empty<string>());
-            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy" });
+            progress.ApplyServerCompletions(new[] { "bubble" },
+                bubbleDifficulties: legacyHard ? new[] { "easy", "hard" } : new[] { "easy" });
+            progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>>
+            {
+                ["bubble"] = legacyHard ? new() { [1] = 2, [3] = 3 } : new() { [1] = 2 }
+            });
             map.Initialize(services);
             var camera = CameraForCapture(map.GetComponentInParent<Canvas>().rootCanvas, 1366, 768);
             ((Button[])LessonMember.Get(map, "topicButtons"))[0].onClick.Invoke();
@@ -411,6 +416,7 @@ namespace AlgoVenture.Tests
             var picker = map.GetComponentInChildren<ChallengeDifficultyPicker>();
             Assert.That(picker, Is.Not.Null);
             var rows = (Button[])LessonMember.Get(picker, "_buttons");
+            var stars = (LessonStars[])LessonMember.Get(picker, "_stars");
             Color RowColor(int level) => rows[level].transform.Find("Fill").GetComponent<Image>().color;
             bool HasIcon(int level, string icon) => rows[level].transform.Find(icon).gameObject.activeInHierarchy;
             Assert.That(RowColor(0), Is.EqualTo((Color)new Color32(137, 102, 197, 255)));
@@ -419,13 +425,23 @@ namespace AlgoVenture.Tests
             Assert.That(HasIcon(0, "Check") && rows[0].IsInteractable(), Is.True);
             Assert.That(HasIcon(1, "Check"), Is.False);
             Assert.That(HasIcon(2, "Lock") && !rows[2].IsInteractable(), Is.True);
+            Assert.That(stars.Select(rating => rating.Earned), Is.EqualTo(new[] { 2, 0, 0 }));
+            var icon = rows[2].transform.Find("Lock").GetComponent<RawImage>();
+            Assert.That(icon.texture, Is.Not.Null);
+            Assert.That(icon.rectTransform.anchoredPosition.x, Is.GreaterThan(((RectTransform)rows[2].transform).rect.width / 2));
+            rows[2].onClick.Invoke();
+            Assert.That(open.IsCompleted, Is.False);
+            yield return new WaitForSecondsRealtime(.22f);
             WriteCapture(camera, "01-easy-completed");
 
             progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "medium" } });
+            progress.ApplyServerMapBestStars(new Dictionary<string, Dictionary<int, int>> { ["bubble"] = new() { [2] = 1 } });
             Assert.That(RowColor(1), Is.EqualTo(RowColor(0)));
-            Assert.That(RowColor(2), Is.EqualTo((Color)ProfileUi.Gold));
+            Assert.That(RowColor(2), Is.EqualTo(legacyHard ? RowColor(0) : (Color)ProfileUi.Gold));
             Assert.That(HasIcon(1, "Check") && rows[1].IsInteractable(), Is.True);
-            Assert.That(HasIcon(2, "Lock") || HasIcon(2, "Check"), Is.False);
+            Assert.That(HasIcon(2, "Lock"), Is.False);
+            Assert.That(HasIcon(2, "Check"), Is.EqualTo(legacyHard));
+            Assert.That(stars.Select(rating => rating.Earned), Is.EqualTo(new[] { 2, 1, legacyHard ? 3 : 0 }));
             WriteCapture(camera, "02-easy-and-medium-completed");
 
             rows[0].onClick.Invoke();
@@ -604,6 +620,37 @@ namespace AlgoVenture.Tests
                     Has.None.Contains("Khay thẻ"));
                 DisposeCapture(camera);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator ReviewCaptureResultStars()
+        {
+            var services = Services(new TopicAccount());
+            services.SelectLesson("insertion", "Insertion Sort", LearningMode.Challenge, bubbleLevel: 0);
+            yield return SceneManager.LoadSceneAsync(LearningScene);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            var camera = CameraForCapture(entry.GetComponentInParent<Canvas>().rootCanvas, 1366, 768);
+            entry.Initialize(services);
+            yield return null;
+            var lesson = entry.GetComponentsInChildren<InsertionLesson>().Single();
+            var result = (LessonResultView)LessonMember.Get(lesson, "_result");
+            var stars = (LessonStars)LessonMember.Get(result, "_stars");
+            for (int count = 1; count <= 3; count++)
+            {
+                result.SetChallenge(1);
+                result.ShowOfficial("Đã hoàn thành!", 35, new OfficialAttemptScore { TimeScore = 300 * count, Stars = count },
+                    AttemptSyncState.Confirmed, null, 0);
+                Assert.That(stars.Rect.gameObject.activeInHierarchy, Is.True);
+                Assert.That(stars.Rect.GetComponentsInChildren<Image>().Count(icon => icon.sprite.name == "icon-star"), Is.EqualTo(count));
+                if (count == 2) WriteCapture(camera, "07-two-star-result");
+            }
+
+            result.ShowOfficial("Chưa xác nhận lượt", 35, null, AttemptSyncState.Rejected, null, 0);
+            Assert.That(stars.Rect.gameObject.activeSelf, Is.False);
+            result.Hide();
+            result.Show("Hết giờ!", 300, 0, false, 2);
+            Assert.That(stars.Rect.gameObject.activeSelf, Is.False);
+            DisposeCapture(camera);
         }
 
         [UnityTest]

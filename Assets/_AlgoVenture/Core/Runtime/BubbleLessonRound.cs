@@ -112,7 +112,8 @@ namespace AlgoVenture.Core
             try { AttemptQueued = End("completed"); }
             catch (Exception error) { reportQueueError(error); }
             if (completion == BubbleLessonSetup.Completion.LocalProgress)
-                _services.Progress.CompleteBubbleLevel(_setup.Level, recordGuestPractice: !_services.IsSignedIn);
+                _services.Progress.CompleteBubbleLevel(_setup.Level, recordGuestPractice: !_services.IsSignedIn,
+                    stars: _setup.UsesNextActions ? Session.Stars : 0);
             return completion;
         }
 

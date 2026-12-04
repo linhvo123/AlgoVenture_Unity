@@ -32,7 +32,8 @@ namespace AlgoVenture.Features.Learning
         private readonly StackTube _stackTube;
         private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
         private readonly UnityEngine.UI.Image _demoHand, _demoRipple;
-        private readonly UnityEngine.UI.Image[] _levelMarks = new UnityEngine.UI.Image[1];
+        private readonly UnityEngine.UI.Image[] _levelMarks;
+        private readonly LessonProgressMarks _headerProgress;
         private readonly UnityEngine.UI.Image[] _tiles = new UnityEngine.UI.Image[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly TextMeshProUGUI _ghostNumber;
@@ -78,13 +79,8 @@ namespace AlgoVenture.Features.Learning
             _restart = _ui.HeaderButton("Restart round", "icon-replay", retry);
             _notice = _ui.Text(stage, "Lesson instruction", "", 16);
             _clock = _ui.Text(stage, "Remaining time", "", 16);
-            for (int i = 0; i < _levelMarks.Length; i++)
-            {
-                var mark = Rect(stage, $"Chặng {i + 1}").gameObject.AddComponent<UnityEngine.UI.Image>();
-                mark.sprite = _ui.Sprite("fill");
-                mark.raycastTarget = false;
-                _levelMarks[i] = mark;
-            }
+            _headerProgress = LessonProgressMarks.Create(stage, services, CollectionExercise.LessonId(lesson), count: 1);
+            _levelMarks = _headerProgress.Marks;
             if (_queue)
             {
                 _queueTube = Rect(stage, "Queue tube").gameObject.AddComponent<QueueTubeGraphic>();
@@ -217,7 +213,7 @@ namespace AlgoVenture.Features.Learning
             bool shortScreen = _height <= 500;
             _result.Layout();
             bool compact = narrow || shortScreen;
-            foreach (var mark in _levelMarks) mark.gameObject.SetActive(!demo);
+            _headerProgress.Render(demo, 0);
             _clock.gameObject.SetActive(!demo);
             _footer.gameObject.SetActive(demo);
             if (_remove)

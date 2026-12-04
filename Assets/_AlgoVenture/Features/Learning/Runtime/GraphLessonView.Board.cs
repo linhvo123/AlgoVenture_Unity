@@ -90,7 +90,7 @@ namespace AlgoVenture.Features.Learning
             if (HasPendingRail)
             {
                 _pendingName = _ui.Text(_rails, "Memory label", "", 13, true);
-                _endMarker = _ui.Text(_rails, "Memory end", "Front", 10, true);
+                _endMarker = _ui.Text(_rails, "Memory end", _lesson.DepthFirst ? "Top" : "Front", 13, true);
                 _pendingLine = Line(_rails, "Memory baseline");
             }
             _wallet = _ui.Text(stage, "Road budget", "", 18, true);
@@ -169,7 +169,7 @@ namespace AlgoVenture.Features.Learning
             float width = RailLabelWidth + slots * (_cell + RailGap) - RailGap;
             _railLeft = (_width - width) / 2 + RailLabelWidth;
             _railStep = _cell + 16;
-            float firstRail = Mathf.Max(26, _cell / 2 + (_lesson.DepthFirst ? 20 : 8));
+            float firstRail = (_cell + 3) / 2 + TraversalRailMarker.Clearance + 2;
             float railHeight = firstRail + _railStep + _cell / 2 + 8;
             float boardSpace = availableHeight - railHeight;
             float heightLimit = _width * (_traversalUsesLayers ? .9f : .77f);
@@ -580,19 +580,7 @@ namespace AlgoVenture.Features.Learning
             {
                 Rail(_waiting, _pendingName, _pendingLine, frame.DfsStack ? "Stack" : "Queue", frame.Waiting, true);
                 _endMarker.text = frame.DfsStack ? "Top" : "Front";
-                _endMarker.gameObject.SetActive(frame.Waiting.Length > 0);
-                if (frame.DfsStack)
-                {
-                    var top = RailPoint(Mathf.Max(0, frame.Waiting.Length - 1), true);
-                    _endMarker.alignment = TextAlignmentOptions.Center;
-                    At(_endMarker.rectTransform, top - Vector2.up * (_cell / 2 + 9), 40, 14);
-                }
-                else
-                {
-                    _endMarker.fontSize = 14;
-                    _endMarker.alignment = TextAlignmentOptions.Right;
-                    Box(_endMarker.rectTransform, _railLeft - RailLabelWidth, _railTop - 3, RailLabelWidth - RailLabelGap, 16);
-                }
+                MarkMemoryEnd(MemoryEndIndex(frame.Waiting.Length, frame.DfsStack));
             }
         }
 
@@ -1054,6 +1042,21 @@ namespace AlgoVenture.Features.Learning
         private Vector2 RailPoint(int index, bool pending) =>
             new(_railLeft + _cell / 2 + index * (_cell + RailGap), pending ? _railTop : _railTop + _railStep);
 
+        private static int MemoryEndIndex(int count, bool stack) => count == 0 ? -1 : stack ? count - 1 : 0;
+
+        private Vector2? MemoryEndOrigin(int count, bool stack)
+        {
+            int index = MemoryEndIndex(count, stack);
+            if (index < 0) return null;
+            Vector2 point = RailPoint(index, true);
+            return TraversalRailMarker.Above(new Vector2(point.x, -point.y), _cell + 3);
+        }
+
+        private RectTransform WaitingCard(int index) => (RectTransform)_waiting[index].transform.parent;
+
+        private void MarkMemoryEnd(int index, Vector2? origin = null, float progress = 1) =>
+            TraversalRailMarker.Follow(_endMarker, index < 0 ? null : WaitingCard(index), origin, progress);
+
         private void Rail(List<TextMeshProUGUI> pool, TextMeshProUGUI title, UnityEngine.UI.Image baseline,
             string heading, char[] entries, bool pending)
         {
@@ -1071,9 +1074,7 @@ namespace AlgoVenture.Features.Learning
             title.text = heading;
             title.alignment = TextAlignmentOptions.Right;
             title.fontSize = 13;
-            bool queueHeading = pending && !_lesson.DepthFirst;
-            Box(title.rectTransform, _railLeft - RailLabelWidth, y - (queueHeading ? 22 : 10),
-                RailLabelWidth - RailLabelGap, queueHeading ? 16 : 20);
+            Box(title.rectTransform, _railLeft - RailLabelWidth, y - 10, RailLabelWidth - RailLabelGap, 20);
             baseline.color = new Color32(85, 72, 135, 255);
             float width = _cell + Mathf.Max(0, entries.Length - 1) * (_cell + RailGap);
             Box(baseline.rectTransform, _railLeft, y + _cell / 2 + 5, width, 3);
@@ -1239,6 +1240,9 @@ namespace AlgoVenture.Features.Learning
             float flow = 0;
             int pendingCount = HasPendingRail ? frame.Waiting.Length : 0;
             int keptStackCards = frame.DfsStack ? KeptStackCards(frame, before) : 0;
+            int endIndex = -1;
+            Vector2? endOrigin = HasPendingRail ? MemoryEndOrigin(before.Waiting.Length, frame.DfsStack) : null;
+            float endProgress = Mathf.Clamp01(elapsed / .22f);
             for (int i = 0; i < pendingCount; i++)
             {
                 char id = frame.Waiting[i];
@@ -1247,6 +1251,7 @@ namespace AlgoVenture.Features.Learning
                 if (old >= 0)
                 {
                     MoveCard(_waiting[i], RailPoint(old, true), end, _cell, _cell, elapsed / .44f);
+                    if (frame.DfsStack || i == 0) endIndex = i;
                     continue;
                 }
 
@@ -1257,6 +1262,12 @@ namespace AlgoVenture.Features.Learning
                 rect.gameObject.SetActive(t >= 0);
                 MoveCard(_waiting[i], start, end, _diameter, _cell, t);
                 if (t >= 0 && t < 1) { flowing = id; flow = t; }
+                if ((frame.DfsStack || i == 0) && t >= TraversalRailMarker.ArrivalStart)
+                {
+                    endOrigin = endIndex >= 0 ? TraversalRailMarker.Above(WaitingCard(endIndex)) : null;
+                    endIndex = i;
+                    endProgress = Mathf.InverseLerp(TraversalRailMarker.ArrivalStart, 1, t);
+                }
             }
 
             if (visit)
@@ -1269,8 +1280,7 @@ namespace AlgoVenture.Features.Learning
                 MoveCard(_output[outputIndex], source, RailPoint(outputIndex, false), sourceSize, _cell, elapsed / MemoryFlight);
                 if (frame.DfsStack) _nodeControls[id].Face.Paint(elapsed < MemoryFlight ? Gold : Mint);
             }
-            if (HasPendingRail)
-                _endMarker.gameObject.SetActive(frame.Waiting.Length > 0 && elapsed >= MemoryDuration(frame, before));
+            if (HasPendingRail) MarkMemoryEnd(endIndex, endOrigin, endProgress);
 
             _signal.gameObject.SetActive(false);
             _trace.gameObject.SetActive(false);
@@ -1330,7 +1340,12 @@ namespace AlgoVenture.Features.Learning
                     _signal.gameObject.SetActive(false);
                 }
             }
-            if (!frame.Wave && frame.Teaching != GraphTeachingCue.None) TeachMotion(frame, elapsed);
+            if (!frame.Wave && frame.Teaching != GraphTeachingCue.None)
+            {
+                TeachMotion(frame, elapsed);
+                if (HasPendingRail && (previous == null || elapsed >= MemoryDuration(frame, previous)))
+                    MarkMemoryEnd(MemoryEndIndex(frame.Waiting.Length, frame.DfsStack));
+            }
             char finger = _lesson.IsDijkstra ? frame.Focus.FirstOrDefault(id => _points.ContainsKey(id)) : '\0';
             if (frame.Teaching == GraphTeachingCue.Question) finger = '\0';
             if (_lesson.IsTraversal && previous != null && frame.Visited.Length > previous.Visited.Length)

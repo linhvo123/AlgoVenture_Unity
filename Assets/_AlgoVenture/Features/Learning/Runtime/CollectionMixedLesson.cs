@@ -15,7 +15,8 @@ namespace AlgoVenture.Features.Learning
         private const float TrayChromeHeight = 18;
         private const float CalloutDuration = .72f;
         private static readonly int CardSlots = CollectionMixedExercise.InputSize(2);
-        private readonly Image[] _levels = new Image[3];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly Button[] _actions = new Button[3];
         private readonly Image[] _cards = new Image[CardSlots];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[CardSlots];
@@ -32,7 +33,6 @@ namespace AlgoVenture.Features.Learning
         private CanvasGroup _controls;
         private Button _back, _restart, _gear;
         private TextMeshProUGUI _title, _goal, _status, _supply, _callout, _rejectionNumber;
-        private Sprite _levelOn, _levelOff;
         private Image _trayRail, _rejectionTile, _rejectedCard;
         private string _lesson, _assignment;
         private PreviewLessonConfiguration _preview;
@@ -83,7 +83,8 @@ namespace AlgoVenture.Features.Learning
             _back = _ui.HeaderButton("Back to map", "icon-back", back);
             _restart = _ui.HeaderButton("Restart round", "icon-replay", () => StartRound(_level));
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
-            BuildDifficultyMarks(stage);
+            _headerProgress = LessonProgressMarks.Create(stage, services, _lesson);
+            _levels = _headerProgress.Marks;
             var operations = _queue
                 ? new[] { CollectionOperation.Enqueue, CollectionOperation.Dequeue, CollectionOperation.PeekFront }
                 : new[] { CollectionOperation.Push, CollectionOperation.Pop, CollectionOperation.Peek };
@@ -298,11 +299,7 @@ namespace AlgoVenture.Features.Learning
                 _cards[i].sprite = _ui.Sprite(inspected ? "tile-active" : "tile");
                 _numbers[i].text = CardValueLabel(id);
             }
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = i <= _level ? _levelOn : _levelOff;
-            }
+            _headerProgress.Render(_demo, _level);
             LayoutCards();
             if (_demo)
             {
@@ -383,17 +380,6 @@ namespace AlgoVenture.Features.Learning
             if (_queue) LayoutQueueCards();
             else LayoutStackCards();
             LayoutTrayCards();
-        }
-
-        private void BuildDifficultyMarks(Transform stage)
-        {
-            _levelOn = Resources.Load<Sprite>("Search/level-on");
-            _levelOff = Resources.Load<Sprite>("Search/level-off");
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                var mark = _levels[i] = CollectionLessonView.Block(stage, "Chặng " + (i + 1), Color.white);
-                mark.sprite = _levelOff;
-            }
         }
 
         private void BuildTray(Transform stage)

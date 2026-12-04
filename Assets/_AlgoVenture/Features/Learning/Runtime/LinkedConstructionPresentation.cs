@@ -31,9 +31,10 @@ namespace AlgoVenture.Features.Learning
         private readonly Node[] _nodes = new Node[6];
         private readonly Button[] _tags = new Button[5];
         private readonly Image[] _attachments = new Image[5];
-        private readonly Image[] _levels = new Image[3];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly Target[] _markers = new Target[3];
-        private Sprite _pair, _verticalPair, _tag, _levelOn, _levelOff;
+        private Sprite _pair, _verticalPair, _tag;
         private Material _correctHighlight;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TMP_Text _title, _clock, _caption, _dragText, _demoRemovalLabel;
@@ -89,8 +90,6 @@ namespace AlgoVenture.Features.Learning
             _verticalPair = SpriteFor("pair-vertical");
             _correctHighlight = new Material(Resources.Load<Shader>("LinkedConstruction/CorrectHighlight"));
             _tag = SpriteFor("concept-tag");
-            _levelOn = Resources.Load<Sprite>("Search/level-on");
-            _levelOff = Resources.Load<Sprite>("Search/level-off");
             _back = _ui.HeaderButton("Về bản đồ", "icon-back", back);
             _replay = _ui.HeaderButton("Chơi lại", "icon-replay", () => Begin(_round.Stage, _demo));
             _gear = _ui.HeaderButton("Cài đặt", "icon-settings", () => Settings(true));
@@ -104,7 +103,8 @@ namespace AlgoVenture.Features.Learning
             _wires.raycastTarget = false;
             _wires.HighlightColor = LinkedConstructionWire.HeldCable;
             Stretch(_wires.rectTransform);
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = ImageFor(stage, "Chặng " + (i + 1), _levelOff);
+            _headerProgress = LessonProgressMarks.Create(stage, _services, "linked-list");
+            _levels = _headerProgress.Marks;
             for (int i = 0; i < _nodes.Length; i++)
             {
                 var art = ImageFor(_board, "Nút " + (i + 1), _pair);
@@ -211,11 +211,8 @@ namespace AlgoVenture.Features.Learning
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
             _footer.gameObject.SetActive(_demo);
-            for (int i = 0; i < 3; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = i < _round.Stage ? _levelOn : _levelOff;
-            }
+            _headerProgress.Render(_demo, _round.Stage - 1,
+                _assignmentId != null && !_demo ? _round.Stage - (StageAccepted ? 0 : 1) : 0);
             _caption.text = _loadingChallenge ? "Đang tải lượt chơi…" : _demo ? DemoFrames[_step].Caption : _round.Explore
                 ? $"Thu thập đủ thành phần của 1 linked list ({_round.Found}/6)"
                 : _round.Stage == 3 ? "Theo mũi tên và kéo thẻ vào đúng thành phần." : "Kéo mỗi thẻ tới phần có cùng ý nghĩa trong hình.";

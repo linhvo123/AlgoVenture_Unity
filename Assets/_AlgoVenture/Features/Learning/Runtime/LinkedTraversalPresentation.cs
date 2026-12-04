@@ -22,14 +22,15 @@ namespace AlgoVenture.Features.Learning
         private static readonly Color32 Ink = new Color32(32, 35, 38, 255);
         private static readonly string[] Tones = { "idle", "correct", "wrong" };
         private readonly Node[] _nodes = new Node[7];
-        private readonly Image[] _levels = new Image[3];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly Sprite[] _bases = new Sprite[3];
         private readonly Sprite[,] _faces = new Sprite[2, 3];
         private RectTransform _board, _footer, _settings, _cursor;
         private LinkedConstructionWire _links;
         private Image _null, _hand, _ripple, _magnifier, _clickRing, _clickRays, _pulse, _track, _fill;
         private LinkedSearchPointer _searchPointer;
-        private Sprite _levelOn, _levelOff, _nullIdle, _nullLit;
+        private Sprite _nullIdle, _nullLit;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _head, _tail, _nullLabel;
         private TextMeshProUGUI _demoTarget;
@@ -66,9 +67,8 @@ namespace AlgoVenture.Features.Learning
             _back = _ui.HeaderButton("Quay lại", "icon-back", back);
             _replay = _ui.HeaderButton("Chơi lại chặng", "icon-replay", Replay);
             _gear = _ui.HeaderButton("Cài đặt", "icon-settings", () => Settings(true));
-            _levelOn = Resources.Load<Sprite>("Search/level-on");
-            _levelOff = Resources.Load<Sprite>("Search/level-off");
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = ImageAt(stage, $"Chặng {i + 1}", _levelOff);
+            _headerProgress = LessonProgressMarks.Create(stage, services, _lessonId);
+            _levels = _headerProgress.Marks;
             _clock = Text(stage, "Đồng hồ", "", 15);
             _caption = Text(stage, "Hướng dẫn", "", 19);
             _caption.fontWeight = FontWeight.SemiBold;
@@ -233,11 +233,8 @@ namespace AlgoVenture.Features.Learning
             _caption.gameObject.SetActive(_demo || !_timedOut);
             if (IsSearch) _searchPointer.SetAvailable(CanVisit);
             _footer.gameObject.SetActive(_demo);
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = i < _round.Stage ? _levelOn : _levelOff;
-            }
+            _headerProgress.Render(_demo, _round.Stage - 1,
+                _assignmentId != null && !_demo ? _round.Stage - (StageAccepted ? 0 : 1) : 0);
 
 
             if (_demo)

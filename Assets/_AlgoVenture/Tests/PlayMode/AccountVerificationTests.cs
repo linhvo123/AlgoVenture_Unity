@@ -80,10 +80,16 @@ namespace AlgoVenture.Tests
                 AssertBack("Về trang chủ", "home");
 
                 Call(verification, "OpenRegistration", (Action)null);
+                type.GetField("_challenge", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(verification,
+                    new EmailChallenge { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5) });
+                Call(verification, "Show", Enum.Parse(type.GetNestedType("Step", BindingFlags.NonPublic), "RegistrationOtp"));
+                Assert.That(Field<TMP_Text>(verification, "_description").gameObject.activeSelf, Is.False);
+                Assert.That(Field<TMP_InputField>(verification, "_otp").gameObject.activeInHierarchy, Is.True);
                 AssertBack("Về đăng nhập", "login");
 
                 Call(verification, "OpenRegistration", goHome);
                 Call(verification, "OpenReset", "");
+                Assert.That(Field<TMP_Text>(verification, "_description").gameObject.activeSelf, Is.True);
                 AssertBack("Về đăng nhập", "login");
 
                 void AssertBack(string label, string expectedDestination)
@@ -238,6 +244,8 @@ namespace AlgoVenture.Tests
                     yield return null;
                 }
                 Assert.That(Field<TMP_InputField>(registration, "_name").text, Is.EqualTo("Khách Bubble"));
+                Assert.That(Field<TMP_Text>(registration, "_description").gameObject.activeSelf, Is.False);
+                Assert.That(Field<TMP_InputField>(registration, "_otp").gameObject.activeInHierarchy, Is.True);
                 Field<TMP_InputField>(registration, "_name").text = "Learner Bubble QA";
                 Field<TMP_InputField>(registration, "_otp").text = readOtp.GetAwaiter().GetResult();
                 Field<TMP_InputField>(registration, "_password").text = password;
@@ -253,6 +261,7 @@ namespace AlgoVenture.Tests
                 Assert.That(learner.UserId, Is.Not.EqualTo(existing.UserId));
                 Assert.That(services.Progress.IsBubbleLevelCompleted(0), Is.True);
                 Assert.That(services.Progress.IsBubbleLevelCompleted(1), Is.True);
+                Assert.That(services.Progress.HasMapLessonAccess("selection"), Is.True);
                 Assert.That(services.Progress.NextBubbleLevel, Is.EqualTo(2));
                 Assert.That(account.RegisteredGuestTrialId, Is.EqualTo(trial.Id));
                 while (Directory.Exists(archived) && Directory.GetFiles(archived, "*.guest-bubble.pending.json").Any())

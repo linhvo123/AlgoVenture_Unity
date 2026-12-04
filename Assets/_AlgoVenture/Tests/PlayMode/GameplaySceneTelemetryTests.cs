@@ -869,8 +869,8 @@ namespace AlgoVenture.Tests
                     var board = (CollectionMixedExercise)Field(controller, "_board");
                     Assert.That(board.Level, Is.EqualTo(level));
                     Assert.That(board.Cards, Has.Count.EqualTo(CollectionMixedExercise.InputSize(level)));
-                    Assert.That(levels.Take(level + 1).All(mark => mark.sprite.name.StartsWith("level-on")), Is.True);
-                    Assert.That(levels.Skip(level + 1).All(mark => mark.sprite.name.StartsWith("level-off")), Is.True);
+                    Assert.That(levels.Select(ProgressMarkIsGreen), Is.EqualTo(levels.Select((_, i) => i < level)));
+                    Assert.That(levels[level].transform.Find("Current challenge stage"), Is.Not.Null);
                     Assert.That(levels.All(mark => !mark.raycastTarget && mark.GetComponent<Selectable>() == null &&
                         mark.GetComponentInChildren<TMP_Text>(true) == null), Is.True);
                     Assert.That(next.gameObject.activeInHierarchy, Is.False);
@@ -939,10 +939,55 @@ namespace AlgoVenture.Tests
                     {
                         [lesson] = Enumerable.Range(0, level + 1).Select(CollectionMixedExercise.Difficulty).ToArray()
                     });
+                    Assert.That(levels.Select(ProgressMarkIsGreen), Is.EqualTo(levels.Select((_, i) => i <= level)));
                     Assert.That(nextAlgorithm.gameObject.activeInHierarchy, Is.EqualTo(level == 2));
                     Assert.That(next.gameObject.activeInHierarchy, Is.EqualTo(level < 2));
                     if (level < 2) next.onClick.Invoke();
                 }
+            }
+        }
+
+        private static bool ProgressMarkIsGreen(Image mark)
+        {
+            Color color = mark.transform.Find("Fill").GetComponent<Image>().color;
+            return color.g > color.r && color.g > color.b;
+        }
+
+        [UnityTest]
+        public IEnumerator ChallengeHeaderKeepsSavedWinsAndPointsAtTheCurrentStage(
+            [Values("selection", "stack-pop")] string id)
+        {
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var progress = new ProgressService(new MemoryProgress());
+            bool single = id == "stack-pop";
+            if (single) progress.ApplyServerCompletions(new[] { id });
+            else progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { [id] = new[] { "easy", "hard" } });
+            var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
+            int active = single ? 0 : 1;
+            services.SelectLesson(id, id, LearningMode.Challenge, bubbleLevel: active);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+
+            var marks = entry.GetComponentsInChildren<Image>().Where(image => image.name.StartsWith("Challenge progress "))
+                .OrderBy(image => image.name).ToArray();
+            Assert.That(marks.Length, Is.EqualTo(single ? 1 : 3));
+            Assert.That(marks.Select(ProgressMarkIsGreen), Is.EqualTo(single ? new[] { true } : new[] { true, false, true }));
+            var pointer = entry.GetComponentsInChildren<Image>().Single(image => image.name == "Current challenge stage");
+            Assert.That(pointer.transform.parent, Is.EqualTo(marks[active].transform));
+            Assert.That(pointer.color, Is.EqualTo(Color.black));
+            Assert.That(pointer.raycastTarget, Is.False);
+
+            if (!single)
+            {
+                progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { [id] = new[] { "medium" } });
+                Assert.That(marks.All(ProgressMarkIsGreen), Is.True);
+                var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "SelectionLesson");
+                var restart = (Button)Field(controller, "_restart");
+                restart.onClick.Invoke();
+                yield return null;
+                Assert.That(marks.All(ProgressMarkIsGreen), Is.True);
+                Assert.That(pointer.transform.parent, Is.EqualTo(marks[active].transform));
             }
         }
 
@@ -1512,11 +1557,12 @@ namespace AlgoVenture.Tests
                     int secondChild = 3 - firstChild;
                     if (bfs)
                     {
-                        Assert.That(((TMP_Text)Field(view, "_pendingName")).text, Is.EqualTo("Hàng đợi · Front"));
+                        Assert.That(((TMP_Text)Field(view, "_pendingName")).text, Is.EqualTo("Queue"));
                         Assert.That(state.Pending, Is.EqualTo(new[] { 0 }));
                     }
                     while (!state.Finished)
                     {
+                        AssertTreeTraversalRail(view, state.Pending.Count, bfs);
                         var move = state.Expected;
                         int before = state.Lit.Count;
                         if (!bfs && state.ManualTraversal)
@@ -1536,11 +1582,40 @@ namespace AlgoVenture.Tests
                             Assert.That(state.Pending, Is.EqualTo(pending));
                             Assert.That(state.Expected.Matches(move), Is.True);
                         }
+                        var markerRect = ((TMP_Text)Field(view, "_pendingEnd")).rectTransform;
+                        float oldMarkerX = markerRect.anchoredPosition.x;
+                        int oldPendingCount = state.Pending.Count;
                         Call(controller, "Node", move.Slot);
                         var attempted = (TreeMove)Field(controller, "_move");
                         Graphic visitedNode = null;
                         var mint = new Color32(60, 207, 133, 255);
                         float progress = .7f;
+                        if (attempted.Kind == TreeMoveKind.Visit && oldPendingCount > 1)
+                        {
+                            var transfer = Field(controller, "_transfer");
+                            var after = (int[])Field(transfer, "After");
+                            var beforeTransfer = (int[])Field(transfer, "Before");
+                            if (after.Length != 0 && beforeTransfer.Contains(after[bfs ? 0 : after.Length - 1]))
+                            {
+                                float halfway = ((float)Field(transfer, "TakeAt") + .11f) / (float)Field(transfer, "Duration");
+                                Set(controller, "_motion", halfway);
+                                Call(controller, "RenderMotion");
+                                if (bfs) Assert.That(markerRect.anchoredPosition.x, Is.GreaterThan(oldMarkerX + .01f));
+                                else Assert.That(markerRect.anchoredPosition.x, Is.LessThan(oldMarkerX - .01f));
+                            }
+                        }
+                        if (!bfs && attempted.Kind == TreeMoveKind.Expand && oldPendingCount > 1 && state.Pending.Count < oldPendingCount)
+                        {
+                            Set(controller, "_motion", .5f);
+                            Call(controller, "RenderMotion");
+                            Assert.That(markerRect.anchoredPosition.x, Is.LessThan(oldMarkerX - .01f));
+                        }
+                        if (!bfs && attempted.Kind == TreeMoveKind.AddChild && oldPendingCount > 0)
+                        {
+                            Set(controller, "_motion", .81f);
+                            Call(controller, "RenderMotion");
+                            Assert.That(markerRect.anchoredPosition.x, Is.GreaterThan(oldMarkerX + .01f));
+                        }
                         if (!bfs && attempted.Kind == TreeMoveKind.Visit)
                         {
                             visitedNode = controller.GetComponentsInChildren<Graphic>().Single(node => node.name == $"Node {move.Slot}");
@@ -1599,6 +1674,24 @@ namespace AlgoVenture.Tests
                     Assert.That(rejected.Select(e => e.Target), Is.EqualTo(new[] { 0 }));
                 }
             }
+        }
+
+        private static void AssertTreeTraversalRail(object view, int count, bool bfs)
+        {
+            var marker = (TMP_Text)Field(view, "_pendingEnd");
+            Assert.That(marker.gameObject.activeSelf, Is.EqualTo(count > 0));
+            if (count == 0) return;
+            var line = ((Image)Field(view, "_pendingLine")).rectTransform;
+            var tiles = ((IEnumerable)Field(view, "_pending")).Cast<object>().Take(count)
+                .Select(tile => ((Image)tile.GetType().GetField("Face").GetValue(tile)).rectTransform).ToArray();
+            var card = tiles[bfs ? 0 : count - 1];
+            Assert.That(marker.text, Is.EqualTo(bfs ? "Front" : "Top"));
+            Assert.That(marker.rectTransform.anchoredPosition.x, Is.EqualTo(card.anchoredPosition.x).Within(.01f));
+            Assert.That(marker.rectTransform.anchoredPosition.y - marker.rectTransform.rect.height / 2,
+                Is.GreaterThan(card.anchoredPosition.y + card.rect.height / 2));
+            Assert.That(line.anchoredPosition.y, Is.LessThan(card.anchoredPosition.y - card.rect.height / 2));
+            Assert.That(line.anchoredPosition.x + line.rect.width,
+                Is.GreaterThanOrEqualTo(tiles[count - 1].anchoredPosition.x + tiles[count - 1].rect.width / 2 - .01f));
         }
 
         [UnityTest]

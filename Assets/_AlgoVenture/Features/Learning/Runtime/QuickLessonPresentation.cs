@@ -12,8 +12,9 @@ namespace AlgoVenture.Features.Learning
         private const int MaxTiles = 8;
         private const int LaneCount = 4;
         private static readonly Color32 Gold = new(255, 219, 59, 255);
-        private readonly Image[] _tiles = new Image[MaxTiles], _lines = new Image[LaneCount],
-            _levels = new Image[3];
+        private readonly Image[] _tiles = new Image[MaxTiles], _lines = new Image[LaneCount];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly Button[] _cards = new Button[MaxTiles], _receivers = new Button[LaneCount];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[MaxTiles], _labels = new TextMeshProUGUI[LaneCount];
         private readonly Vector2[] _targets = new Vector2[MaxTiles], _origins = new Vector2[MaxTiles],
@@ -52,7 +53,8 @@ namespace AlgoVenture.Features.Learning
             _restart = _view.HeaderButton("Restart lesson", "icon-replay", Restart);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _narration = _view.Text(stage, "Narration", "", 21);
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
+            _headerProgress = LessonProgressMarks.Create(stage, _services, "quick");
+            _levels = _headerProgress.Marks;
 
             _board = Rect(stage, "Quick Sort board");
             Stretch(_board);
@@ -502,11 +504,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderLevels()
         {
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = _view.Sprite(i <= _level ? "fill" : "level");
-            }
+            _headerProgress.Render(_demo, _level);
         }
 
         private void ShowSettings()

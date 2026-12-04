@@ -23,7 +23,9 @@ namespace AlgoVenture.Features.Learning
         }
 
         private readonly Image[] _tiles = new Image[MaxTiles], _copies = new Image[MaxTiles],
-            _demoSlots = new Image[MaxTiles], _demoLines = new Image[MaxTiles * 2], _levels = new Image[3];
+            _demoSlots = new Image[MaxTiles], _demoLines = new Image[MaxTiles * 2];
+        private Image[] _levels;
+        private LessonProgressMarks _headerProgress;
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[MaxTiles], _copyNumbers = new TextMeshProUGUI[MaxTiles];
         private readonly Button[] _tileButtons = new Button[MaxTiles];
         private readonly SortGuideArrow[] _arrows = new SortGuideArrow[MaxTiles];
@@ -55,7 +57,8 @@ namespace AlgoVenture.Features.Learning
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", "", 16);
             _narration = _view.Text(stage, "Narration", "", 21);
-            for (int i = 0; i < _levels.Length; i++) _levels[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
+            _headerProgress = LessonProgressMarks.Create(stage, services, "merge");
+            _levels = _headerProgress.Marks;
 
             _board = Rect(stage, "Merge board");
             Stretch(_board);
@@ -629,11 +632,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderLevels()
         {
-            for (int i = 0; i < _levels.Length; i++)
-            {
-                _levels[i].gameObject.SetActive(!_demo);
-                _levels[i].sprite = _view.Sprite(_progress.IsMergeLevelCompleted(i) ? "fill" : "level");
-            }
+            _headerProgress.Render(_demo, _level);
         }
 
         private void RenderSync()

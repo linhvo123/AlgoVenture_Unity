@@ -69,7 +69,6 @@ namespace AlgoVenture.Features.Learning
             _challenge.TimeLimitForLevel = level => services.Progress.LessonTimeLimit(request.LessonId, 300, level);
             _challenge.DefaultSortOrder = services.Progress.LessonSortOrder(request.LessonId);
             _challenge.Preview = request.Preview?.Configuration(request.LessonId);
-            _progress.Changed += RenderLevelMarks;
             if (services.Account != null) services.Account.SyncChanged += RenderSync;
             _challenge.AssignmentId = _services.Account?.IsSignedIn == true ? request.AssignmentId : null;
             if (request.Mode == LearningMode.Demo)
@@ -516,7 +515,6 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
-            if (_progress != null) _progress.Changed -= RenderLevelMarks;
             if (_services?.Account != null) _services.Account.SyncChanged -= RenderSync;
         }
     }

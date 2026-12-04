@@ -18,7 +18,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Button[] _tileButtons = new Button[8];
         private readonly TextMeshProUGUI[] _numbers = new TextMeshProUGUI[8];
         private readonly TextMeshProUGUI[] _slotLabels = new TextMeshProUGUI[8];
-        private readonly Image[] _levelMarks = new Image[3];
+        private Image[] _levelMarks;
+        private LessonProgressMarks _headerProgress;
         private RectTransform _board, _guide, _footer, _settings;
         private LessonResultView _result;
         private Button _back, _restart, _gear, _previous, _play, _next, _speed;
@@ -50,8 +51,8 @@ namespace AlgoVenture.Features.Learning
             _narration = _view.Text(stage, "Narration", "", 21);
             _clock = _view.Text(stage, "Remaining time", "", 16);
             _instruction = _view.Text(stage, "Challenge instruction", ChallengeInstruction, 16);
-            for (int i = 0; i < _levelMarks.Length; i++)
-                _levelMarks[i] = _view.Art(stage, "Difficulty " + (i + 1), "level");
+            _headerProgress = LessonProgressMarks.Create(stage, _services, "selection");
+            _levelMarks = _headerProgress.Marks;
 
             _board = Rect(stage, "Selection board");
             _guide = Rect(_board, "Selection comparison");
@@ -431,11 +432,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderLevelMarks()
         {
-            for (int i = 0; i < _levelMarks.Length; i++)
-            {
-                _levelMarks[i].gameObject.SetActive(!_demo);
-                _levelMarks[i].sprite = _view.Sprite(_progress.IsSelectionLevelCompleted(i) ? "fill" : "level");
-            }
+            _headerProgress.Render(_demo, _level);
         }
 
         private void ShowResult()
