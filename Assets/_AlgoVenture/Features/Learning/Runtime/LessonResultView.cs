@@ -14,7 +14,7 @@ namespace AlgoVenture.Features.Learning
         private static readonly Sprite ThreeStarFox = Resources.Load<Sprite>("LessonResults/fox-three-stars");
 
         private readonly BubbleLessonView _ui;
-        private readonly RectTransform _overlay, _panel;
+        private readonly RectTransform _canvasRect, _overlay, _backdrop, _panel;
         private CanvasGroup _reveal;
         private readonly TextMeshProUGUI _title, _time, _timeScore, _mistakes, _note, _sync;
         private readonly Image _fox;
@@ -99,9 +99,12 @@ namespace AlgoVenture.Features.Learning
             _encouraging = encouraging;
             _playDifficulty = playDifficulty;
             _nextLabel = nextLabel;
+            _canvasRect = (RectTransform)ui.Stage.GetComponentInParent<Canvas>().rootCanvas.transform;
             _overlay = Rect(ui.Stage.parent, "Kết quả");
             Stretch(_overlay);
-            _overlay.gameObject.AddComponent<Image>().color = new Color32(32, 35, 38, 145);
+            _backdrop = Rect(_overlay, "Nền kết quả");
+            Stretch(_backdrop);
+            _backdrop.gameObject.AddComponent<UnityEngine.UI.Image>().color = new Color32(65, 60, 100, 220);
             _panel = ui.Art(_overlay, "Khung kết quả", "panel", true).rectTransform;
             _title = Text("Tiêu đề kết quả", 28, bold: true);
             _title.alignment = TextAlignmentOptions.Center;
@@ -361,6 +364,7 @@ namespace AlgoVenture.Features.Learning
         internal void Layout()
         {
             if (!IsOpen) return;
+            StretchBackdrop(_backdrop, _canvasRect);
             Vector2 available = _overlay.rect.size;
             if (available.x <= 0 || available.y <= 24) return;
             bool portrait = available.x / available.y < .95f;

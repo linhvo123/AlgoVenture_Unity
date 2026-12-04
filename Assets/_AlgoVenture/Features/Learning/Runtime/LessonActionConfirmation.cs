@@ -15,7 +15,7 @@ namespace AlgoVenture.Features.Learning
     {
         private Canvas _canvas;
         private IAudioService _audio;
-        private RectTransform _card;
+        private RectTransform _backdrop, _card;
         private TMP_Text _title, _confirmLabel;
         private Button _cancel, _confirm;
         private Action _action;
@@ -30,10 +30,12 @@ namespace AlgoVenture.Features.Learning
             var root = ProfileUi.Rect(parent, "Lesson action confirmation");
             Fill(root);
             root.gameObject.SetActive(false);
-            root.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 128);
             var dialog = root.gameObject.AddComponent<LessonActionConfirmation>();
             dialog._canvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
             dialog._audio = audio;
+            dialog._backdrop = ProfileUi.Rect(root, "Confirmation backdrop");
+            Fill(dialog._backdrop);
+            dialog._backdrop.gameObject.AddComponent<UnityEngine.UI.Image>().color = new Color32(33, 20, 50, 128);
             dialog.Build(root, heading);
             return dialog;
         }
@@ -110,6 +112,7 @@ namespace AlgoVenture.Features.Learning
         private void Layout()
         {
             if (!_canvas) return;
+            BubbleLessonView.StretchBackdrop(_backdrop, (RectTransform)_canvas.transform);
             Vector2 viewport = ((RectTransform)transform).rect.size;
             float hierarchyScale = transform.lossyScale.x / _canvas.transform.lossyScale.x;
             float dpi = UnityEngine.Device.Screen.dpi;

@@ -27,26 +27,23 @@ namespace AlgoVenture.Features.WorldMap
         private TMP_Text _firstLabel, _secondLabel, _instructions, _feedback, _submitLabel, _resendLabel;
         private Button _cancel, _submit, _resend;
 
-        internal static CredentialChangeDialog Create(Transform parent, TMP_FontAsset heading, TMP_FontAsset body,
+        internal static CredentialChangeDialog Create(RectTransform bounds, TMP_FontAsset heading, TMP_FontAsset body,
             IAccountCredentialChange account, bool changeEmail, Func<string, Task> afterChange)
         {
-            var overlay = Rect(parent, changeEmail ? "Change email dialog" : "Change password dialog");
-            Fill(overlay);
-            overlay.gameObject.SetActive(false);
-            overlay.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 180);
-            var dialog = overlay.gameObject.AddComponent<CredentialChangeDialog>();
+            var root = Rect(bounds, changeEmail ? "Change email dialog" : "Change password dialog");
+            Fill(root);
+            root.gameObject.SetActive(false);
+            var dialog = root.gameObject.AddComponent<CredentialChangeDialog>();
             dialog._account = account;
             dialog._changeEmail = changeEmail;
             dialog._afterChange = afterChange;
-            dialog.Build(overlay, heading, body);
+            dialog.Build(root, heading, body);
             return dialog;
         }
 
-        private void Build(RectTransform overlay, TMP_FontAsset heading, TMP_FontAsset body)
+        private void Build(RectTransform root, TMP_FontAsset heading, TMP_FontAsset body)
         {
-            var bounds = Rect(overlay, "Dialog bounds");
-            Fill(bounds, 12);
-            var panel = Outline(bounds, "Credential panel", Lilac, Ink, 3, radius: 20).rectTransform;
+            var panel = Outline(root, "Credential panel", Lilac, Ink, 3, radius: 20).rectTransform;
             _stage = panel.gameObject.AddComponent<ReferenceStage>();
             _stage.maximumScale = 1.2f;
             Box(Text(panel, heading, _changeEmail ? "Đổi email" : "Đổi mật khẩu", 25).rectTransform, 24, 16, 368, 38);
@@ -94,6 +91,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
+            RefreshScale();
             ShowStep(Step.Request);
             SelectFirst();
         }
@@ -255,7 +253,19 @@ namespace AlgoVenture.Features.WorldMap
                 await Run(_step == Step.NewCode ? SendNewCode : SendCurrentCode);
         }
 
-        private void Update() => UpdateResend();
+        private void Update()
+        {
+            RefreshScale();
+            UpdateResend();
+        }
+
+        private void RefreshScale()
+        {
+            float maximumScale = UnityEngine.Device.Application.isMobilePlatform ? 0 : 1.2f;
+            if (_stage.maximumScale == maximumScale) return;
+            _stage.maximumScale = maximumScale;
+            _stage.Refresh(force: true);
+        }
 
         private void UpdateResend()
         {

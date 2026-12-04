@@ -264,6 +264,17 @@ namespace AlgoVenture.Tests
             yield return null;
             ai.GetComponent<Button>().onClick.Invoke();
             Assert.That(((RectTransform)LessonMember.Get(map, "_aiPanel")).gameObject.activeInHierarchy, Is.True);
+
+            var updateNavigation = typeof(WorldMapFlow).GetMethod("UpdateBottomNavigation", Hidden);
+            var bottomNav = (RectTransform)LessonMember.Get(map, "_bottomNav");
+            bottomNav.Find("Sandbox").GetComponent<Button>().onClick.Invoke();
+            updateNavigation.Invoke(map, null);
+            Assert.That(LessonMember.Get(map, "_sandbox"), Is.Not.Null);
+            Assert.That(ai.gameObject.activeSelf, Is.False);
+
+            bottomNav.Find("Bản đồ").GetComponent<Button>().onClick.Invoke();
+            updateNavigation.Invoke(map, null);
+            Assert.That(ai.gameObject.activeInHierarchy, Is.True);
         }
 
         private static void AssertSeparatedPortraitRoutes(IEnumerable<MapBranchView> groups, float midpoint)

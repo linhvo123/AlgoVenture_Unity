@@ -19,9 +19,9 @@ namespace AlgoVenture.Features.WorldMap
         private Func<string, Task> _afterCredentialChange;
         private Action _afterSave;
         private CanvasGroup _profileControls;
-        private Image _backdrop;
-        private RectTransform _panel;
-        private ReferenceStage _stage;
+        private RectTransform _bounds, _panel;
+        private Canvas _mobileModalRoot;
+        private ReferenceStage _stage, _discardStage;
         private TMP_FontAsset _heading, _body;
         private TMP_InputField _name;
         private TMP_Text _feedback;
@@ -67,7 +67,6 @@ namespace AlgoVenture.Features.WorldMap
             _email.gameObject.SetActive(canChange);
             _password.gameObject.SetActive(canChange);
             _panel.gameObject.SetActive(true);
-            _backdrop.enabled = true;
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
             Layout();
@@ -92,9 +91,9 @@ namespace AlgoVenture.Features.WorldMap
 
         private void LateUpdate()
         {
+            RefreshBounds();
             if (!_credentialDialog || _credentialDialog.activeSelf) return;
             _credentialDialog = null;
-            _backdrop.enabled = true;
             _panel.gameObject.SetActive(true);
             Layout();
             _name.Select();
@@ -102,11 +101,10 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Build(RectTransform overlay)
         {
-            _backdrop = overlay.gameObject.AddComponent<Image>();
-            _backdrop.color = new Color32(33, 20, 50, 180);
-            var bounds = Rect(overlay, "Dialog bounds");
-            Fill(bounds, 12);
-            var frame = Outline(bounds, "Edit profile panel", Lilac, Ink, 3, radius: 20, highlight: 3);
+            overlay.gameObject.AddComponent<Image>().color = new Color32(33, 20, 50, 180);
+            _bounds = Rect(overlay, "Dialog bounds");
+            Fill(_bounds, 12);
+            var frame = Outline(_bounds, "Edit profile panel", Lilac, Ink, 3, radius: 20, highlight: 3);
             Depth(frame, Ink, 5);
             _panel = frame.rectTransform;
             _stage = _panel.gameObject.AddComponent<ReferenceStage>();
@@ -144,7 +142,7 @@ namespace AlgoVenture.Features.WorldMap
             _feedback.richText = false;
             _cancel = AddButton(_panel, "Cancel profile editing", "Hủy", Destructive, Cancel);
             _save = AddButton(_panel, "Save profile", "Lưu thay đổi", Gold, Save);
-            BuildDiscardConfirmation(bounds);
+            BuildDiscardConfirmation(_bounds);
         }
 
         private void BuildDiscardConfirmation(RectTransform bounds)
@@ -153,9 +151,9 @@ namespace AlgoVenture.Features.WorldMap
             Depth(frame, Ink, 5);
             var card = frame.rectTransform;
             _discardConfirmation = card.gameObject;
-            var stage = _discardConfirmation.AddComponent<ReferenceStage>();
-            stage.maximumScale = 1.2f;
-            stage.landscapeSize = stage.portraitSize = new Vector2(416, 192);
+            _discardStage = _discardConfirmation.AddComponent<ReferenceStage>();
+            _discardStage.maximumScale = 1.2f;
+            _discardStage.landscapeSize = _discardStage.portraitSize = new Vector2(416, 192);
             Box(Text(card, _heading, "Bỏ thay đổi?", 25).rectTransform, 24, 17, 368, 40);
             var message = Text(card, _body, "Những thay đổi chưa lưu sẽ bị mất.", 17);
             message.textWrappingMode = TextWrappingModes.Normal;
@@ -203,6 +201,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Layout()
         {
+            RefreshBounds();
             Box((RectTransform)_email.transform, 24, 242, 178, 43);
             Box((RectTransform)_password.transform, 214, 242, 178, 43);
             float buttonTop = _email.gameObject.activeSelf ? 303 : 242;
@@ -218,20 +217,47 @@ namespace AlgoVenture.Features.WorldMap
             _stage.Refresh(force: true);
         }
 
+        private void RefreshBounds()
+        {
+            var overlay = (RectTransform)transform;
+            if (!UnityEngine.Device.Application.isMobilePlatform)
+            {
+                if (!_mobileModalRoot || _stage.maximumScale > 0) return;
+                _stage.maximumScale = _discardStage.maximumScale = 1.2f;
+                overlay.GetComponent<Canvas>().overrideSorting = false;
+                Fill(overlay);
+                Fill(_bounds, 12);
+                return;
+            }
+
+            if (!_mobileModalRoot) _mobileModalRoot = AddMobileModalCanvas(overlay);
+            if (!_mobileModalRoot || _mobileModalRoot.pixelRect.width <= 0) return;
+            Vector2 available = FitMobileModal(overlay, _mobileModalRoot);
+            float dpi = UnityEngine.Device.Screen.dpi;
+            float unit = (dpi > 0 ? dpi / 160f : 1) * overlay.rect.width / _mobileModalRoot.pixelRect.width;
+            if (unit <= 0) return;
+
+            _stage.maximumScale = _discardStage.maximumScale = 0;
+            Vector2 size = available - Vector2.one * (24 * unit);
+            size.x = Mathf.Min(size.x, 480 * unit);
+            Vector2 inset = (overlay.rect.size - Vector2.Max(Vector2.one, size)) * .5f;
+            if (_bounds.offsetMin != inset) _bounds.offsetMin = inset;
+            if (_bounds.offsetMax != -inset) _bounds.offsetMax = -inset;
+        }
+
         private void OpenCredential(bool changeEmail)
         {
             if (_busy || _services.Account?.IsSignedIn != true || _services.Authentication is not IAccountCredentialChange account)
                 return;
             ref var dialog = ref (changeEmail ? ref _emailDialog : ref _passwordDialog);
             if (!dialog)
-                dialog = CredentialChangeDialog.Create(transform, _heading, _body, account, changeEmail, notice =>
+                dialog = CredentialChangeDialog.Create(_bounds, _heading, _body, account, changeEmail, notice =>
                 {
                     gameObject.SetActive(false);
                     return _afterCredentialChange(notice);
                 });
             _credentialDialog = dialog.gameObject;
             _panel.gameObject.SetActive(false);
-            _backdrop.enabled = false;
             dialog.Show();
         }
 

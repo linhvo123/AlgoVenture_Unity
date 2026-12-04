@@ -24,11 +24,21 @@ namespace AlgoVenture.Features.WorldMap
         public Vector2 MeasureLabel(float maxWidth = float.PositiveInfinity)
         {
             const float horizontalPadding = 14;
-            label.enableAutoSizing=false;
-            label.textWrappingMode = float.IsPositiveInfinity(maxWidth) ? TextWrappingModes.NoWrap : TextWrappingModes.Normal;
-            label.margin=Vector4.zero;
+            label.enableAutoSizing = false;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.margin = Vector4.zero;
             string caption = Application.isPlaying ? GameLanguage.Text(label.text) : label.text;
-            Vector2 textSize = label.GetPreferredValues(caption, maxWidth - horizontalPadding, float.PositiveInfinity);
+            float contentWidth = maxWidth - horizontalPadding;
+            if (contentWidth > 1 && !float.IsPositiveInfinity(contentWidth))
+            {
+                float widestWord = 0;
+                foreach (string word in caption.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries))
+                    widestWord = Mathf.Max(widestWord, label.GetPreferredValues(word).x);
+                if (widestWord > contentWidth)
+                    label.fontSize *= (contentWidth - 1) / widestWord;
+                label.textWrappingMode = TextWrappingModes.Normal;
+            }
+            Vector2 textSize = label.GetPreferredValues(caption, contentWidth, float.PositiveInfinity);
             return new Vector2(Mathf.Min(Mathf.Ceil(textSize.x) + horizontalPadding, maxWidth), Mathf.Ceil(textSize.y) + 6);
         }
         public void SetState(bool completed,bool playable,int order,bool selected)

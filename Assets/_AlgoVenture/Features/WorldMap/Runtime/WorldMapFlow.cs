@@ -673,7 +673,7 @@ namespace AlgoVenture.Features.WorldMap
             CloseAiRecommendation();
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
-            _leaderboard = LeaderboardScreen.Create(NavigationPageParent(), _services, HeadingFont, profile.font, () =>
+            _leaderboard = LeaderboardScreen.Create(NavigationPageParent(), _services, HeadingFont, () =>
             {
                 journeyLayout.stage.gameObject.SetActive(true);
                 _services.Audio.Play(AudioCue.UiClose);
@@ -691,7 +691,9 @@ namespace AlgoVenture.Features.WorldMap
                 account?.IsSignedIn != true || (!account.CanJoinClassrooms && !preview)) return;
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
-            _classroom = ClassroomScreen.Create(NavigationPageParent(), _services, catalog, HeadingFont, profile.font, CloseClassroom);
+            var parent = NavigationPageParent();
+            _classroom = ClassroomScreen.Create(parent, _services, catalog, HeadingFont, profile.font, CloseClassroom,
+                parent == _navigationPages);
             journeyLayout.stage.gameObject.SetActive(false);
         }
 

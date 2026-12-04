@@ -155,7 +155,7 @@ namespace AlgoVenture.Tests
             var play = entry.GetComponentsInChildren<Button>().Single(b => VisibleLabel(b) == label);
             Assert.That(play.IsInteractable(), Is.True);
             if (hard) AssertLocalizedLabel(play, "Thử mức Khó", "Try Hard");
-            else AssertLocalizedLabel(play, "Chơi tiếp mức Thường", "Play Medium");
+            else AssertLocalizedLabel(play, "Tiếp: Thường", "Play Medium");
             Assert.That(entry.GetComponentsInChildren<Button>().Any(b => VisibleLabel(b) ==
                 (GameLanguage.IsEnglish ? "Watch new topic demo" : "Xem demo chủ đề mới")), Is.False);
             play.onClick.Invoke();
@@ -322,9 +322,12 @@ namespace AlgoVenture.Tests
         private static void AssertPortraitResultFits(object result, Button demo, Button level)
         {
             var overlay = (RectTransform)LessonMember.Get(result, "_overlay");
+            var backdrop = (RectTransform)LessonMember.Get(result, "_backdrop");
             var panel = (RectTransform)LessonMember.Get(result, "_panel");
+            var canvas = (RectTransform)overlay.GetComponentInParent<Canvas>().rootCanvas.transform;
             var items = new[] { (RectTransform)demo.transform, (RectTransform)level.transform };
             var size = overlay.sizeDelta;
+            var position = overlay.anchoredPosition;
             void Layout()
             {
                 result.GetType().GetMethod("Layout", Hidden).Invoke(result, null);
@@ -334,8 +337,12 @@ namespace AlgoVenture.Tests
             {
                 overlay.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 390);
                 overlay.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 844);
+                overlay.anchoredPosition = position + new Vector2(0, -20);
                 Layout();
                 Assert.That(overlay.rect.size, Is.EqualTo(new Vector2(390, 844)));
+                var covered = RectTransformUtility.CalculateRelativeRectTransformBounds(canvas, backdrop);
+                Assert.That(Vector2.Distance(covered.min, canvas.rect.min), Is.LessThan(.01f));
+                Assert.That(Vector2.Distance(covered.max, canvas.rect.max), Is.LessThan(.01f));
                 float previousBottom = float.PositiveInfinity;
                 foreach (var item in items)
                 {
@@ -351,6 +358,7 @@ namespace AlgoVenture.Tests
             finally
             {
                 overlay.sizeDelta = size;
+                overlay.anchoredPosition = position;
                 Layout();
             }
         }

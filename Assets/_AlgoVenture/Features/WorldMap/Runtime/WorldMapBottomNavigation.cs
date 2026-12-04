@@ -121,7 +121,9 @@ namespace AlgoVenture.Features.WorldMap
             if (max.x <= min.x || max.y <= min.y) return;
             if (!_bottomNav) BuildBottomNavigation();
 
-            bool showAi = CanOpenAiRecommendation;
+            bool mapVisible = journeyLayout.stage.gameObject.activeSelf;
+            bool showAi = mapVisible && SelectedTab == MapTab.Map && !_nextActions &&
+                _mapSettings?.IsOpen != true && CanOpenAiRecommendation;
             if (_mobileAiButton.gameObject.activeSelf != showAi)
             {
                 _mobileAiButton.gameObject.SetActive(showAi);
@@ -141,7 +143,7 @@ namespace AlgoVenture.Features.WorldMap
                 _bottomHostRect = host.rect;
                 LayoutBottomNavigation(host, hostMin, hostMax, area, scale);
             }
-            bool visible = journeyLayout.stage.gameObject.activeSelf || SelectedTab != MapTab.Map;
+            bool visible = mapVisible || SelectedTab != MapTab.Map;
             _bottomNav.gameObject.SetActive(visible);
             if (!visible) return;
             if (_bottomNav.GetSiblingIndex() != transform.childCount - 1) _bottomNav.SetAsLastSibling();
