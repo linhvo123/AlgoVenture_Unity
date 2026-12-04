@@ -280,9 +280,11 @@ namespace AlgoVenture.Core
         private readonly Dictionary<char, int> _distance = new() { ['A'] = 0 };
         private readonly Dictionary<char, char> _parent = new();
         private readonly List<char> _settled = new();
-        private readonly Queue<GraphEdge> _remaining = new();
+        private readonly List<GraphEdge> _remaining = new();
         public IReadOnlyDictionary<char, int> Distance => _distance;
         public IReadOnlyList<char> Settled => _settled;
+        public IReadOnlyList<GraphEdge> PendingEdges => _remaining;
+        public char ParentOf(char id) => _parent.GetValueOrDefault(id);
         public GameplayAction[] CopyActions() => _settled.Select(id => new GameplayAction
             { Action = "settle", Index = id - 'A' }).ToArray();
         public char Current { get; private set; }
@@ -299,32 +301,40 @@ namespace AlgoVenture.Core
             _settled.Add(id);
             if (!Finished)
                 foreach (var edge in Board.From(id))
-                    if (!_settled.Contains(edge.Other(id))) _remaining.Enqueue(edge);
+                    if (!_settled.Contains(edge.Other(id))) _remaining.Add(edge);
             return true;
         }
 
-        public GraphRelaxation? Pending
+        public GraphRelaxation? Pending => _remaining.Count == 0 ? null : Describe(_remaining[0]);
+
+        public GraphRelaxation? PendingTo(char to)
         {
-            get
-            {
-                if (_remaining.Count == 0) return null;
-                var edge = _remaining.Peek();
-                char to = edge.Other(Current);
-                return new GraphRelaxation(Current, to, _distance[Current], edge.Weight,
-                    _distance.TryGetValue(to, out int old) ? old : null);
-            }
+            int index = _remaining.FindIndex(edge => edge.Other(Current) == to);
+            return index < 0 ? null : Describe(_remaining[index]);
         }
 
-        public bool ApplyRelaxation()
+        private GraphRelaxation Describe(GraphEdge edge)
         {
-            var pending = Pending;
-            if (!pending.HasValue) return false;
-            _remaining.Dequeue();
-            var change = pending.Value;
-            if (change.Improves)
+            char to = edge.Other(Current);
+            return new GraphRelaxation(Current, to, _distance[Current], edge.Weight,
+                _distance.TryGetValue(to, out int old) ? old : null);
+        }
+
+        public bool ApplyRelaxation() => Pending is GraphRelaxation change &&
+            ApplyRelaxation(change.To, change.Candidate, change.Improves);
+
+        public bool ApplyRelaxation(char to, int candidate, bool update)
+        {
+            int index = _remaining.FindIndex(edge => edge.Other(Current) == to);
+            if (index < 0) return false;
+            var change = Describe(_remaining[index]);
+            if (candidate != change.Candidate || update != change.Improves) return false;
+
+            _remaining.RemoveAt(index);
+            if (update)
             {
-                _distance[change.To] = change.Candidate;
-                _parent[change.To] = change.From;
+                _distance[to] = candidate;
+                _parent[to] = Current;
             }
             return true;
         }

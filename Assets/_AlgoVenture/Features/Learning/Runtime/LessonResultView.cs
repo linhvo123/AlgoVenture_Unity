@@ -15,6 +15,7 @@ namespace AlgoVenture.Features.Learning
 
         private readonly BubbleLessonView _ui;
         private readonly RectTransform _overlay, _panel;
+        private CanvasGroup _reveal;
         private readonly TextMeshProUGUI _title, _time, _timeScore, _mistakes, _note, _sync;
         private readonly Image _fox;
         private readonly Button _retry, _next, _algorithm, _map;
@@ -279,6 +280,13 @@ namespace AlgoVenture.Features.Learning
             Layout();
         }
 
+        internal void Reveal(float progress)
+        {
+            if (!_reveal) _reveal = _overlay.gameObject.AddComponent<CanvasGroup>();
+            _reveal.alpha = Mathf.SmoothStep(0, 1, progress);
+            _reveal.interactable = progress >= 1;
+        }
+
         internal void Hide()
         {
             if (IsOpen && _entry) _entry.FinishTopicUnlockResult(this);
@@ -298,6 +306,7 @@ namespace AlgoVenture.Features.Learning
             _sync.text = "";
             _note.text = "";
             _overlay.gameObject.SetActive(false);
+            if (_reveal) Reveal(1);
         }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
         internal void SetChallenge(int level = 0)

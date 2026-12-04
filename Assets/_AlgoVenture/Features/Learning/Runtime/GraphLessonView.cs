@@ -15,6 +15,7 @@ namespace AlgoVenture.Features.Learning
         private readonly CanvasGroup _input;
         private readonly RectTransform _footer, _settings;
         private readonly LessonResultView _result;
+        private readonly DijkstraNumberLine _numberLine;
         private readonly TextMeshProUGUI _title, _notice, _clock, _stats, _complexity, _position;
         private readonly UnityEngine.UI.Button _back, _restart, _gear, _previous, _play, _next, _speed, _dfsAction;
         private readonly UnityEngine.UI.Image _track, _fill, _nextIcon;
@@ -25,7 +26,7 @@ namespace AlgoVenture.Features.Learning
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
         internal bool ConfirmationOpen => _ui.ConfirmationOpen;
         internal float CanvasScale => _canvas.scaleFactor;
-        private bool ShortLandscape => _height <= 500 && _width > _height && _width >= 440;
+        private bool ShortLandscape => _height <= 500 && _width >= 440 && _width > _height * 1.35f;
 
         internal GraphLessonView(RectTransform root, ApplicationServices services, GraphLesson lesson, TMP_FontAsset heading, TMP_FontAsset body,
             Sprite happy, Sprite encouraging, Action back)
@@ -47,6 +48,9 @@ namespace AlgoVenture.Features.Learning
             _levelOff = _ui.Sprite("level");
             for (int i = 0; i < _levels.Length; i++) _levels[i] = Line(stage, "Difficulty mark " + i);
             BuildBoard(stage);
+            if (lesson.IsDijkstra)
+                _numberLine = DijkstraNumberLine.Create(_ui, _lesson.ConfirmDijkstraEdge, _lesson.DijkstraTokenPlaced,
+                    _lesson.CanUseDijkstraNumberLine);
             if (lesson.DepthFirst)
             {
                 _dfsAction = _ui.Action(stage, "DFS path action", "Quay lui", null, lesson.DfsPathAction);
@@ -77,7 +81,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void Layout(Vector2 available, bool demo, int level)
         {
-            float scale = _ui.FitWebStage(available, CanvasScale);
+            _ui.FitWebStage(available, CanvasScale);
             _width = _ui.Stage.rect.width;
             _height = _ui.Stage.rect.height;
             bool narrow = _width <= 650, shortScreen = _height <= 500;
@@ -91,6 +95,7 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].color = Color.white;
             }
             _clock.gameObject.SetActive(!demo);
+            if (_lesson.IsDijkstra) _clock.textWrappingMode = TextWrappingModes.Normal;
             _footer.gameObject.SetActive(demo);
             if (demo)
             {
@@ -101,13 +106,35 @@ namespace AlgoVenture.Features.Learning
                 _ui.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
             }
             else
-                header = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
-                    _levels, _clock, _notice, touchControls: true).InstructionBottom;
+            {
+                var challenge = _ui.LayoutChallengeHeader(available, CanvasScale, _title, _back, _restart, _gear,
+                    _levels, _clock, _notice, touchControls: true);
+                header = challenge.InstructionBottom;
+                if (ShortLandscape && _lesson.IsDijkstra)
+                {
+                    float infoTop = challenge.HeaderBottom + 4;
+                    float infoLeft = (_width - 412) / 2;
+                    for (int i = 0; i < _levels.Length; i++)
+                        Box(_levels[i].rectTransform, infoLeft + i * 42, infoTop + 8, 35, 11);
+                    _clock.textWrappingMode = TextWrappingModes.NoWrap;
+                    Box(_clock.rectTransform, infoLeft + 126, infoTop, 286, 26);
+                    Box(_notice.rectTransform, 12, infoTop + 25, _width - 24, 34);
+                    header = infoTop + 59;
+                }
+                else if (ShortLandscape && !_lesson.IsBasics)
+                {
+                    var instruction = _notice.rectTransform;
+                    float height = Mathf.Min(instruction.rect.height, 46);
+                    header -= instruction.rect.height - height;
+                    instruction.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                }
+            }
             if (!demo && _dfsAction)
             {
                 float buttonHeight = shortScreen ? 30 : 38;
                 Box((RectTransform)_dfsAction.transform, (_width - 138) / 2, _height - buttonHeight - 8, 138, buttonHeight);
             }
+            if (!demo && _numberLine) _numberLine.Layout(_width, _height, ShortLandscape);
             LayoutBoard(demo, narrow, shortScreen, header, captionBottom, level);
         }
 
@@ -135,9 +162,14 @@ namespace AlgoVenture.Features.Learning
 
         internal void Notice(string text) => _notice.text = text;
         internal void Sync(string text) => _result.Sync = text;
+        internal bool DijkstraInputBusy => _numberLine && _numberLine.Busy;
+        internal bool DijkstraRetryVisible => _numberLine && _numberLine.ShowingRetry;
+        internal void CancelDijkstraDrag() => _numberLine?.CancelInput();
+        internal void DijkstraInput(GraphRelaxation? review) => _numberLine.Show(review);
 
         internal void Settings(bool visible)
         {
+            if (visible) CancelDijkstraDrag();
             _settings.gameObject.SetActive(visible);
             StageInput();
         }
@@ -156,6 +188,8 @@ namespace AlgoVenture.Features.Learning
             _result.Hide();
             StageInput();
         }
+
+        internal void RevealResult(float progress) => _result.Reveal(progress);
 
         private void StageInput() => _input.interactable = _input.blocksRaycasts = !SettingsOpen && !_result.IsOpen;
     }

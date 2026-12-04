@@ -30,7 +30,7 @@ namespace AlgoVenture.Features.Learning
             SetVerticesDirty();
         }
 
-        private static Vector2 Trim(Vector2 end, Vector2 control, float trim)
+        internal static Vector2 Trim(Vector2 end, Vector2 control, float trim)
         {
             Vector2 offset = control - end;
             return end + Vector2.ClampMagnitude(offset * .98f, trim);

@@ -494,6 +494,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&randomInput=true&level=" + level;
             if (lesson == GraphLessonKind.Dfs) query += "&dfsStack=true&dfsStackVersion=" + IssuedGraphBoard.CurrentDfsStackVersion;
+            if (lesson == GraphLessonKind.Dijkstra) query += "&dijkstraNumberLine=true&dijkstraTraceBack=false";
             if (level > 0 && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
@@ -501,9 +502,11 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (lesson == GraphLessonKind.Dfs && challenge?.Graph != null &&
                 challenge.Graph.DfsStackVersion != IssuedGraphBoard.CurrentDfsStackVersion)
                 throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Graph DFS.");
+            if (lesson == GraphLessonKind.Dijkstra && challenge?.Graph != null && challenge.Graph.DijkstraTraceBack != false)
+                throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Dijkstra.");
             var edges = challenge?.Graph?.Edges;
             bool roads = lesson == GraphLessonKind.Basics;
-            int maxWeight = roads || lesson == GraphLessonKind.Dijkstra ? 99 : 1;
+            int maxWeight = roads ? 99 : lesson == GraphLessonKind.Dijkstra ? 9 : 1;
             if (edges == null || edges.Length is < 1 or > 21 ||
                 (lesson == GraphLessonKind.Dfs && challenge.Graph.ManualDiscovery != (level > 0)) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||

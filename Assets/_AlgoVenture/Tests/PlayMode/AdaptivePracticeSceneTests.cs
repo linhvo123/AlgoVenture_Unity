@@ -292,6 +292,9 @@ namespace AlgoVenture.Tests
 
         [UnityTearDown] public IEnumerator TearDown()
         {
+#if UNITY_EDITOR
+            RestoreDijkstraInputTest();
+#endif
             if (_canvas) Object.Destroy(_canvas);
             if (_listener) Object.Destroy(_listener);
             yield return null;

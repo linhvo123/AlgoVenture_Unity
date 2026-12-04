@@ -1925,6 +1925,7 @@ namespace AlgoVenture.Tests
             public int LinkedSearchTarget { get; set; }
             public int[] MixedInput { get; set; }
             public string MixedOrder { get; set; }
+            public IssuedGraphEdge[] GraphEdges { get; set; }
             public Guid Issued { get; } = Guid.NewGuid();
             public Guid? RegisteredGuestTrialId => null;
             public Dictionary<string, BubbleAttempt> GuestBubbleAttempts { get; } = new();
@@ -2032,7 +2033,8 @@ namespace AlgoVenture.Tests
                     challenge.Graph = new IssuedGraphBoard
                     {
                         Budget = roads?.Budget ?? 0,
-                        Edges = (roads == null ? board.Edges : board.Vertices.SelectMany(from =>
+                        DijkstraTraceBack = graph == GraphLessonKind.Dijkstra ? false : null,
+                        Edges = GraphEdges ?? (roads == null ? board.Edges : board.Vertices.SelectMany(from =>
                             board.Vertices.Where(to => to.Id > from.Id).Select(to => new GraphEdge(from.Id, to.Id,
                                 roads.RoadCost(from.Id, to.Id)))).Where(edge => edge.Weight > 0)).Select(edge =>
                             new IssuedGraphEdge { From = edge.From - 'A', To = edge.To - 'A', Weight = edge.Weight }).ToArray()

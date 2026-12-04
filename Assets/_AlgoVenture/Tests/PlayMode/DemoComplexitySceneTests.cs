@@ -39,6 +39,10 @@ namespace AlgoVenture.Tests
             var boardBounds = new Vector3[4];
             var nodeBounds = new Vector3[4];
             board.GetWorldCorners(boardBounds);
+            content.GetWorldCorners(nodeBounds);
+            float center = (nodeBounds[0].x + nodeBounds[2].x) / 2;
+            Assert.That((nodes.Min(node => node.position.x) + nodes.Max(node => node.position.x)) / 2,
+                Is.EqualTo(center).Within(.1f), context);
             foreach (var node in nodes)
             {
                 if (node != start) Assert.That(node.position.y, Is.LessThan(start.position.y), context + " / " + node.name);
@@ -48,15 +52,13 @@ namespace AlgoVenture.Tests
                 Assert.That(nodeBounds[2].x, Is.LessThanOrEqualTo(boardBounds[2].x + .1f), context);
                 Assert.That(nodeBounds[2].y, Is.LessThanOrEqualTo(boardBounds[2].y + .1f), context);
             }
-            if (output.position.x > boardBounds[2].x)
+            output.GetWorldCorners(nodeBounds);
+            Assert.That(nodeBounds[1].y, Is.LessThan(boardBounds[0].y), context);
+            if (memory)
             {
-                Assert.That(output.position.y, Is.InRange(boardBounds[0].y, boardBounds[2].y), context);
-                if (memory) Assert.That(memory.position.x, Is.GreaterThan(boardBounds[2].x), context);
-            }
-            else
-            {
-                Assert.That(output.position.y, Is.LessThan(boardBounds[0].y), context);
-                if (memory) Assert.That(memory.position.y, Is.LessThan(boardBounds[0].y), context);
+                memory.GetWorldCorners(nodeBounds);
+                Assert.That(nodeBounds[1].y, Is.LessThan(boardBounds[0].y), context);
+                Assert.That(memory.position.y, Is.GreaterThan(output.position.y), context);
             }
 
             if (layersFrom == null) return;
@@ -85,11 +87,15 @@ namespace AlgoVenture.Tests
         }
 
 #if UNITY_EDITOR
-        [TestCase("bfs", LearningMode.Demo)]
-        [TestCase("dfs", LearningMode.Demo)]
-        [TestCase("bfs", LearningMode.Challenge)]
-        [TestCase("dfs", LearningMode.Challenge)]
-        public void GraphTraversalKeepsNodesLargerThanMemoryCards(string id, LearningMode mode)
+        [TestCase("bfs", LearningMode.Demo, 0)]
+        [TestCase("dfs", LearningMode.Demo, 0)]
+        [TestCase("bfs", LearningMode.Challenge, 0)]
+        [TestCase("bfs", LearningMode.Challenge, 1)]
+        [TestCase("bfs", LearningMode.Challenge, 2)]
+        [TestCase("dfs", LearningMode.Challenge, 0)]
+        [TestCase("dfs", LearningMode.Challenge, 1)]
+        [TestCase("dfs", LearningMode.Challenge, 2)]
+        public void GraphTraversalKeepsNodesLargerThanMemoryCards(string id, LearningMode mode, int level)
         {
             var services = new ApplicationServices(new ProgressService(new MemoryProgress()),
                 new SceneNavigator(new Dictionary<AppScene, string>()), new UnavailableAuthenticationService(), new SilentAudio());
@@ -109,18 +115,19 @@ namespace AlgoVenture.Tests
                         foreach (string field in new[] { "bubbleHeading", "bubbleBody" })
                             typeof(LearningSceneEntry).GetField(field, Members).SetValue(entry, TMP_Settings.defaultFontAsset);
                         var content = (RectTransform)open.Invoke(entry, new object[] { services, new LessonLaunch(id, id.ToUpperInvariant(), mode) });
-                        var lesson = content.GetComponentsInChildren<MonoBehaviour>().Single(item => item.GetType().Name == "GraphLesson");
+                        var lesson = content.GetComponentInChildren<GraphLesson>();
                         if (mode == LearningMode.Challenge)
-                            lesson.GetType().GetMethod("StartChallenge", Members).Invoke(lesson, new object[] { 2 });
-                        var view = lesson.GetType().GetField("_view", Members).GetValue(lesson);
-                        var frame = (GraphFrame)lesson.GetType().GetField("_frame", Members).GetValue(lesson);
+                            lesson.StartChallenge(level);
+                        var view = (GraphLessonView)LessonMember.Get(lesson, "_view");
+                        var frame = (GraphFrame)LessonMember.Get(lesson, "_frame");
                         char[] vertices = frame.Board.Vertices.Select(vertex => vertex.Id).ToArray();
                         var fullRails = new GraphFrame { Board = frame.Board, Waiting = vertices.Take(id == "bfs" ? 6 : 7).ToArray(),
                             Visited = vertices, DfsStack = id == "dfs" };
-                        view.GetType().GetMethod("Board", Members).Invoke(view, new object[] { fullRails, mode == LearningMode.Challenge, false });
+                        view.Board(fullRails, mode == LearningMode.Challenge, false);
+                        view.DfsAction(id == "dfs" && mode == LearningMode.Challenge, true);
                         Canvas.ForceUpdateCanvases();
 
-                        string context = $"{id} {mode} {size}";
+                        string context = $"{id} {mode} {level + 1} {size}";
                         AssertVerticalTraversal(content, context, showsPending: true);
                         var rects = content.GetComponentsInChildren<RectTransform>();
                         float nodeSize = rects.Single(rect => rect.name == "Vertex A").rect.width;
@@ -132,11 +139,23 @@ namespace AlgoVenture.Tests
                         float left = viewport.position.x - size.x / 2;
                         float right = viewport.position.x + size.x / 2;
                         var bounds = new Vector3[4];
+                        var board = rects.Single(rect => rect.name == "Graph board");
+                        board.GetWorldCorners(bounds);
+                        float boardBottom = bounds[0].y;
+                        float bottom = viewport.position.y - size.y / 2;
+                        var footer = rects.SingleOrDefault(rect => rect.name is "Demo controls" or "DFS path action");
+                        if (footer)
+                        {
+                            footer.GetWorldCorners(bounds);
+                            bottom = bounds[1].y;
+                        }
                         foreach (var card in cards)
                         {
                             card.GetWorldCorners(bounds);
                             Assert.That(bounds[0].x, Is.GreaterThanOrEqualTo(left - .1f), context);
                             Assert.That(bounds[2].x, Is.LessThanOrEqualTo(right + .1f), context);
+                            Assert.That(bounds[0].y, Is.GreaterThan(bottom), context);
+                            Assert.That(bounds[1].y, Is.LessThan(boardBottom), context);
                         }
                         if (id == "bfs")
                         {
@@ -152,11 +171,59 @@ namespace AlgoVenture.Tests
                             queue.GetWorldCorners(bounds);
                             Assert.That(frontBounds.Top, Is.LessThan(bounds[0].y), context);
                         }
-                        if (mode == LearningMode.Demo)
-                            Assert.That(cards.Min(card => card.position.y),
-                                Is.GreaterThan(rects.Single(rect => rect.name == "Demo controls").position.y), context);
                     }
                     finally { Object.DestroyImmediate(entry.gameObject); }
+                }
+            }
+            finally { Object.DestroyImmediate(canvas); }
+        }
+
+        [Test]
+        public void DijkstraWeightsStayCenteredOnTheirRenderedEdges()
+        {
+            var services = new ApplicationServices(new ProgressService(new MemoryProgress()),
+                new SceneNavigator(new Dictionary<AppScene, string>()), new UnavailableAuthenticationService(), new SilentAudio());
+            var canvas = new GameObject("Dijkstra layout test", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var entry = new GameObject("Dijkstra", typeof(RectTransform)).AddComponent<LearningSceneEntry>();
+                var viewport = (RectTransform)entry.transform;
+                viewport.SetParent(canvas.transform, false);
+                foreach (string field in new[] { "bubbleHeading", "bubbleBody" })
+                    LessonMember.Set(entry, field, TMP_Settings.defaultFontAsset);
+                var open = typeof(LearningSceneEntry).GetMethod("OpenLesson", Members);
+                viewport.sizeDelta = new Vector2(1440, 810);
+                var content = (RectTransform)open.Invoke(entry, new object[] { services,
+                    new LessonLaunch("dijkstra", "Dijkstra", LearningMode.Demo) });
+                var lesson = content.GetComponentInChildren<GraphLesson>();
+                AssertMidpoints("demo");
+
+                foreach (var size in new[] { new Vector2(1440, 810), new Vector2(320, 640), new Vector2(844, 390) })
+                {
+                    viewport.sizeDelta = size;
+                    for (int level = 0; level < 3; level++)
+                    {
+                        lesson.StartChallenge(level);
+                        AssertMidpoints($"level {level + 1} / {size}");
+                    }
+                }
+
+                void AssertMidpoints(string context)
+                {
+                    Canvas.ForceUpdateCanvases();
+                    var board = ((GraphFrame)LessonMember.Get(lesson, "_frame")).Board;
+                    var paths = content.GetComponentsInChildren<GraphLinkGraphic>().Where(path => path.name.StartsWith("Edge ", StringComparison.Ordinal));
+                    var weights = content.GetComponentsInChildren<GraphCostBadge>().Where(weight => weight.name.StartsWith("Weight ", StringComparison.Ordinal));
+                    Assert.That(weights.Count(), Is.EqualTo(board.Edges.Count), context);
+                    foreach (var edge in board.Edges)
+                    {
+                        var path = paths.Single(item => item.name == "Edge " + edge.Id);
+                        var badge = weights.Single(item => item.name == "Weight " + edge.Id);
+                        Vector2 center = badge.rectTransform.anchoredPosition;
+                        center.y = -center.y;
+                        Assert.That(Vector2.Distance(center, path.PointAt(.5f)), Is.LessThan(.01f), context + " / " + edge.Id);
+                        Assert.That(badge.GetComponentInChildren<TMP_Text>().text, Is.EqualTo(edge.Weight.ToString()), context);
+                    }
                 }
             }
             finally { Object.DestroyImmediate(canvas); }

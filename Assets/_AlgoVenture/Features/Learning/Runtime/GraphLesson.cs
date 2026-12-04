@@ -12,7 +12,9 @@ namespace AlgoVenture.Features.Learning
     internal sealed class GraphLesson : MonoBehaviour
     {
         private GameplayTelemetry _telemetry;
-        private enum Activity { Idle, Visit, Reject, Relax, Celebrate }
+        private enum Activity { Idle, Visit, Reject, Celebrate, RevealResult }
+        private const float DijkstraZoomDuration = .36f;
+        private const float ResultRevealDuration = .24f;
         private float _timeLimit = 300;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedNames = { "1x", "1.5x", "2x" };
@@ -20,7 +22,6 @@ namespace AlgoVenture.Features.Learning
         private ApplicationServices _services;
         private GraphLessonView _view;
         private GraphChallengeRound _round;
-        private Queue<GraphFrame> _relaxations;
         private GraphRoadMission _roads => _round?.Roads;
         private GraphTraversalExercise _traversal => _round?.Traversal;
         private DijkstraExercise _dijkstra => _round?.Dijkstra;
@@ -36,9 +37,9 @@ namespace AlgoVenture.Features.Learning
         private AudioSource _audio;
         private AudioClip _moveClip, _updateClip, _retryClip, _finishClip;
         private Activity _activity;
-        private GraphBeat _beat;
         private int _level, _cursor, _speed, _seconds, _pointer;
-        private char _selected, _moving, _dragFrom;
+        private char _selected, _moving, _dragFrom, _dijkstraTarget;
+        private string _dijkstraFeedback;
         private char[] _route = Array.Empty<char>();
         private string _roadEdge;
         private float _roadElapsed;
@@ -46,14 +47,17 @@ namespace AlgoVenture.Features.Learning
         private Vector2 _lastSize;
         private float _lastCanvasScale;
         private float _motion, _demoElapsed;
+        private float _timeoutFeedbackUntil;
         private bool _demo, _playing, _motionPaused, _syncQueued;
         private bool _focused = true, _background;
 
         internal bool IsBasics => _lesson == GraphLessonKind.Basics;
         internal bool IsDijkstra => _lesson == GraphLessonKind.Dijkstra;
+        internal bool ExpandDijkstraResult => IsDijkstra && _level == 2 && _won;
+        private float ResultZoomDuration => ExpandDijkstraResult ? DijkstraZoomDuration : 0;
         internal bool IsTraversal => !IsBasics && !IsDijkstra;
         internal bool DepthFirst => _lesson == GraphLessonKind.Dfs;
-        internal int DfsStackCapacity => (_demo ? _demoFrames[0].Board : _traversal.Board).Vertices.Count;
+        internal int TraversalCapacity => (_demo ? _demoFrames[0].Board : _traversal.Board).Vertices.Count;
         internal int RoadBudget => _roads.Budget;
         private int LaunchLevel => _assignmentId != null && IsBasics ? 0 :
             _services.Progress.LessonStartingDifficulty(GraphLessonData.LessonId(_lesson), _services.Progress.NextGraphLevel(_lesson));
@@ -61,9 +65,11 @@ namespace AlgoVenture.Features.Learning
         private bool DemoFinished => _cursor == _demoFrames.Count - 1 && _demoElapsed >= DemoMotionTime;
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
             ? GraphLessonView.MemoryDuration(_frame, _demoFrames[_cursor - 1]) : 0;
-        private float RelaxDuration => _beat switch { GraphBeat.Travel => .58f, GraphBeat.Compare => .48f, _ => .42f };
         private bool Interactive => !_demo && !_ended && !_won && _activity == Activity.Idle;
         private bool CanAct => Interactive && !Paused && !_services.Navigation.IsLoading;
+        internal bool CanUseDijkstraNumberLine() => isActiveAndEnabled && CanAct && _dijkstraTarget != '\0';
+        internal bool CanReviewEdge(string id) => _dijkstra.PendingEdges.Any(edge => edge.Id == id);
+        internal bool CanSelectDijkstraVertex(char id) => _dijkstra.PendingEdges.Count == 0 || _dijkstra.PendingTo(id).HasValue;
 
         internal void Open(ApplicationServices services, GraphLessonKind lesson, LessonLaunch request,
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
@@ -101,7 +107,7 @@ namespace AlgoVenture.Features.Learning
             _audio.Stop();
             _demo = _playing = _motionPaused = _syncQueued = false;
             _activity = Activity.Idle;
-            _beat = GraphBeat.None;
+            _timeoutFeedbackUntil = 0;
             _visitBefore = null;
             _roadEdge = null;
             _level = level;
@@ -109,10 +115,10 @@ namespace AlgoVenture.Features.Learning
                 () => _services.Progress.LessonTimeLimit(GraphLessonData.LessonId(_lesson), 300, level));
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _seconds = -1;
-            _selected = _moving = '\0';
+            _selected = _moving = _dijkstraTarget = '\0';
+            _dijkstraFeedback = null;
             _round = new GraphChallengeRound(_lesson, level, challenge?.Graph, _timeLimit);
             _round.Moved += _telemetry.Action;
-            _relaxations = null;
             _telemetry.Begin(GraphLessonData.LessonId(_lesson), level, 1, _assignmentId, _attempt,
                 _round.InputSnapshot(), serverIssued: challenge != null);
             ClearWire();
@@ -130,11 +136,22 @@ namespace AlgoVenture.Features.Learning
             if (Paused)
             {
                 ClearWire();
+                _view.CancelDijkstraDrag();
                 if (_audio.isPlaying) _audio.Stop();
                 return;
             }
             if (_services.Navigation.IsLoading) return;
             if (_demo) { UpdateDemo(); return; }
+
+            if (_timeoutFeedbackUntil > 0)
+            {
+                if (Time.unscaledTime >= _timeoutFeedbackUntil)
+                {
+                    _timeoutFeedbackUntil = 0;
+                    ShowTimeout(playSound: false);
+                }
+                return;
+            }
 
             float delta = Time.unscaledDeltaTime;
             if (!_ended)
@@ -143,12 +160,10 @@ namespace AlgoVenture.Features.Learning
                 Clock();
                 if (expired)
                 {
-                    _activity = Activity.Idle;
                     _telemetry.End("timed_out", activeSeconds: _elapsed);
-                    ClearWire();
-                    Render();
-                    Sound(_retryClip);
-                    ShowResult();
+                    if (IsDijkstra && (_activity == Activity.Reject || _view.DijkstraRetryVisible))
+                        _timeoutFeedbackUntil = Time.unscaledTime + DijkstraNumberLine.RetryDuration;
+                    else ShowTimeout(playSound: true);
                     return;
                 }
             }
@@ -168,12 +183,13 @@ namespace AlgoVenture.Features.Learning
             {
                 Activity.Visit => GraphLessonView.MemoryDuration(_frame, _visitBefore),
                 Activity.Reject => IsDijkstra ? 1.12f : .56f,
-                Activity.Relax => RelaxDuration,
-                _ => GraphLessonView.WaveDuration(_frame.Path.Length > 0 ? _frame.Path.Length : _frame.Visited.Length)
+                Activity.RevealResult => ResultRevealDuration,
+                _ => ResultZoomDuration + GraphLessonView.WaveDuration(_frame.Path.Length > 0 ? _frame.Path.Length : _frame.Visited.Length)
             };
             float progress = Mathf.Clamp01(_motion / duration);
             if (_activity == Activity.Visit) _view.Transfer(_frame, _visitBefore, _motion, _route);
-            else if (_activity == Activity.Celebrate) _view.Wave(_frame, _motion);
+            else if (_activity == Activity.Celebrate) RenderCelebration();
+            else if (_activity == Activity.RevealResult) _view.RevealResult(progress);
             else _view.Motion(_frame, progress);
             if (progress < 1) return;
 
@@ -188,12 +204,18 @@ namespace AlgoVenture.Features.Learning
                 case Activity.Reject:
                     Idle();
                     break;
-                case Activity.Relax:
-                    AdvanceRelaxation();
-                    break;
                 case Activity.Celebrate:
                     _activity = Activity.Idle;
                     ShowResult();
+                    if (ExpandDijkstraResult)
+                    {
+                        _activity = Activity.RevealResult;
+                        _motion = 0;
+                        _view.RevealResult(0);
+                    }
+                    break;
+                case Activity.RevealResult:
+                    _activity = Activity.Idle;
                     break;
             }
         }
@@ -213,18 +235,17 @@ namespace AlgoVenture.Features.Learning
                 Traverse(id);
                 return;
             }
+            if (_view.DijkstraInputBusy) return;
+            _dijkstraFeedback = null;
+            if (_dijkstra.PendingEdges.Count > 0) { SelectDijkstraEdge(id); return; }
             _moving = id;
-
-            bool settled = _round.Settle(id, out _relaxations);
-            if (!settled) Reject();
+            if (!_round.Settle(id)) Reject();
             else if (_won) StartWin();
-            else if (_relaxations.Count != 0)
+            else
             {
-                _beat = GraphBeat.Travel;
-                Animate(Activity.Relax);
                 Sound(_moveClip);
+                Render();
             }
-            else Idle();
         }
 
         private void Traverse(char id)
@@ -268,20 +289,6 @@ namespace AlgoVenture.Features.Learning
             Sound(_retryClip);
         }
 
-        private void AdvanceRelaxation()
-        {
-            if (_beat == GraphBeat.Travel) _beat = GraphBeat.Compare;
-            else if (_beat == GraphBeat.Compare) _beat = GraphBeat.Land;
-            else
-            {
-                _relaxations.Dequeue();
-                Sound(_updateClip);
-                if (_relaxations.Count == 0) { Idle(); return; }
-                _beat = GraphBeat.Travel;
-            }
-            Animate(Activity.Relax);
-        }
-
         private void Animate(Activity activity)
         {
             _activity = activity;
@@ -293,13 +300,56 @@ namespace AlgoVenture.Features.Learning
 
         internal void Edge(string id)
         {
-            if (!IsBasics || !CanAct) return;
+            if (!CanAct) return;
+            if (IsDijkstra)
+            {
+                if (!_view.DijkstraInputBusy)
+                    SelectDijkstraEdge(_dijkstra.PendingEdges.FirstOrDefault(edge => edge.Id == id).Other(_dijkstra.Current));
+                return;
+            }
+            if (!IsBasics) return;
             bool removed = _round.Remove(id);
             if (!removed) return;
             _selected = '\0';
             _roadEdge = null;
             if (_won) StartWin();
             else Render();
+        }
+
+        private void SelectDijkstraEdge(char target)
+        {
+            if (_dijkstraTarget == target || !_dijkstra.PendingTo(target).HasValue) return;
+            _dijkstraTarget = target;
+            _dijkstraFeedback = null;
+            Sound(_moveClip);
+            Render();
+        }
+
+        internal bool ConfirmDijkstraEdge(bool update)
+        {
+            if (!CanUseDijkstraNumberLine()) return false;
+            if (!_round.ReviewDijkstraEdge(_dijkstraTarget, update))
+            {
+                _dijkstraFeedback = "Chỉ cập nhật khi đường vừa thử ngắn hơn.";
+                Sound(_retryClip);
+                _view.Notice(_dijkstraFeedback);
+                return false;
+            }
+            _dijkstraTarget = '\0';
+            _dijkstraFeedback = null;
+            Sound(_updateClip);
+            Render();
+            return true;
+        }
+
+        internal bool DijkstraTokenPlaced(int candidate)
+        {
+            bool accepted = _round.PlaceDijkstraDistance(_dijkstraTarget, candidate);
+            _dijkstraFeedback = accepted ? "So sánh khoảng cách vừa thử với khoảng cách đang ghi."
+                : "Đếm lại số ô đã kéo theo trọng số cạnh.";
+            if (!accepted) Sound(_retryClip);
+            _view.Notice(_dijkstraFeedback);
+            return accepted;
         }
 
         private void Connect(char from, char to)
@@ -410,6 +460,15 @@ namespace AlgoVenture.Features.Learning
             _view.ShowResult(title, _round.Session.Used, stars, _level, _mistakes);
         }
 
+        private void ShowTimeout(bool playSound)
+        {
+            _activity = Activity.Idle;
+            ClearWire();
+            Render();
+            if (playSound) Sound(_retryClip);
+            ShowResult();
+        }
+
         internal void Restart()
         {
             if (Paused) return;
@@ -496,6 +555,8 @@ namespace AlgoVenture.Features.Learning
         {
             _frame = _demo ? _demoFrames[_cursor] : ChallengeFrame();
             _view.Board(_frame, Interactive, !_demo && IsBasics);
+            if (IsDijkstra)
+                _view.DijkstraInput(!_demo && !_ended ? _dijkstra.PendingTo(_dijkstraTarget) : null);
             bool showBacktrack = !_demo && DepthFirst && !_won && !_ended && _traversal.Waiting.Count > 1;
             _view.DfsAction(showBacktrack, Interactive);
             _view.Notice(_demo && _cursor == _demoFrames.Count - 1
@@ -507,9 +568,16 @@ namespace AlgoVenture.Features.Learning
                 RenderDemoMotion();
             }
             else if (_activity == Activity.Visit) _view.Transfer(_frame, _visitBefore, _motion, _route);
-            else if (_activity == Activity.Celebrate) _view.Wave(_frame, _motion);
+            else if (_activity == Activity.Celebrate) RenderCelebration();
+            else if (ExpandDijkstraResult) _view.ZoomDijkstraResult(1);
             else if (_activity == Activity.Idle && _roadEdge != null) _view.RoadMotion(_roadEdge, _roadElapsed);
-            else if (_activity == Activity.Relax) _view.Motion(_frame, Mathf.Clamp01(_motion / RelaxDuration));
+        }
+
+        private void RenderCelebration()
+        {
+            if (ExpandDijkstraResult)
+                _view.ZoomDijkstraResult(_motion / DijkstraZoomDuration);
+            _view.Wave(_frame, Mathf.Max(0, _motion - ResultZoomDuration));
         }
 
         private GraphFrame ChallengeFrame()
@@ -530,16 +598,18 @@ namespace AlgoVenture.Features.Learning
                     Narration = DepthFirst ? "Duyệt hết các đỉnh theo chiều sâu." : "Duyệt hết các đỉnh theo chiều rộng." };
             }
 
-            if (_activity == Activity.Relax && _relaxations.Count > 0)
-            {
-                var frame = _relaxations.Peek();
-                frame.Beat = _beat;
-                return frame;
-            }
+            var review = _dijkstra.PendingTo(_dijkstraTarget);
+            var edges = _dijkstra.PendingEdges;
+            string instruction = _dijkstraFeedback ?? (_won ? "Đã tìm thấy đường đi ngắn nhất." :
+                review is GraphRelaxation edge ? $"Kéo quân tiến {edge.Weight} ô, rồi chọn cách xử lý." :
+                edges.Count > 0 ? $"Chọn một cạnh chưa xét từ {_dijkstra.Current}." :
+                "Chốt đỉnh chưa chốt có khoảng cách tạm nhỏ nhất.");
             return new GraphFrame { Board = _dijkstra.Board, Distance = _dijkstra.Distance, Visited = _dijkstra.Settled.ToArray(),
-                Path = _dijkstra.FinalPath(), Wave = _activity == Activity.Celebrate,
-                Rejected = rejected,
-                Narration = "Tìm đường đi ngắn nhất từ A tới G." };
+                Path = _won ? _dijkstra.FinalPath() : Array.Empty<char>(), Wave = _activity == Activity.Celebrate,
+                Focus = edges.Count > 0 ? new[] { _dijkstra.Current } : Array.Empty<char>(),
+                Highlight = _level == 0 && review == null ? edges.Select(edge => edge.Id).ToArray() : Array.Empty<string>(),
+                From = review?.From ?? '\0', To = review?.To ?? '\0',
+                ShowUnknownDistance = true, Rejected = rejected, Narration = instruction };
         }
 
         private void RenderDemo() => _view.Demo(_cursor, _demoFrames.Count, _frame.Operations, _playing, DemoFinished, SpeedNames[_speed]);
@@ -574,6 +644,7 @@ namespace AlgoVenture.Features.Learning
         private void SuspendInput()
         {
             ClearWire();
+            _view?.CancelDijkstraDrag();
             if (_audio) _audio.Stop();
         }
 

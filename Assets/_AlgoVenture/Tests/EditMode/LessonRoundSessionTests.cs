@@ -46,26 +46,58 @@ namespace AlgoVenture.Tests
             Assert.That(graph.Roads.CopyActions(), Is.Empty);
         }
 
-        [Test]
-        public void DijkstraSettlesAndRelaxesBeforeItsFramesAreRead()
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void DijkstraOnlyCommitsConfirmedEdgesAndUsesTheExistingSettleProof(int level)
         {
-            var round = new GraphChallengeRound(GraphLessonKind.Dijkstra, 0, null, 60);
-            Assert.That(round.Settle('G', out _), Is.False);
+            var round = new GraphChallengeRound(GraphLessonKind.Dijkstra, level, null, 60);
+            var moves = new System.Collections.Generic.List<LessonMoveEvent>();
+            round.Moved += moves.Add;
+            Assert.That(round.Settle('G'), Is.False);
             Assert.That(round.Mistakes, Is.EqualTo(1));
-            Assert.That(round.Settle('A', out var frames), Is.True);
-            Assert.That(frames.Count, Is.Positive);
-            Assert.That(round.Dijkstra.Pending, Is.Null);
-            var frame = frames.Peek();
-            Assert.That(frame.Distance.ContainsKey(frame.To), Is.False);
-            Assert.That(round.Dijkstra.Distance.ContainsKey(frame.To), Is.True);
-            while (!round.Finished)
+            Assert.That(round.Settle('A'), Is.True);
+            var model = round.Dijkstra;
+            Assert.That(model.Board.Edges.Select(edge => edge.Weight), Is.All.InRange(1, 9));
+            var target = model.PendingEdges.Last().Other('A');
+            var change = model.PendingTo(target).Value;
+            Assert.That(model.Distance.Count, Is.EqualTo(1));
+            Assert.That(round.Settle(target), Is.False);
+            Assert.That(round.PlaceDijkstraDistance(target, change.Candidate - 1), Is.False);
+            Assert.That(round.Mistakes, Is.EqualTo(2));
+            Assert.That(moves.Last().Action, Is.EqualTo("drop-distance"));
+            Assert.That(moves.Last().Target, Is.EqualTo(change.Candidate - 1));
+            Assert.That(round.ReviewDijkstraEdge(target, true), Is.False);
+            Assert.That(round.Mistakes, Is.EqualTo(2));
+            Assert.That(round.PlaceDijkstraDistance(target, change.Candidate), Is.True);
+            Assert.That(round.ReviewDijkstraEdge(target, false), Is.False);
+            Assert.That(round.Mistakes, Is.EqualTo(3));
+            Assert.That(model.Distance.ContainsKey(target), Is.False);
+            Assert.That(round.ReviewDijkstraEdge(target, true), Is.True);
+            Assert.That(model.Distance[target], Is.EqualTo(change.Candidate));
+            Assert.That(round.ReviewDijkstraEdge(target, true), Is.False);
+            Assert.That(round.Mistakes, Is.EqualTo(3));
+
+            while (!model.Finished)
             {
-                char next = round.Dijkstra.Distance.Where(pair => !round.Dijkstra.Settled.Contains(pair.Key))
+                while (model.Pending is GraphRelaxation pending)
+                {
+                    Assert.That(round.PlaceDijkstraDistance(pending.To, pending.Candidate), Is.True);
+                    Assert.That(round.ReviewDijkstraEdge(pending.To, pending.Improves), Is.True);
+                }
+                char next = model.Distance.Where(pair => !model.Settled.Contains(pair.Key))
                     .OrderBy(pair => pair.Value).First().Key;
-                Assert.That(round.Settle(next, out _), Is.True);
+                Assert.That(round.Settle(next), Is.True);
             }
             Assert.That(round.Session.Won, Is.True);
-            Assert.That(round.Dijkstra.CopyActions().Last().Index, Is.EqualTo('G' - 'A'));
+            Assert.That(moves.Last().Action, Is.EqualTo("settle"));
+            Assert.That(moves.Last().Index, Is.EqualTo('G' - 'A'));
+            Assert.That(round.Settle('A'), Is.False);
+            Assert.That(round.Mistakes, Is.EqualTo(3));
+            if (level == 2) Assert.That(model.FinalPath(), Is.EqualTo(new[] { 'A', 'C', 'F', 'G' }));
+            Assert.That(moves.Where(move => move.Action == "settle" && move.Outcome == "accepted").Select(move => move.Index),
+                Is.EqualTo(model.CopyActions().Select(action => action.Index)));
+            Assert.That(moves.Count(move => move.Outcome == "rejected"), Is.EqualTo(round.Mistakes));
         }
 
         [TestCase(TreeLessonKind.Dfs)]

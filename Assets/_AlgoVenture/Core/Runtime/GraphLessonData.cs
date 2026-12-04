@@ -14,6 +14,7 @@ namespace AlgoVenture.Core
         public bool ManualDiscovery { get; set; }
         public const int CurrentDfsStackVersion = 3;
         public int? DfsStackVersion { get; set; }
+        public bool? DijkstraTraceBack { get; set; }
     }
 
     public sealed class IssuedGraphEdge
@@ -125,7 +126,7 @@ namespace AlgoVenture.Core
                 {
                     0 => Edges("AB6 AC2 BC1 CE2 BE6 BG9 EG2"),
                     1 => Edges("AB4 AC2 BE1 CE5 EG3"),
-                    _ => Edges("AG12 AB4 AC2 BD3 BE1 CE5 CF4 DE2 EG5 FG1")
+                    _ => Edges("AG9 AB4 AC2 BD3 BE1 CE5 CF4 DE2 EG5 FG1")
                 };
                 return Filter(level == 0 ? Shortest : Traversal, edges, GraphStyle.Weighted);
             }

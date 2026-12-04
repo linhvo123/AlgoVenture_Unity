@@ -621,13 +621,18 @@ namespace AlgoVenture.Tests
             }
             else if (id == "dijkstra")
             {
-                var model = Get<DijkstraExercise>(lesson, "_dijkstra");
+                var round = Get<GraphChallengeRound>(lesson, "_round");
+                var model = round.Dijkstra;
                 while (!model.Finished)
                 {
                     char next = model.Distance.Where(pair => !model.Settled.Contains(pair.Key)).OrderBy(pair => pair.Value).First().Key;
-                    Assert.That(model.TrySettle(next), Is.True); while (model.Pending.HasValue) model.ApplyRelaxation();
+                    Assert.That(round.Settle(next), Is.True);
+                    while (model.Pending is GraphRelaxation edge)
+                    {
+                        Assert.That(round.PlaceDijkstraDistance(edge.To, edge.Candidate), Is.True);
+                        Assert.That(round.ReviewDijkstraEdge(edge.To, edge.Improves), Is.True);
+                    }
                 }
-                RecordProof(lesson, model.CopyActions());
             }
         }
 

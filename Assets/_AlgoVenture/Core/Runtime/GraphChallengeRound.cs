@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 
 namespace AlgoVenture.Core
@@ -8,6 +7,8 @@ namespace AlgoVenture.Core
     {
         private readonly GraphLessonKind _lesson;
         private readonly int _level;
+        private readonly bool _dijkstraNumberLine;
+        private char? _placedDestination;
         public event Action<LessonMoveEvent> Moved;
         public GraphRoadMission Roads { get; }
         public GraphTraversalExercise Traversal { get; }
@@ -20,6 +21,8 @@ namespace AlgoVenture.Core
         {
             _lesson = lesson;
             _level = level;
+            if (lesson == GraphLessonKind.Dijkstra)
+                _dijkstraNumberLine = plan == null || plan.DijkstraTraceBack.HasValue;
             var issued = plan == null ? null : GraphLessonData.FromChallenge(lesson, level, plan);
             if (lesson == GraphLessonKind.Basics)
                 Roads = issued == null ? new GraphRoadMission(level) : new GraphRoadMission(issued, plan.Budget);
@@ -44,6 +47,8 @@ namespace AlgoVenture.Core
                     .Select(w => new { from = v.Id - 'A', to = w.Id - 'A', weight = Roads.RoadCost(v.Id, w.Id) }))
                     .Where(edge => edge.weight > 0).ToArray()
                 : board.Edges.Select(edge => new { from = edge.From - 'A', to = edge.To - 'A', weight = edge.Weight }).ToArray();
+            if (_dijkstraNumberLine)
+                return new { edges, budget = 0, dijkstraTraceBack = false };
             return _lesson == GraphLessonKind.Dfs
                 ? new { edges, budget = 0, manualDiscovery = _level > 0, dfsStackVersion = IssuedGraphBoard.CurrentDfsStackVersion }
                 : new { edges, budget = Roads?.Budget ?? 0, manualDiscovery = Traversal?.ManualDiscovery == true };
@@ -66,8 +71,8 @@ namespace AlgoVenture.Core
             return removed;
         }
 
-        private void Record(string name, int index, bool accepted) =>
-            Moved?.Invoke(new LessonMoveEvent(name, index, null, accepted ? "accepted" : "rejected"));
+        private void Record(string name, int index, bool accepted, int? target = null) =>
+            Moved?.Invoke(new LessonMoveEvent(name, index, target, accepted ? "accepted" : "rejected"));
 
         public bool Visit(char id, out bool discovering)
         {
@@ -91,28 +96,40 @@ namespace AlgoVenture.Core
             return accepted;
         }
 
-        public bool Settle(char id, out Queue<GraphFrame> frames)
+        public bool Settle(char id)
         {
-            frames = new Queue<GraphFrame>();
-            if (Session.Ended) return false;
-            if (!Dijkstra.TrySettle(id))
-            {
-                Mistakes++;
-                Record("settle", id - 'A', false);
+            if (Session.Ended || Dijkstra.PendingEdges.Count > 0) return false;
+            bool accepted = Dijkstra.TrySettle(id);
+            if (!accepted) Mistakes++;
+            Record("settle", id - 'A', accepted);
+            return accepted;
+        }
+
+        public bool PlaceDijkstraDistance(char to, int candidate)
+        {
+            if (Session.Ended || Dijkstra.PendingTo(to) is not GraphRelaxation edge) return false;
+            bool accepted = candidate == edge.Candidate;
+            _placedDestination = accepted ? to : null;
+            return RecordDijkstraDecision("drop-distance", to, accepted, candidate);
+        }
+
+        public bool ReviewDijkstraEdge(char to, bool update)
+        {
+            if (Session.Ended || _placedDestination != to || Dijkstra.PendingTo(to) is not GraphRelaxation edge)
                 return false;
-            }
-            while (Dijkstra.Pending is GraphRelaxation change)
+            bool accepted = Dijkstra.ApplyRelaxation(to, edge.Candidate, update);
+            if (accepted) _placedDestination = null;
+            return RecordDijkstraDecision(update ? "update-distance" : "keep-distance", to, accepted);
+        }
+
+        private bool RecordDijkstraDecision(string action, char id, bool accepted, int? target = null)
+        {
+            if (_dijkstraNumberLine)
             {
-                frames.Enqueue(new GraphFrame
-                {
-                    Board = Dijkstra.Board, Distance = new Dictionary<char, int>(Dijkstra.Distance),
-                    Visited = Dijkstra.Settled.ToArray(), Relaxation = change,
-                    From = change.From, To = change.To, Narration = "Tìm đường đi ngắn nhất từ A tới G."
-                });
-                Dijkstra.ApplyRelaxation();
+                if (!accepted) Mistakes++;
+                Record(action, id - 'A', accepted, target);
             }
-            Record("settle", id - 'A', true);
-            return true;
+            return accepted;
         }
     }
 }
