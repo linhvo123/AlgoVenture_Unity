@@ -214,6 +214,7 @@ namespace AlgoVenture.App
             try
             {
                 await account.RefreshSettingsAsync(destroyCancellationToken);
+                if (_maintenanceScreen) _maintenanceScreen.SetStatus(null);
                 HandleMaintenance();
                 if (_maintenanceHeld || account.Settings.Maintenance) return;
                 _ = account.SyncAsync(refresh: true);
@@ -237,7 +238,7 @@ namespace AlgoVenture.App
             }
             catch (GameServiceException)
             {
-                if (_maintenanceScreen) _maintenanceScreen.SetStatus("Chưa thể kết nối máy chủ. Hãy thử lại; dữ liệu đã lưu vẫn được giữ nguyên.");
+                if (_maintenanceScreen) _maintenanceScreen.SetStatus("Chưa kết nối được với máy chủ. Tiến độ đã lưu vẫn được giữ nguyên.");
             }
             catch (OperationCanceledException) { }
             catch (Exception exception) { Debug.LogException(exception); }
@@ -245,7 +246,6 @@ namespace AlgoVenture.App
             {
                 _refreshing = false;
                 HandleMaintenance();
-                if (_maintenanceScreen) _maintenanceScreen.SetBusy(false);
             }
         }
 
@@ -265,25 +265,15 @@ namespace AlgoVenture.App
                     Time.timeScale = 0;
                     if (_sceneTransition) _sceneTransition.Hide();
                 }
-                if (!_maintenanceScreen) _maintenanceScreen = MaintenanceScreen.Create(transform, achievementTheme, RetryMaintenance);
+                if (!_maintenanceScreen) _maintenanceScreen = MaintenanceScreen.Create(transform, achievementTheme);
                 _maintenanceScreen.Show(_services.Account.Settings.MaintenanceState);
             }
             else if (_maintenanceHeld && !_maintenanceRecovering && Time.unscaledTime >= _nextMaintenanceRecovery) RecoverMaintenance();
         }
 
-        private void RetryMaintenance()
-        {
-            if (_refreshing || _maintenanceRecovering) return;
-            _nextMaintenanceRecovery = 0;
-            _maintenanceScreen.SetBusy(true);
-            _maintenanceScreen.SetStatus("Đang kiểm tra trạng thái bảo trì…");
-            RefreshAccess();
-        }
-
         private async void RecoverMaintenance()
         {
             _maintenanceRecovering = true;
-            if (_maintenanceScreen) _maintenanceScreen.SetBusy(true);
             try
             {
                 await _services.Account.RefreshLessonRulesAsync(_services.Progress, destroyCancellationToken);
@@ -308,12 +298,12 @@ namespace AlgoVenture.App
                 if (_maintenanceScreen)
                 {
                     _maintenanceScreen.Show(_services.Account.Settings.MaintenanceState);
-                    _maintenanceScreen.SetStatus("Chưa thể kết nối máy chủ. Hãy thử lại; dữ liệu đã lưu vẫn được giữ nguyên.");
+                    _maintenanceScreen.SetStatus("Chưa kết nối được với máy chủ. Tiến độ đã lưu vẫn được giữ nguyên.");
                 }
                 _nextMaintenanceRecovery = Time.unscaledTime + 10;
                 _nextAccountSync = Time.unscaledTime + 10;
             }
-            finally { _maintenanceRecovering = false; if (_maintenanceScreen) _maintenanceScreen.SetBusy(false); }
+            finally { _maintenanceRecovering = false; }
         }
 
         private void OnApplicationFocus(bool focused)

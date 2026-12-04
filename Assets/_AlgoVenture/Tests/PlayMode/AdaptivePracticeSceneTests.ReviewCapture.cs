@@ -23,6 +23,79 @@ namespace AlgoVenture.Tests
     public sealed partial class AdaptivePracticeSceneTests
     {
         [UnityTest]
+        public IEnumerator MaintenanceNoticeShowsLocalizedDetails([Values(false, true)] bool portrait)
+        {
+            var owner = new GameObject("Maintenance notice QA");
+            var theme = UnityEditor.AssetDatabase.LoadAssetAtPath<UiTheme>(
+                "Assets/_AlgoVenture/Shared/UI/Themes/Theme_Default.asset");
+            bool wasEnglish = GameLanguage.IsEnglish;
+            int exits = 0;
+            var screen = MaintenanceScreen.Create(owner.transform, theme, () => exits++);
+            var canvas = screen.GetComponent<Canvas>();
+            var camera = CameraForCapture(canvas, portrait ? 390 : 1280, portrait ? 844 : 720);
+            try
+            {
+                var reason = screen.GetComponentsInChildren<TMP_Text>().Single(item => item.name == "Maintenance reason");
+                var reasonLabel = screen.GetComponentsInChildren<TMP_Text>().Single(item => item.name == "Maintenance reason label");
+                var title = screen.GetComponentsInChildren<TMP_Text>().Single(item => item.name == "Maintenance title");
+                var timeline = screen.GetComponentsInChildren<TMP_Text>().Single(item => item.name == "Maintenance timeline");
+                var fox = screen.GetComponentsInChildren<Image>().Single(item => item.name == "Maintenance engineer fox");
+                var exit = screen.GetComponentInChildren<Button>();
+                var exitLabel = exit.GetComponentInChildren<TMP_Text>();
+                Assert.That(fox.sprite, Is.Not.Null);
+                var state = new MaintenanceState
+                {
+                    Enabled = true,
+                    Reason = "Cập nhật máy chủ và tối ưu tốc độ tải bài học.",
+                    StartedAt = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero),
+                    EstimatedEndAt = new DateTimeOffset(2026, 12, 4, 10, 30, 0, TimeSpan.Zero)
+                };
+                GameLanguage.Select(false);
+                screen.Show(state);
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+                Assert.That(title.textPreprocessor.PreprocessText(title.text), Is.EqualTo("Hệ thống đang bảo trì"));
+                Assert.That(reasonLabel.textPreprocessor.PreprocessText(reasonLabel.text), Is.EqualTo("Lý do"));
+                Assert.That(exitLabel.textPreprocessor.PreprocessText(exitLabel.text), Is.EqualTo("Thoát game"));
+                Assert.That(reason.text, Is.EqualTo(state.Reason));
+                Assert.That(timeline.text, Is.EqualTo("Bắt đầu: 04/12/2026 16:00 (UTC+7)\nKết thúc dự kiến: 04/12/2026 17:30 (UTC+7)"));
+                if (portrait) WriteCapture(camera, "maintenance-vi-portrait");
+
+                GameLanguage.Select(true);
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+                Assert.That(title.textPreprocessor.PreprocessText(title.text), Is.EqualTo("System under maintenance"));
+                Assert.That(reasonLabel.textPreprocessor.PreprocessText(reasonLabel.text), Is.EqualTo("Reason"));
+                Assert.That(exitLabel.textPreprocessor.PreprocessText(exitLabel.text), Is.EqualTo("Exit game"));
+                Assert.That(reason.text, Is.EqualTo(state.Reason));
+                Assert.That(timeline.text, Is.EqualTo("Started: 04/12/2026 16:00 (UTC+7)\nEstimated end: 04/12/2026 17:30 (UTC+7)"));
+                Assert.That(ScreenBounds(fox.rectTransform, camera).Overlaps(ScreenBounds(title.rectTransform, camera)), Is.False);
+                var panel = screen.GetComponentsInChildren<RectTransform>().Single(item => item.name == "Maintenance panel");
+                var center = ScreenBounds(panel, camera).center;
+                Assert.That(center.x, Is.EqualTo(camera.targetTexture.width / 2f).Within(2));
+                Assert.That(center.y, Is.EqualTo(camera.targetTexture.height / 2f).Within(2));
+                if (!portrait) WriteCapture(camera, "maintenance-en-landscape");
+
+                screen.Show(new MaintenanceState { Enabled = true, Reason = "<b>" + new string('a', 490) + "</b>" });
+                yield return null;
+                Assert.That(reason.richText, Is.False);
+                Assert.That(reason.rectTransform.rect.height, Is.GreaterThan(((RectTransform)reason.transform.parent).rect.height));
+                Assert.That(timeline.text, Is.EqualTo("Estimated end: To be confirmed"));
+                Assert.That(exit.interactable, Is.True);
+                exit.onClick.Invoke();
+                Assert.That(exits, Is.EqualTo(1));
+            }
+            finally
+            {
+                GameLanguage.Select(wasEnglish);
+                canvas.worldCamera = null;
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                DisposeCapture(camera);
+                Object.Destroy(owner);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ReviewCaptureMobileCurvesAndLeaderboardHeader([Values(false, true)] bool mobile)
         {
             using var phone = mobile ? new ReviewPhone(390, 844, 160) : null;

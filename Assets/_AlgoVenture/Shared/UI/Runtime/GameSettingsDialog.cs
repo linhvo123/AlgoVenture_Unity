@@ -353,7 +353,7 @@ namespace AlgoVenture.UI
             }
         }
 
-        private static void QuitGame()
+        internal static void QuitGame()
         {
             PlayerPrefs.Save();
 #if UNITY_EDITOR
