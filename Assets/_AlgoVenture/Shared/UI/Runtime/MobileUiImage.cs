@@ -99,7 +99,7 @@ namespace AlgoVenture.UI
                     secondary ? new Color32(226, 214, 255, 255) : new Color32(255, 226, 59, 255),
                     new Color32(33, 35, 35, 255),
                     secondary ? new Color32(173, 141, 206, 255) : new Color32(239, 169, 16, 255),
-                    new Color32(255, 249, 180, 255));
+                    secondary ? default : new Color32(255, 249, 180, 255));
                 return;
             }
             DrawIcon(mesh, rect, feather);
@@ -121,6 +121,7 @@ namespace AlgoVenture.UI
             MobileUiMesh.RoundedRect(mesh, top, radius, ink, feather);
             top = Rect.MinMaxRect(top.xMin + stroke, top.yMin + stroke, top.xMax - stroke, top.yMax - stroke);
             MobileUiMesh.RoundedRect(mesh, top, radius - stroke, Tint(face), feather);
+            if (highlight.a == 0) return;
             float shineWidth = Mathf.Min(33 * unit, top.width - 8 * unit);
             var shine = new Rect(top.center.x - shineWidth / 2, top.yMax - 3.5f * unit, shineWidth, 2 * unit);
             MobileUiMesh.RoundedRect(mesh, shine, unit, Tint(highlight), feather);

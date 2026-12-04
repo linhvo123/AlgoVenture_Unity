@@ -294,6 +294,7 @@
     {"source":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo khám phá bài {1} nhé?","text":"Bạn vừa mở khóa chủ đề {0}!\nCùng Cáo khám phá bài {1} nhé?"},
     {"source":"Bạn vừa mở khóa {0}!\nCùng Cáo xem demo bài này nhé?","text":"Bạn vừa mở khóa {0}!\nCùng Cáo xem demo bài này nhé?"},
     {"source":"Xem demo {0}","text":"Xem demo {0}"},
+    {"source":"Chơi tiếp mức Thường","text":"Tiếp: Thường"},
     {"source":"Chơi {0} · {1}","text":"Chơi {0} · {1}"}
   ]
 }

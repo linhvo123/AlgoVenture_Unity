@@ -48,7 +48,7 @@ namespace AlgoVenture.Features.WorldMap
             ? 1
             : _scroll.verticalNormalizedPosition;
 
-        internal ClassroomView(RectTransform host, TMP_FontAsset heading, TMP_FontAsset body)
+        internal ClassroomView(RectTransform host, TMP_FontAsset heading, TMP_FontAsset body, bool parentAlreadyInset)
         {
             _heading = heading;
             _body = body;
@@ -56,7 +56,7 @@ namespace AlgoVenture.Features.WorldMap
             _canvas = host.GetComponentInParent<Canvas>()?.rootCanvas;
             _safe = Rect(host, "Classroom safe area");
             Fill(_safe);
-            _safe.gameObject.AddComponent<AlgoVenture.UI.SafeArea>();
+            if (!parentAlreadyInset) _safe.gameObject.AddComponent<AlgoVenture.UI.SafeArea>();
             _frame = Rect(_safe, "Classroom frame");
             BuildFrame(_frame);
             Vertical(_frame, 0);

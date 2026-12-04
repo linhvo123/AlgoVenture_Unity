@@ -48,7 +48,7 @@ namespace AlgoVenture.Features.WorldMap
         private bool IsPreview => _previewApi != null;
 
         internal static ClassroomScreen Create(Transform parent, ApplicationServices services, CurriculumCatalog catalog,
-            TMP_FontAsset heading, TMP_FontAsset body, Action close)
+            TMP_FontAsset heading, TMP_FontAsset body, Action close, bool parentAlreadyInset)
         {
             var host = Plain(parent, "Classroom", Ground);
             host.raycastTarget = true;
@@ -60,7 +60,7 @@ namespace AlgoVenture.Features.WorldMap
             screen._lessons = catalog.topics.SelectMany(topic => topic.lessons)
                 .Where(lesson => lesson.hasPlayableContent).ToDictionary(lesson => lesson.id);
             screen._close = close;
-            screen._view = new ClassroomView(host.rectTransform, heading, body);
+            screen._view = new ClassroomView(host.rectTransform, heading, body, parentAlreadyInset);
             _ = screen.LoadClassesAsync(services.TakeClassroomReturn());
             return screen;
         }

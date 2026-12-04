@@ -27,7 +27,7 @@ namespace AlgoVenture.Features.WorldMap
         private static readonly Color32 Bronze = new(230, 175, 134, 255);
 
         private ApplicationServices _services;
-        private TMP_FontAsset _heading, _body;
+        private TMP_FontAsset _heading;
         private Action _back;
         private Func<Task> _openAccount;
         private RectTransform _host, _stage, _window, _periodBar, _podium, _listPanel, _viewport, _rows, _dock, _status;
@@ -48,7 +48,7 @@ namespace AlgoVenture.Features.WorldMap
         private Status _state;
 
         internal static LeaderboardScreen Create(Transform parent, ApplicationServices services, TMP_FontAsset heading,
-            TMP_FontAsset body, Action back, Func<Task> openAccount)
+            Action back, Func<Task> openAccount)
         {
             var host = Rect(parent, "Leaderboard");
             Fill(host);
@@ -56,7 +56,6 @@ namespace AlgoVenture.Features.WorldMap
             screen._host = host;
             screen._services = services;
             screen._heading = heading;
-            screen._body = body;
             screen._back = back;
             screen._openAccount = openAccount;
             screen.Build();
@@ -384,23 +383,23 @@ namespace AlgoVenture.Features.WorldMap
             float climbWidth = dock ? 0 : _compact ? 25 : 41;
             float nameX = avatarX + avatarSize + (_compact ? 8 : 12);
             float nameWidth = Mathf.Max(22, scoreX - climbWidth - nameX - 6);
-            float nameHeight = dock ? (_compact ? 22 : 27) : height;
-            float nameY = dock ? (height - nameHeight - 15) / 2 : 0;
-            var name = Label(card.transform, "Player name", entry.Name, _compact ? 14 : 18, TextAlignmentOptions.Left, localize: false);
             float badgeWidth = player ? (_compact ? 29 : 33) : 0;
-            float nameSpace = Mathf.Min(name.preferredWidth + 4, nameWidth - badgeWidth - (player ? 5 : 0));
-            Box(name.rectTransform, nameX, nameY, Mathf.Max(1, nameSpace), nameHeight);
+            float badgeX = nameX;
+            if (!dock || !UnityEngine.Device.Application.isMobilePlatform)
+            {
+                var name = Label(card.transform, "Player name", entry.Name, _compact ? 14 : 18, TextAlignmentOptions.Left, localize: false);
+                float nameSpace = Mathf.Max(1, Mathf.Min(name.preferredWidth + 4, nameWidth - badgeWidth - (player ? 5 : 0)));
+                Box(name.rectTransform, nameX, 0, nameSpace, height);
+                badgeX += nameSpace + 4;
+            }
             if (player)
             {
                 var badge = Surface(card.transform, "You badge", Muted, radius: 5);
-                Box(badge.rectTransform, nameX + Mathf.Max(1, nameSpace) + 4, nameY + (nameHeight - 16) / 2, badgeWidth, 16);
+                Box(badge.rectTransform, badgeX, (height - 16) / 2, badgeWidth, 16);
                 Fill(Label(badge.transform, "You", T("Bạn", "You"), 10, color: Color.white).rectTransform);
             }
             if (dock)
             {
-                var note = Text(card.transform, _body, T("Hạng của bạn", "Your rank") + " #" + Number(entry.Rank), 11, TextAlignmentOptions.Left);
-                note.color = Amber;
-                Box(note.rectTransform, nameX, nameY + nameHeight - 1, nameWidth, 15);
                 var scoreArea = Rect(card.transform, "Your score");
                 Box(scoreArea, scoreX, 0, scoreWidth, height);
                 if (_services.Account?.FeatureEnabled("xp") != false) DrawScore(scoreArea, Number(entry.Score), scoreWidth, height, _compact ? 19 : 22, centered: false);

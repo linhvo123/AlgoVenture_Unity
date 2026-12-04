@@ -64,6 +64,15 @@ namespace AlgoVenture.Features.Learning
             rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
 
+        internal static void StretchBackdrop(RectTransform backdrop, RectTransform canvas)
+        {
+            // The backdrop can extend outside a safe-area container without moving its dialog.
+            var parent = (RectTransform)backdrop.parent;
+            var canvasToParent = parent.worldToLocalMatrix * canvas.localToWorldMatrix;
+            backdrop.offsetMin = (Vector2)canvasToParent.MultiplyPoint3x4(canvas.rect.min) - parent.rect.min;
+            backdrop.offsetMax = (Vector2)canvasToParent.MultiplyPoint3x4(canvas.rect.max) - parent.rect.max;
+        }
+
         internal static void Box(RectTransform rect, float x, float y, float width, float height)
         {
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
