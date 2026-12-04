@@ -346,7 +346,7 @@ namespace AlgoVenture.Features.Learning
         {
             bool accepted = _round.PlaceDijkstraDistance(_dijkstraTarget, candidate);
             _dijkstraFeedback = accepted ? "So sánh khoảng cách vừa thử với khoảng cách đang ghi."
-                : "Đếm lại số ô đã kéo theo trọng số cạnh.";
+                : "Đếm lại số bước theo trọng số cạnh.";
             if (!accepted) Sound(_retryClip);
             _view.Notice(_dijkstraFeedback);
             return accepted;
@@ -601,7 +601,7 @@ namespace AlgoVenture.Features.Learning
             var review = _dijkstra.PendingTo(_dijkstraTarget);
             var edges = _dijkstra.PendingEdges;
             string instruction = _dijkstraFeedback ?? (_won ? "Đã tìm thấy đường đi ngắn nhất." :
-                review is GraphRelaxation edge ? $"Kéo quân tiến {edge.Weight} ô, rồi chọn cách xử lý." :
+                review is GraphRelaxation edge ? $"Bấm ô cách vị trí đầu {edge.Weight} bước hoặc kéo quân tới đó." :
                 edges.Count > 0 ? $"Chọn một cạnh chưa xét từ {_dijkstra.Current}." :
                 "Chốt đỉnh chưa chốt có khoảng cách tạm nhỏ nhất.");
             return new GraphFrame { Board = _dijkstra.Board, Distance = _dijkstra.Distance, Visited = _dijkstra.Settled.ToArray(),

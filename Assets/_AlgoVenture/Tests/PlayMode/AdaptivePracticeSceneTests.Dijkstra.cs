@@ -30,15 +30,24 @@ namespace AlgoVenture.Tests
         public IEnumerator DijkstraNumberLineWithTouch([Values(0, 1, 2)] int level) => PlayDijkstra(level, touch: true);
 
         [UnityTest]
+        public IEnumerator DijkstraNumberLineOnNarrowPortrait() => PlayDijkstra(0, touch: true, narrowPortrait: true);
+
+        [UnityTest]
+        public IEnumerator DijkstraNumberLineOnCompactLandscape() => PlayDijkstra(1, touch: true, compactLandscape: true);
+
+        [UnityTest]
         public IEnumerator DijkstraMistakeFlashesBeforeSharedDeadlineResult() => PlayDijkstra(0, touch: true, expireOnDrop: true);
 
         [UnityTest]
         public IEnumerator DijkstraCelebratesTiedPathOnPortraitTouch() => PlayDijkstra(2, touch: true, tiedPath: true);
 
-        private IEnumerator PlayDijkstra(int level, bool touch, bool expireOnDrop = false, bool tiedPath = false)
+        private IEnumerator PlayDijkstra(int level, bool touch, bool expireOnDrop = false, bool tiedPath = false,
+            bool narrowPortrait = false, bool compactLandscape = false)
         {
             var (width, height) = touch ? level switch { 0 => (390, 844), 1 => (844, 390), _ => (640, 360) } : (1440, 810);
             if (tiedPath) (width, height) = (390, 844);
+            if (narrowPortrait) (width, height) = (320, 568);
+            if (compactLandscape) (width, height) = (480, 320);
             var phone = touch ? new ReviewPhone(width, height, 160) : null;
             _cleanupDijkstraInputTest = () => phone?.Dispose();
             yield return SceneManager.LoadSceneAsync(LearningScene);
@@ -68,6 +77,8 @@ namespace AlgoVenture.Tests
             var retry = Resources.Load<Sprite>("Bubble/tile-retry");
             Assert.That(retry, Is.Not.Null);
             string capture = $"dijkstra-{(touch ? "touch" : "mouse")}-{level + 1}" + (tiedPath ? "-tied-portrait" : "");
+            if (narrowPortrait) capture += "-narrow-portrait";
+            if (compactLandscape) capture += "-compact-landscape";
             var settings = InputSystem.settings;
             var background = settings.backgroundBehavior;
             var editorFocus = settings.editorInputBehaviorInPlayMode;
@@ -78,6 +89,7 @@ namespace AlgoVenture.Tests
             Touchscreen touchscreen = null;
             int touchId = 0;
             bool triedErrors = false, keptDistance = false, triedWrongUpdate = false, usedTwoDigitDistance = false;
+            bool selectedWrappedCell = false;
             _cleanupDijkstraInputTest = () =>
             {
                 if (mouse != null) InputSystem.RemoveDevice(mouse);
@@ -127,7 +139,7 @@ namespace AlgoVenture.Tests
                         yield return Tap(RectNamed("Weight " + pending.Id));
                         var update = RectNamed("Update distance").GetComponent<Button>();
                         var keep = RectNamed("Keep distance").GetComponent<Button>();
-                        Assert.That(update.IsInteractable() || keep.IsInteractable(), Is.False, "Drag before choosing.");
+                        Assert.That(update.IsInteractable() || keep.IsInteractable(), Is.False, "Select a distance before confirming.");
                         AssertBounds();
                         if (!triedErrors)
                         {
@@ -137,7 +149,8 @@ namespace AlgoVenture.Tests
                             Assert.That(round.Mistakes, Is.EqualTo(1));
                             sound.Stop();
                             if (expireOnDrop) round.Session.Elapsed = round.Session.TimeLimit * .9f;
-                            yield return DragTo(edge.Candidate - 1);
+                            if (expireOnDrop) yield return DragTo(edge.Candidate - 1);
+                            else yield return Tap(RectNamed("Distance cell " + (edge.Candidate - 1)));
                             Assert.That(round.Mistakes, Is.EqualTo(2), "One error is recorded on release.");
                             Assert.That(token.sprite, Is.SameAs(retry));
                             Assert.That(sound.isPlaying, Is.True, "The incorrect drop plays the retry sound.");
@@ -161,10 +174,14 @@ namespace AlgoVenture.Tests
                             Assert.That(token.sprite, Is.Not.SameAs(retry));
                             Assert.That(token.GetComponentInChildren<TMP_Text>().text, Is.EqualTo(edge.Base.ToString()));
                         }
-                        yield return DragTo(edge.Candidate);
+                        bool tapDistance = !triedErrors || edgeCount % 2 == 0;
+                        if (narrowPortrait && edge.Weight >= 7) tapDistance = false;
+                        if (tapDistance) yield return Tap(RectNamed("Distance cell " + edge.Candidate));
+                        else yield return DragTo(edge.Candidate);
+                        selectedWrappedCell |= edge.Weight >= 7;
                         usedTwoDigitDistance |= edge.Candidate >= 10;
                         Assert.That(RectNamed("Distance token").GetComponentInChildren<TMP_Text>().text, Is.EqualTo(edge.Candidate.ToString()));
-                        Assert.That(model.Distance, Is.EquivalentTo(beforeReview), "Dragging is a preview until confirmed.");
+                        Assert.That(model.Distance, Is.EquivalentTo(beforeReview), "Selecting a distance is a preview until confirmed.");
                         if (!triedErrors || level == 0 && !edge.Improves && !triedWrongUpdate)
                         {
                             if (!triedErrors) WriteCapture(camera, capture);
@@ -193,6 +210,7 @@ namespace AlgoVenture.Tests
                     }
                 }
                 Assert.That(model.Finished && triedErrors, Is.True, capture);
+                if (narrowPortrait || tiedPath) Assert.That(selectedWrappedCell, Is.True, "Exercise the second row.");
                 if (level == 0) Assert.That(keptDistance && triedWrongUpdate && usedTwoDigitDistance, Is.True);
                 Assert.That(round.Session.Won, Is.True, "Settling G finishes the round immediately.");
                 if (level == 2)
@@ -269,10 +287,22 @@ namespace AlgoVenture.Tests
                     yield return Send(new Vector2(lane.center.x, lane.yMax + 18), TouchPhase.Ended);
                     yield break;
                 }
-                Vector2 destination = CenterOf(RectNamed("Distance cell " + distance));
+                var cellName = "Distance cell " + distance;
+                if (!VisibleDistanceCells().Any(cell => cell.name == cellName))
+                {
+                    Vector2 edge = new Vector2(lane.xMax - 3, lane.center.y);
+                    yield return Send(edge, TouchPhase.Moved);
+                    float deadline = Time.realtimeSinceStartup + 2;
+                    while (!VisibleDistanceCells().Any(cell => cell.name == cellName) && Time.realtimeSinceStartup < deadline)
+                        yield return null;
+                }
+                Vector2 destination = CenterOf(RectNamed(cellName));
                 yield return Send(destination, TouchPhase.Moved);
                 yield return Send(destination, TouchPhase.Ended);
             }
+
+            IEnumerable<RectTransform> VisibleDistanceCells() => RectNamed("Distance scale")
+                .Cast<RectTransform>().Where(cell => cell.gameObject.activeSelf && cell.name.StartsWith("Distance cell "));
 
             void AssertBounds()
             {
@@ -288,8 +318,18 @@ namespace AlgoVenture.Tests
                 Assert.That(panel.xMin, Is.GreaterThanOrEqualTo(0), capture);
                 Assert.That(panel.xMax, Is.LessThanOrEqualTo(width + .1f), capture);
                 Assert.That(panel.yMin, Is.GreaterThanOrEqualTo(0), capture);
-                foreach (var button in new[] { "Update distance", "Keep distance" })
-                    Assert.That(panel.Contains(CenterOf(RectNamed(button))), Is.True, capture + " / " + button);
+                Rect update = ScreenBounds(RectNamed("Update distance"), camera);
+                Rect keep = ScreenBounds(RectNamed("Keep distance"), camera);
+                Assert.That(panel.Contains(update.center) && panel.Contains(keep.center), Is.True, capture);
+                Assert.That(update.width, Is.EqualTo(keep.width).Within(.1f), capture);
+                Assert.That(update.height, Is.EqualTo(keep.height).Within(.1f), capture);
+                if (!touch) return;
+                var cells = VisibleDistanceCells().Select(cell => ScreenBounds(cell, camera)).ToArray();
+                Assert.That(cells, Has.Length.EqualTo(10), capture);
+                Assert.That(cells.Take(7).Select(cell => cell.center.y), Is.All.EqualTo(cells[0].center.y).Within(.1f), capture);
+                Assert.That(cells.Skip(7).Select(cell => cell.yMax), Is.All.LessThan(cells[0].yMin), capture);
+                Assert.That(cells[7].center.x, Is.EqualTo(cells[0].center.x).Within(.1f), capture);
+                Assert.That(cells.Select(cell => cell.width), Is.All.GreaterThanOrEqualTo(35), capture);
             }
 
             IEnumerator AssertWinningAnimation(Rect before)

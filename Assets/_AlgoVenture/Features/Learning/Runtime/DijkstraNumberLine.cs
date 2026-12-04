@@ -8,12 +8,14 @@ using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
 {
-    internal sealed class DijkstraNumberLine : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    internal sealed class DijkstraNumberLine : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        private const int MaxVisibleCells = 13;
-        private const float TrackHeight = 48;
+        private const int MobileColumns = 7;
+        private const int MobileRows = 2;
+        private const int DesktopCellLimit = 13;
+        private const float ArrowWidth = 12;
         internal const float RetryDuration = .28f;
-        private readonly TMP_Text[] _cells = new TMP_Text[MaxVisibleCells];
+        private readonly TMP_Text[] _cells = new TMP_Text[MobileColumns * MobileRows];
         private RectTransform _panel, _scale;
         private Image _token, _moreLeft, _moreRight, _retrying;
         private TMP_Text _value;
@@ -23,9 +25,10 @@ namespace AlgoVenture.Features.Learning
         private Func<int, bool> _placed;
         private Func<bool> _canUse;
         private GraphRelaxation? _review;
-        private int _first, _visibleCells, _maxOffset, _panDirection;
+        private int _first, _columns, _visibleCells, _maxOffset, _panDirection;
         private int? _candidate, _pointerId;
-        private float _pitch, _cellWidth, _panDelay, _dragOffset, _retryUntil;
+        private float _pitch, _rowHeight, _cellWidth, _panDelay, _dragOffset, _retryUntil;
+        private bool _mobile;
         private Vector2 _pointer;
 
         internal float Top => -_panel.anchoredPosition.y;
@@ -39,7 +42,7 @@ namespace AlgoVenture.Features.Learning
             var scale = Rect(panel, "Distance scale");
             var token = ui.Art(scale, "Distance token", "tile", true);
             token.raycastTarget = true;
-            var line = token.gameObject.AddComponent<DijkstraNumberLine>();
+            var line = scale.gameObject.AddComponent<DijkstraNumberLine>();
             line._panel = panel;
             line._scale = scale;
             line._token = token;
@@ -50,9 +53,8 @@ namespace AlgoVenture.Features.Learning
             line._savedSprite = ui.Sprite("tile-correct");
             line._retrySprite = ui.Sprite("tile-retry");
             line._value = Number(ui, token.transform, "Token value");
-            line._moreLeft = ui.Art(panel, "More distance cells left", "icon-previous");
-            line._moreRight = ui.Art(panel, "More distance cells right", "icon-next");
-            line._moreLeft.preserveAspect = line._moreRight.preserveAspect = true;
+            line._moreLeft = line.PanArrow(ui, "More distance cells left", "icon-previous", -1);
+            line._moreRight = line.PanArrow(ui, "More distance cells right", "icon-next", 1);
             line._update = ui.Action(panel, "Update distance", "Cập nhật", null, () => line.Confirm(true));
             line._keep = ui.Action(panel, "Keep distance", "Giữ khoảng cách", null, () => line.Confirm(false));
             FitDemoLabel(Label(line._update), 16, 12);
@@ -61,11 +63,27 @@ namespace AlgoVenture.Features.Learning
             {
                 var card = ui.Art(scale, "Distance cell", "tile", true);
                 card.sprite = line._cellSprite;
+                card.raycastTarget = true;
                 line._cells[i] = Number(ui, card.transform, "Cell value");
             }
             token.transform.SetAsLastSibling();
             panel.gameObject.SetActive(false);
             return line;
+        }
+
+        private Image PanArrow(BubbleLessonView ui, string name, string sprite, int direction)
+        {
+            var arrow = ui.Art(_panel, name, sprite);
+            arrow.preserveAspect = arrow.raycastTarget = true;
+            var button = arrow.gameObject.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.onClick.AddListener(() =>
+            {
+                if (Busy || !_review.HasValue || !_canUse()) return;
+                Pan(direction * (_mobile ? MobileColumns : _visibleCells));
+                PaintToken(_candidate ?? 0);
+            });
+            return arrow;
         }
 
         private static TMP_Text Number(BubbleLessonView ui, Transform parent, string name)
@@ -81,21 +99,36 @@ namespace AlgoVenture.Features.Learning
         internal void Layout(float stageWidth, float stageHeight, bool shortLandscape)
         {
             CancelInput();
-            bool inline = shortLandscape && stageWidth >= 560;
-            const float inset = 17, scaleY = 8, actionHeight = 42;
+            _mobile = UnityEngine.Device.Application.isMobilePlatform;
+            bool inline = shortLandscape && stageWidth >= (_mobile ? 480 : 560);
+            bool stackedActions = inline && _mobile && stageWidth < 580;
+            const float inset = 17, scaleY = 8, actionGap = 10;
+            const float stackedGap = 6;
+            _rowHeight = _mobile ? (shortLandscape ? 44 : 52) : 48;
+            float trackHeight = _rowHeight * (_mobile ? MobileRows : 1);
+            float actionHeight = stackedActions ? 40 : _mobile ? 48 : 42;
+            float actionBlockHeight = stackedActions ? 2 * actionHeight + stackedGap : actionHeight;
             float width = Mathf.Min(stageWidth - 18, inline ? 830 : 650);
-            float actionsY = scaleY + (inline ? 3 : TrackHeight + 3);
-            float height = actionsY + actionHeight + (inline ? 10 : 12);
+            float actionsY = scaleY + (inline ? (_mobile ? (trackHeight - actionBlockHeight) / 2 : 3) : trackHeight + 3);
+            float height = Mathf.Max(scaleY + trackHeight, actionsY + actionBlockHeight) + (inline ? 7 : 12);
             Box(_panel, (stageWidth - width) / 2, stageHeight - height - 8, width, height);
 
-            float actionWidth = inline ? 100 : Mathf.Min(136, (width - 30) / 2);
-            float scaleWidth = width - 2 * inset - (inline ? 2 * actionWidth + 12 : 0);
-            Box(_scale, inset, scaleY, scaleWidth, TrackHeight);
-            Box(_moreLeft.rectTransform, 4, scaleY + 17, 12, 13);
-            Box(_moreRight.rectTransform, inset + scaleWidth + 1, scaleY + 17, 12, 13);
-            float actionsLeft = inline ? width - 2 * actionWidth - 18 : (width - 2 * actionWidth - 10) / 2;
+            float actionWidth = inline ? (_mobile ? 120 : 100) :
+                Mathf.Min(_mobile ? 180 : 136, (width - (_mobile ? 2 * inset + actionGap : 30)) / 2);
+            float actionBlockWidth = stackedActions ? actionWidth : 2 * actionWidth + actionGap;
+            float scaleWidth = width - 2 * inset - (inline ? actionBlockWidth + 2 : 0);
+            Box(_scale, inset, scaleY, scaleWidth, trackHeight);
+            float arrowsY = scaleY + (trackHeight - 14) / 2;
+            Box(_moreLeft.rectTransform, 4, arrowsY, ArrowWidth, 13);
+            Box(_moreRight.rectTransform, inset + scaleWidth + 1, arrowsY, ArrowWidth, 13);
+            float actionsLeft = inline ? width - actionBlockWidth - (_mobile ? 6 : 8) : (width - actionBlockWidth) / 2;
             Box(RectOf(_update), actionsLeft, actionsY, actionWidth, actionHeight);
-            Box(RectOf(_keep), actionsLeft + actionWidth + 10, actionsY, actionWidth, actionHeight);
+            Box(RectOf(_keep), stackedActions ? actionsLeft : actionsLeft + actionWidth + actionGap,
+                stackedActions ? actionsY + actionHeight + stackedGap : actionsY, actionWidth, actionHeight);
+
+            FitDemoLabel(_value, _mobile ? 21 : 16, _mobile ? 14 : 11);
+            foreach (var cell in _cells)
+                FitDemoLabel(cell, _mobile ? 21 : 16, _mobile ? 14 : 11);
 
             if (_review.HasValue) LayoutCells();
         }
@@ -116,20 +149,31 @@ namespace AlgoVenture.Features.Learning
         private void LayoutCells()
         {
             float width = _scale.rect.width;
-            _visibleCells = Mathf.Clamp(Mathf.FloorToInt(width / 31), 10, Mathf.Min(_maxOffset + 1, MaxVisibleCells));
-            _pitch = width / _visibleCells;
-            _cellWidth = Mathf.Min(_pitch - 4, 46);
+            _columns = _mobile ? MobileColumns :
+                Mathf.Clamp(Mathf.FloorToInt(width / 31), 10, Mathf.Min(_maxOffset + 1, DesktopCellLimit));
+            _visibleCells = Mathf.Min(_maxOffset + 1, _columns * (_mobile ? MobileRows : 1));
+            _pitch = width / _columns;
+            _cellWidth = Mathf.Min(_pitch - (_mobile ? 3 : 4), _mobile ? 54 : 46);
             RestoreToken();
+        }
+
+        public void OnPointerClick(PointerEventData input)
+        {
+            if (input.button != PointerEventData.InputButton.Left || Busy || !_review.HasValue || !_canUse() ||
+                !LocalPoint(input.position, input.pressEventCamera, out var point) || !_scale.rect.Contains(point)) return;
+            int? offset = OffsetAt(point);
+            if (offset.HasValue && offset != _candidate) SelectDistance(offset.Value);
         }
 
         public void OnBeginDrag(PointerEventData input)
         {
-            if (input.button != PointerEventData.InputButton.Left || Busy || !_review.HasValue ||
-                !_canUse() || !LocalPoint(input.pressPosition, input.pressEventCamera, out var press)) return;
-            _pointerId = input.pointerId;
-            _dragOffset = SlotCenter((_candidate ?? 0) - _first) - press.x;
-            _panDirection = 0;
+            if (input.button != PointerEventData.InputButton.Left) return;
             input.eligibleForClick = false;
+            if (Busy || !_review.HasValue || !_canUse() || input.pointerPressRaycast.gameObject != _token.gameObject ||
+                !LocalPoint(input.pressPosition, input.pressEventCamera, out var press)) return;
+            _pointerId = input.pointerId;
+            _dragOffset = SlotX((_candidate ?? 0) - _first) - press.x;
+            _panDirection = 0;
             OnDrag(input);
             UpdateActions();
         }
@@ -137,7 +181,8 @@ namespace AlgoVenture.Features.Learning
         public void OnDrag(PointerEventData input)
         {
             if (_pointerId != input.pointerId || !LocalPoint(input.position, input.pressEventCamera, out _pointer)) return;
-            PaintToken(OffsetAt(_pointer.x + _dragOffset));
+            var offset = DragOffsetAt(_pointer);
+            if (offset.HasValue) PaintToken(offset.Value);
         }
 
         public void OnEndDrag(PointerEventData input)
@@ -149,9 +194,15 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
+            int? offset = DragOffsetAt(point);
+            if (!offset.HasValue) { CancelInput(); return; }
             _pointerId = null;
             _panDirection = 0;
-            int offset = OffsetAt(point.x + _dragOffset);
+            SelectDistance(offset.Value);
+        }
+
+        private void SelectDistance(int offset)
+        {
             _candidate = _placed(_review.Value.Base + offset) ? offset : null;
             if (_candidate.HasValue) RestoreToken();
             else
@@ -178,7 +229,8 @@ namespace AlgoVenture.Features.Learning
             if (_retrying && Time.unscaledTime >= _retryUntil) ClearRetry();
             if (!_pointerId.HasValue) return;
             if (!_canUse()) { CancelInput(); return; }
-            float edgeWidth = _pitch * .55f;
+            // On touch screens the center of either end cell remains a drop target.
+            float edgeWidth = _pitch * (_mobile ? .28f : .55f);
             var bounds = _scale.rect;
             int direction = !bounds.Contains(_pointer) ? 0 :
                 _pointer.x >= bounds.xMax - edgeWidth && _first < LastWindow ? 1 :
@@ -186,22 +238,36 @@ namespace AlgoVenture.Features.Learning
             if (direction != _panDirection)
             {
                 _panDirection = direction;
-                _panDelay = .22f;
+                _panDelay = _mobile ? .30f : .22f;
             }
             if (direction == 0) return;
             _panDelay -= Time.unscaledDeltaTime;
             if (_panDelay > 0) return;
             _panDelay = .085f;
+            Pan(direction);
+            var offset = DragOffsetAt(_pointer);
+            if (offset.HasValue) PaintToken(offset.Value);
+        }
+
+        private void Pan(int direction)
+        {
             _first = Mathf.Clamp(_first + direction, 0, LastWindow);
             PaintCells();
-            PaintToken(OffsetAt(_pointer.x + _dragOffset));
         }
 
         private int LastWindow => Mathf.Max(0, _maxOffset + 1 - _visibleCells);
         private bool LocalPoint(Vector2 screen, Camera camera, out Vector2 local) =>
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_scale, screen, camera, out local);
-        private int OffsetAt(float x) => _first + Mathf.Clamp(Mathf.FloorToInt(x / _pitch), 0, _visibleCells - 1);
-        private float SlotCenter(int index) => (index + .5f) * _pitch;
+        private int? OffsetAt(Vector2 point)
+        {
+            int row = _mobile ? Mathf.Clamp(Mathf.FloorToInt(-point.y / _rowHeight), 0, MobileRows - 1) : 0;
+            int column = Mathf.Clamp(Mathf.FloorToInt(point.x / _pitch), 0, _columns - 1);
+            int index = row * _columns + column;
+            return index < _visibleCells ? _first + index : null;
+        }
+
+        private int? DragOffsetAt(Vector2 point) => OffsetAt(point + Vector2.right * _dragOffset);
+        private float SlotX(int index) => (index % _columns + .5f) * _pitch;
 
         private void RestoreToken()
         {
@@ -226,7 +292,8 @@ namespace AlgoVenture.Features.Learning
                 image.name = "Distance cell " + number;
                 image.sprite = edge.Old == number ? _savedSprite : _cellSprite;
                 text.text = number.ToString();
-                Box(image.rectTransform, SlotCenter(i) - _cellWidth / 2, 5, _cellWidth, 37);
+                float y = i / _columns * _rowHeight + 5;
+                Box(image.rectTransform, SlotX(i) - _cellWidth / 2, y, _cellWidth, _mobile ? _rowHeight - 10 : 37);
             }
             _moreLeft.gameObject.SetActive(_first > 0);
             _moreRight.gameObject.SetActive(_first < LastWindow);
@@ -234,9 +301,14 @@ namespace AlgoVenture.Features.Learning
 
         private void PaintToken(int offset)
         {
+            int index = offset - _first;
+            bool visible = index >= 0 && index < _visibleCells;
+            _token.gameObject.SetActive(visible);
+            if (!visible) return;
             float width = _cellWidth;
-            Box(_token.rectTransform, SlotCenter(offset - _first) - width / 2, 3, width, 42);
-            float horizontalPadding = Mathf.Min(0, (width - 44) / 2);
+            float y = index / _columns * _rowHeight + 3;
+            Box(_token.rectTransform, SlotX(index) - width / 2, y, width, _mobile ? _rowHeight - 6 : 42);
+            float horizontalPadding = Mathf.Min(0, (width - Mathf.Min(44, _pitch)) / 2);
             _token.raycastPadding = new Vector4(horizontalPadding, -1, horizontalPadding, -1);
             _value.text = (_review.Value.Base + offset).ToString();
         }
