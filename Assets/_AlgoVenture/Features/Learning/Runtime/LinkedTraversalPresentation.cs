@@ -158,9 +158,7 @@ namespace AlgoVenture.Features.Learning
             _speedButton = _ui.Action(_footer, "Tốc độ", "1x", null, () => { _speed = (_speed + 1) % Speeds.Length; Render(); });
             Label(_speedButton).textWrappingMode = TextWrappingModes.NoWrap;
             _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);
-            _fill = ImageAt(_footer, "Đã xem", SpriteFor("progress"));
-            _fill.type = Image.Type.Sliced;
-            _fill.pixelsPerUnitMultiplier = 12;
+            _fill = _ui.Art(_footer, "Đã xem", "fill", true);
 
             _settings = _ui.CreateSettings(services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, Replay, NextStage, back, "Màn tăng độ khó");
@@ -256,12 +254,6 @@ namespace AlgoVenture.Features.Learning
                 _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
                 Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
                 RenderDemoProgress(_track, _fill, (float)_step / (_frames.Count - 1));
-                if (_fill.gameObject.activeSelf)
-                {
-                    var track = _track.rectTransform;
-                    Box(_fill.rectTransform, track.anchoredPosition.x + 2, -track.anchoredPosition.y + 2,
-                        Mathf.Max(4, (track.rect.width - 4) * _step / (_frames.Count - 1)), track.rect.height - 4);
-                }
             }
             else RenderClock();
             RenderBoard();

@@ -12,7 +12,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed partial class CollectionMixedLesson : MonoBehaviour
     {
         private const float CardGap = 6, ButtonGap = 7, MaxTrayLift = 7;
-        private float TrayChromeHeight => _demo ? 40 : 18;
+        private const float TrayChromeHeight = 18;
         private const float CalloutDuration = .72f;
         private static readonly int CardSlots = CollectionMixedExercise.InputSize(2);
         private readonly Image[] _levels = new Image[3];
@@ -31,7 +31,7 @@ namespace AlgoVenture.Features.Learning
         private Canvas _canvas;
         private CanvasGroup _controls;
         private Button _back, _restart, _gear;
-        private TextMeshProUGUI _title, _goal, _status, _supply, _feedback, _complexity, _callout, _rejectionNumber;
+        private TextMeshProUGUI _title, _goal, _status, _supply, _callout, _rejectionNumber;
         private Sprite _levelOn, _levelOff;
         private Image _trayRail, _rejectionTile, _rejectedCard;
         private string _lesson, _assignment;
@@ -80,9 +80,6 @@ namespace AlgoVenture.Features.Learning
             _status.textWrappingMode = TextWrappingModes.NoWrap;
             _supply = _ui.Text(stage, "Incoming cards", "", 15);
             _supply.fontWeight = FontWeight.SemiBold;
-            _feedback = _ui.Text(stage, "Demo instruction", "", 21, true);
-            _complexity = _ui.Text(stage, "Complexity", "Độ phức tạp: <b>O(1)</b> mỗi thao tác", 17);
-            _complexity.gameObject.SetActive(_demo);
             _back = _ui.HeaderButton("Back to map", "icon-back", back);
             _restart = _ui.HeaderButton("Restart round", "icon-replay", () => StartRound(_level));
             _gear = _ui.HeaderButton("Settings", "icon-settings", () => ShowSettings(true));
@@ -119,7 +116,7 @@ namespace AlgoVenture.Features.Learning
             BuildChallengeFeedback(stage);
             _settings = _ui.CreateSettings(services, () => ShowSettings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => StartRound(_level), Next, back,
-                _demo ? _ui.DemoChallengeLabel("Tự mình thử") : "Tăng độ khó", playDifficulty: PlayDifficulty);
+                "Tăng độ khó", playDifficulty: PlayDifficulty);
             if (services.Account != null) services.Account.SyncChanged += RefreshNextLevel;
             StartRound(_preview?.Level ?? launch.DifficultyLevel ?? LaunchLevel);
         }
@@ -164,6 +161,7 @@ namespace AlgoVenture.Features.Learning
             if (IsMapChallenge && _level > requestedLevel) _minimum = _level;
             _selectedTray = null;
             _demoStep = 0;
+            _demoDelay = 0;
             _demoPlaying = false;
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_lesson, _level, 1, _assignment, _attempt,
@@ -259,7 +257,7 @@ namespace AlgoVenture.Features.Learning
         private void Finish()
         {
             bool won = _session.Won;
-            if (won && !_demo)
+            if (won)
             {
                 try
                 {
@@ -273,22 +271,22 @@ namespace AlgoVenture.Features.Learning
             }
             if (won) _telemetry.Complete(_elapsed, _session.TimeScore);
             else _telemetry.End("timed_out", activeSeconds: _elapsed);
-            if (_demo || (!won && !_callout.gameObject.activeSelf)) ShowResult();
+            if (!won && !_callout.gameObject.activeSelf) ShowResult();
         }
 
         private void ShowResult()
         {
             int stars = _session.Stars;
-            if (!_demo) _result.SetChallenge(_level);
+            _result.SetChallenge(_level);
             _result.Show(_won ? "Hoàn thành!" : "Hết giờ!", _session.Used,
-                _won ? stars : 0, _won && _demo, _board.Mistakes, _won && _demo ? DemoComplexity.Text(_lesson) : null);
+                _won ? stars : 0, false, _board.Mistakes);
             RefreshNextLevel();
             UpdateControls();
         }
 
         private void Render()
         {
-            _goal.text = GoalText();
+            _goal.text = _demo ? DemoCaption() : GoalText();
             RenderTray();
             RenderStatus();
             for (int i = 0; i < _cards.Length; i++)
@@ -306,6 +304,11 @@ namespace AlgoVenture.Features.Learning
                 _levels[i].sprite = i <= _level ? _levelOn : _levelOff;
             }
             LayoutCards();
+            if (_demo)
+            {
+                RenderDemoControls();
+                LayoutDemoHand();
+            }
         }
 
         private string GoalText()
@@ -320,11 +323,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderStatus()
         {
-            if (_demo)
-            {
-                _status.text = $"Bước {_demoStep}/{DemoMoves.Count}";
-                return;
-            }
+            if (_demo) return;
             string progress = GameLanguage.Text($"{_board.Steps} thao tác");
             _ui.UpdateChallengeClock(_status, _seconds, _limit, progress + "  ·  ");
         }
@@ -339,32 +338,41 @@ namespace AlgoVenture.Features.Learning
             float top = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
             float width = size.x - 20;
             float left = (size.x - width) / 2;
-            if (!_demo)
+            float bottom = size.y - 12;
+            if (_demo)
+            {
+                float noticeWidth = Mathf.Min(size.x - 24, 680);
+                top = _ui.LayoutLessonCopy(_goal, (size.x - noticeWidth) / 2, top, noticeWidth, size.x <= 440 ? 58 : 44) + 2;
+                _ui.LayoutDemoFooter(_footer, _demoOperations, _complexity, _demoPosition, _demoTrack,
+                    _demoActions[0], _demoActions[1], _demoActions[2], _demoSpeedButton);
+                bottom = -_footer.anchoredPosition.y - 8;
+            }
+            else
             {
                 for (int i = 0; i < _levels.Length; i++)
                     Box(_levels[i].rectTransform, size.x / 2 - 74 + i * 52, top + 4, 44, 12);
                 top += 24;
-            }
-            float goalHeight = width < (_demo ? 560 : 680) ? 47 : 24;
-            if (width >= 720)
-            {
-                const float statusWidth = 236;
-                Box(_status.rectTransform, left + width - statusWidth, top, statusWidth, 48);
-                top = _ui.LayoutLessonCopy(_goal, left, top, width - statusWidth - 8, goalHeight) + 4;
-            }
-            else
-            {
-                Box(_status.rectTransform, left, top, width, 24);
-                top = _ui.LayoutLessonCopy(_goal, left, top + 24, width, goalHeight) + 4;
+                float goalHeight = width < 680 ? 47 : 24;
+                if (width >= 720)
+                {
+                    const float statusWidth = 236;
+                    Box(_status.rectTransform, left + width - statusWidth, top, statusWidth, 48);
+                    top = _ui.LayoutLessonCopy(_goal, left, top, width - statusWidth - 8, goalHeight) + 4;
+                }
+                else
+                {
+                    Box(_status.rectTransform, left, top, width, 24);
+                    top = _ui.LayoutLessonCopy(_goal, left, top + 24, width, goalHeight) + 4;
+                }
             }
 
-            var area = new Rect(left, top, width, size.y - 12 - top);
-            bool touchChallenge = !_demo && UnityEngine.Device.Application.isMobilePlatform;
-            float buttonHeight = size.y < 450 ? 38 : touchChallenge ? 52 : 45;
+            var area = new Rect(left, top, width, bottom - top);
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
+            float buttonHeight = _demo ? (touch ? 48 : 40) : size.y < 450 ? 38 : touch ? 52 : 45;
             if (_queue) LayoutQueue(area, buttonHeight);
             else LayoutStack(area, buttonHeight);
-            if (_demo && !_ended) RenderDemoCue();
             LayoutCards();
+            if (_demo) LayoutDemoHand();
             LayoutMovingCard();
             if (_callout.gameObject.activeSelf) LayoutFeedback(_calloutElapsed / CalloutDuration);
             _result.Layout();
@@ -442,11 +450,6 @@ namespace AlgoVenture.Features.Learning
             Box(_trayRail.rectTransform, left, top + cardsHeight + 3, width, 3);
             float labelTop = top + cardsHeight + 7;
             Box(_supply.rectTransform, left, labelTop, width, 15);
-            if (_demo)
-            {
-                FitDemoLabel(_complexity, 17, 13);
-                Box(_complexity.rectTransform, left, labelTop, width, 24);
-            }
             return top + cardsHeight + TrayChromeHeight;
         }
 
@@ -479,16 +482,6 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutActions(float left, float top, float width, float buttonHeight)
         {
-            if (_demo)
-            {
-                float arrow = Mathf.Min(48, (width - 2 * ButtonGap) / 4);
-                float playWidth = width - 2 * (arrow + ButtonGap);
-                Box(RectOf(_demoActions[0]), left, top, arrow, buttonHeight);
-                Box(RectOf(_demoActions[1]), left + arrow + ButtonGap, top, playWidth, buttonHeight);
-                Box(RectOf(_demoActions[2]), left + width - arrow, top, arrow, buttonHeight);
-                FitDemoLabel(Label(_demoActions[1]), 17, 12);
-                return;
-            }
             int count = _actions.Length;
             float buttonWidth = (width - (count - 1) * ButtonGap) / count;
             for (int i = 0; i < count; i++)
@@ -515,7 +508,14 @@ namespace AlgoVenture.Features.Learning
             if (_settings.gameObject.activeSelf && Keyboard.current?.escapeKey.wasPressedThisFrame == true) ShowSettings(false);
             LayoutHighlights();
             if (Paused) return;
-            if (!_demo) AnimateChallengeFeedback(delta);
+            if (_demo)
+            {
+                if (_demoPlaying) delta *= DemoSpeeds[_demoSpeed];
+                AnimateChallengeFeedback(delta);
+                if (_demoPlaying && (_demoDelay -= delta) <= 0) SeekDemoStep(1, true);
+                return;
+            }
+            AnimateChallengeFeedback(delta);
             if (_callout.gameObject.activeSelf)
             {
                 _calloutElapsed += delta;
@@ -527,11 +527,6 @@ namespace AlgoVenture.Features.Learning
                 }
             }
             if (_ended) return;
-            if (_demo)
-            {
-                if (_demoPlaying && (_demoDelay -= delta) <= 0) StepDemo(1);
-                return;
-            }
             bool expired = _session.Advance(delta);
             int remaining = Mathf.CeilToInt(_session.Remaining);
             if (_seconds != remaining) { _seconds = remaining; RenderStatus(); }

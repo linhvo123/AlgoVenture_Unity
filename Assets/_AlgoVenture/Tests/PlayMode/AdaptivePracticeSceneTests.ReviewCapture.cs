@@ -25,6 +25,7 @@ namespace AlgoVenture.Tests
         [UnityTest]
         public IEnumerator ReviewCaptureMobileCurvesAndLeaderboardHeader([Values(false, true)] bool mobile)
         {
+            using var phone = mobile ? new ReviewPhone(390, 844, 160) : null;
             yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
             var map = Object.FindAnyObjectByType<WorldMapFlow>();
             var services = Services(new ReviewLeaderboardAccount());
@@ -46,7 +47,7 @@ namespace AlgoVenture.Tests
             yield return null;
             Assert.That(layout.Portrait, Is.EqualTo(mobile));
             Assert.That(layout.stage.Find("Header/Title").gameObject.activeInHierarchy, Is.EqualTo(!mobile));
-            Assert.That(((Button)LessonMember.Get(map, "settingsButton")).gameObject.activeInHierarchy, Is.True);
+            Assert.That(((Button)LessonMember.Get(map, "settingsButton")).gameObject.activeInHierarchy, Is.EqualTo(!mobile));
             var sort = layout.groups.Single(group => group.lessons.Any(lesson => lesson.lessonId == "bubble"));
             var fork = sort.lessons.First(lesson => lesson.lessonId == "bubble").fork;
             if (mobile)
@@ -127,8 +128,15 @@ namespace AlgoVenture.Tests
 
         private static void AssertMapHeaderActions(WorldMapFlow map, bool mobile)
         {
-            var fields = mobile ? new[] { "_notificationAction", "_aiAction" }
-                : new[] { "_notificationAction", "_aiAction", "_sandboxAction", "_leaderboardAction", "_classroomAction" };
+            if (mobile)
+            {
+                var bell = (Button)LessonMember.Get(map, "_mobileBell");
+                var icon = (RectTransform)LessonMember.Get(map, "_mobileBellIcon");
+                Assert.That(bell.isActiveAndEnabled && icon.gameObject.activeInHierarchy, Is.True);
+                Assert.That(((RectTransform)bell.transform).rect.size, Is.EqualTo(new Vector2(48, 48)));
+                return;
+            }
+            var fields = new[] { "_notificationAction", "_aiAction", "_sandboxAction", "_leaderboardAction", "_classroomAction" };
             var buttons = fields.Select(field => (Button)LessonMember.Get(map, field)).ToArray();
             var first = (RectTransform)buttons[0].transform;
             Canvas.ForceUpdateCanvases();
@@ -141,14 +149,48 @@ namespace AlgoVenture.Tests
                 Assert.That(button.image.sprite, Is.SameAs(buttons[0].image.sprite), fields[i]);
                 Assert.That(rect.anchoredPosition.y, Is.EqualTo(first.anchoredPosition.y), fields[i]);
                 Assert.That(rect.anchoredPosition.x,
-                    Is.EqualTo(first.anchoredPosition.x + i * (first.rect.width + (mobile ? 8 : 12))).Within(.1f), fields[i]);
+                    Is.EqualTo(first.anchoredPosition.x + i * (first.rect.width + 12)).Within(.1f), fields[i]);
                 var label = button.GetComponentInChildren<TMP_Text>();
                 label.ForceMeshUpdate();
                 Assert.That(label.isTextOverflowing, Is.False, VisibleLabel(button));
                 Assert.That(label.GetParsedText().TrimEnd('\0', '\u0003'), Is.EqualTo(VisibleLabel(button)), fields[i]);
             }
             Assert.That(VisibleLabel(buttons[1]), Is.EqualTo(GameLanguage.IsEnglish ? "AI Suggestions" : "Gợi ý AI"));
-            if (!mobile) Assert.That(VisibleLabel(buttons[4]), Is.EqualTo(GameLanguage.IsEnglish ? "Classroom" : "Lớp học"));
+            Assert.That(VisibleLabel(buttons[4]), Is.EqualTo(GameLanguage.IsEnglish ? "Classroom" : "Lớp học"));
+        }
+
+        [UnityTest]
+        public IEnumerator MobileMapNavigationIconsOpenTheirPanels([Values(false, true)] bool landscape)
+        {
+            var (width, height) = landscape ? (844, 390) : (390, 844);
+            using var phone = new ReviewPhone(width, height, 160);
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            map.Initialize(Services(new ReviewLeaderboardAccount()));
+            map.enabled = false;
+            Canvas.ForceUpdateCanvases();
+            var layout = (MapJourneyLayout)LessonMember.Get(map, "journeyLayout");
+            // Batch mode does not size the overlay canvas to the simulated phone.
+            typeof(WorldMapFlow).GetMethod("LayoutMobileMap", Hidden).Invoke(map,
+                new object[] { (RectTransform)layout.stage.parent, new Rect(0, 64, width, height - 92), 1f, null });
+            if (!(RectTransform)LessonMember.Get(map, "_bottomNav"))
+                typeof(WorldMapFlow).GetMethod("BuildBottomNavigation", Hidden).Invoke(map, null);
+            AssertMapHeaderActions(map, mobile: true);
+
+            var bell = (Button)LessonMember.Get(map, "_mobileBell");
+            var ai = (RectTransform)LessonMember.Get(map, "_mobileAiButton");
+            Assert.That(ai && ai.gameObject.activeInHierarchy, Is.True);
+            LessonMember.Set(map, "_notificationCount", 3);
+            typeof(WorldMapFlow).GetMethod("RefreshNotificationLabel", Hidden).Invoke(map, null);
+            var badge = (TMP_Text)LessonMember.Get(map, "_mobileBellCount");
+            Assert.That(badge.isActiveAndEnabled && badge.text == "3", Is.True);
+
+            bell.onClick.Invoke();
+            Assert.That(LessonMember.Get(map, "_nextActions"), Is.Not.Null);
+            typeof(WorldMapFlow).GetMethod("CloseNotifications", Hidden).Invoke(map, null);
+            yield return null;
+            ai.GetComponent<Button>().onClick.Invoke();
+            Assert.That(((RectTransform)LessonMember.Get(map, "_aiPanel")).gameObject.activeInHierarchy, Is.True);
         }
 
         private static void AssertSeparatedPortraitRoutes(IEnumerable<MapBranchView> groups, float midpoint)

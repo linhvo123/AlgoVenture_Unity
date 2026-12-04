@@ -235,8 +235,7 @@ namespace AlgoVenture.Tests
             var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
                 "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
             var lessons = catalog.topics.SelectMany(topic => topic.lessons)
-                // Mixed collection demos use action buttons instead of playback controls.
-                .Where(lesson => lesson.hasPlayableContent && !CollectionMixedExercise.Supports(lesson.id))
+                .Where(lesson => lesson.hasPlayableContent)
                 .OrderBy(lesson => lesson.id == "linked-list" ? 0 : 1).ToArray();
             Assert.That(lessons[0].id, Is.EqualTo("linked-list"));
             var progress = new ProgressService(new MemoryProgress());
@@ -285,6 +284,17 @@ namespace AlgoVenture.Tests
                             Assert.That(bounds[2].x, Is.LessThanOrEqualTo(viewport.position.x + size.x / 2), context);
                             Assert.That(bounds[0].y, Is.GreaterThanOrEqualTo(viewport.position.y - size.y / 2), context);
                             Assert.That(controls.Length, Is.EqualTo(4), context);
+                            if (CollectionMixedExercise.Supports(lesson.id))
+                            {
+                                var mixed = content.GetComponentInChildren<CollectionMixedLesson>();
+                                var actions = (UnityEngine.UI.Button[])LessonMember.Get(mixed, "_actions");
+                                var actionBounds = new Vector3[4];
+                                foreach (var action in actions)
+                                {
+                                    ((RectTransform)action.transform).GetWorldCorners(actionBounds);
+                                    Assert.That(actionBounds[0].y, Is.GreaterThanOrEqualTo(bounds[1].y), context);
+                                }
+                            }
                             if (lesson.id is "bfs" or "dfs")
                                 AssertVerticalTraversal(content, context, true,
                                     GraphDemo.Create(lesson.id == "bfs" ? GraphLessonKind.Bfs : GraphLessonKind.Dfs)[0].Board);
@@ -343,16 +353,43 @@ namespace AlgoVenture.Tests
                 var demo = Object.FindAnyObjectByType(type);
                 Assert.That(demo, Is.Not.Null, lesson.id);
                 var content = ((Component)demo).transform;
-                var complexity = content.GetComponentsInChildren<TextMeshProUGUI>()
-                    .Single(label => label.name is "Complexity" or "Độ phức tạp");
+                if (lesson.id == "tree-bfs")
+                {
+                    var levels = content.GetComponentsInChildren<TextMeshProUGUI>()
+                        .Where(label => label.name == "Guide label")
+                        .Select(label => int.Parse(label.text.Split(' ')[^1]));
+                    Assert.That(levels, Is.EqualTo(Enumerable.Range(0, 3)));
+                }
+                if (demo is CollectionLesson)
+                {
+                    LessonMember.Set(demo, "_focused", true);
+                    var step = type.GetMethod("Step", Members);
+                    for (int i = 1; i < CollectionLessonView.DemoIntroCount; i++)
+                    {
+                        step.Invoke(demo, new object[] { 1 });
+                        Assert.That(((CollectionExercise)LessonMember.Get(demo, "_state")).Steps, Is.Zero, lesson.id);
+                    }
+                    step.Invoke(demo, new object[] { 1 });
+                    Assert.That(LessonMember.Get(demo, "_action"), Is.Not.Null, lesson.id);
+                }
+                var footerLabels = content.GetComponentsInChildren<TextMeshProUGUI>()
+                    .Where(label => label.name is "Complexity" or "Độ phức tạp");
                 var playback = content.GetComponentsInChildren<UnityEngine.UI.Button>()
                     .Single(button => button.name is "Play demo" or "Phát demo" or "Demo primary action");
-                Assert.That(complexity.text, Does.Contain("O("), lesson.id);
-                var labelBounds = new Vector3[4];
-                var buttonBounds = new Vector3[4];
-                complexity.rectTransform.GetWorldCorners(labelBounds);
-                ((RectTransform)playback.transform).GetWorldCorners(buttonBounds);
-                Assert.That(labelBounds[0].y, Is.GreaterThanOrEqualTo(buttonBounds[1].y - .1f), lesson.id);
+                if (lesson.id == "linked-list")
+                {
+                    Assert.That(footerLabels, Is.Empty, lesson.id);
+                }
+                else
+                {
+                    var complexity = footerLabels.Single();
+                    Assert.That(complexity.text, Does.Contain("O("), lesson.id);
+                    var labelBounds = new Vector3[4];
+                    var buttonBounds = new Vector3[4];
+                    complexity.rectTransform.GetWorldCorners(labelBounds);
+                    ((RectTransform)playback.transform).GetWorldCorners(buttonBounds);
+                    Assert.That(labelBounds[0].y, Is.GreaterThanOrEqualTo(buttonBounds[1].y - .1f), lesson.id);
+                }
                 Action next = SeekPenultimate(demo);
                 string expected = DemoComplexity.Text(lesson.id);
                 Assert.That(expected, Does.Contain("O("), lesson.id);
@@ -360,6 +397,15 @@ namespace AlgoVenture.Tests
                 Assert.That(ShowsSummary(), Is.False, lesson.id);
                 next();
                 Assert.That(ShowsSummary(), Is.True, lesson.id);
+                if (lesson.id is "linked-insertion" or "linked-deletion" or "linked-reversal")
+                {
+                    // The summary shows the fully painted board even if the preceding wave was skipped.
+                    if (lesson.id == "linked-reversal")
+                        Assert.That(((UnityEngine.UI.Image)LessonMember.Get(demo, "_reversePulse")).gameObject.activeSelf, Is.False);
+                    else
+                        Assert.That(((UnityEngine.UI.Image)LessonMember.Get(demo, "_nullArt")).sprite,
+                            Is.SameAs(((Sprite[])LessonMember.Get(demo, "_nullSkins"))[1]));
+                }
             }
         }
 #endif
@@ -425,7 +471,7 @@ namespace AlgoVenture.Tests
                     Call("Step", (int)Property("DemoCount") - 2, false);
                     return () => Call("Step", 1, false);
                 case "CollectionLesson":
-                    int steps = ((CollectionExercise)Get("_state")).TotalSteps;
+                    int steps = (int)Property("LastDemoStep") - 1;
                     Call("RestoreDemo", steps);
                     Set("_cursor", steps);
                     Set("_wave", Property("WaveDuration"));
@@ -433,7 +479,7 @@ namespace AlgoVenture.Tests
                     break;
                 case "CollectionMixedLesson":
                     Set("_focused", true);
-                    for (int step = 1; step < ((Array)Property("DemoMoves")).Length; step++) Call("StepDemo", 1);
+                    Call("StepDemo", (int)Property("LastDemoStep") - 1);
                     return () => Call("StepDemo", 1);
                 case "TreeLesson":
                     int moves = Count("_demoSteps");

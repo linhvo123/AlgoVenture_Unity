@@ -354,6 +354,7 @@ namespace AlgoVenture.Features.Learning
                 FitDemoLabel(stats, compact ? 15 : 17, 12);
                 Box(stats.rectTransform, 0, 0, split, height);
             }
+            if (!complexity) return;
             FitDemoLabel(complexity, compact ? 15 : 17, 12);
             Box(complexity.rectTransform, split, 0, width - split, height);
         }

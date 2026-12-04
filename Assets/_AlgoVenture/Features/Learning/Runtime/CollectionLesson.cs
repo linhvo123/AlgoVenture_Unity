@@ -297,7 +297,7 @@ namespace AlgoVenture.Features.Learning
                 {
                     if (!LearningSceneEntry.StartProgressionChallenge(this)) StartChallenge();
                 }
-                else BeginDemoStep(_state.TotalSteps + 1);
+                else BeginDemoStep(LastDemoStep);
                 return;
             }
             _playing = !_playing;
@@ -314,7 +314,7 @@ namespace AlgoVenture.Features.Learning
             _playing = _motionPaused = false;
             if (direction > 0 && !AtComplexity)
             {
-                if (_cursor < _state.TotalSteps || _wave >= WaveDuration)
+                if (!_state.Finished || _wave >= WaveDuration)
                     BeginDemoStep(_cursor + 1);
             }
             else
@@ -329,7 +329,7 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginDemoStep(int target)
         {
-            if (target > _state.TotalSteps)
+            if (target == LastDemoStep)
             {
                 _cursor = target;
                 _playing = false;
@@ -338,7 +338,12 @@ namespace AlgoVenture.Features.Learning
             }
             RestoreDemo(target - 1);
             _cursor = target;
-            BeginAction(_state.NextDemoOperation);
+            if (InDemoIntroduction)
+            {
+                _demoDelay = 4.2f;
+                RenderBoard();
+            }
+            else BeginAction(_state.NextDemoOperation);
             RenderDemo();
         }
 
@@ -347,7 +352,8 @@ namespace AlgoVenture.Features.Learning
             _action = null;
             _lastDemoAction = null;
             _wave = -1;
-            _state = CollectionExercise.DemoAt(_lesson, _deck.Length, step, out _lastDemoAction);
+            _state = CollectionExercise.DemoAt(_lesson, _deck.Length,
+                Mathf.Max(0, step - CollectionLessonView.DemoIntroCount + 1), out _lastDemoAction);
         }
 
         private void CycleSpeed()
@@ -387,27 +393,20 @@ namespace AlgoVenture.Features.Learning
         private void RenderBoard() => _view.RenderBoard(_motionStart ?? _state, _deck, !_demo && !_ended && !_action.HasValue,
             _wrong || _motion < 0 ? null : _action);
 
-        private bool AtComplexity => _cursor > _state.TotalSteps;
+        private int LastDemoStep => _state.TotalSteps + CollectionLessonView.DemoIntroCount;
+        private bool AtComplexity => _cursor == LastDemoStep;
+        private bool InDemoIntroduction => _cursor < CollectionLessonView.DemoIntroCount;
 
         private void RenderDemo()
         {
             _view.Notice(AtComplexity ? DemoComplexity.Text(CollectionExercise.LessonId(_lesson)) : DemoNarration());
-            _view.DemoControls(_cursor, _state.TotalSteps + 1, _state.Steps, _playing, AtComplexity, _wave >= WaveDuration, SpeedLabels[_speed]);
+            _view.DemoControls(_cursor, LastDemoStep, _state.Steps, _playing, AtComplexity, _wave >= WaveDuration, SpeedLabels[_speed]);
             RenderDemoHand();
         }
 
         private string DemoNarration()
         {
-            if (_cursor == 0)
-                return _lesson switch
-                {
-                    CollectionOperation.Push => "Stack giống chồng đĩa. PUSH đặt thẻ lên trên cùng, ở vị trí gọi là Top.",
-                    CollectionOperation.Pop => "Stack chỉ lấy thẻ từ Top. Thẻ vào sau nằm trên cùng nên được lấy trước (LIFO).",
-                    CollectionOperation.Enqueue => "Queue giống hàng chờ mua vé. ENQUEUE thêm thẻ vào cuối hàng, gọi là Rear.",
-                    CollectionOperation.Dequeue => "Front là đầu hàng, nơi thẻ vào sớm nhất đang chờ. DEQUEUE luôn lấy thẻ từ đây.",
-                    CollectionOperation.PeekFront => "Muốn biết thẻ nào sẽ ra tiếp theo, dùng PEEK để đọc thẻ ở Front.",
-                    _ => "Muốn xem thẻ trên cùng mà vẫn giữ nguyên chồng thẻ, dùng PEEK ở Top."
-                };
+            if (InDemoIntroduction) return CollectionLessonView.DemoIntroduction(Queue, _cursor);
 
             if (_state.Finished)
                 return _lesson switch
@@ -458,6 +457,11 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderDemoHand()
         {
+            if (InDemoIntroduction)
+            {
+                _view.PointAtCollectionEnd(Queue && _cursor == 1);
+                return;
+            }
             if (_state.Finished)
             {
                 _view.HideDemoHand();

@@ -219,9 +219,9 @@ namespace AlgoVenture.Features.Learning
             else LayoutBank();
             _drawn.Clear();
 
-            bool wave = _demo ? Frame.Motion == Gesture.Complete : _round.Finished;
+            bool wave = _demo ? !DemoDone && Frame.Motion == Gesture.Complete : _round.Finished;
             float waveTime = _demo ? _frameTime : _waveTime;
-            int painted = wave ? Mathf.Min(count + 1, Mathf.FloorToInt(waveTime / WaveGap) + 1) : 0;
+            int painted = DemoDone ? count + 1 : wave ? Mathf.Min(count + 1, Mathf.FloorToInt(waveTime / WaveGap) + 1) : 0;
             for (int index = 0; index < count; index++)
             {
                 int value = shown.Slots[index];

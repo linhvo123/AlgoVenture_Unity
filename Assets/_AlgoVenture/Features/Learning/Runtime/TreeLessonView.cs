@@ -868,7 +868,7 @@ namespace AlgoVenture.Features.Learning
                     float right = nodes.Max(point => point.x) + _nodeSize / 2;
                     Box(rect, left, nodes[0].y + _nodeSize / 2 + 4, right - left, 2);
                     image.color = new Color32(81, 71, 138, 255);
-                    text.text = $"Tầng {i + 1}";
+                    text.text = $"Tầng {i}";
                     text.alignment = TextAlignmentOptions.Left;
                     Box(text.rectTransform, 0, 2, DemoLabelWidth(text, text.text), DemoTextHeight);
                 }

@@ -202,7 +202,7 @@ namespace AlgoVenture.Features.Learning
                 // Let the final placement settle before the first card turns green.
                 return;
             }
-            if (_ended && _won && !_result.IsOpen) AnimateCompletion(delta);
+            if (!_demo && _ended && _won && !_result.IsOpen) AnimateCompletion(delta);
         }
 
         private void AnimateCompletion(float delta)

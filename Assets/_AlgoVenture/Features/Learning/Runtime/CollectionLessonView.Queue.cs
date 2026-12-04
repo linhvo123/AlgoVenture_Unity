@@ -22,11 +22,11 @@ namespace AlgoVenture.Features.Learning
             float passagePadding = shortScreen ? 8 : 16;
             const float railOffset = 4;
             const float actionOffset = 13;
-            float actionHeight = lowDemo ? 44 : ActionHeight;
+            float actionHeight = demo ? (touch ? 48 : 44) : ActionHeight;
             if (touch && shortScreen)
             {
                 tubePadding = 12;
-                actionHeight = 44;
+                actionHeight = demo ? 48 : 44;
             }
             const float labelRoom = 32;
             float labelAndFeedback = labelRoom + (feedbackAbove ? QueueFeedbackRow : 0);
@@ -58,8 +58,8 @@ namespace AlgoVenture.Features.Learning
             Box(_rail.rectTransform, _tubeX - railWidth / 2, _railY + railOffset, railWidth, 3 * _boardScale);
             float actionX = touch && lowDemo ? _width - 66 : _tubeX;
             float actionY = touch && lowDemo ? boardTop : _railY + actionOffset;
-            LayoutActions(actionX, actionY, Mathf.Min(260 * _boardScale, _width - 32),
-                Mathf.Min(460 * _boardScale, _width - (demo ? 56 : 32)), actionHeight, narrow || shortScreen);
+            LayoutActions(actionX, actionY, Mathf.Min(demo ? 168 : 260 * _boardScale, _width - 32),
+                Mathf.Min(demo ? 296 : 460 * _boardScale, _width - (demo ? 56 : 32)), actionHeight, narrow || shortScreen);
             if (touch && lowDemo)
             {
                 Box(RectOf(_mainAction), _width - 128, boardTop, 120, 48);

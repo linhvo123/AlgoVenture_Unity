@@ -1217,25 +1217,37 @@ namespace AlgoVenture.Tests
                 var buttons = (Button[])Field(controller, "_demoActions");
                 var numbers = (TMP_Text[])Field(controller, "_numbers");
                 var board = (CollectionMixedExercise)Field(controller, "_board");
+                var narration = (TMP_Text)Field(controller, "_goal");
+                int firstMove = CollectionLessonView.DemoIntroCount + 1;
                 Assert.That(numbers.Take(board.Capacity).Select(number => number.text), Is.All.EqualTo("?"));
+                Assert.That(narration.text, Does.Contain(board.Queue ? "Front" : "Top"));
+                for (int step = 0; step < firstMove - 1; step++) buttons[2].onClick.Invoke();
+                Assert.That(numbers[0].text, Is.EqualTo("?"));
                 buttons[2].onClick.Invoke();
-                Assert.That(Field(controller, "_demoStep"), Is.EqualTo(1));
+                Assert.That(Field(controller, "_demoStep"), Is.EqualTo(firstMove));
                 Assert.That(numbers[0].text, Is.EqualTo(board.Values[board.EndIndex].ToString()));
                 Assert.That(numbers.Skip(1).Take(board.Capacity - 1).Select(number => number.text), Is.All.EqualTo("?"));
                 buttons[0].onClick.Invoke();
-                Assert.That(Field(controller, "_demoStep"), Is.Zero);
+                Assert.That(Field(controller, "_demoStep"), Is.EqualTo(firstMove - 1));
                 Assert.That(((CollectionMixedExercise)Field(controller, "_board")).Tray, Is.Empty);
                 Assert.That(numbers[0].text, Is.EqualTo("?"));
                 buttons[1].onClick.Invoke();
                 Set(controller, "_demoDelay", 0f);
                 Call(controller, "Update");
-                Assert.That(Field(controller, "_demoStep"), Is.EqualTo(1));
+                Assert.That(Field(controller, "_demoStep"), Is.EqualTo(firstMove));
                 buttons[1].onClick.Invoke();
                 Assert.That(Field(controller, "_demoPlaying"), Is.False);
-                for (int step = 1; step < board.Capacity * 3; step++) buttons[2].onClick.Invoke();
+                for (int step = 0; step < CollectionMixedDemo.Moves(board.Queue).Count; step++) buttons[2].onClick.Invoke();
                 Assert.That(((CollectionMixedExercise)Field(controller, "_board")).Finished, Is.True);
                 Assert.That(account.Attempts, Is.Empty);
-                Assert.That(((Button)Field(Field(controller, "_result"), "_next")).gameObject.activeInHierarchy, Is.True);
+                Assert.That(((Button)Field(Field(controller, "_result"), "_next")).gameObject.activeInHierarchy, Is.False);
+                Assert.That(GameLanguage.Text(buttons[1].GetComponentInChildren<TMP_Text>().text),
+                    Is.EqualTo(GameLanguage.Text("Tự mình thử")));
+                buttons[0].onClick.Invoke();
+                Assert.That(buttons[0].interactable, Is.True);
+                buttons[2].onClick.Invoke();
+                buttons[2].onClick.Invoke();
+                Assert.That(Field(controller, "_demoStep"), Is.Zero);
             }
         }
 

@@ -362,7 +362,8 @@ namespace AlgoVenture.Features.Learning
             _reverseCompact = consequence ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.45f, 1.05f, _lossTime)) : 0;
             bool done = actual.Finished;
             float wave = (_demo ? _frameTime - ReversalRelease : _waveTime) - ReversalWaveDelay;
-            int painted = done ? Mathf.Clamp(1 + Mathf.FloorToInt(wave / ReversalWaveGap), 0, shown.Values.Count + 1) : 0;
+            int painted = DemoDone ? shown.Values.Count + 1
+                : done ? Mathf.Clamp(1 + Mathf.FloorToInt(wave / ReversalWaveGap), 0, shown.Values.Count + 1) : 0;
             var gesture = ReversalGesture;
             int? heldCard = _dragging && _pick == Pick.Pointer ? _selection
                 : DemoHolding && gesture?.Card is Pointer demoCard ? (int)demoCard : null;

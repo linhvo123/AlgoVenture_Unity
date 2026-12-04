@@ -330,7 +330,8 @@ namespace AlgoVenture.Features.Learning
             float totalWidth = Mathf.Min(_remove ? pairWidth : singleWidth, availableWidth);
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
             Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
-            Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * _boardScale;
+            float labelScale = _queue && _footer.gameObject.activeSelf ? 1 : _boardScale;
+            Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * labelScale;
             if (mobileDemo || _remove)
             {
                 Label(_mainAction).enableAutoSizing = true;
@@ -560,6 +561,32 @@ namespace AlgoVenture.Features.Learning
             _demoHand.gameObject.SetActive(false);
             _demoRipple.gameObject.SetActive(false);
         }
+
+        internal void PointAtCollectionEnd(bool rear)
+        {
+            var label = rear && _bottom.gameObject.activeSelf ? _bottom : _top;
+            var target = label.rectTransform;
+            float height = _width <= 650 || _height <= 500 ? 40 : 52;
+            float x = target.anchoredPosition.x + target.rect.width / 2;
+            float y = -target.anchoredPosition.y + target.rect.height / 2;
+            _demoRipple.gameObject.SetActive(false);
+            _demoHand.gameObject.SetActive(true);
+            Box(_demoHand.rectTransform, Mathf.Clamp(x + 4, 0, _width - height), y, height * 56 / 65, height);
+        }
+
+        internal const int DemoIntroCount = 4;
+
+        internal static string DemoIntroduction(bool queue, int step) => (queue, step) switch
+        {
+            (false, 0) => "Stack giống chồng đĩa, với Top ở đỉnh và Bottom ở đáy.",
+            (false, 1) => "PUSH đặt thẻ mới lên Top. Thẻ vừa thêm trở thành Top mới.",
+            (false, 2) => "POP lấy thẻ ở Top. Thẻ vào sau ra trước (LIFO).",
+            (false, _) => "PEEK đọc thẻ ở Top. Thẻ vẫn nằm trong Stack.",
+            (true, 0) => "Queue giống hàng chờ, với Front ở đầu và Rear ở cuối.",
+            (true, 1) => "ENQUEUE thêm thẻ ở Rear. Thẻ mới đứng sau các thẻ đang chờ.",
+            (true, 2) => "DEQUEUE lấy thẻ ở Front. Thẻ vào trước ra trước (FIFO).",
+            (true, _) => "PEEK đọc thẻ ở Front. Thẻ vẫn nằm trong Queue."
+        };
 
         internal void Wave(float elapsed)
         {

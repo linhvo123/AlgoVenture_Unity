@@ -57,7 +57,7 @@ namespace AlgoVenture.Core
                             if (visits == 0)
                                 Add(TreeDemoCue.Frontier, dfs
                                     ? "Preorder: thăm gốc trước. Stack giữ các nút chờ; vào sau thì ra trước."
-                                    : "Bắt đầu bằng nút gốc. Queue giữ các nút chờ; vào trước thì ra trước.",
+                                    : "Nút gốc ở tầng 0. Queue giữ các nút chờ theo thứ tự vào trước, ra trước.",
                                     to: slot);
                             else if (visits == 1)
                             {

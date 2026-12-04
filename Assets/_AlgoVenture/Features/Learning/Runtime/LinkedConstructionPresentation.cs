@@ -37,7 +37,7 @@ namespace AlgoVenture.Features.Learning
         private Material _correctHighlight;
         private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
         private TMP_Text _title, _clock, _caption, _dragText, _demoRemovalLabel;
-        private TextMeshProUGUI _position, _complexity;
+        private TextMeshProUGUI _position;
         private RectTransform _board, _footer, _settings;
         private Image _dragBadge, _hand, _track, _fill;
         private LinkedConstructionWire _wires;
@@ -156,7 +156,6 @@ namespace AlgoVenture.Features.Learning
             Stretch(_dragText.rectTransform);
             _footer = Rect(stage, "Điều khiển demo");
             _position = _ui.Text(_footer, "Tiến trình", "", 14, true);
-            _complexity = _ui.Text(_footer, "Complexity", "Tìm nút O(n) · Đổi liên kết O(1)", 17);
             _prev = _ui.Action(_footer, "Bước trước", null, "icon-previous", () => Step(-1));
             _play = _ui.Action(_footer, "Phát demo", "", "icon-play", TogglePlayback);
             _next = _ui.Action(_footer, "Bước tiếp", null, "icon-next", () => { if (DemoDone) Begin(1, true); else Step(1); });
@@ -195,7 +194,7 @@ namespace AlgoVenture.Features.Learning
                 Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
                     Mathf.Max(levelTop + 87, captionBottom + 4), tagWidth, tagWidth * 1.2f);
             if (_demo)
-                _ui.LayoutDemoFooter(_footer, null, _complexity, _position, _track, _prev, _play, _next, _speedButton);
+                _ui.LayoutDemoFooter(_footer, null, null, _position, _track, _prev, _play, _next, _speedButton);
             else if (touch)
             {
                 float bottom = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);

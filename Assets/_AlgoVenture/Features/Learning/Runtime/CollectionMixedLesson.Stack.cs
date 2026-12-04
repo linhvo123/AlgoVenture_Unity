@@ -31,14 +31,13 @@ namespace AlgoVenture.Features.Learning
             if (touchPortrait) area.height -= buttonHeight + 10;
             int columns = area.width < 660 ? Mathf.Min(compactColumns, capacity) : capacity;
             int rows = (capacity + columns - 1) / columns;
-            float feedbackHeight = _demo ? (compact ? 54 : 36) : 0;
             _stackEndLabelWidth = compact ? 40 : 54;
             float minimumTrayWidth = compact ? 145 : 270;
             float roomForCards = area.width - _stackEndLabelWidth - 5 - 2 * (StackPadding + StackClearance);
             float stackWidthPerCard = Mathf.Min((roomForCards - (columns - 1) * CardGap) / (columns + 2),
                 (roomForCards - minimumTrayWidth) / 2);
             float stackHeightPerCard = (area.height - StackLabelRoom - 2 * StackPadding - (capacity - 1) * StackCardGap - StackClearance) / (CollectionLessonView.StackCardAspect * (capacity + 1));
-            float trayFixedHeight = TrayChromeHeight + (touchPortrait ? 0 : buttonHeight) + feedbackHeight
+            float trayFixedHeight = TrayChromeHeight + (touchPortrait ? 0 : buttonHeight)
                 + MaxTrayLift + StackClearance + (rows - 1) * 2 * CardGap;
             float trayHeightPerCard = (area.height - trayFixedHeight) / (CollectionLessonView.StackCardAspect * 2 * rows);
             _cardTile = Mathf.Max(1, Mathf.Min(124, stackWidthPerCard, stackHeightPerCard, trayHeightPerCard));
@@ -59,13 +58,12 @@ namespace AlgoVenture.Features.Learning
             Box(_stackBottom.rectTransform, _stackBounds.center.x - 40, _stackBounds.yMax + 3, 80, 18);
 
             float aboveTray = CardHeight + MaxTrayLift + StackClearance;
-            float trayHeight = CardHeight + (rows - 1) * TrayRowPitch + TrayChromeHeight + (touchPortrait ? 0 : buttonHeight) + feedbackHeight;
+            float trayHeight = CardHeight + (rows - 1) * TrayRowPitch + TrayChromeHeight + (touchPortrait ? 0 : buttonHeight);
             float trayTop = area.y + aboveTray + Mathf.Max(0, (area.height - aboveTray - trayHeight) / 2);
             float actionTop = LayoutTray(left, trayTop, trayWidth, columns);
-            float actionsWidth = Mathf.Min(504, touchPortrait ? area.width : trayWidth);
+            float actionsWidth = Mathf.Min(_demo ? 316 : 504, touchPortrait ? area.width : trayWidth);
             LayoutActions(touchPortrait ? area.center.x - actionsWidth / 2 : left + (trayWidth - actionsWidth) / 2,
                 touchPortrait ? area.yMax + 10 : actionTop, actionsWidth, buttonHeight);
-            if (_demo) LayoutFeedbackCaption(left, actionTop + buttonHeight, trayWidth, feedbackHeight);
         }
 
         private void LayoutStackCards()

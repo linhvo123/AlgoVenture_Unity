@@ -37,9 +37,8 @@ namespace AlgoVenture.Features.Learning
                 float feedbackWidth = CollectionLessonView.QueueFeedbackSpace(area.width);
                 tileWidth = Mathf.Min(tileWidth, (area.width - 2 * (padding + feedbackWidth) - (capacity - 1) * _queueGap) / capacity);
             }
-            float feedbackHeight = _demo ? (compact ? 48 : 34) : 0;
             float aboveTube = feedbackRow + QueueLabelHeight + QueueLabelGap;
-            float chrome = aboveTube + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight + feedbackHeight;
+            float chrome = aboveTube + tubePadding + 2 * QueueClearance + MaxTrayLift + TrayChromeHeight + buttonHeight;
             float tileHeight = (area.height - chrome) / 3;
             _cardTile = Mathf.Max(1, Mathf.Min(124, tileWidth, tileHeight));
 
@@ -55,9 +54,8 @@ namespace AlgoVenture.Features.Learning
             float left = area.center.x - trayWidth / 2;
             _queuePassageY = _queueBounds.yMax + QueueClearance + _cardTile / 2;
             float actionTop = LayoutTray(left, _queuePassageY + _cardTile / 2 + QueueClearance + MaxTrayLift, trayWidth, capacity);
-            float actionsWidth = Mathf.Min(504, area.width);
+            float actionsWidth = Mathf.Min(_demo ? 340 : 504, area.width);
             LayoutActions(area.center.x - actionsWidth / 2, actionTop, actionsWidth, buttonHeight);
-            if (_demo) LayoutFeedbackCaption(left, actionTop + buttonHeight, trayWidth, feedbackHeight);
         }
 
         private void LayoutQueueCards()
@@ -74,6 +72,17 @@ namespace AlgoVenture.Features.Learning
 
             const float labelWidth = 54;
             float y = _queueBounds.y - QueueLabelGap - QueueLabelHeight;
+            if (_demo && count > 0)
+            {
+                _queueFront.text = count == 1 ? "Front / Rear" : "Front";
+                _queueRear.gameObject.SetActive(count > 1);
+                float frontWidth = count == 1 ? 110 : labelWidth;
+                Box(_queueFront.rectTransform, first - frontWidth / 2, y, frontWidth, QueueLabelHeight);
+                Box(_queueRear.rectTransform, first + (count - 1) * pitch - labelWidth / 2, y, labelWidth, QueueLabelHeight);
+                return;
+            }
+            _queueFront.text = "Front";
+            _queueRear.gameObject.SetActive(true);
             Box(_queueFront.rectTransform, Mathf.Min(_queueBounds.x, center - labelWidth - 3), y, labelWidth, QueueLabelHeight);
             Box(_queueRear.rectTransform, Mathf.Max(_queueBounds.xMax - labelWidth, center + 3), y, labelWidth, QueueLabelHeight);
         }
