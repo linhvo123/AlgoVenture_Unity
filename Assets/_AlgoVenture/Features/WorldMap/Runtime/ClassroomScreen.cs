@@ -123,7 +123,8 @@ namespace AlgoVenture.Features.WorldMap
         private void Render(float scrollPosition = 1)
         {
             _inviteField = null;
-            _view.Begin(Back, _busy,
+            bool showBack = _screen != Screen.Classes || !UnityEngine.Device.Application.isMobilePlatform;
+            _view.Begin(showBack ? Back : null, _busy,
                 (_screen is Screen.Classes or Screen.Classroom || ((_screen is Screen.Quiz or Screen.Challenge) && !IsPreview)) ? Refresh : null);
             if (_classroom?.ArchivedAt != null && _screen is Screen.Attempt or Screen.Quiz or Screen.Challenge)
                 _view.Notice(Content, "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên; không thể bắt đầu hoặc nộp bài mới.", false);
@@ -477,12 +478,18 @@ namespace AlgoVenture.Features.WorldMap
             for (int i = 0; i < question.Options.Length; i++) DrawOption(question.Options[i], i);
 
             bool multipleQuestions = quiz.Questions.Length > 1;
-            var footer = _view.NavigationRow(multipleQuestions ? $"{_question + 1}/{quiz.Questions.Length}" : null,
-                _question > 0 ? () => MoveQuestion(-1) : null,
-                _question + 1 < quiz.Questions.Length ? () => MoveQuestion(1) : null);
-            var submit = ActionButton(footer, "Submit quiz", IsPreview ? "Chấm thử" : "Nộp bài", ClassroomSymbol.Send,
+            bool inlineActions = UnityEngine.Device.Application.isMobilePlatform || _view.Narrow || _view.Short;
+            var submitParent = Content;
+            if (multipleQuestions || !inlineActions)
+            {
+                var navigation = _view.NavigationRow(multipleQuestions ? $"{_question + 1}/{quiz.Questions.Length}" : null,
+                    _question > 0 ? () => MoveQuestion(-1) : null,
+                    _question + 1 < quiz.Questions.Length ? () => MoveQuestion(1) : null, inlineActions);
+                if (!inlineActions) submitParent = navigation;
+            }
+            var submit = ActionButton(submitParent, "Submit quiz", IsPreview ? "Chấm thử" : "Nộp bài", ClassroomSymbol.Send,
                 () => { _confirmation = Confirmation.Submit; Render(); }, Sunshine);
-            Width(submit.transform, _view.Narrow && multipleQuestions ? 132 : 178);
+            if (!inlineActions) Width(submit.transform, 178);
         }
 
         private void DrawOption(string option, int index)

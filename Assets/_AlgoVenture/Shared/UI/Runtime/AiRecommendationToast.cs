@@ -14,9 +14,10 @@ namespace AlgoVenture.UI
         private Canvas _canvas;
         private TMP_Text _detail;
         private float _age;
+        private bool _aboveAnchor;
 
         public static AiRecommendationToast Show(RectTransform parent, TMP_FontAsset font, IAudioService audio,
-            RectTransform anchor = null, string detail = null, System.Action open = null)
+            RectTransform anchor = null, string detail = null, System.Action open = null, bool aboveAnchor = false)
         {
             var previous = parent.Find("AI recommendation toast");
             if (previous && previous.TryGetComponent<AiRecommendationToast>(out var active)) active.Dismiss();
@@ -48,6 +49,7 @@ namespace AlgoVenture.UI
             var toast = host.gameObject.AddComponent<AiRecommendationToast>();
             toast._card = host;
             toast._anchor = anchor;
+            toast._aboveAnchor = aboveAnchor;
             toast._group = host.gameObject.AddComponent<CanvasGroup>();
             toast._canvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
             toast._group.interactable = toast._group.blocksRaycasts = open != null;
@@ -113,12 +115,14 @@ namespace AlgoVenture.UI
             _card.anchoredPosition = new Vector2(wide ? -20 : 0, -64 + 20 * (1 - enter + exit)) * scale / pixelsPerUnit;
             if (_anchor)
             {
-                Vector3 corner = parent.InverseTransformPoint(_anchor.TransformPoint(new Vector3(_anchor.rect.xMax, _anchor.rect.yMin)));
+                float anchorEdge = _aboveAnchor ? _anchor.rect.yMax : _anchor.rect.yMin;
+                Vector3 corner = parent.InverseTransformPoint(_anchor.TransformPoint(new Vector3(_anchor.rect.xMax, anchorEdge)));
                 float inset = 10 / pixelsPerUnit;
                 float rightEdge = Mathf.Clamp(corner.x, parent.rect.xMin + _card.rect.width * _card.localScale.x + inset,
                     parent.rect.xMax - inset);
-                _card.anchoredPosition = new Vector2(rightEdge - parent.rect.xMax,
-                    corner.y - parent.rect.yMax - (8 - 12 * (1 - enter + exit)) / pixelsPerUnit);
+                float gap = (8 - 12 * (1 - enter + exit)) / pixelsPerUnit;
+                float top = _aboveAnchor ? corner.y + _card.rect.height * _card.localScale.y + gap : corner.y - gap;
+                _card.anchoredPosition = new Vector2(rightEdge - parent.rect.xMax, top - parent.rect.yMax);
                 _anchor.localScale = Vector3.one * (1 + .06f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(_age / .48f)));
             }
         }

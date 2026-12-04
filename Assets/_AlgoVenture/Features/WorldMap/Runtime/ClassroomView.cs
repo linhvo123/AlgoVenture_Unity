@@ -143,8 +143,12 @@ namespace AlgoVenture.Features.WorldMap
             _contentLayout.childAlignment = TextAnchor.UpperLeft;
             _contentMinimum.minHeight = -1;
 
-            var backButton = NavigationButton(_bar, "Classroom back", "icon-back", back);
-            backButton.interactable = !busy;
+            if (back != null)
+            {
+                var backButton = NavigationButton(_bar, "Classroom back", "icon-back", back);
+                backButton.interactable = !busy;
+            }
+            else Width(Rect(_bar, "Toolbar spacer"), NavigationSize);
 
             var heading = Rect(_bar, "Classroom heading");
             Flex(heading);
@@ -188,17 +192,23 @@ namespace AlgoVenture.Features.WorldMap
             _contentMinimum.minHeight = Mathf.Max(0, _frame.sizeDelta.y - ToolbarHeight);
         }
 
-        internal RectTransform NavigationRow(string label, Action previous, Action next)
+        internal RectTransform NavigationRow(string label, Action previous, Action next, bool inline = false)
         {
-            _footer.gameObject.SetActive(true);
-            if (label == null) return _footer;
-            var left = NavigationButton(_footer, "Previous", "icon-previous", previous);
-            var count = Label(_footer, label, 20, true, Purple, localize: false, align: TextAlignmentOptions.Center);
-            var right = NavigationButton(_footer, "Next", "icon-next", next);
+            var row = _footer;
+            if (inline)
+            {
+                row = Rect(Content, "Quiz question navigation");
+                Horizontal(row, 9).childAlignment = TextAnchor.MiddleCenter;
+            }
+            else row.gameObject.SetActive(true);
+            if (label == null) return row;
+            var left = NavigationButton(row, "Previous", "icon-previous", previous);
+            var count = Label(row, label, 20, true, Purple, localize: false, align: TextAlignmentOptions.Center);
+            var right = NavigationButton(row, "Next", "icon-next", next);
             Width(count.transform, Narrow ? 62 : 86);
             left.interactable = previous != null;
             right.interactable = next != null;
-            return _footer;
+            return row;
         }
 
         internal RectTransform Chapter(Transform parent, string section, string title, string description,

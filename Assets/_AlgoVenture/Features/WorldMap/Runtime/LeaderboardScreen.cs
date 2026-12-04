@@ -143,10 +143,13 @@ namespace AlgoVenture.Features.WorldMap
             float inset = _compact ? 14 : _short ? 20 : 30;
             float inner = w - inset * 2;
             float headerY = _compact || _short ? 14 : 23;
-            float buttonSize = UnityEngine.Device.Application.isMobilePlatform ? LessonIconButton.TouchSize :
+            bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+            float buttonSize = mobile ? LessonIconButton.TouchSize :
                 _compact || _short ? 44 : LessonIconButton.StandardSize;
+            _backButton.gameObject.SetActive(!mobile);
             LessonIconButton.Place(_backButton, inset, headerY, buttonSize);
-            Box(_title.rectTransform, inset + buttonSize + 6, headerY, inner - 2 * (buttonSize + 6), buttonSize);
+            float titleInset = mobile ? 0 : buttonSize + 6;
+            Box(_title.rectTransform, inset + titleInset, headerY, inner - 2 * titleInset, buttonSize);
             _title.fontSizeMax = _compact ? 23 : _short ? 25 : 33;
 
             bool sideTabs = !_compact && _short;

@@ -3,6 +3,7 @@ using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using DeviceApplication = UnityEngine.Device.Application;
 using static AlgoVenture.Features.WorldMap.ClassroomView;
 using static AlgoVenture.UI.ProfileUi;
 
@@ -11,8 +12,10 @@ namespace AlgoVenture.Features.WorldMap
     public sealed partial class WorldMapFlow
     {
         private Button _aiAction, _aiPlay;
+        private Button _mobileBell;
+        private RectTransform _mobileBellIcon, _mobileBackIcon;
         private RectTransform _aiPanel, _aiBadge;
-        private TMP_Text _aiTitle, _aiReason, _aiMessage, _compactBellCount;
+        private TMP_Text _aiTitle, _aiReason, _aiMessage, _compactBellCount, _mobileBellCount;
         private AiRecommendationToast _aiBanner;
         private LessonLaunch _aiRecommendation;
         private BubbleReplay _aiReplay;
@@ -38,6 +41,27 @@ namespace AlgoVenture.Features.WorldMap
 
             _aiBadge = (RectTransform)HeaderBadge(_aiAction, "New AI recommendation", "Mới").transform.parent;
             _aiBadge.gameObject.SetActive(false);
+
+            var face = Outline(home.transform.parent, "Mobile notifications", new Color32(77, 47, 137, 255),
+                Gold, 2, circle: true);
+            face.raycastTarget = true;
+            _mobileBell = face.gameObject.AddComponent<Button>();
+            _mobileBell.targetGraphic = face;
+            _mobileBell.onClick.AddListener(() =>
+            {
+                if (CanOpenTab(MapTab.Notifications)) OpenNotifications();
+                else GoHome();
+            });
+            _mobileBellIcon = ClassroomGlyph.Add(face.transform, ClassroomSymbol.Bell, Gold);
+            _mobileBackIcon = ClassroomGlyph.Add(face.transform, ClassroomSymbol.Back, Gold);
+            Fill(_mobileBellIcon, 12);
+            Fill(_mobileBackIcon, 12);
+            _mobileBellCount = HeaderBadge(_mobileBell, "Mobile unread count", "");
+            var badge = (RectTransform)_mobileBellCount.transform.parent;
+            badge.sizeDelta = new Vector2(25, 18);
+            badge.anchoredPosition = new Vector2(4, 5);
+            badge.gameObject.SetActive(false);
+            face.gameObject.SetActive(false);
         }
 
         private TMP_Text HeaderBadge(Button button, string name, string caption)
@@ -55,6 +79,15 @@ namespace AlgoVenture.Features.WorldMap
         private void RefreshNotificationLabel()
         {
             if (!_notificationAction) return;
+            if (_mobileBell)
+            {
+                bool signedIn = CanOpenTab(MapTab.Notifications);
+                _mobileBellIcon.gameObject.SetActive(signedIn);
+                _mobileBackIcon.gameObject.SetActive(!signedIn);
+                _mobileBellCount.transform.parent.gameObject.SetActive(signedIn && _notificationCount > 0);
+                if (signedIn && _notificationCount > 0)
+                    _mobileBellCount.SetText(_notificationCount > 99 ? "99+" : "{0}", _notificationCount);
+            }
             bool compact = _compactBellCount && ((RectTransform)_notificationAction.transform).rect.width < 100;
             var label = _notificationAction.GetComponentInChildren<TMP_Text>(true);
             if (label)
@@ -96,7 +129,9 @@ namespace AlgoVenture.Features.WorldMap
 
         private void UpdateAiRecommendation()
         {
-            if (!_aiAction || !_aiAction.isActiveAndEnabled || _services.Navigation.IsLoading ||
+            bool mobile = DeviceApplication.isMobilePlatform;
+            var anchor = mobile ? _mobileAiButton : _aiAction?.transform as RectTransform;
+            if (!CanOpenAiRecommendation || !anchor || !anchor.gameObject.activeInHierarchy || _services.Navigation.IsLoading ||
                 _openingLesson || _nextActions || _mapSettings?.IsOpen == true) return;
             if (_aiPanel && _aiPanel.gameObject.activeSelf) PositionAiPanel();
             if (!WillAnnounceAi || !_services.Notifications.ObserveAi(_aiOwner, "map:" + _aiId)) return;
@@ -104,7 +139,7 @@ namespace AlgoVenture.Features.WorldMap
             PlayerPrefs.SetString(AiPreference("Announced"), _aiId);
             PlayerPrefs.Save();
             _aiBanner = AiRecommendationToast.Show((RectTransform)transform, HeadingFont, _services.Audio,
-                (RectTransform)_aiAction.transform, GameLanguage.Text(_aiRecommendation.Title), OpenAiRecommendation);
+                anchor, GameLanguage.Text(_aiRecommendation.Title), OpenAiRecommendation, aboveAnchor: mobile);
         }
 
         private void ToggleAiRecommendation()
@@ -124,12 +159,13 @@ namespace AlgoVenture.Features.WorldMap
             _aiPanel.gameObject.SetActive(true);
             _aiPanel.SetAsLastSibling();
             RenderAiRecommendation();
+            FadeInTab(_aiPanel);
             if (_aiId != null && _aiRead != _aiId)
             {
                 _aiRead = _aiId;
                 PlayerPrefs.SetString(AiPreference("Read"), _aiId);
                 PlayerPrefs.Save();
-                _aiBadge.gameObject.SetActive(false);
+                if (_aiBadge) _aiBadge.gameObject.SetActive(false);
             }
             _ = ReloadGameNotificationsAsync();
         }
@@ -193,11 +229,19 @@ namespace AlgoVenture.Features.WorldMap
             _aiMessage.gameObject.SetActive(false);
             PositionAiPanel();
             LayoutRebuilder.ForceRebuildLayoutImmediate(_aiPanel);
+            if (DeviceApplication.isMobilePlatform) PositionAiPanel();
         }
 
         private void PositionAiPanel()
         {
             var stage = journeyLayout.stage;
+            if (DeviceApplication.isMobilePlatform)
+            {
+                float panelWidth = Mathf.Min(336, Mathf.Max(1, stage.rect.width - 16));
+                MapBranchView.Box(_aiPanel, Mathf.Max(0, stage.rect.width - panelWidth - 8),
+                    Mathf.Max(8, stage.rect.height - _aiPanel.rect.height - 10), panelWidth, _aiPanel.sizeDelta.y);
+                return;
+            }
             var button = (RectTransform)_aiAction.transform;
             Vector3 corner = stage.InverseTransformPoint(button.TransformPoint(new Vector3(button.rect.xMax, button.rect.yMin)));
             float width = Mathf.Min(336, stage.rect.width - 16);

@@ -169,6 +169,7 @@ namespace AlgoVenture.UI
 
         private void OnEnable()
         {
+            if (_services == null) return;
             transform.SetAsLastSibling();
             if (_logoutError) _logoutError.gameObject.SetActive(false);
             RefreshLogoutLayout();
@@ -247,7 +248,7 @@ namespace AlgoVenture.UI
             bool landscape = availableWidth >= 444 && bounds.width > bounds.height;
             float width = Mathf.Clamp(availableWidth, 280, landscape ? 540 : 420);
             // Keep the last button clear of the panel's fixed-depth 9-slice shadow.
-            bool hasActions = _quitButton || (_logoutButton && _logoutButton.gameObject.activeSelf);
+            bool hasActions = _logoutButton && _logoutButton.gameObject.activeSelf;
             float height = landscape ? (hasActions ? 226 : 166) : (hasActions ? 310 : 246);
             if (_logoutError && _logoutError.gameObject.activeSelf) height += 24;
             float fit = Mathf.Min(1, availableWidth / width, availableHeight / height);
@@ -272,11 +273,13 @@ namespace AlgoVenture.UI
         private void LayoutSessionActions(float width, float top, float height, bool mobile)
         {
             bool showLogout = _logoutButton && _logoutButton.gameObject.activeSelf;
+            bool showQuit = _quitButton && !DeviceApplication.isMobilePlatform;
+            if (_quitButton) _quitButton.gameObject.SetActive(showQuit);
             const float gap = 12;
-            float buttonWidth = Mathf.Min(mobile ? 180 : 204, (width - 32 - gap) / 2);
+            float buttonWidth = mobile ? width - 32 : Mathf.Min(204, (width - 32 - gap) / 2);
             float fontSize = mobile ? 18 : 17;
             float left = (width - buttonWidth) / 2;
-            if (showLogout && _quitButton) left -= (buttonWidth + gap) / 2;
+            if (showLogout && showQuit) left -= (buttonWidth + gap) / 2;
 
             if (showLogout)
             {
@@ -285,11 +288,11 @@ namespace AlgoVenture.UI
                 left += buttonWidth + gap;
             }
             if (_logoutError) Box(_logoutError.rectTransform, 16, top + height + 2, width - 32, 22);
-            if (_quitButton)
+            if (showQuit)
             {
                 Box((RectTransform)_quitButton.transform, left, top, buttonWidth, height);
                 _quitButton.GetComponentInChildren<TMP_Text>().fontSize = fontSize;
-                LayoutQuitConfirmation(Mathf.Min(width - 12, 424), mobile);
+                LayoutQuitConfirmation(Mathf.Min(width - 12, 424));
             }
         }
 
@@ -308,7 +311,7 @@ namespace AlgoVenture.UI
             _plate.pixelsPerUnitMultiplier = 2;
         }
 
-        private void LayoutQuitConfirmation(float width, bool mobile)
+        private void LayoutQuitConfirmation(float width)
         {
             var card = (RectTransform)_quitConfirmation.transform;
             Center(card, width, 196);
@@ -317,7 +320,7 @@ namespace AlgoVenture.UI
             Box(_quitTitle.rectTransform, inset, 19, inner, 38);
             Box(_quitMessage.rectTransform, inset, 62, inner, 52);
             float buttonWidth = (inner - gap) / 2;
-            float height = mobile ? 50 : 46;
+            const float height = 46;
             Box((RectTransform)_cancelQuitButton.transform, inset, 125, buttonWidth, height);
             Box((RectTransform)_confirmQuitButton.transform, inset + buttonWidth + gap, 125, buttonWidth, height);
         }

@@ -97,11 +97,7 @@ namespace AlgoVenture.Features.WorldMap
                 LessonIconButton.Apply(settingsButton, "icon-settings", gear);
                 _mapSettings = GameSettingsDialog.Create((RectTransform)transform, _services, HeadingFont, profile.font,
                     logOut: OpenProfileAccount);
-                settingsButton.onClick.AddListener(() => {
-                    CloseAiRecommendation();
-                    if (lessonPopup) lessonPopup.Hide();
-                    _mapSettings.Show();
-                });
+                settingsButton.onClick.AddListener(OpenMapSettings);
             }
             if (popupClose) popupClose.onClick.AddListener(() => { _services.Audio.Play(AudioCue.UiClose); topicPopup.SetActive(false); });
             AddCollectionRoutes();
@@ -313,11 +309,13 @@ namespace AlgoVenture.Features.WorldMap
                 _ = PollNotificationsAsync();
             }
             UpdateBottomNavigation();
+            UpdateTabFade();
             if (!DeviceApplication.isMobilePlatform)
             {
                 if (_mobileMap)
                 {
                     _mobileMap = false;
+                    home.gameObject.SetActive(true);
                     journeyLayout.SetMobileHeader(0);
                     _mapStage.enabled = true;
                     RefreshHeaderActionVisibility();
@@ -377,27 +375,26 @@ namespace AlgoVenture.Features.WorldMap
             float touch = landscape ? 52 : 60;
             float headerHeight = margin + touch + gap;
             MapBranchView.Box(header, (width - headerWidth) / 2, 0, headerWidth, headerHeight);
-            MapBranchView.Box((RectTransform)home.transform, margin, margin, touch, touch);
-            MapBranchView.Box((RectTransform)_mapAvatar.transform.parent, headerWidth - margin - 2 * touch - gap, margin, touch, touch);
+            home.gameObject.SetActive(false);
+            if (_mobileBell)
+                MapBranchView.Box((RectTransform)_mobileBell.transform, margin + (touch - 48) / 2,
+                    margin + (touch - 48) / 2, 48, 48);
+            float avatarInset = margin + (settingsButton && settingsButton.gameObject.activeSelf ? touch + gap : 0);
+            MapBranchView.Box((RectTransform)_mapAvatar.transform.parent, headerWidth - avatarInset - touch, margin, touch, touch);
             float settingsSize = LessonIconButton.TouchSize;
-            if (settingsButton) LessonIconButton.Place(settingsButton, headerWidth - margin - settingsSize,
+            if (settingsButton && settingsButton.gameObject.activeSelf) LessonIconButton.Place(settingsButton, headerWidth - margin - settingsSize,
                 margin + (touch - settingsSize) / 2, settingsSize);
-            if (_notificationAction)
-            {
-                float left = margin + touch + gap;
-                float widthForActions = headerWidth - 2 * left - touch - gap;
-                bool showAi = _aiAction && _aiAction.gameObject.activeSelf;
-                float buttonWidth = Mathf.Min(150, showAi ? (widthForActions - gap) / 2 : widthForActions);
-                MapBranchView.Box((RectTransform)_notificationAction.transform, left, margin, buttonWidth, touch);
-                FitHeaderAction(_notificationAction);
-                if (showAi)
-                {
-                    MapBranchView.Box((RectTransform)_aiAction.transform, left + buttonWidth + gap, margin, buttonWidth, touch);
-                    FitHeaderAction(_aiAction);
-                }
-                RefreshNotificationLabel();
-            }
+            RefreshNotificationLabel();
             journeyLayout.SetMobileHeader(headerHeight);
+        }
+
+        private void OpenMapSettings()
+        {
+            if (!_mapSettings || _mapSettings.IsOpen) return;
+            CloseAiRecommendation();
+            if (lessonPopup) lessonPopup.Hide();
+            if (_sandbox) _sandbox.Pause();
+            _mapSettings.Show();
         }
 
         private void OpenSandbox()
@@ -407,7 +404,7 @@ namespace AlgoVenture.Features.WorldMap
             CloseAiRecommendation();
             if (lessonPopup) lessonPopup.Hide();
             _services.Audio.Play(AudioCue.UiOpen);
-            _sandbox = SandboxScreen.Create(transform, _services, HeadingFont, profile.font, () => {
+            _sandbox = SandboxScreen.Create(NavigationPageParent(), _services, HeadingFont, profile.font, () => {
                 journeyLayout.stage.gameObject.SetActive(true);
                 _services.Audio.Play(AudioCue.UiClose);
                 if (_sandbox) Destroy(_sandbox.gameObject);

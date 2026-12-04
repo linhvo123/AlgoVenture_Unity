@@ -116,11 +116,24 @@ namespace AlgoVenture.Features.Entry
                 ProfileUi.Fill(label.rectTransform, 3);
                 if (action.Icon != null)
                 {
+                    bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+                    float iconSize = mobile ? 16 : 18;
+                    float iconInset = mobile ? 7 : 10;
                     var icon = ProfileUi.Art(button.transform, "Google logo", action.Icon).rectTransform;
                     icon.anchorMin = icon.anchorMax = new Vector2(0, .5f);
-                    icon.sizeDelta = new Vector2(18, 18);
-                    icon.anchoredPosition = new Vector2(19, 0);
-                    label.rectTransform.offsetMin = new Vector2(33, 3);
+                    icon.sizeDelta = Vector2.one * iconSize;
+                    icon.anchoredPosition = new Vector2(iconInset + iconSize / 2, 0);
+                    label.rectTransform.offsetMin = new Vector2(iconInset + iconSize + (mobile ? 4 : 5), 3);
+                    if (mobile)
+                    {
+                        label.rectTransform.offsetMax = new Vector2(-7, -3);
+                        label.textWrappingMode = TextWrappingModes.NoWrap;
+                        label.enableAutoSizing = true;
+                        label.fontSizeMin = 8;
+                        label.fontSizeMax = 12;
+                        label.characterWidthAdjustment = 10;
+                        label.overflowMode = TextOverflowModes.Ellipsis;
+                    }
                 }
                 return button;
             });

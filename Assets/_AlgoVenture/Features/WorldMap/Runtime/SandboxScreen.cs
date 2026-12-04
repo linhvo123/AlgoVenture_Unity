@@ -162,7 +162,7 @@ namespace AlgoVenture.Features.WorldMap
         }
         private void OnApplicationFocus(bool focus) { if (!focus) Pause(); }
         private void OnApplicationPause(bool paused) { if (paused) Pause(); }
-        private void Pause()
+        internal void Pause()
         {
             _playing = false;
             _elapsed = 0;
@@ -288,10 +288,8 @@ namespace AlgoVenture.Features.WorldMap
             float w = _stage.rect.width, h = _stage.rect.height;
             const float margin = 8, gap = 8, headerButton = LessonIconButton.TouchSize;
             float titleX = margin + headerButton + gap;
-            float gearX = w - margin - headerButton;
-            float settingsX = gearX - gap - headerButton;
+            float settingsX = w - margin - headerButton;
             LessonIconButton.Place(_back, margin, margin, headerButton);
-            LessonIconButton.Place(_gameSettingsButton, gearX, margin, headerButton);
             Box(_title.rectTransform, titleX, margin, settingsX - gap - titleX, headerButton);
             _title.fontSizeMax = 25;
             Box((RectTransform)_settings.transform, settingsX, margin, headerButton, headerButton);
@@ -325,6 +323,8 @@ namespace AlgoVenture.Features.WorldMap
         {
             bool challenge = _mode == "challenge";
             _settings.gameObject.SetActive(!challenge);
+            _gameSettingsButton.gameObject.SetActive(!_touchLayout);
+            _back.gameObject.SetActive(!_touchLayout || challenge);
             _back.name = challenge ? "Về thiết lập Sandbox" : "Về bản đồ";
             _boardScroll.gameObject.SetActive(!challenge); _footer.gameObject.SetActive(!challenge); _challenge.gameObject.SetActive(challenge);
             if (challenge) { BuildChallenge(); return; }
