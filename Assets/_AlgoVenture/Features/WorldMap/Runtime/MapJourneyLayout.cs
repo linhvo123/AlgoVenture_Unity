@@ -31,6 +31,10 @@ namespace AlgoVenture.Features.WorldMap
         private float _reveal=1f;
         private float _mobileHeader;
         private Vector4[] _togglePadding;
+        private Mask _viewportMask;
+        private RectMask2D _mobileViewportMask;
+        private Color _viewportColor;
+        private bool _viewportCullTransparentMesh;
         private const float LayoutMoveDuration = .34f;
         private const float RevealDuration = .42f;
         private const float RetractDuration = .30f;
@@ -56,6 +60,7 @@ namespace AlgoVenture.Features.WorldMap
         private const float PortraitSideGap = 42;
         private const float SideMargin = 8;
         private const float PortraitSpineCenter = 195;
+        private const float MobileEdgePadding = 20f;
         private int VisibleTopic => expandedTopic >= 0 ? expandedTopic : _closingTopic;
         public bool Portrait => stage && stage.rect.width<700;
 
@@ -64,6 +69,7 @@ namespace AlgoVenture.Features.WorldMap
             if (_mobileHeader == height) return;
             if ((height > 0) != (_mobileHeader > 0))
             {
+                SetMobileViewportMask(height > 0);
                 if (height > 0) _togglePadding = new Vector4[topics.Length];
                 for (int i = 0; i < topics.Length; i++)
                 {
@@ -77,6 +83,28 @@ namespace AlgoVenture.Features.WorldMap
             _mobileHeader = height;
             _size = new Vector2(-1, -1);
             Refresh();
+        }
+
+        private void SetMobileViewportMask(bool mobile)
+        {
+            if (!viewport.TryGetComponent<Image>(out var hitArea) || !viewport.TryGetComponent(out _viewportMask)) return;
+            if (mobile)
+            {
+                if (!_mobileViewportMask) _mobileViewportMask = viewport.gameObject.AddComponent<RectMask2D>();
+                _viewportColor = hitArea.color;
+                _viewportCullTransparentMesh = hitArea.canvasRenderer.cullTransparentMesh;
+                _viewportMask.enabled = false;
+                hitArea.color = Color.clear;
+                hitArea.canvasRenderer.cullTransparentMesh = false;
+                _mobileViewportMask.enabled = true;
+            }
+            else if (_mobileViewportMask)
+            {
+                _mobileViewportMask.enabled = false;
+                hitArea.color = _viewportColor;
+                hitArea.canvasRenderer.cullTransparentMesh = _viewportCullTransparentMesh;
+                _viewportMask.enabled = true;
+            }
         }
         private void OnEnable()
         {
@@ -181,6 +209,7 @@ namespace AlgoVenture.Features.WorldMap
             if(!isActiveAndEnabled)return;
             if(!stage||!content||topics==null||topics.Length!=6||groups==null)return;
             int visibleTopic = VisibleTopic;
+            int previousTopic = _expanded;
             bool english = Application.isPlaying && GameLanguage.IsEnglish;
             if (_size == stage.rect.size && _expanded == visibleTopic && _selection == expandedTopic && _english == english) return;
             bool changedSelection = _expanded != visibleTopic;
@@ -193,11 +222,18 @@ namespace AlgoVenture.Features.WorldMap
             else _layoutMotion.Clear();
             _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;_english=english;
             _lastPortrait = portrait;
-            float header = _mobileHeader > 0 ? _mobileHeader : portrait ? 230 : 100;
+            // Mobile header buttons are siblings above this viewport. The map can scroll between and behind them.
+            float header = _mobileHeader > 0 ? 0 : portrait ? 230 : 100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
             content.anchorMin=new Vector2(0,1);content.anchorMax=Vector2.one;content.pivot=new Vector2(.5f,1);
             float viewportHeight = Mathf.Max(1f, viewport.rect.height);
-            float cursor = 90, first = 0, selectedPortraitTop = 0;
+            bool mobilePortrait = portrait && _mobileHeader > 0;
+            float edgePadding = mobilePortrait ? MobileEdgePadding : 0;
+            float cursor = 90 + edgePadding, first = 0, selectedPortraitTop = 0, collapsedTop = 0;
+            // Keep the cards the same size and tighten the gaps if the final main card can fit.
+            float collapsedStep = mobilePortrait
+                ? Mathf.Clamp((viewportHeight - cursor - TopicHeight / 2 - edgePadding) / (topics.Length - .5f), 86, 100)
+                : 100;
             float groupWidth = portrait ? PortraitBranchWidth : DesktopBranchWidth;
             float maxCaptionHeight = 0;
             for (int i = 0; i < branches.Length; i++)
@@ -248,8 +284,10 @@ namespace AlgoVenture.Features.WorldMap
                     }
                     selectedPortraitTop = cursor + PortraitBlockPadding - 10;
                 }
-                float portraitCenter = cursor + (open ? PortraitBlockPadding + portraitMainHeight / 2 : 50);
+                float portraitCenter = cursor + (open ? PortraitBlockPadding + portraitMainHeight / 2 : collapsedStep / 2);
                 float topicY = portrait ? portraitCenter - TopicHeight / 2 : landscapeY;
+                if (mobilePortrait && open) selectedPortraitTop = topicY - 7;
+                if (mobilePortrait && !open && i == previousTopic) collapsedTop = topicY;
                 if(portrait)
                     MapBranchView.Box(topics[i], (_size.x - PortraitTopicWidth) / 2, topicY, PortraitTopicWidth, TopicHeight);
                 else
@@ -281,6 +319,7 @@ namespace AlgoVenture.Features.WorldMap
                     {
                         y = BelowPortraitPair(i, group) ? cursor + PortraitBlockPadding + portraitMainHeight + PortraitSideGap
                             : i == 0 ? cursor + PortraitBlockPadding : portraitCenter - groupHeight / 2;
+                        if (mobilePortrait) selectedPortraitTop = Mathf.Min(selectedPortraitTop, y);
                         bool left = group.PortraitLeft;
                         int routesOnSide = left ? leftCount : rightCount;
                         int firstPort = left ? leftPort : rightPort;
@@ -305,7 +344,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 if (portrait)
                 {
-                    cursor += open ? portraitMainHeight + 2 * PortraitBlockPadding : 100;
+                    cursor += open ? portraitMainHeight + 2 * PortraitBlockPadding : collapsedStep;
                     if (portraitSideHeight > 0) cursor += PortraitSideGap + portraitSideHeight;
                 }
                 var label=topics[i].Find("Label").GetComponent<TMP_Text>();
@@ -322,18 +361,23 @@ namespace AlgoVenture.Features.WorldMap
                 count.fontSize = 14;
                 SetLabelColor(count, portrait);
             }
-            float height = portrait ? cursor + 100 : landscapeHeight;
+            float height = portrait ? cursor + 100 + edgePadding : landscapeHeight;
             content.sizeDelta = new Vector2(0, height);
             content.localScale = Vector3.one;
             bool canScroll = height > viewportHeight + 1f;
+            if (_mobileViewportMask && _mobileViewportMask.enabled)
+            {
+                int softness = canScroll ? Mathf.Clamp(Mathf.RoundToInt(16 * Mathf.Abs(viewport.lossyScale.y)), 2, 40) : 0;
+                _mobileViewportMask.softness = new Vector2Int(0, softness);
+            }
             scroll.vertical = canScroll;
             scroll.horizontal = false;
             if (changedSelection || changedMode || !canScroll) scroll.StopMovement();
             scroll.enabled = canScroll;
             spine.sprite=portrait?verticalSpine:horizontalSpine;spine.preserveAspect=false;spine.type=Image.Type.Sliced;spine.pixelsPerUnitMultiplier=2;
             // The spine sprite's stroke occupies the first nine of its sixteen units.
-            MapBranchView.Box(spine.rectTransform, portrait ? PortraitSpineCenter - 4.5f : 133, portrait ? 52 : first - 4.5f,
-                portrait ? 16 : 1326, portrait ? height - 90 : 16);
+            MapBranchView.Box(spine.rectTransform, portrait ? PortraitSpineCenter - 4.5f : 133, portrait ? 52 + edgePadding : first - 4.5f,
+                portrait ? 16 : 1326, portrait ? height - 90 - 2 * edgePadding : 16);
             float markerWidth = portrait ? 62 : 72;
             float markerHeight = portrait ? 50 : 59;
             const float captionWidth = 98;
@@ -345,12 +389,13 @@ namespace AlgoVenture.Features.WorldMap
             SetLabelColor(finishText, portrait);
             if(portrait)
             {
-                MapBranchView.Box(startTent,164,4,markerWidth,markerHeight);
-                MapBranchView.Box(startLabel,146,59,captionWidth,captionHeight);
+                MapBranchView.Box(startTent,164,4 + edgePadding,markerWidth,markerHeight);
+                MapBranchView.Box(startLabel,146,59 + edgePadding,captionWidth,captionHeight);
                 startConnector.gameObject.SetActive(false);
-                MapBranchView.Box(finishFlag,243,height-100,markerWidth,markerHeight);
-                MapBranchView.Box(finishNode,180,height-70,30,33);
-                MapBranchView.Box(finishCaption,146,height-32,captionWidth,captionHeight);
+                float end = height - edgePadding;
+                MapBranchView.Box(finishFlag,243,end-100,markerWidth,markerHeight);
+                MapBranchView.Box(finishNode,180,end-70,30,33);
+                MapBranchView.Box(finishCaption,146,end-32,captionWidth,captionHeight);
             }
             else
             {
@@ -370,7 +415,12 @@ namespace AlgoVenture.Features.WorldMap
             // Horizontal scrolling is disabled; do not retain a serialized or transient X offset.
             Vector2 position=previousScrollTarget;
             position.x=0;
-            if (changedSelection || changedMode)
+            if (mobilePortrait && changedSelection && visibleTopic >= 0)
+                position.y = visibleTopic == 0 ? 0 : selectedPortraitTop - edgePadding;
+            else if (mobilePortrait && changedSelection && previousTopic >= 0)
+                position.y = Mathf.Clamp(position.y, collapsedTop + TopicHeight + edgePadding - viewportHeight,
+                    collapsedTop - 7 - edgePadding);
+            else if (changedSelection || changedMode)
                 position.y = portrait && visibleTopic >= 0 ? selectedPortraitTop : 0;
             position.y = canScroll ? Mathf.Clamp(position.y, 0, height - viewportHeight) : 0;
             content.anchoredPosition=position;

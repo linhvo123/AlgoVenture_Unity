@@ -20,7 +20,7 @@ namespace AlgoVenture.Features.Learning
         private ProgressService _progress;
         private RectTransform _lessonContent;
         private LessonResultView _result;
-        private FoxLoadingScreen _lessonLoading;
+        private FoxLoadingScreen.LessonLoading _lessonLoading;
         private bool _openingNext, _choosingDifficulty;
         private string _unlockLessonId, _unlockAccountId;
         private HashSet<string> _lessonsOpenAtStart, _topicsOpenAtStart;
@@ -29,6 +29,7 @@ namespace AlgoVenture.Features.Learning
             if (_services != null) return;
             _services = services;
             if (services.AccessRevoked) return;
+            using var transition = FoxLoadingScreen.JoinLessonTransition();
             _progress = services.Progress;
             _progress.Changed += RefreshResult;
             var request = services.PendingLesson;
@@ -76,9 +77,26 @@ namespace AlgoVenture.Features.Learning
                     }
                     return;
                 }
-                finally { if (_lessonLoading) _lessonLoading.Hide(); }
+                finally { _lessonLoading?.Hide(); }
             }
-            _lessonContent = OpenLesson(services, request);
+            OpenInitialLesson(services, request);
+        }
+
+        private void OpenInitialLesson(ApplicationServices services, LessonLaunch request)
+        {
+            try
+            {
+                _lessonContent = OpenLesson(services, request);
+                _lessonLoading?.Hide();
+            }
+            catch (Exception error)
+            {
+                if (error is not GameServiceException) Debug.LogException(error);
+                _lessonLoading ??= new FoxLoadingScreen.LessonLoading(transform, Back);
+                _lessonLoading.Show(FoxLoadingScreen.LessonMessage);
+                _lessonLoading.ShowError(error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.",
+                    () => OpenInitialLesson(services, request), Back);
+            }
         }
 
         private void ShowPreviewBanner()
@@ -102,7 +120,7 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowLessonLoading()
         {
-            if (!_lessonLoading) _lessonLoading = FoxLoadingScreen.Create(transform);
+            _lessonLoading ??= new FoxLoadingScreen.LessonLoading(transform);
             _lessonLoading.Show(FoxLoadingScreen.LessonMessage);
         }
 
@@ -326,7 +344,7 @@ namespace AlgoVenture.Features.Learning
             }
             finally
             {
-                if (_lessonLoading) _lessonLoading.Hide();
+                _lessonLoading?.Hide();
                 _openingNext = false;
             }
         }
@@ -506,6 +524,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _lessonLoading?.Hide();
             if (_progress != null) _progress.Changed -= RefreshResult;
         }
     }

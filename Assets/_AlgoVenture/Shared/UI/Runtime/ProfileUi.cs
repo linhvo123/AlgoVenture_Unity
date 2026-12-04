@@ -31,6 +31,48 @@ namespace AlgoVenture.UI
             rect.offsetMax = Vector2.one * -inset;
         }
 
+        public static Canvas AddMobileModalCanvas(RectTransform overlay)
+        {
+            if (!UnityEngine.Device.Application.isMobilePlatform) return null;
+            var parentCanvas = overlay.GetComponentInParent<Canvas>(includeInactive: true);
+            if (!parentCanvas) return null;
+            var root = parentCanvas.rootCanvas;
+            overlay.gameObject.AddComponent<Canvas>();
+            overlay.gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+            FitMobileModal(overlay, root);
+            return root;
+        }
+
+        // Keep the overlay owned by its page, but cover the canvas above the page and the tab bar.
+        public static Vector2 FitMobileModal(RectTransform overlay, Canvas root)
+        {
+            if (!root || overlay.parent is not RectTransform parent) return overlay.rect.size;
+            if (overlay.TryGetComponent<Canvas>(out var layer) && (!layer.overrideSorting || layer.sortingOrder <= root.sortingOrder))
+            {
+                var parentCanvas = parent.GetComponentInParent<Canvas>(includeInactive: true);
+                layer.overrideSorting = true;
+                layer.sortingLayerID = root.sortingLayerID;
+                layer.sortingOrder = Mathf.Max(root.sortingOrder, parentCanvas ? parentCanvas.sortingOrder : 0) + 10;
+            }
+            var viewport = (RectTransform)root.transform;
+            Vector2 min = parent.InverseTransformPoint(viewport.TransformPoint(viewport.rect.min));
+            Vector2 max = parent.InverseTransformPoint(viewport.TransformPoint(viewport.rect.max));
+            Vector2 offsetMin = min - parent.rect.min;
+            Vector2 offsetMax = max - parent.rect.max;
+            if (overlay.offsetMin != offsetMin) overlay.offsetMin = offsetMin;
+            if (overlay.offsetMax != offsetMax) overlay.offsetMax = offsetMax;
+
+            // Limit the card symmetrically around the screen center to keep it inside the safe area.
+            var camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+            Vector2 center = RectTransformUtility.WorldToScreenPoint(camera, overlay.TransformPoint(overlay.rect.center));
+            Rect safe = UnityEngine.Device.Screen.safeArea;
+            Vector2 half = Vector2.Min(center - safe.min, safe.max - center);
+            if (half.x <= 0 || half.y <= 0 ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(overlay, center + half, camera, out var edge))
+                return overlay.rect.size;
+            return Vector2.Min(overlay.rect.size, 2 * (edge - overlay.rect.center));
+        }
+
         public static Image Surface(Transform parent, string name, Color color, bool circle = false, float radius = 14)
         {
             var image = MobileUiImage.Add(Rect(parent, name).gameObject);

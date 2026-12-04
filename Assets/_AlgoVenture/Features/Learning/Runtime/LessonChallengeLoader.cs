@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.Learning
         private Action _back;
         private LessonLaunch _launch;
         private CancellationTokenSource _request;
-        private FoxLoadingScreen _overlay;
+        private FoxLoadingScreen.LessonLoading _overlay;
         public bool Loading { get; private set; }
 
         public static void Configure(MonoBehaviour owner, TMP_FontAsset font, Action back, LessonLaunch launch)
@@ -33,8 +33,9 @@ namespace AlgoVenture.Features.Learning
             Func<CancellationToken, Task<LessonChallenge>> request = null)
         {
             var loader = owner.GetComponent<LessonChallengeLoader>();
-            loader.Cancel();
-            if (!required || account?.IsSignedIn != true) { ready(null); return; }
+            bool issueChallenge = required && account?.IsSignedIn == true;
+            loader.Cancel(keepOverlay: issueChallenge);
+            if (!issueChallenge) { ready(null); return; }
             loader._request = new CancellationTokenSource();
             loader.Loading = true;
             owner.enabled = false;
@@ -76,15 +77,15 @@ namespace AlgoVenture.Features.Learning
 
         private void ShowOverlay()
         {
-            if (!_overlay) _overlay = FoxLoadingScreen.Create(transform, () => { Cancel(); _back?.Invoke(); }, _font);
+            _overlay ??= new FoxLoadingScreen.LessonLoading(transform, () => { Cancel(); _back?.Invoke(); }, _font);
             _overlay.Show(FoxLoadingScreen.LessonMessage);
         }
 
-        private void Cancel()
+        private void Cancel(bool keepOverlay = false)
         {
             _request?.Cancel(); _request?.Dispose(); _request = null;
             Loading = false;
-            if (_overlay) _overlay.Hide();
+            if (!keepOverlay) _overlay?.Hide();
             if (_owner) _owner.enabled = true;
         }
         private void OnDestroy() => Cancel();

@@ -17,6 +17,7 @@ namespace AlgoVenture.Features.WorldMap
         private RectTransform _modal, _window, _settingsContent;
         private ScrollRect _settingsScroll;
         private CanvasGroup _stageControls;
+        private Canvas _settingsModalRoot;
         private TMP_Text _settingsError;
         private string _draftMode, _draftAlgorithm, _draftOther, _draftGroup;
         private Dictionary<string, SandboxInput> _draftInputs;
@@ -33,6 +34,7 @@ namespace AlgoVenture.Features.WorldMap
             _modal = Rect(_stage, "Sandbox settings overlay"); Fill(_modal);
             _modal.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
             var scrim = _modal.gameObject.AddComponent<Image>(); scrim.color = new Color32(41, 34, 72, 140);
+            _settingsModalRoot = AddMobileModalCanvas(_modal);
             if (!_stageControls) _stageControls = _stage.gameObject.AddComponent<CanvasGroup>();
             _stageControls.interactable = false; _stageControls.blocksRaycasts = false;
             EventSystem.current?.SetSelectedGameObject(null);
@@ -77,11 +79,13 @@ namespace AlgoVenture.Features.WorldMap
         {
             float scroll = keepScroll && _settingsContent ? _settingsContent.anchoredPosition.y : 0;
             Clear(_modal);
-            float sw = _stage.rect.width, sh = _stage.rect.height;
+            Vector2 available = FitMobileModal(_modal, _settingsModalRoot);
+            float sw = available.x, sh = available.y;
             bool narrow = sw < 650;
             float w = Mathf.Min(1190, sw - (narrow ? 20 : 48)), h = sh - (narrow || _touchLayout ? 24 : 48), pad = narrow ? 14 : 28;
             var window = SandboxShape.Outline(_modal, "Thiết lập Sandbox", new Color32(239, 237, 255, 255), Ink, 3, radius: 24);
-            Depth(window, Ink, 6); _window = window.rectTransform; Box(_window, (sw - w) / 2, (sh - h) / 2, w, h);
+            Depth(window, Ink, 6); _window = window.rectTransform;
+            Box(_window, (_modal.rect.width - w) / 2, (_modal.rect.height - h) / 2, w, h);
             var title = Text(_window, _heading, "Thiết lập Sandbox", narrow ? 22 : 28, TextAlignmentOptions.Left); Box(title.rectTransform, pad, 14, w - 100, 50);
             float closeSize = _touchLayout ? TouchTarget : 46;
             var close = Icon(_window, "Hủy thiết lập", "close", CancelSettings);

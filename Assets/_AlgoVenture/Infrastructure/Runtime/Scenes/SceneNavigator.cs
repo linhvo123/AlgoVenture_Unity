@@ -10,12 +10,12 @@ namespace AlgoVenture.Infrastructure.Scenes
     public sealed class SceneNavigator : ISceneNavigator
     {
         private readonly IReadOnlyDictionary<AppScene, string> _scenes;
-        private readonly Action<AppScene> _showLoading;
+        private readonly Func<AppScene, Task> _showLoading;
         private readonly Action _hideLoading;
         public bool IsLoading { get; private set; }
 
         public SceneNavigator(IReadOnlyDictionary<AppScene, string> scenes,
-            Action<AppScene> showLoading = null, Action hideLoading = null)
+            Func<AppScene, Task> showLoading = null, Action hideLoading = null)
         {
             _scenes = scenes;
             _showLoading = showLoading;
@@ -31,12 +31,7 @@ namespace AlgoVenture.Infrastructure.Scenes
             IsLoading = true;
             try
             {
-                if (_showLoading != null)
-                {
-                    _showLoading(scene);
-                    // Give the outgoing scene a frame to draw the overlay before starting the load.
-                    await Awaitable.NextFrameAsync();
-                }
+                if (_showLoading != null) await _showLoading(scene);
 
                 var operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Single);
                 if (operation == null) throw new InvalidOperationException($"Could not load {path}.");

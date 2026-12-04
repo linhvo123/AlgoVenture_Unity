@@ -36,7 +36,7 @@ namespace AlgoVenture.Features.Learning
         private Guid _attempt;
         private CancellationTokenSource _challengeCancellation;
         private bool _loadingChallenge, _challengeFailed;
-        private FoxLoadingScreen _loadingScreen;
+        private FoxLoadingScreen.LessonLoading _loadingScreen;
         private bool _demo, _auto, _demoPaused, _focused = true;
         private int _step, _speed, _clockSeconds, _dragPointer = int.MinValue;
         private float _beat, _feedbackFor, _celebration;
@@ -80,7 +80,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Begin(int stage, bool demo = false)
         {
-            CancelChallenge();
+            CancelChallenge(keepOverlay: !demo && _account?.IsSignedIn == true);
             _telemetry.End("abandoned", "restart");
             _demo = demo;
             _round = new LinkedConstruction(stage);
@@ -100,7 +100,7 @@ namespace AlgoVenture.Features.Learning
             Layout();
             if (_loadingChallenge)
             {
-                if (!_loadingScreen) _loadingScreen = FoxLoadingScreen.Create(transform, () => _back.onClick.Invoke());
+                _loadingScreen ??= new FoxLoadingScreen.LessonLoading(transform, () => _back.onClick.Invoke());
                 _loadingScreen.Show(FoxLoadingScreen.LessonMessage);
                 _challengeCancellation = new CancellationTokenSource();
                 _ = LoadChallengeAsync(_round, _challengeCancellation.Token);
@@ -128,6 +128,7 @@ namespace AlgoVenture.Features.Learning
                 _loadingChallenge = false;
                 BeginTelemetry(_round, serverIssued: true);
                 Render();
+                _loadingScreen.Hide();
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
             catch (Exception error)
@@ -135,23 +136,24 @@ namespace AlgoVenture.Features.Learning
                 if (cancellation.IsCancellationRequested || !this) return;
                 _loadingChallenge = false;
                 _challengeFailed = true;
-                _result.ShowLoadError("Chưa tải được lượt chơi",
-                    note: error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.");
                 Render();
-            }
-            finally
-            {
-                if (!cancellation.IsCancellationRequested && this && _loadingScreen)
+                string message = error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.";
+                if (_loadingScreen.UsesSceneTransition)
+                    _loadingScreen.ShowError(message, _assignmentId == null ? () => Begin(round.Stage) : null);
+                else
+                {
+                    _result.ShowLoadError("Chưa tải được lượt chơi", message);
                     _loadingScreen.Hide();
+                }
             }
         }
 
-        private void CancelChallenge()
+        private void CancelChallenge(bool keepOverlay = false)
         {
             _challengeCancellation?.Cancel();
             _challengeCancellation?.Dispose();
             _challengeCancellation = null;
-            if (_loadingScreen) _loadingScreen.Hide();
+            if (!keepOverlay) _loadingScreen?.Hide();
         }
 
         private void Update()

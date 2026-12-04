@@ -47,7 +47,7 @@ namespace AlgoVenture.Features.Learning
         private Button _back, _restart, _gear, _previous, _play, _next, _speed;
         private TextMeshProUGUI _title, _narration, _clock, _stats, _complexity, _steps, _relation, _ghostNumber;
         private TextMeshProUGUI _instruction;
-        private FoxLoadingScreen _loadingScreen;
+        private FoxLoadingScreen.LessonLoading _loadingScreen;
         private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon;
         private Image _focusCorners, _dropOutline;
         private BubbleLessonRound _round;
@@ -238,7 +238,7 @@ namespace AlgoVenture.Features.Learning
                 _items = Array.Empty<BubbleItem>();
                 ResetPresentation();
                 RenderLevelMarks();
-                if (!_loadingScreen) _loadingScreen = FoxLoadingScreen.Create(_host, () => _back.onClick.Invoke());
+                _loadingScreen ??= new FoxLoadingScreen.LessonLoading(_host, () => _back.onClick.Invoke());
                 _loadingScreen.Show(FoxLoadingScreen.LessonMessage);
                 _restart.interactable = false;
                 try
@@ -249,19 +249,19 @@ namespace AlgoVenture.Features.Learning
                 }
                 catch (OperationCanceledException)
                 {
-                    if (_loadingScreen) _loadingScreen.Hide();
+                    _loadingScreen.Hide();
                     return;
                 }
                 catch (GameServiceException error)
                 {
                     bool retryable = setup.CanRetry(error.StatusCode);
-                    if (_loadingScreen) _loadingScreen.ShowError(error.Message, retryable ? () => StartChallenge(_level) : null);
+                    _loadingScreen.ShowError(error.Message, retryable ? () => StartChallenge(_level) : null);
                     return;
                 }
                 catch (Exception error)
                 {
                     Debug.LogWarning("Could not load Bubble challenge (" + error.GetType().Name + ").");
-                    if (_loadingScreen) _loadingScreen.ShowError("Chưa tải được lượt chơi.", () => StartChallenge(_level));
+                    _loadingScreen.ShowError("Chưa tải được lượt chơi.", () => StartChallenge(_level));
                     return;
                 }
                 finally
@@ -274,7 +274,6 @@ namespace AlgoVenture.Features.Learning
             _level = setup.Level;
             _timeLimit = setup.TimeLimit;
             _waitingForChallenge = false;
-            if (_loadingScreen) _loadingScreen.Hide();
             _sortOrder = setup.SortOrder;
             _round = new BubbleLessonRound(setup, _services);
             _items = _model.Items;
@@ -290,6 +289,7 @@ namespace AlgoVenture.Features.Learning
             RenderLevelMarks();
             if (playStartSound) Sound("tap");
             if (_model.Finished) Finish();
+            _loadingScreen?.Hide();
         }
 
         private void ResetPresentation()
@@ -1078,6 +1078,7 @@ namespace AlgoVenture.Features.Learning
 
         private void OnDestroy()
         {
+            _loadingScreen?.Hide();
             if (_services == null) return;
             EndAttempt("leave");
             _services.Progress.Changed -= RenderLevelMarks;

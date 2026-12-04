@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
@@ -37,7 +38,7 @@ namespace AlgoVenture.Features.WorldMap
         [SerializeField] private MapLessonPopup lessonPopup;
         private string _selectedLesson;
         private bool _openingLesson;
-        private FoxLoadingScreen _lessonLoading;
+        private FoxLoadingScreen.LessonLoading _lessonLoading;
         private int _selectedTopic = -1;
         private ApplicationServices _services;
         private ProgressService _initialProgress;
@@ -336,7 +337,7 @@ namespace AlgoVenture.Features.WorldMap
             Vector2 max = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(parent.rect.max));
             min = Vector2.Max(min, DeviceScreen.safeArea.min);
             max = Vector2.Min(max, DeviceScreen.safeArea.max);
-            min.y += _bottomReservedPixels;
+            min.y += _mapBottomReservedPixels;
             if (max.x <= min.x || max.y <= min.y || parent.rect.width <= 0) return;
             var area = new Rect(min, max - min);
             float density = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
@@ -953,45 +954,54 @@ namespace AlgoVenture.Features.WorldMap
             _openingLesson = true;
             var progress = _services.Progress;
             var account = _services.Account;
-            try
+            bool loading = false, keepError = false;
+            bool needsDifficulty = mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue &&
+                exercise == null && progress.OffersDifficultyChoice(lesson.id);
+
+            async Task PrepareLesson(CancellationToken cancellation)
             {
                 if (account != null)
                 {
-                    if (!_lessonLoading) _lessonLoading = FoxLoadingScreen.Create(transform);
-                    _lessonLoading.Show(FoxLoadingScreen.LessonMessage);
-                    try { await account.RefreshLessonRulesAsync(progress, destroyCancellationToken); }
+                    try { await account.RefreshLessonRulesAsync(progress, cancellation); }
                     catch (GameServiceException error) when (error.StatusCode == 0 && account.FeatureEnabled("offline")) { }
                 }
-                if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) || _services.Navigation.IsLoading) return;
-                if (account?.Settings.Maintenance == true) throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
+                cancellation.ThrowIfCancellationRequested();
+                CheckContext();
+                if (account?.Settings.Maintenance == true)
+                    throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                 if (!catalog.CanPlayLesson(progress, lesson))
-                {
-                    if (fromNotification) SetRecommendationMessage("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
-                    else ShowLesson(lesson.id);
-                    return;
-                }
-                if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&
-                    !progress.CanStartMapRound(lesson.id, plannedLevel))
-                {
-                    SetRecommendationMessage("Màn này chưa mở. Hãy làm mới gợi ý.");
-                    return;
-                }
+                    throw new GameServiceException("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
                 if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null &&
                     account is IMapLessonResume resume && resume.HasPendingMapWin(lesson.id))
                 {
-                    _lessonLoading.Show("Đang xác nhận nấc đã vượt…");
-                    await resume.ResolvePendingMapWinsAsync(lesson.id, destroyCancellationToken);
-                    if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
-                        _services.Navigation.IsLoading) return;
+                    await resume.ResolvePendingMapWinsAsync(lesson.id, cancellation);
+                    cancellation.ThrowIfCancellationRequested();
+                    CheckContext();
                 }
+            }
+
+            void CheckContext()
+            {
+                if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) || _services.Navigation.IsLoading)
+                    throw new OperationCanceledException();
+            }
+
+            void StartLoading()
+            {
+                _lessonLoading ??= new FoxLoadingScreen.LessonLoading(transform, startTransition: true);
+                _lessonLoading.Show(FoxLoadingScreen.LessonMessage, showBack: false);
+                loading = true;
+            }
+
+            try
+            {
                 _services.Audio.PlayTap();
-                if (mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue && exercise == null &&
-                    progress.OffersDifficultyChoice(lesson.id))
+                if (needsDifficulty)
                 {
-                    if (_lessonLoading) _lessonLoading.Hide();
                     bool restorePopup = lessonPopup && lessonPopup.IsShowingLesson;
                     if (restorePopup) lessonPopup.Hide();
-                    bubbleLevel = await ChallengeDifficultyPicker.ChooseAsync(transform, progress, lesson.id, HeadingFont, profile.font);
+                    bubbleLevel = await ChallengeDifficultyPicker.ChooseAsync(transform, progress, lesson.id, HeadingFont, profile.font,
+                        PrepareLesson);
                     if (!bubbleLevel.HasValue)
                     {
                         if (this && restorePopup && !_services.AccessRevoked && ReferenceEquals(progress, _services.Progress))
@@ -1005,7 +1015,21 @@ namespace AlgoVenture.Features.WorldMap
                     if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
                         _services.Navigation.IsLoading || !_services.CanAccessLesson(lesson.id) || !catalog.CanPlayLesson(progress, lesson) ||
                         !progress.CanSelectDifficulty(lesson.id, bubbleLevel.Value)) return;
+                    StartLoading();
                 }
+                else
+                {
+                    StartLoading();
+                    await PrepareLesson(destroyCancellationToken);
+                }
+                if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&
+                    !progress.CanStartMapRound(lesson.id, plannedLevel))
+                {
+                    SetRecommendationMessage("Màn này chưa mở. Hãy làm mới gợi ý.");
+                    return;
+                }
+                if (!fromNotification && bubbleLevel is int selectedLevel && !progress.CanSelectDifficulty(lesson.id, selectedLevel))
+                    throw new GameServiceException("Màn này chưa mở. Hãy thử lại.");
                 if (exercise != null)
                 {
                     if (account?.IsSignedIn != true || !account.FeatureEnabled("practice") || !account.FeatureEnabled("adaptive"))
@@ -1015,24 +1039,36 @@ namespace AlgoVenture.Features.WorldMap
                 else if (notification?.ProgressionDemo == true || notification?.MapExerciseId != null)
                     _services.SelectMapLesson(notification);
                 else _services.SelectLesson(lesson.id, progress.LessonName(lesson.id, lesson.title), mode, bubbleLevel: bubbleLevel);
-                if (lessonPopup) lessonPopup.Hide();
                 await _services.Navigation.NavigateAsync(AppScene.Learning);
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException error)
+            catch (Exception error)
             {
-                if (fromNotification) SetRecommendationMessage(error.Message);
-                else if (this) ShowLesson(lesson.id, error.Message);
+                if (!this) return;
+                string message = error is GameServiceException ? error.Message : "Chưa tải được lượt chơi.";
+                if (error is not GameServiceException) Debug.LogException(error);
+                if (loading)
+                {
+                    keepError = true;
+                    _lessonLoading.ShowError(message, () => _ = OpenLesson(lesson, mode, bubbleLevel, notification), () =>
+                    {
+                        _lessonLoading.Hide();
+                        if (this && !fromNotification) ShowLesson(lesson.id);
+                    });
+                }
+                else if (fromNotification) SetRecommendationMessage(message);
+                else ShowLesson(lesson.id, message);
             }
             finally
             {
-                if (_lessonLoading) _lessonLoading.Hide();
+                if (!keepError) _lessonLoading?.Hide();
                 _openingLesson = false;
             }
         }
 
         private void OnDestroy()
         {
+            _lessonLoading?.Hide();
             if (lessonPopup) lessonPopup.Requested -= StartLesson;
             if (_services == null) return;
             GameLanguage.Changed -= RefreshNotificationLanguage;

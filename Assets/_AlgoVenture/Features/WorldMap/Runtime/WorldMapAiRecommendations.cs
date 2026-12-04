@@ -238,8 +238,14 @@ namespace AlgoVenture.Features.WorldMap
             if (DeviceApplication.isMobilePlatform)
             {
                 float panelWidth = Mathf.Min(336, Mathf.Max(1, stage.rect.width - 16));
+                float bottom = 10;
+                if (_mobileAiButton && _mobileAiButton.gameObject.activeSelf)
+                {
+                    var robotTop = _mobileAiButton.TransformPoint(new Vector3(0, _mobileAiButton.rect.yMax));
+                    bottom += Mathf.Max(0, stage.InverseTransformPoint(robotTop).y - stage.rect.yMin);
+                }
                 MapBranchView.Box(_aiPanel, Mathf.Max(0, stage.rect.width - panelWidth - 8),
-                    Mathf.Max(8, stage.rect.height - _aiPanel.rect.height - 10), panelWidth, _aiPanel.sizeDelta.y);
+                    Mathf.Max(8, stage.rect.height - _aiPanel.rect.height - bottom), panelWidth, _aiPanel.sizeDelta.y);
                 return;
             }
             var button = (RectTransform)_aiAction.transform;

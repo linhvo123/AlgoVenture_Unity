@@ -555,6 +555,141 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator MapTransitionKeepsOneOverlayThroughChallengeFailureAndRetry()
+        {
+            const string mapScene = "Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity";
+            var owner = new GameObject("Transition test");
+            Object.DontDestroyOnLoad(owner);
+            var overlay = FoxLoadingScreen.CreateSceneOverlay(owner.transform);
+            System.IDisposable sceneHold = null;
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string>
+            {
+                [AppScene.WorldMap] = mapScene,
+                [AppScene.Learning] = LearningScene
+            }, async scene =>
+            {
+                sceneHold = overlay.BeginSceneTransition(FoxLoadingScreen.LessonMessage, scene == AppScene.Learning);
+                await overlay.WaitUntilCoveredAsync();
+            }, () => { sceneHold?.Dispose(); sceneHold = null; });
+            var progress = new ProgressService(new MemoryProgress());
+            progress.CompleteBubbleLevel(0);
+            progress.CompleteSelectionLevel(0, guest: false);
+            var account = new TransitionAccount();
+            var services = new ApplicationServices(progress, navigation, account, new SilentAudio());
+            void Initialize(Scene scene, LoadSceneMode mode)
+            {
+                if (scene.path == LearningScene) Object.FindAnyObjectByType<LearningSceneEntry>().Initialize(services);
+                if (scene.path == mapScene) Object.FindAnyObjectByType<WorldMapFlow>().Initialize(services);
+            }
+            void AssertSingleOverlay()
+            {
+                Assert.That(Object.FindObjectsByType<FoxLoadingScreen>(FindObjectsInactive.Exclude), Is.EqualTo(new[] { overlay }));
+            }
+            SceneManager.sceneLoaded += Initialize;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync(mapScene);
+                var node = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(button => button.name == "Lesson_selection");
+                if (!node.gameObject.activeInHierarchy) ButtonNamed("Topic_array").onClick.Invoke();
+                yield return null;
+                node.onClick.Invoke();
+                var popup = Object.FindAnyObjectByType<MapLessonPopup>();
+                popup.challenge.onClick.Invoke();
+                popup.challenge.onClick.Invoke();
+                Assert.That(account.RulesRequests, Is.EqualTo(1));
+                Assert.That(ButtonNamed("Difficulty 1").interactable, Is.False);
+                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                ButtonNamed("Close difficulty").onClick.Invoke();
+                for (int i = 0; i < 100 && !popup.IsShowingLesson; i++) yield return null;
+                Assert.That(popup.IsShowingLesson, Is.True);
+                Assert.That(services.PendingLesson, Is.Null);
+
+                popup.challenge.onClick.Invoke();
+                account.Rules.TrySetResult(true);
+                var normal = ButtonNamed("Difficulty 1");
+                for (int i = 0; i < 100 && !normal.interactable; i++) yield return null;
+                Assert.That(normal.interactable, Is.True);
+                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                normal.onClick.Invoke();
+                for (int i = 0; i < 240 && account.Issues == 0; i++)
+                {
+                    if (overlay.gameObject.activeSelf) AssertSingleOverlay();
+                    yield return null;
+                }
+                Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(LearningScene));
+                Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(1));
+                Assert.That(account.Issues, Is.EqualTo(1));
+                AssertSingleOverlay();
+                var group = overlay.GetComponent<CanvasGroup>();
+                Assert.That(group.alpha, Is.EqualTo(1));
+                Assert.That(group.blocksRaycasts, Is.True);
+
+                account.Issue.TrySetException(new GameServiceException("Could not issue this round."));
+                for (int i = 0; i < 100 && !overlay.GetComponentsInChildren<Button>().Any(button => button.name == "Thử lại"); i++)
+                    yield return null;
+                AssertSingleOverlay();
+                Assert.That(ButtonNamed("Về bản đồ").interactable, Is.True);
+                ButtonNamed("Thử lại").onClick.Invoke();
+                Assert.That(account.Issues, Is.EqualTo(2));
+                AssertSingleOverlay();
+                account.Issue.TrySetResult(true);
+                for (int i = 0; i < 240 && overlay.gameObject.activeSelf; i++) yield return null;
+                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                Assert.That(group.blocksRaycasts, Is.False);
+                Assert.That(Object.FindAnyObjectByType<SelectionLesson>().enabled, Is.True);
+
+                var back = navigation.NavigateAsync(AppScene.WorldMap);
+                for (int i = 0; i < 240 && !back.IsCompleted; i++) yield return null;
+                Assert.That(back.IsCompletedSuccessfully, Is.True);
+                node = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(button => button.name == "Lesson_selection");
+                if (!node.gameObject.activeInHierarchy) ButtonNamed("Topic_array").onClick.Invoke();
+                yield return null;
+                node.onClick.Invoke();
+                Object.FindAnyObjectByType<MapLessonPopup>().demo.onClick.Invoke();
+                AssertSingleOverlay();
+                Assert.That(Object.FindAnyObjectByType<ChallengeDifficultyPicker>(), Is.Null);
+                for (int i = 0; i < 240 && overlay.gameObject.activeSelf; i++) yield return null;
+                Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(LearningScene));
+                Assert.That(services.PendingLesson.Mode, Is.EqualTo(LearningMode.Demo));
+                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                Assert.That(account.Issues, Is.EqualTo(2));
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= Initialize;
+                sceneHold?.Dispose();
+                Object.Destroy(owner);
+            }
+        }
+
+        private sealed class TransitionAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame
+        {
+            public TaskCompletionSource<bool> Rules { get; private set; }
+            public TaskCompletionSource<bool> Issue { get; private set; }
+            public int RulesRequests { get; private set; }
+            public int Issues { get; private set; }
+
+            public override async Task RefreshLessonRulesAsync(ProgressService progress, CancellationToken cancellation)
+            {
+                RulesRequests++;
+                if (RulesRequests > 2) return;
+                var rules = Rules = new TaskCompletionSource<bool>();
+                using var registration = cancellation.Register(() => rules.TrySetCanceled());
+                await rules.Task;
+            }
+
+            async Task<LessonChallenge> IAccountGame.IssueLessonChallengeAsync(string lesson, int level,
+                string assignmentId, CancellationToken cancellation)
+            {
+                Issues++;
+                var issue = Issue = new TaskCompletionSource<bool>();
+                using var registration = cancellation.Register(() => issue.TrySetCanceled());
+                await issue.Task;
+                return await base.IssueLessonChallengeAsync(lesson, level, assignmentId, cancellation);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator TreeMapDifficultyLoadsTheSelectedServerStage()
         {
             var progress = new ProgressService(new MemoryProgress(new ProgressSnapshot()));

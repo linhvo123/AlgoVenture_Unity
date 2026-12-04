@@ -25,7 +25,7 @@ namespace AlgoVenture.Features.WorldMap
         private Image _bottomNotice;
         private TMP_Text _bottomNoticeText;
         private Rect _bottomArea;
-        private float _bottomScale, _bottomReservedPixels, _bottomNoticeUntil;
+        private float _bottomScale, _bottomReservedPixels, _mapBottomReservedPixels, _bottomNoticeUntil;
         private float _bottomHostScale;
         private Rect _bottomHostRect;
         private float _selectionIndex = -1, _selectionStart, _selectionElapsed;
@@ -103,6 +103,7 @@ namespace AlgoVenture.Features.WorldMap
             if (!DeviceApplication.isMobilePlatform || !_services.IsSignedIn)
             {
                 _bottomReservedPixels = 0;
+                _mapBottomReservedPixels = 0;
                 if (_bottomNav)
                 {
                     _bottomNav.gameObject.SetActive(false);
@@ -140,8 +141,7 @@ namespace AlgoVenture.Features.WorldMap
                 _bottomHostRect = host.rect;
                 LayoutBottomNavigation(host, hostMin, hostMax, area, scale);
             }
-            bool visible = (journeyLayout.stage.gameObject.activeSelf || SelectedTab != MapTab.Map) &&
-                _mapSettings?.IsOpen != true;
+            bool visible = journeyLayout.stage.gameObject.activeSelf || SelectedTab != MapTab.Map;
             _bottomNav.gameObject.SetActive(visible);
             if (!visible) return;
             if (_bottomNav.GetSiblingIndex() != transform.childCount - 1) _bottomNav.SetAsLastSibling();
@@ -170,6 +170,7 @@ namespace AlgoVenture.Features.WorldMap
             const float rise = 7;
             float aiSpace = _mobileAiButton.gameObject.activeSelf ? AiButtonSize + 2 * AiButtonGap : 0;
             _bottomReservedPixels = (height + rise + aiSpace) * scale;
+            _mapBottomReservedPixels = (height + rise + 4) * scale;
             Vector2 span = hostMax - hostMin;
             _navigationPages.anchorMin = new Vector2((area.xMin - hostMin.x) / span.x,
                 (area.yMin - hostMin.y + _bottomReservedPixels) / span.y);
@@ -202,7 +203,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private void UpdateBottomSelection()
         {
-            int target = (int)SelectedTab;
+            int target = (int)(_mapSettings && _mapSettings.IsOpen ? MapTab.Settings : SelectedTab);
             if (_selectionTarget != target)
             {
                 if (_selectionIndex < 0) _selectionIndex = target;

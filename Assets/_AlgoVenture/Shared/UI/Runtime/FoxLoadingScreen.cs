@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 
@@ -9,6 +10,8 @@ namespace AlgoVenture.UI
         public const string LessonMessage = "Đang tải lượt chơi…";
         private const string ResourcePath = "Loading/FoxLoadingScreen";
         private const float FramesPerSecond = 13f;
+        private const float FadeSeconds = .2f;
+        private static FoxLoadingScreen _sceneOverlay;
 
         [SerializeField] private Sprite[] runFrames = Array.Empty<Sprite>();
         [SerializeField] private TMP_FontAsset heading;
@@ -19,10 +22,82 @@ namespace AlgoVenture.UI
         private UnityEngine.UI.Image _fox, _shadow, _progressFill;
         private TextMeshProUGUI _message;
         private UnityEngine.UI.Button _back, _retry;
-        private Action _retryAction;
+        private Action _backAction, _retryAction;
         private Canvas _canvas;
+        private CanvasGroup _transitionGroup;
         private float _startedAt;
         private bool _running;
+        private bool _lessonTransition;
+        private int _transitionHolds;
+
+        // Keeps the same canvas visible while navigation and the arriving lesson each finish their work.
+        public sealed class LessonLoading
+        {
+            private readonly Transform _parent;
+            private readonly Action _back;
+            private readonly TMP_FontAsset _font;
+            private readonly bool _startTransition;
+            private FoxLoadingScreen _screen;
+            private IDisposable _hold;
+            public bool UsesSceneTransition => _hold != null;
+
+            public LessonLoading(Transform parent, Action back = null, TMP_FontAsset font = null, bool startTransition = false)
+            {
+                _parent = parent;
+                _back = back;
+                _font = font;
+                _startTransition = startTransition;
+            }
+
+            public void Show(string message, bool showBack = true)
+            {
+                if (!_screen && _sceneOverlay && (_startTransition || _sceneOverlay.HasLessonTransition))
+                {
+                    _screen = _sceneOverlay;
+                    _hold = _screen.HoldTransition(lesson: true);
+                }
+                if (!_screen) _screen = Create(_parent, _back, _font);
+                _screen.SetBack(showBack ? _back : null);
+                if (_hold == null) _screen.Show(message);
+                else _screen.ShowTransitionMessage(message);
+            }
+
+            public void ShowError(string message, Action retry, Action back = null)
+            {
+                if (!_screen) return;
+                _screen.SetBack(back ?? _back);
+                _screen.ShowError(message, retry);
+            }
+
+            public void Hide()
+            {
+                if (_hold == null)
+                {
+                    if (_screen) _screen.Hide();
+                    return;
+                }
+                _hold.Dispose();
+                _hold = null;
+                _screen = null;
+            }
+        }
+
+        private sealed class TransitionHold : IDisposable
+        {
+            private FoxLoadingScreen _screen;
+            internal TransitionHold(FoxLoadingScreen screen) => _screen = screen;
+
+            public void Dispose()
+            {
+                if (_screen) _screen.ReleaseTransition();
+                _screen = null;
+            }
+        }
+
+        private bool HasLessonTransition => _lessonTransition && _transitionHolds > 0;
+
+        public static IDisposable JoinLessonTransition() =>
+            _sceneOverlay && _sceneOverlay.HasLessonTransition ? _sceneOverlay.HoldTransition(lesson: true) : null;
 
         public static FoxLoadingScreen Create(Transform parent, Action back = null, TMP_FontAsset bodyFont = null)
         {
@@ -42,7 +117,60 @@ namespace AlgoVenture.UI
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 2000;
             root.gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
-            return Create(root);
+            var screen = Create(root);
+            screen._transitionGroup = screen.gameObject.AddComponent<CanvasGroup>();
+            screen._transitionGroup.alpha = 0;
+            _sceneOverlay = screen;
+            return screen;
+        }
+
+        public IDisposable BeginSceneTransition(string message, bool lesson)
+        {
+            var hold = HoldTransition(lesson);
+            SetBack(null);
+            ShowTransitionMessage(message);
+            if (!lesson) _transitionGroup.alpha = 1;
+            return hold;
+        }
+
+        public async Task WaitUntilCoveredAsync()
+        {
+            while (this && _transitionHolds > 0 && _transitionGroup.alpha < 1)
+                await Awaitable.NextFrameAsync();
+        }
+
+        private IDisposable HoldTransition(bool lesson)
+        {
+            _lessonTransition = lesson;
+            _transitionHolds++;
+            _transitionGroup.blocksRaycasts = true;
+            return new TransitionHold(this);
+        }
+
+        private void ReleaseTransition()
+        {
+            if (--_transitionHolds > 0) return;
+            _transitionGroup.blocksRaycasts = false;
+            if (_lessonTransition) return;
+            _transitionGroup.alpha = 0;
+            Hide();
+        }
+
+        private void ShowTransitionMessage(string message)
+        {
+            if (!_running || !gameObject.activeSelf) Show(message);
+            else
+            {
+                _message.text = message;
+                FitContent();
+            }
+        }
+
+        private void SetBack(Action back)
+        {
+            _backAction = back;
+            _back.gameObject.SetActive(back != null);
+            if (back != null && _running) Place((RectTransform)_back.transform, 0, -157, 158, 54);
         }
 
         private void Build(Action back)
@@ -93,7 +221,8 @@ namespace AlgoVenture.UI
             _message.name = "Loading message";
             _message.richText = false;
             _message.overflowMode = TextOverflowModes.Ellipsis;
-            if (back != null) _back = ActionButton("Về bản đồ", "icon-back", ProfileUi.Pale, back);
+            _back = ActionButton("Về bản đồ", "icon-back", ProfileUi.Pale, () => _backAction?.Invoke());
+            SetBack(back);
             _retry = ActionButton("Thử lại", "icon-replay", ProfileUi.Gold, () => _retryAction?.Invoke());
         }
 
@@ -110,7 +239,7 @@ namespace AlgoVenture.UI
             _message.fontSize = 26;
             _message.text = message;
             Place(_message.rectTransform, 0, -57, 414, 44);
-            if (_back) Place((RectTransform)_back.transform, 0, -157, 158, 54);
+            if (_backAction != null) Place((RectTransform)_back.transform, 0, -157, 158, 54);
             Animate(0);
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
@@ -130,8 +259,8 @@ namespace AlgoVenture.UI
             _message.fontSizeMax = 22;
             _message.text = message;
             Place(_message.rectTransform, 0, 47, 382, 99);
-            Place((RectTransform)_retry.transform, _back ? 86 : 0, -54, 158, 54);
-            if (_back) Place((RectTransform)_back.transform, retry == null ? 0 : -86, -54, 158, 54);
+            Place((RectTransform)_retry.transform, _backAction != null ? 86 : 0, -54, 158, 54);
+            if (_backAction != null) Place((RectTransform)_back.transform, retry == null ? 0 : -86, -54, 158, 54);
             FitContent();
         }
 
@@ -144,6 +273,17 @@ namespace AlgoVenture.UI
 
         private void Update()
         {
+            if (_transitionGroup)
+            {
+                float target = _transitionHolds > 0 ? 1 : 0;
+                _transitionGroup.alpha = Mathf.MoveTowards(_transitionGroup.alpha, target, Time.unscaledDeltaTime / FadeSeconds);
+                if (target == 0 && _transitionGroup.alpha == 0)
+                {
+                    SetBack(null);
+                    Hide();
+                    return;
+                }
+            }
             if (_running) Animate(Time.unscaledTime - _startedAt);
         }
 
@@ -179,10 +319,10 @@ namespace AlgoVenture.UI
             var available = ((RectTransform)transform).rect.size;
             float canvasScale = _canvas ? _canvas.scaleFactor : 1;
             float comfortableScale = Mathf.Max(.8f, available.y * canvasScale / 720) / canvasScale;
-            float fit = Mathf.Min(available.x / 480, available.y / (_back && _running ? 458 : 412));
+            float fit = Mathf.Min(available.x / 480, available.y / (_backAction != null && _running ? 458 : 412));
             float scale = Mathf.Clamp(fit, .001f, comfortableScale);
             _content.localScale = Vector3.one * scale;
-            _content.anchoredPosition = _running ? Vector2.down * (_back ? 18 : 60) * scale : Vector2.zero;
+            _content.anchoredPosition = _running ? Vector2.down * (_backAction != null ? 18 : 60) * scale : Vector2.zero;
         }
 
         private UnityEngine.UI.Button ActionButton(string title, string iconName, Color fill, Action action)

@@ -18,6 +18,7 @@ namespace AlgoVenture.UI
         private static Sprite _mobilePlate;
         private ApplicationServices _services;
         private Canvas _rootCanvas;
+        private Canvas _mobileModalRoot;
         private RectTransform _panelBounds;
         private ReferenceStage _panelStage;
         private Image _plate;
@@ -54,6 +55,7 @@ namespace AlgoVenture.UI
         {
             _services.Audio.Play(AudioCue.UiOpen);
             gameObject.SetActive(true);
+            RefreshLayout();
         }
 
         public void Hide()
@@ -196,7 +198,11 @@ namespace AlgoVenture.UI
         private void RefreshLayout()
         {
             if (!_rootCanvas) return;
-            if (DeviceApplication.isMobilePlatform && LayoutMobile()) return;
+            if (DeviceApplication.isMobilePlatform)
+            {
+                if (!_mobileModalRoot) _mobileModalRoot = AddMobileModalCanvas(RectTransform);
+                if (LayoutMobile()) return;
+            }
             if (!_panelStage.enabled)
             {
                 LayoutDesktop();
@@ -223,6 +229,7 @@ namespace AlgoVenture.UI
         {
             var stage = (RectTransform)_panelStage.transform;
             // The overlay can belong to the map, a lesson, or a scaled nested stage.
+            FitMobileModal(RectTransform, _mobileModalRoot);
             var camera = _rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _rootCanvas.worldCamera;
             Rect overlay = RectTransform.rect;
             Vector2 overlayMin = RectTransformUtility.WorldToScreenPoint(camera, RectTransform.TransformPoint(overlay.min));
@@ -230,7 +237,9 @@ namespace AlgoVenture.UI
             Rect safe = DeviceScreen.safeArea;
             Vector2 min = Vector2.Max(overlayMin, safe.min);
             Vector2 max = Vector2.Min(overlayMax, safe.max);
-            var bounds = new Rect(min, max - min);
+            Vector2 overlayCenter = (overlayMin + overlayMax) / 2;
+            Vector2 half = Vector2.Min(overlayCenter - min, max - overlayCenter);
+            var bounds = new Rect(overlayCenter - half, 2 * half);
             if (bounds.width <= 0 || bounds.height <= 0 || overlay.width <= 0) return false;
 
             float density = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;

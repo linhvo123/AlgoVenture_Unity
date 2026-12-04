@@ -12,6 +12,7 @@ namespace AlgoVenture.Features.WorldMap
         private const float HeaderHeight = 76;
         private readonly RectTransform _host, _frame;
         private readonly Canvas _canvas;
+        private readonly Canvas _mobileModalRoot;
         private readonly UnityEngine.UI.ScrollRect _scroll;
         private readonly float _maxWidth, _maxHeight;
         private readonly bool _fitContent;
@@ -29,8 +30,11 @@ namespace AlgoVenture.Features.WorldMap
             _maxHeight = maxHeight;
             _fitContent = fitContent;
             host.gameObject.AddComponent<UnityEngine.UI.Image>().color = new Color32(34, 23, 59, 156);
+            _mobileModalRoot = AddMobileModalCanvas(host);
 
             _frame = Plate(host, "Dialog frame", Lilac, Ink, 26, raised: true);
+            _frame.anchorMin = _frame.anchorMax = _frame.pivot = Vector2.one * .5f;
+            _frame.anchoredPosition = Vector2.zero;
             var header = Plate(_frame, "Dialog header", Tint, Edge, 19);
             header.anchorMin = Vector2.up;
             header.anchorMax = Vector2.one;
@@ -102,7 +106,7 @@ namespace AlgoVenture.Features.WorldMap
 
         internal void Resize(bool contentChanged = false)
         {
-            Vector2 size = _host.rect.size;
+            Vector2 size = FitMobileModal(_host, _mobileModalRoot);
             if (size.x <= 0 || size.y <= 0) return;
 
             float canvasScale = _canvas ? _canvas.scaleFactor : 1;

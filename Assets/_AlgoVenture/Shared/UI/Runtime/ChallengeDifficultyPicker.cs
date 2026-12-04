@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using TMPro;
@@ -19,28 +21,57 @@ namespace AlgoVenture.UI
         private readonly RawImage[] _locks = new RawImage[3];
         private readonly RawImage[] _checks = new RawImage[3];
         private Button _close;
+        private TMP_Text _caption;
         private Canvas _canvas;
+        private Canvas _mobileModalRoot;
         private ReferenceStage _layout;
         private GameObject _previousSelection;
         private ProgressService _progress;
         private string _lessonId;
+        private bool _checking;
 
         public static Task<int?> ChooseAsync(Transform parent, ProgressService progress, string lessonId,
-            TMP_FontAsset heading, TMP_FontAsset body)
+            TMP_FontAsset heading, TMP_FontAsset body, Func<CancellationToken, Task> prepare = null)
         {
             var root = Rect(parent, "Challenge difficulty");
             Fill(root);
             root.gameObject.AddComponent<Image>().color = new Color32(34, 23, 59, 166);
             var picker = root.gameObject.AddComponent<ChallengeDifficultyPicker>();
+            picker._mobileModalRoot = AddMobileModalCanvas(root);
             picker._progress = progress;
             picker._lessonId = lessonId;
+            picker._checking = prepare != null;
             picker._previousSelection = EventSystem.current?.currentSelectedGameObject;
             picker.Build(heading, body);
             progress.Changed += picker.Refresh;
             picker.Refresh();
-            foreach (var button in picker._buttons)
-                if (button.interactable) { button.Select(); break; }
+            picker.FocusAvailableAction();
+            if (prepare != null) _ = picker.PrepareAsync(prepare);
             return picker._choice.Task;
+        }
+
+        private async Task PrepareAsync(Func<CancellationToken, Task> prepare)
+        {
+            try
+            {
+                await prepare(destroyCancellationToken);
+                if (!this || _choice.Task.IsCompleted) return;
+                _checking = false;
+                Refresh();
+                FocusAvailableAction();
+            }
+            catch (OperationCanceledException) { if (this) Finish(null); }
+            catch (Exception error)
+            {
+                if (this && _choice.TrySetException(error)) ClosePicker();
+            }
+        }
+
+        private void FocusAvailableAction()
+        {
+            foreach (var button in _buttons)
+                if (button.interactable) { button.Select(); return; }
+            _close.Select();
         }
 
         private void Build(TMP_FontAsset heading, TMP_FontAsset body)
@@ -54,8 +85,8 @@ namespace AlgoVenture.UI
             Depth(card, Plum, 5);
             Fill(card.rectTransform, 8);
 
-            var caption = Text(stage, heading, "Chọn độ khó", 25, TextAlignmentOptions.MidlineLeft);
-            Place(caption.rectTransform, 27, 16, 244, 49);
+            _caption = Text(stage, heading, "Chọn độ khó", 25, TextAlignmentOptions.MidlineLeft);
+            Place(_caption.rectTransform, 27, 16, 244, 49);
             _close = LessonIconButton.Create(stage, "Close difficulty", "icon-close", () => Finish(null));
             Place((RectTransform)_close.transform, 294, 18, 44, 44);
             LessonIconButton.FitArtwork(_close, 44);
@@ -67,7 +98,7 @@ namespace AlgoVenture.UI
                 int level = i;
                 var button = Action(stage, "Difficulty " + i, Gold, () =>
                 {
-                    if (_progress.CanSelectDifficulty(_lessonId, level)) Finish(level);
+                    if (!_checking && _progress.CanSelectDifficulty(_lessonId, level)) Finish(level);
                 });
                 Place((RectTransform)button.transform, 24, 72 + i * 65, 314, 53);
                 var captionLevel = Text(button.transform, body, names[i], 23, TextAlignmentOptions.MidlineLeft);
@@ -84,6 +115,7 @@ namespace AlgoVenture.UI
 
         private void Refresh()
         {
+            _caption.text = _checking ? "Đang tải…" : "Chọn độ khó";
             // Wire keyboard/controller navigation only to actions available in this dialog.
             Button previous = _close;
             for (int i = 0; i < _buttons.Length; i++)
@@ -91,7 +123,7 @@ namespace AlgoVenture.UI
                 bool available = _progress.CanSelectDifficulty(_lessonId, i);
                 bool completed = available && _progress.IsDifficultyCleared(_lessonId, i);
                 var button = _buttons[i];
-                button.interactable = available;
+                button.interactable = !_checking && available;
                 _locks[i].gameObject.SetActive(!available);
                 _checks[i].gameObject.SetActive(completed);
                 Color fill = completed ? CompletedFill : available ? Gold : Lilac;
@@ -99,7 +131,7 @@ namespace AlgoVenture.UI
                 button.transform.Find("Top highlight").GetComponent<Image>().color = Color.Lerp(fill, Color.white, .6f);
                 button.GetComponent<Shadow>().effectColor = completed ? Plum : GoldDepth;
                 button.GetComponentInChildren<TMP_Text>().color = completed ? Color.white : Ink;
-                if (!available) continue;
+                if (!button.interactable) continue;
                 Link(previous, button);
                 previous = button;
             }
@@ -131,6 +163,12 @@ namespace AlgoVenture.UI
             float density = UnityEngine.Device.Application.isMobilePlatform && UnityEngine.Device.Screen.dpi > 0
                 ? UnityEngine.Device.Screen.dpi / 160f : Mathf.Max(1, canvasScale);
             float scale = density / canvasScale;
+            if (_mobileModalRoot)
+            {
+                Vector2 safe = FitMobileModal((RectTransform)transform, _mobileModalRoot);
+                Vector2 design = _layout.portraitSize;
+                scale = Mathf.Min(scale, safe.x / design.x, safe.y / design.y);
+            }
             if (Mathf.Approximately(_layout.maximumScale, scale)) return;
             _layout.maximumScale = scale;
             _layout.Refresh(true);
@@ -145,6 +183,11 @@ namespace AlgoVenture.UI
         private void Finish(int? level)
         {
             if (!_choice.TrySetResult(level)) return;
+            ClosePicker();
+        }
+
+        private void ClosePicker()
+        {
             if (_previousSelection && _previousSelection.activeInHierarchy)
                 EventSystem.current?.SetSelectedGameObject(_previousSelection);
             gameObject.SetActive(false);

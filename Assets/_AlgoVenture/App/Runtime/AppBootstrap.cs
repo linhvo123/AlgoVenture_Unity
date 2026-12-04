@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Audio;
 using AlgoVenture.Infrastructure.Authentication;
@@ -22,6 +23,7 @@ namespace AlgoVenture.App
         private static AppBootstrap _current;
         private ApplicationServices _services;
         private FoxLoadingScreen _sceneTransition;
+        private IDisposable _sceneLoad;
         private AchievementCelebration _celebration;
         private ProgressService _achievementOwner;
         private readonly Queue<AchievementDefinition> _pendingAchievements = new();
@@ -90,15 +92,19 @@ namespace AlgoVenture.App
             }
         }
 
-        private void ShowSceneTransition(AppScene scene)
+        private async Task ShowSceneTransition(AppScene scene)
         {
             if (!_sceneTransition) _sceneTransition = FoxLoadingScreen.CreateSceneOverlay(transform);
-            _sceneTransition.Show(scene == AppScene.Learning ? FoxLoadingScreen.LessonMessage : "Đang tải…");
+            _sceneLoad = _sceneTransition.BeginSceneTransition(
+                scene == AppScene.Learning ? FoxLoadingScreen.LessonMessage : "Đang tải…", scene == AppScene.Learning);
+            if (scene == AppScene.Learning) await _sceneTransition.WaitUntilCoveredAsync();
+            else await Awaitable.NextFrameAsync();
         }
 
         private void HideSceneTransition()
         {
-            if (_sceneTransition) _sceneTransition.Hide();
+            _sceneLoad?.Dispose();
+            _sceneLoad = null;
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
