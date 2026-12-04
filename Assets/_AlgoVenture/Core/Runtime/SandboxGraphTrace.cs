@@ -51,7 +51,12 @@ namespace AlgoVenture.Core
             if (path) t.Account(0, 3 * names.Count, 3 * names.Count);
             if (id == "bfs") t.Account(0, names.Count + 2, names.Count + 1);
             if (id == "dfs") t.Account(0, names.Count, names.Count);
-            Push("Đồ thị đầu vào.");
+            Push(id switch
+            {
+                "dijkstra" => $"Tìm đường ngắn nhất từ {start} đến {end} theo trọng số các cạnh.",
+                "bfs" => $"Bắt đầu ở {start} và dùng hàng đợi để duyệt từng lớp.",
+                _ => $"Bắt đầu ở {start} và đi sâu theo từng nhánh."
+            });
             if (path) {
                 var remaining = new HashSet<string>(names);
                 while (remaining.Count > 0) {
@@ -64,26 +69,38 @@ namespace AlgoVenture.Core
                     }
                     t.Account(remaining.Count); t.Comparisons += Math.Max(0, remaining.Count - 1);
                     if (distance[current] == int.MaxValue) break;
-                    remaining.Remove(current); visited.Add(current); t.Operations++; t.Account(0, 1); Push($"Chốt {current} với khoảng cách {distance[current]}.", current);
+                    remaining.Remove(current); visited.Add(current); t.Operations++; t.Account(0, 1); Push($"Chốt khoảng cách đến {current} là {best}, nhỏ nhất trong các đỉnh còn lại.", current);
                     if (current == end) break;
                     foreach (var neighbor in adjacent[current]) {
                         t.Account(1); if (!remaining.Contains(neighbor.Name)) continue;
-                        int candidate = distance[current] + neighbor.Weight; bool improve = candidate < distance[neighbor.Name];
+                        int candidate = distance[current] + neighbor.Weight, previous = distance[neighbor.Name];
+                        bool improve = candidate < previous;
                         t.Account(3, improve ? 2 : 0); t.Comparisons++; t.Operations++;
-                        if (improve) distance[neighbor.Name] = candidate;
-                        Push($"{current} → {neighbor.Name}: " + (improve ? $"cập nhật thành {candidate}." : "giữ khoảng cách cũ."), neighbor.Name, current);
+                        if (improve) {
+                            distance[neighbor.Name] = candidate;
+                            t.DistanceUpdates++;
+                        }
+                        string title = previous == int.MaxValue
+                            ? $"Tìm được đường đến {neighbor.Name} qua {current}, dài {candidate}."
+                            : improve ? $"Qua {current}, đường đến {neighbor.Name} ngắn lại từ {previous} còn {candidate}."
+                            : $"Qua {current} đến {neighbor.Name} mất {candidate}. Giữ khoảng cách {previous}.";
+                        Push(title, neighbor.Name, current);
                     }
                 }
-                t.Output = new[] { distance[end] == int.MaxValue ? "∞" : distance[end].ToString() }; Push($"Khoảng cách đến {end}: {t.Output[0]}.");
+                t.Output = new[] { distance[end] == int.MaxValue ? "∞" : distance[end].ToString() };
+                Push(distance[end] == int.MaxValue ? $"Không có đường từ {start} đến {end}. Khoảng cách là ∞."
+                    : $"Đường ngắn nhất từ {start} đến {end} có tổng trọng số {distance[end]}.");
             } else if (id == "bfs") {
                 var queue = new Queue<string>(); queue.Enqueue(start); var discovered = new HashSet<string> { start };
+                t.PeakWaiting = queue.Count;
                 while (queue.Count > 0) {
                     string current = queue.Dequeue(); visited.Add(current); t.Operations++; t.Account(1, 0, names.Count + queue.Count + 1);
-                    t.Auxiliary = "Hàng đợi: " + string.Join(" → ", queue); Push($"Lấy {current} ra xét.", current);
+                    t.Auxiliary = "Hàng đợi: " + string.Join(" → ", queue); Push($"Lấy {current} ở đầu hàng đợi ra để thăm.", current);
                     foreach (var neighbor in adjacent[current]) {
                         t.Account(2); if (!discovered.Add(neighbor.Name)) continue;
                         queue.Enqueue(neighbor.Name); t.Operations++; t.Account(0, 2, names.Count + queue.Count + 1);
-                        t.Auxiliary = "Hàng đợi: " + string.Join(" → ", queue); Push($"Đưa {neighbor.Name} vào hàng đợi.", neighbor.Name, current);
+                        t.PeakWaiting = Math.Max(t.PeakWaiting, queue.Count);
+                        t.Auxiliary = "Hàng đợi: " + string.Join(" → ", queue); Push($"Từ {current}, gặp đỉnh mới {neighbor.Name} và đưa nó vào cuối hàng đợi.", neighbor.Name, current);
                     }
                     t.Frames.Last().DataAccesses = t.Accesses; t.Frames.Last().PeakAuxiliarySlots = t.Peak;
                 }
@@ -92,10 +109,12 @@ namespace AlgoVenture.Core
                 var stack = new List<string>();
                 void Walk(string n, string parent = null) {
                     visited.Add(n); stack.Add(n); t.Operations++; t.Account(0, 2, names.Count + stack.Count);
-                    t.Auxiliary = "Ngăn xếp: " + string.Join(" → ", stack); Push($"Thăm {n}.", n, parent);
+                    t.PeakWaiting = Math.Max(t.PeakWaiting, stack.Count);
+                    t.Auxiliary = "Ngăn xếp: " + string.Join(" → ", stack); Push(parent == null ? $"Thăm đỉnh xuất phát {n}." : $"Từ {parent}, đi sâu sang đỉnh {n}.", n, parent);
                     foreach (var neighbor in adjacent[n]) { t.Account(2); if (!visited.Contains(neighbor.Name)) Walk(neighbor.Name, n); }
                     stack.RemoveAt(stack.Count - 1); t.Operations++; t.Account(1);
-                    t.Auxiliary = "Ngăn xếp: " + string.Join(" → ", stack); Push($"Quay lui khỏi {n}.", stack.LastOrDefault());
+                    t.Auxiliary = "Ngăn xếp: " + string.Join(" → ", stack); Push(parent == null ? $"Đã xét hết các nhánh đi được từ {n}."
+                        : $"Ở {n} đã hết đỉnh kề chưa thăm. Quay lại {parent}.", stack.LastOrDefault());
                 }
                 Walk(start); t.Output = visited.ToArray();
             }

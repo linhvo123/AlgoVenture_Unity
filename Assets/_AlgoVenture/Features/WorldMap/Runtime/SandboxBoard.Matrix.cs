@@ -40,7 +40,8 @@ namespace AlgoVenture.Features.WorldMap
 
             float gridWidth = sideRails ? width - railWidth - 10 : width;
             float gridHeight = height - noteHeight - (showRails && !sideRails ? railHeight + 8 : 0);
-            float gap = compact ? 4 : 8, axes = compact || walk ? 0 : 16;
+            float gap = walk ? (compact ? 8 : 12) : compact ? 4 : 8;
+            float axes = compact || walk ? 0 : 16;
             float separation = transpose ? (compact ? 23 : 43) : 0;
             float heading = transpose ? 17 : 0;
             int totalColumns = columns + (transpose ? rows : 0);
@@ -111,13 +112,12 @@ namespace AlgoVenture.Features.WorldMap
                 DrawGrid(columns, rows, firstEnd + separation + axes, true);
             }
 
-            var path = walk ? matrix.Path : info.Id == "matrix-spiral" ? matrix.Visited : System.Array.Empty<int>();
-            for (int i = 1; i < path.Count; i++)
+            if (walk) DrawGridLinks(frame, info.Id == "matrix-dfs", cellSize, gap);
+            else if (info.Id == "matrix-spiral")
             {
-                var line = MatrixDecoration(_drawing, "Matrix path", null, MatrixTileArt.PathColor);
-                MatrixTileArt.PlacePath(line, _nodes[MatrixTileId(path[i - 1])], _nodes[MatrixTileId(path[i])],
-                    Mathf.Clamp(cellSize * .06f, 2, 4));
-                line.transform.SetAsFirstSibling();
+                for (int i = 1; i < matrix.Visited.Count; i++)
+                    DrawGridLine("Matrix path", matrix.Visited[i - 1], matrix.Visited[i],
+                        MatrixTileArt.PathColor, Mathf.Clamp(cellSize * .06f, 2, 4), 0);
             }
 
             if (!showRails) return;
@@ -129,6 +129,70 @@ namespace AlgoVenture.Features.WorldMap
                 railTop + railLabelHeight + waitingRows * railStep + groupGap, railLabelWidth, railLabelHeight, railSize, railGap, railColumns);
             if (!string.IsNullOrEmpty(frame.Auxiliary))
                 Decorate(frame.Auxiliary, 0, height - noteHeight, width, noteHeight, compact ? 10 : 13);
+        }
+
+        private void DrawGridLinks(SandboxFrame frame, bool depthFirst, float cellSize, float gap)
+        {
+            var matrix = frame.Matrix;
+            var links = matrix.GridLinks;
+            int order = 0;
+            float baseStroke = Mathf.Clamp(cellSize * .055f, 1.5f, 3);
+            float activeStroke = Mathf.Clamp(cellSize * .11f, 3, 6);
+            var baseColor = matrix.Path.Count > 0 ? new Color32(78, 62, 143, 83) : new Color32(78, 62, 143, 178);
+            var activeColor = new Color32(39, 55, 150, 255);
+
+            foreach (var edge in links.Connections)
+                DrawGridLine("Grid connection", edge.From, edge.To, baseColor, baseStroke, order++);
+
+            if (matrix.Path.Count > 0)
+            {
+                Chain(matrix.Path, "Grid route to goal", new Color32(17, 105, 69, 255), activeStroke + 1);
+                return;
+            }
+
+            if (depthFirst)
+            {
+                if (frame.Done) return;
+                Chain(links.Branch, "Grid DFS branch", activeColor, activeStroke);
+                for (int i = 1; i < links.Backtrack.Count; i++)
+                {
+                    // Place the dashes in the visible gutter, rather than behind the tiles.
+                    for (int dash = -1; dash <= 1; dash += 2)
+                    {
+                        var line = DrawGridLine("Grid DFS backtrack", links.Backtrack[i - 1], links.Backtrack[i],
+                            new Color32(142, 73, 19, 255), activeStroke, order++);
+                        var rect = line.rectTransform;
+                        rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, gap * .30f);
+                        rect.localPosition += rect.localRotation * (Vector3.right * (dash * gap * .23f));
+                    }
+                }
+                return;
+            }
+
+            int current = frame.Active.Length > 0 && !frame.Done ? frame.Active[0] : -1;
+            var discoveredColor = new Color32(52, 69, 151, 206);
+            for (int to = 0; to < links.Parents.Count; to++)
+            {
+                int from = links.Parents[to];
+                if (from < 0) continue;
+                bool active = from == current || to == current;
+                DrawGridLine(active ? "Grid BFS current edge" : "Grid BFS discovered edge", from, to,
+                    active ? activeColor : discoveredColor, active ? activeStroke : baseStroke + .7f, order++);
+            }
+
+            void Chain(IReadOnlyList<int> path, string name, Color color, float stroke)
+            {
+                for (int i = 1; i < path.Count; i++)
+                    DrawGridLine(name, path[i - 1], path[i], color, stroke, order++);
+            }
+        }
+
+        private Image DrawGridLine(string name, int from, int to, Color color, float stroke, int order)
+        {
+            var line = MatrixDecoration(_drawing, name, null, color);
+            MatrixTileArt.PlacePath(line, _nodes[MatrixTileId(from)], _nodes[MatrixTileId(to)], stroke);
+            line.transform.SetSiblingIndex(order);
+            return line;
         }
 
         private void DrawMatrixRail(string title, IReadOnlyList<int> entries, bool visited, int next,

@@ -57,17 +57,26 @@ namespace AlgoVenture.Core
                 }
                 Layout(root, 0, 0); t.Add(title, inorder.Select(n => n.Value).ToArray(), nodes: nodes.ToArray(), edges: edges.ToArray());
             }
-            Push("Cây đầu vào.");
+            Push(id switch
+            {
+                "tree-dfs" => "Bắt đầu ở gốc. Thăm nút trước, rồi duyệt nhánh trái và nhánh phải.",
+                "tree-bfs" => "Bắt đầu ở gốc, rồi duyệt từng tầng từ trái sang phải.",
+                "bst-search" => $"Bắt đầu từ gốc để tìm {target}.",
+                "bst-insert" => $"Từ gốc, tìm một nhánh trống để chèn {value}.",
+                _ => $"Tìm nút chứa {target} trước khi xóa."
+            });
             if (!ordinary) {
                 var n = root; var path = new List<string>(); int sought = id == "bst-insert" ? value : target;
                 while (n != null) {
                     visited.Add(n.Id); path.Add(n.Value.ToString()); t.Comparisons++; t.Operations++; t.Account(n.Value == sought ? 1 : 2, 0, 2);
-                    Push($"So sánh {sought} với {n.Value}.", n);
+                    Push(sought == n.Value ? $"Nút này chứa đúng giá trị đang tìm là {sought}."
+                        : sought < n.Value ? $"{sought} nhỏ hơn {n.Value}, nên rẽ trái."
+                        : $"{sought} lớn hơn {n.Value}, nên rẽ phải.", n);
                     if (n.Value == sought) break;
                     n = sought < n.Value ? n.Left : n.Right;
                 }
-                if (id == "bst-search") { t.Output = path.ToArray(); Push(n == null ? "Gặp nhánh rỗng: không tìm thấy." : $"Tìm thấy {sought}."); }
-                if (id == "bst-insert") { root = Insert(root, value); t.Operations++; t.Account(0, 2, 2); Push($"Thêm {value} vào nhánh trống."); }
+                if (id == "bst-search") { t.Output = path.ToArray(); Push(n == null ? $"Gặp nhánh trống mà chưa thấy {sought}." : $"Đã tìm thấy {sought} trong cây."); }
+                if (id == "bst-insert") { root = Insert(root, value); t.Operations++; t.Account(0, 2, 2); Push($"Nút {value} được gắn vào nhánh trống vừa tìm được."); }
                 if (id == "bst-delete") {
                     TreeNode Delete(TreeNode node, int v) {
                         if (node == null) return null;
@@ -78,28 +87,49 @@ namespace AlgoVenture.Core
                             if (node.Right == null) return node.Left;
                             var successor = node.Right; t.Account(1, 0, 3);
                             while (successor.Left != null) { successor = successor.Left; t.Account(1, 0, 3); }
-                            Push($"Successor là {successor.Value}.", successor);
+                            Push($"Số nhỏ nhất ở nhánh phải là {successor.Value}. Dùng nó để thay {v}.", successor);
                             node.Value = successor.Value; node.Right = Delete(node.Right, successor.Value); t.Account(1, 2, 3);
                         }
                         return node;
                     }
-                    if (n != null) { t.Operations++; if (n.Left == null || n.Right == null) t.Account(1, 1, 2); root = Delete(root, target); }
-                    Push(n == null ? "Không có giá trị cần xóa; giữ nguyên cây." : $"Đã xóa {target} và nối lại cây.");
+                    string title = $"Không có {target} để xóa. Cây giữ nguyên.";
+                    if (n != null)
+                    {
+                        title = (n.Left, n.Right) switch
+                        {
+                            (null, null) => $"Bỏ nút lá {target} khỏi cây.",
+                            (null, var child) => $"Xóa {target} và đưa nút con {child.Value} lên thay.",
+                            (var child, null) => $"Xóa {target} và đưa nút con {child.Value} lên thay.",
+                            _ => $"Đã thay {target} bằng giá trị kế tiếp rồi xóa nút bị trùng."
+                        };
+                        t.Operations++;
+                        if (n.Left == null || n.Right == null) t.Account(1, 1, 2);
+                        root = Delete(root, target);
+                    }
+                    Push(title);
                 }
             } else {
                 var order = new List<string>();
                 void Visit(TreeNode n, int depth) {
                     if (n == null) return;
+                    t.PeakWaiting = Math.Max(t.PeakWaiting, depth);
                     visited.Add(n.Id); order.Add(n.Value.ToString()); t.Operations++; t.Account(3, 0, depth);
-                    t.Auxiliary = "Đã thăm: " + string.Join(" → ", order); Push($"Thăm {n.Value}.", n); Visit(n.Left, depth + 1); Visit(n.Right, depth + 1);
+                    t.Auxiliary = "Đã thăm: " + string.Join(" → ", order);
+                    Push(n.Left == null && n.Right == null ? $"Thăm nút lá {n.Value} rồi quay lui."
+                        : $"Thăm {n.Value} trước khi đi xuống các nút con.", n);
+                    Visit(n.Left, depth + 1); Visit(n.Right, depth + 1);
                 }
                 if (id == "tree-dfs") Visit(root, 1);
                 else {
                     var queue = new Queue<TreeNode>(); queue.Enqueue(root);
+                    t.PeakWaiting = queue.Count;
                     while (queue.Count > 0) {
                         var n = queue.Dequeue(); if (n.Left != null) queue.Enqueue(n.Left); if (n.Right != null) queue.Enqueue(n.Right);
+                        t.PeakWaiting = Math.Max(t.PeakWaiting, queue.Count);
                         visited.Add(n.Id); order.Add(n.Value.ToString()); t.Operations++; t.Account(4, (n.Left != null ? 1 : 0) + (n.Right != null ? 1 : 0), queue.Count + 1);
-                        t.Auxiliary = "Hàng đợi: " + string.Join(" → ", queue.Select(q => q.Value)); Push($"Thăm {n.Value}.", n);
+                        t.Auxiliary = "Hàng đợi: " + string.Join(" → ", queue.Select(q => q.Value));
+                        Push(n.Left == null && n.Right == null ? $"Lấy nút lá {n.Value} ra thăm."
+                            : $"Thăm {n.Value}, rồi đưa các nút con vào cuối hàng đợi.", n);
                     }
                 }
                 t.Output = order.ToArray();
