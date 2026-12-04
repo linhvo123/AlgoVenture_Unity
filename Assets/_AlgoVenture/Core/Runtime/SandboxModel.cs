@@ -54,11 +54,15 @@ namespace AlgoVenture.Core
         public SandboxNode[] Nodes = Array.Empty<SandboxNode>();
         public SandboxEdge[] Edges = Array.Empty<SandboxEdge>();
         public SandboxMatrixFrame Matrix;
+        public SandboxSortFrame Sort;
         public IReadOnlyList<string> SupplyCards = Array.Empty<string>();
         public string[] RemovedCards = Array.Empty<string>();
         public int SupplyStart;
         public string[] Output = Array.Empty<string>();
         public int Comparisons, DataAccesses, PeakAuxiliarySlots, Operations, Capacity;
+        public int NodeVisits, LinkUpdates, CommandsProcessed, PeakWaiting, DistanceUpdates;
+        public int? SearchIndex;
+        public string LastCollectionValue;
         public bool Done;
     }
 
@@ -248,7 +252,21 @@ namespace AlgoVenture.Core
                 case "tree": TreeTrace(info.Id, input, trace); break;
                 case "graph": GraphTrace(info.Id, input, trace); break;
             }
-            trace.Finish(info.InputKey == "array-search" ? trace.Frames[^1].Title : "Hoàn tất");
+            var last = trace.Frames[^1];
+            trace.Finish(info.Id switch
+            {
+                "bubble" or "selection" or "insertion" or "merge" or "quick" => "Dãy đã được xếp từ bé đến lớn.",
+                "matrix" or "matrix-spiral" => "Đã đọc hết các ô trong ma trận.",
+                "matrix-transpose" => "Đã chuyển vị xong. Hàng và cột đã đổi vai trò.",
+                "matrix-bfs" or "matrix-dfs" => last.Matrix.Path.Count > 0
+                    ? "Đường xanh đậm nối ô xuất phát với ô đích."
+                    : "Đã duyệt hết các ô đi được từ A.",
+                "linked-traversal" => "Đã đi hết danh sách, từ HEAD đến NULL.",
+                "tree-bfs" or "tree-dfs" => "Đã thăm hết các nút trong cây.",
+                "bfs" => "Hàng đợi đã trống. Đã thăm hết các đỉnh có thể đến.",
+                "stack" or "queue" => "Đã thực hiện hết các lệnh.",
+                _ => last.Title
+            });
             return trace.Frames.AsReadOnly();
         }
         private sealed class Trace
@@ -256,6 +274,9 @@ namespace AlgoVenture.Core
             internal readonly string Kind;
             internal readonly List<SandboxFrame> Frames = new List<SandboxFrame>();
             internal int Comparisons, Accesses, Peak, Operations;
+            internal int NodeVisits, LinkUpdates, CommandsProcessed, PeakWaiting, DistanceUpdates;
+            internal int? SearchIndex;
+            internal string LastCollectionValue;
             internal string Context = "", Auxiliary = "";
             internal string[] Output = Array.Empty<string>();
             internal Trace(string kind) { Kind = kind; }
@@ -266,7 +287,9 @@ namespace AlgoVenture.Core
                     Values = (int[])values.Clone(), Ids = ids == null ? Enumerable.Range(0, values.Length).ToArray() : (int[])ids.Clone(),
                     Active = active == null ? Array.Empty<int>() : (int[])active.Clone(), Nodes = nodes ?? Array.Empty<SandboxNode>(),
                     Edges = edges ?? Array.Empty<SandboxEdge>(), Comparisons = Comparisons, Operations = Operations,
-                    DataAccesses = Accesses, PeakAuxiliarySlots = Peak });
+                    DataAccesses = Accesses, PeakAuxiliarySlots = Peak, NodeVisits = NodeVisits,
+                    LinkUpdates = LinkUpdates, CommandsProcessed = CommandsProcessed, PeakWaiting = PeakWaiting,
+                    DistanceUpdates = DistanceUpdates, SearchIndex = SearchIndex, LastCollectionValue = LastCollectionValue });
             }
             internal void Finish(string title) {
                 if (Output.Length == 0) Output = new[] { "rỗng" };
@@ -274,6 +297,7 @@ namespace AlgoVenture.Core
                 Add(title, last.Values, last.Ids, nodes: last.Nodes.Select(n => n.Copy()).ToArray(), edges: last.Edges);
                 var final = Frames[Frames.Count - 1]; final.Done = true; final.Output = (string[])Output.Clone();
                 final.Matrix = last.Matrix;
+                final.Sort = last.Sort?.Finish();
                 final.Capacity = last.Capacity;
                 final.SupplyCards = last.SupplyCards;
                 final.SupplyStart = last.SupplyStart;

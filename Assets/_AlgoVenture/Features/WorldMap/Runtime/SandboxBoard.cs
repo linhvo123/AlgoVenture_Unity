@@ -15,8 +15,9 @@ namespace AlgoVenture.Features.WorldMap
     {
         private const string CardSprite = "Bubble/tile";
         private const string ChevronSprite = "Sandbox/focus-chevron";
+        internal const float GridPriorityHeight = 19;
         private readonly TMP_FontAsset _heading;
-        private readonly TMP_Text _name, _context;
+        private readonly TMP_Text _name, _context, _gridPriority;
         private readonly TMP_Text[] _metrics = new TMP_Text[4];
         private readonly RectTransform _drawing;
         private readonly SandboxConnections _connections;
@@ -36,6 +37,11 @@ namespace AlgoVenture.Features.WorldMap
             _name = Text(Root, heading, "", 21);
             _context = Text(Root, body, "", 13);
             _context.richText = false;
+            _gridPriority = Text(Root, body, "", 13, localize: false);
+            _gridPriority.name = "Grid neighbor priority";
+            _gridPriority.enableAutoSizing = true;
+            _gridPriority.fontSizeMin = 10;
+            _gridPriority.textWrappingMode = TextWrappingModes.NoWrap;
             _drawing = Rect(Root, "Diagram");
             var lines = Rect(_drawing, "Connections");
             Fill(lines);
@@ -60,22 +66,31 @@ namespace AlgoVenture.Features.WorldMap
 
             float w = Root.rect.width, h = Root.rect.height;
             bool matrix = frame.Kind == "matrix";
-            bool condensedMatrix = matrix && compact && h < 245;
+            float priorityHeight = frame.Matrix?.GridLinks != null ? GridPriorityHeight : 0;
+            bool condensedMatrix = matrix && compact && h < 245 + priorityHeight;
             _name.text = info.Name;
             _name.fontSize = matrix && compact ? 16 : 21;
             Box(_name.rectTransform, 0, 0, w, condensedMatrix ? 24 : 32);
-            bool arraySearch = info.InputKey == "array-search";
-            bool showContext = matrix ? !condensedMatrix : compact || arraySearch;
-            _context.gameObject.SetActive(showContext);
-            if (showContext)
+            bool sort = frame.Sort != null;
+            bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+            float contextHeight = mobile ? 32 : 44;
+            float contextTop = condensedMatrix ? 24 : 30;
+            _context.text = frame.Title;
+            _context.fontSize = mobile ? 13 : 18;
+            _context.enableAutoSizing = true;
+            _context.fontSizeMin = mobile ? 11 : 14;
+            _context.fontSizeMax = mobile ? 13 : 18;
+            Box(_context.rectTransform, 6, contextTop, w - 12, contextHeight);
+            _gridPriority.gameObject.SetActive(priorityHeight > 0);
+            if (priorityHeight > 0)
             {
-                _context.text = frame.Title;
-                _context.fontSize = matrix && compact ? 12 : 13;
-                Box(_context.rectTransform, 0, 30, w, matrix || compact || arraySearch ? 32 : 52);
+                _gridPriority.text = Local("Ưu tiên: Lên → Phải → Xuống → Trái", "Priority: Up → Right → Down → Left");
+                _gridPriority.fontSizeMax = mobile ? 12 : 13;
+                Box(_gridPriority.rectTransform, 6, contextTop + contextHeight, w - 12, priorityHeight);
             }
-            bool grid = compact || w < 440;
-            float metricHeight = condensedMatrix ? 44 : compact ? 56 : grid ? 102 : 68;
-            float diagramTop = matrix ? condensedMatrix ? 26 : 64 : compact || arraySearch ? 68 : 40;
+            var metrics = Metrics(frame, info);
+            float metricHeight = LayoutMetrics(metrics, compact, condensedMatrix, sort, w, h);
+            float diagramTop = contextTop + contextHeight + priorityHeight + 6;
             float diagramHeight = Mathf.Max(36, h - diagramTop - metricHeight - (condensedMatrix ? 6 : 12));
             float diagramWidth = frame.Kind switch {
                 "array" => w,
@@ -84,10 +99,9 @@ namespace AlgoVenture.Features.WorldMap
                 _ => Mathf.Min(w, compact ? 515 : 690)
             };
             Box(_drawing, (w - diagramWidth) / 2, diagramTop, diagramWidth, diagramHeight);
-            UpdateMetrics(frame, info, compact, grid, w, h, metricHeight);
-
             switch (frame.Kind)
             {
+                case "array" when frame.Sort?.Merge != null: DrawMerge(frame, compact, animate, speed); break;
                 case "array": DrawArray(frame, min, max, compact, animate, speed); break;
                 case "matrix": DrawMatrix(frame, info, compact); break;
                 case "linked": DrawLinked(frame, compact, animate, speed); break;
@@ -99,43 +113,23 @@ namespace AlgoVenture.Features.WorldMap
             _connections.Render(frame, _nodes);
         }
 
-        private void UpdateMetrics(SandboxFrame frame, SandboxAlgorithm info, bool compact, bool grid, float w, float h, float height)
-        {
-            string auxiliary = frame.PeakAuxiliarySlots.ToString();
-            if (!compact)
-                auxiliary += GameLanguage.IsEnglish ? (frame.PeakAuxiliarySlots == 1 ? " slot" : " slots") : " ô";
-            string[] values = { frame.Comparisons.ToString(), frame.DataAccesses.ToString(), auxiliary, info.Complexity };
-            string comparisons = GameLanguage.IsEnglish ? "Comparisons" : "So sánh";
-            string[] labels = compact ? new[] { comparisons, GameLanguage.Text("Truy cập"), GameLanguage.Text("Ô nhớ"), "Big O" } :
-                new[] { comparisons, GameLanguage.Text("Truy cập dữ liệu"), GameLanguage.Text("Bộ nhớ phụ"), GameLanguage.Text("Độ phức tạp") };
-            int columns = grid ? 2 : 4;
-            float cell = Mathf.Min(w / columns, 185);
-            float row = grid ? height / 2 : height;
-            for (int i = 0; i < _metrics.Length; i++)
-            {
-                var metric = _metrics[i];
-                metric.text = compact ? $"<size=12>{labels[i]}</size>   <size=17><b>{values[i]}</b></size>" :
-                    $"<size={(grid ? 22 : 27)}><b>{values[i]}</b></size>\n<size={(grid ? 13 : 14)}>{labels[i]}</size>";
-                Box(metric.rectTransform, (w - columns * cell) / 2 + i % columns * cell, h - height + i / columns * row, cell, row);
-            }
-        }
-
         private void DrawArray(SandboxFrame frame, int min, int max, bool compact, bool animate, float speed)
         {
             float w = _drawing.rect.width, h = _drawing.rect.height;
             int count = frame.Values.Length;
-            float gap = compact ? 7 : 12;
+            float gap = compact || w < 480 ? 5 : 12;
             float width = Mathf.Min(compact ? 70 : 104, (w - gap * (count - 1)) / Mathf.Max(1, count));
             float start = (w - count * width - (count - 1) * gap) / 2;
+            float barBottom = h - 10;
             for (int i = 0; i < count; i++)
             {
                 float x = start + i * (width + gap);
                 float level = max == min ? .5f : (float)(frame.Values[i] - min) / (max - min);
-                float topHeight = Mathf.Max(18, Mathf.Min(compact ? 187 : 250, h - 25));
+                float topHeight = Mathf.Max(18, Mathf.Min(compact ? 187 : 250, barBottom - 24));
                 float barHeight = Mathf.Lerp(Mathf.Min(55, topHeight * .58f), topHeight, level);
                 bool active = !frame.Done && frame.Active.Contains(i);
                 var node = Node(frame.Ids[i].ToString(), frame.Values[i].ToString());
-                Place(node, x, h - barHeight - 10, width, barHeight, animate, speed);
+                Place(node, x, barBottom - barHeight, width, barHeight, animate, speed);
                 var label = _labels[node.name];
                 label.alignment = TextAlignmentOptions.Top;
                 label.rectTransform.offsetMax = new Vector2(-3, -Mathf.Min(10, barHeight * .15f));

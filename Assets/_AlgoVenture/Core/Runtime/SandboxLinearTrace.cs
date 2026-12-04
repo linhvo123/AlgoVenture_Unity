@@ -30,26 +30,63 @@ namespace AlgoVenture.Core
             t.Context = "HEAD → " + string.Join(" → ", input) + " → NULL. " +
                 (id == "linked-insertion" ? $"Chèn {value} tại chỉ số {index}." : id == "linked-search" || id == "linked-deletion" ? $"Tìm {target}" + (id == "linked-deletion" ? " và xóa lần xuất hiện đầu tiên." : ".") : "");
             void Push(string title, int at = -1, bool reversal = false) => Chain(t, title, values, ids, at, reversal, at);
-            Push("Bắt đầu tại HEAD.");
+            Push(id switch
+            {
+                "linked-reversal" => "Bắt đầu từ HEAD và lần lượt đảo chiều các liên kết.",
+                "linked-insertion" => $"Từ HEAD, tìm chỗ để chèn {value} ở chỉ số {index}.",
+                "linked-deletion" => $"Tìm nút đầu tiên chứa {target} để xóa.",
+                "linked-search" => $"Đi từ HEAD để tìm nút đầu tiên chứa {target}.",
+                _ => "Đi từ HEAD và lần theo liên kết next của từng nút."
+            });
             if (id == "linked-reversal") {
-                for (int i = 0; i < values.Count; i++) { t.Operations++; t.Account(1, 1, 3); Push($"Lưu next của {values[i]}, đổi next về nút trước.", i, true); }
-                values.Reverse(); ids.Reverse(); t.Account(0, 1, 3); Push("Cập nhật HEAD về nút cuối cũ.", 0);
+                for (int i = 0; i < values.Count; i++) {
+                    t.NodeVisits++;
+                    t.LinkUpdates++;
+                    t.Operations++; t.Account(1, 1, 3);
+                    Push(i == 0
+                        ? $"Cho nút {values[i]} trỏ về NULL để nó thành nút cuối."
+                        : $"Lưu đường đi tiếp, rồi cho nút {values[i]} trỏ về nút {values[i - 1]}.", i, true);
+                }
+                t.LinkUpdates++;
+                values.Reverse(); ids.Reverse(); t.Account(0, 1, 3); Push($"HEAD giờ trỏ đến {values[0]}, nút cuối của danh sách cũ.", 0);
             } else if (insert) {
-                for (int i = 0; i < index; i++) { t.Operations++; t.Account(1, 0, 1); Push($"Theo next đến vị trí {i}.", i); }
-                values.Insert(index, value); ids.Insert(index, input.Length); t.Operations += 2; t.Account(0, 3, 2); Push($"Nối nút mới {value} tại chỉ số {index}.", index);
+                for (int i = 0; i < index; i++) {
+                    t.NodeVisits++;
+                    t.Operations++; t.Account(1, 0, 1); Push($"Đi qua nút {values[i]} ở chỉ số {i} để đến chỗ chèn.", i);
+                }
+                t.LinkUpdates += 2;
+                values.Insert(index, value); ids.Insert(index, input.Length); t.Operations += 2; t.Account(0, 3, 2);
+                Push(index == 0 ? $"Đặt {value} lên đầu danh sách và cho HEAD trỏ đến nút mới."
+                    : index == input.Length ? $"Nối nút {value} vào cuối danh sách."
+                    : $"Nối nút {value} vào giữa hai nút ở chỗ chèn, tại chỉ số {index}.", index);
             } else {
                 int found = -1;
                 for (int i = 0; i < values.Count; i++) {
+                    t.NodeVisits++;
                     t.Account(1, 0, id == "linked-deletion" ? 2 : 1);
                     if (find) t.Comparisons++;
-                    Push(find ? $"So sánh {values[i]} với {target}." : $"Thăm {values[i]}.", i);
+                    Push(find
+                        ? values[i] == target ? $"Nút ở chỉ số {i} chứa đúng giá trị cần tìm là {target}."
+                            : $"Nút ở chỉ số {i} chứa {values[i]}, khác {target}."
+                        : $"Đọc giá trị {values[i]} ở nút có chỉ số {i}.", i);
                     if (find && values[i] == target) { found = i; break; }
                     if (i + 1 < values.Count) { t.Operations++; t.Account(1); }
                 }
-                if (id == "linked-search") { t.Output = new[] { found.ToString() }; Push(found < 0 ? "Đến NULL: trả -1." : $"Tìm thấy ở chỉ số {found}.", found); }
+                if (id == "linked-search") {
+                    t.SearchIndex = found;
+                    t.Output = new[] { found.ToString() };
+                    Push(found < 0 ? $"Đã đến NULL mà chưa gặp {target}. Kết quả là -1."
+                        : $"{target} xuất hiện lần đầu ở chỉ số {found}.", found);
+                }
                 if (id == "linked-deletion") {
-                    if (found >= 0) { values.RemoveAt(found); ids.RemoveAt(found); t.Operations++; t.Account(1, 1, 2); }
-                    Push(found < 0 ? "Không tìm thấy; giữ nguyên danh sách." : "Nối bỏ qua nút đã xóa.");
+                    if (found >= 0) {
+                        t.LinkUpdates++;
+                        values.RemoveAt(found); ids.RemoveAt(found); t.Operations++; t.Account(1, 1, 2);
+                    }
+                    Push(found < 0 ? $"Không có {target} để xóa. Danh sách giữ nguyên."
+                        : found == 0 ? $"Bỏ nút {target} ở đầu và cập nhật HEAD."
+                        : found == values.Count ? $"Bỏ nút cuối {target}. Nút trước đó giờ trỏ về NULL."
+                        : $"Bỏ nút {target} ở chỉ số {found}. Cho nút trước trỏ tới nút sau.");
                 }
             }
             if (id != "linked-search") t.Output = values.Select(v => v.ToString()).ToArray();
@@ -98,19 +135,32 @@ namespace AlgoVenture.Core
                 f.CollectionAction = operation;
                 f.PeekValue = read;
             }
-            Chain(t, initial, values, ids);
+            Chain(t, values.Count == 0
+                ? stack ? "Ngăn xếp đang trống." : "Hàng đợi đang trống."
+                : stack ? $"Bắt đầu với {values.Count} phần tử. Trên đỉnh là {values[^1]}."
+                    : $"Bắt đầu với {values.Count} phần tử. Đứng đầu hàng là {values[0]}.", values, ids);
             ConfigureFrame();
             foreach (var c in commands) {
+                t.CommandsProcessed++;
                 string title, read = null;
                 if (c.Op == add) {
                     values.Add(c.Value); ids.Add(nextId++); supplyStart++;
-                    t.Operations++; t.Account(0, 1); title = $"{add} {c.Value}: thêm " + (stack ? "ở đỉnh." : "vào cuối.");
-                } else if (values.Count == 0) title = c.Op + ": cấu trúc rỗng (underflow), giữ nguyên.";
+                    t.Operations++; t.Account(0, 1);
+                    title = stack ? $"Đặt {c.Value} lên đỉnh ngăn xếp." : $"Thêm {c.Value} vào cuối hàng đợi.";
+                } else if (values.Count == 0)
+                    title = stack ? $"Ngăn xếp trống nên không thực hiện được {c.Op}."
+                        : $"Hàng đợi trống nên không thực hiện được {c.Op}.";
                 else {
                     int index = stack ? values.Count - 1 : 0, v = values[index]; t.Account(1);
-                    title = c.Op + ": " + v + (c.Op == peek ? ", giữ nguyên dữ liệu." : ", lấy ra.");
-                    if (c.Op == peek) read = v.ToString();
-                    else { values.RemoveAt(index); ids.RemoveAt(index); removed.Add(v.ToString()); t.Operations++; }
+                    t.LastCollectionValue = v.ToString();
+                    if (c.Op == peek) {
+                        title = stack ? $"Chỉ xem giá trị {v} trên đỉnh. Thẻ vẫn ở đó."
+                            : $"Chỉ xem giá trị {v} ở đầu hàng. Thẻ vẫn ở đó.";
+                        read = v.ToString();
+                    } else {
+                        title = stack ? $"Lấy {v} ra khỏi đỉnh ngăn xếp." : $"Lấy {v} ra khỏi đầu hàng đợi.";
+                        values.RemoveAt(index); ids.RemoveAt(index); removed.Add(v.ToString()); t.Operations++;
+                    }
                 }
                 int focus = c.Op == add ? values.Count - 1 : c.Op == peek && values.Count > 0 ? (stack ? values.Count - 1 : 0) : -1;
                 Chain(t, title, values, ids, focus);

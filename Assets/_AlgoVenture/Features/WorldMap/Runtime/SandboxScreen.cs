@@ -202,7 +202,9 @@ namespace AlgoVenture.Features.WorldMap
         private void Seek(int cursor) { Pause(); Move(Mathf.Clamp(cursor, 0, Length - 1), true); }
         private void Move(int cursor, bool animate)
         {
-            int old = _cursor; _cursor = cursor; Refresh(animate && Math.Abs(cursor - old) == 1);
+            int old = _cursor;
+            _cursor = cursor;
+            Refresh(animate && Math.Abs(cursor - old) == 1);
             if (cursor == old + 1) {
                 var a = _frames[Math.Min(old, _frames.Count - 1)]; var b = _frames[Math.Min(cursor, _frames.Count - 1)];
                 if (_cursor == Length - 1) Cue("finish");
@@ -326,12 +328,21 @@ namespace AlgoVenture.Features.WorldMap
             _back.name = challenge ? "Về thiết lập Sandbox" : "Về bản đồ";
             _boardScroll.gameObject.SetActive(!challenge); _footer.gameObject.SetActive(!challenge); _challenge.gameObject.SetActive(challenge);
             if (challenge) { BuildChallenge(); return; }
-            bool compare = _mode == "compare", vertical = compare && (_touchLayout
-                ? _stage.rect.width < _stage.rect.height : _stage.rect.width < 600);
+            bool compare = _mode == "compare";
+            bool merge = _frames[0].Sort?.Merge != null || (compare && _otherFrames[0].Sort?.Merge != null);
+            bool narrow = _touchLayout ? _stage.rect.width < _stage.rect.height : _stage.rect.width < 600;
+            bool vertical = compare && (narrow || (merge && _stage.rect.width < 600));
             Rect viewport = _boardScroll.viewport.rect;
             bool graph = _frames[0].Kind == "graph";
-            float minHeight = graph ? (vertical ? 800 : 390) : (vertical ? 440 : 235);
-            float contentHeight = _touchLayout || graph ? Mathf.Max(minHeight, viewport.height) : viewport.height;
+            bool matrix = _frames[0].Matrix != null;
+            bool sort = _frames[0].Sort != null;
+            float minHeight = graph ? (vertical ? 800 : 390)
+                : matrix ? (vertical ? 500 : 242) : vertical ? (merge ? 460 : sort ? 410 : 440)
+                : merge ? (compare ? 220 : 248) : 235;
+            if (_frames[0].Matrix?.GridLinks != null)
+                minHeight += SandboxBoard.GridPriorityHeight * (vertical ? 2 : 1);
+            float contentHeight = _touchLayout || graph || matrix || vertical || merge
+                ? Mathf.Max(minHeight, viewport.height) : viewport.height;
             bool needsScroll = contentHeight > viewport.height;
             if (_boards.rect.size != new Vector2(viewport.width, contentHeight) || needsScroll != _boardScroll.enabled)
             {
@@ -346,7 +357,7 @@ namespace AlgoVenture.Features.WorldMap
             _divider.gameObject.SetActive(compare);
             if (compare) Box(_divider.rectTransform, vertical ? w * .12f : w / 2 - 1, vertical ? h / 2 : h * .16f, vertical ? w * .76f : 2, vertical ? 2 : h * .68f);
             float slotHeight = vertical ? (h - 20) / 2 : h;
-            float panelHeight = _frames[0].Matrix != null ? slotHeight : Mathf.Min(slotHeight, compare ? 410 : 485);
+            float panelHeight = matrix ? slotHeight : Mathf.Min(slotHeight, compare ? 410 : 485);
             float panelWidth = compare && !vertical ? (w - 36) / 2 : w, offset = (slotHeight - panelHeight) / 2;
             Box(_left.Root, 0, offset, panelWidth, panelHeight);
             if (compare) Box(_right.Root, vertical ? 0 : (w + 36) / 2, (vertical ? (h + 20) / 2 : 0) + offset, panelWidth, panelHeight);

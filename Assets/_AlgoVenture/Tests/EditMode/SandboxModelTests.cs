@@ -11,9 +11,9 @@ namespace AlgoVenture.Tests
         // Expected outcomes and metrics for the default-input timelines.
         [TestCase("bubble", "2,3,5,6,8", 10, 48, 1)]
         [TestCase("selection", "2,3,5,6,8", 10, 32, 1)]
-        [TestCase("insertion", "2,3,5,6,8", 9, 35, 1)]
-        [TestCase("merge", "2,3,5,6,8", 8, 64, 5)]
-        [TestCase("quick", "2,3,5,6,8", 6, 29, 3)]
+        [TestCase("insertion", "2,3,5,6,8", 9, 27, 1)]
+        [TestCase("merge", "2,3,5,6,8", 8, 64, 6)]
+        [TestCase("quick", "2,3,5,6,8", 6, 29, 4)]
         [TestCase("linear", "2", 3, 3, 0)]
         [TestCase("binary", "2", 3, 3, 0)]
         [TestCase("matrix", "8,3,6,2,5,9", 0, 6, 0)]
@@ -52,6 +52,92 @@ namespace AlgoVenture.Tests
                 Assert.That(frames[i].DataAccesses, Is.GreaterThanOrEqualTo(frames[i - 1].DataAccesses));
                 Assert.That(frames[i].PeakAuxiliarySlots, Is.GreaterThanOrEqualTo(frames[i - 1].PeakAuxiliarySlots));
             }
+        }
+
+        [TestCase("bubble", 34, 14, 0, 7)]
+        [TestCase("selection", 26, 6, 0, 3)]
+        [TestCase("insertion", 13, 14, 0, 7)]
+        [TestCase("merge", 40, 12, 12, 24)]
+        [TestCase("quick", 19, 10, 0, 5)]
+        public void SortSnapshotsExplainEachAccessAndRetainTheirOwnMemory(string algorithm, int reads, int writes, int bufferWrites, int moves)
+        {
+            var frames = SandboxModel.Create(algorithm, "8,3,6,2,5");
+            int totalReads = 0, totalWrites = 0, totalBufferWrites = 0, totalMoves = 0, peak = 0;
+            foreach (var frame in frames)
+            {
+                var sort = frame.Sort;
+                foreach (var access in sort.Accesses)
+                {
+                    Assert.That(access.Index, Is.InRange(0, (access.IsBuffer ? sort.Buffer.Count : frame.Values.Length) - 1));
+                    if (!access.IsWrite) totalReads++;
+                    else if (access.IsBuffer) totalBufferWrites++;
+                    else totalWrites++;
+                }
+                int stepWrites = sort.Accesses.Count(access => access.IsWrite);
+                totalMoves += algorithm == "merge" ? stepWrites : Math.Min(1, stepWrites);
+                peak = Math.Max(peak, sort.WorkingSlots);
+                Assert.That((sort.Reads, sort.ArrayWrites, sort.BufferWrites), Is.EqualTo((totalReads, totalWrites, totalBufferWrites)));
+                Assert.That(frame.Operations, Is.EqualTo(totalMoves));
+                Assert.That(frame.PeakAuxiliarySlots, Is.EqualTo(peak));
+            }
+            Assert.That((totalReads, totalWrites, totalBufferWrites), Is.EqualTo((reads, writes, bufferWrites)));
+            Assert.That(totalMoves, Is.EqualTo(moves));
+            Assert.That(frames[^1].Sort.Accesses, Is.Empty);
+            Assert.That(frames[^1].Sort.WorkingSlots, Is.Zero);
+            if (algorithm == "merge")
+            {
+                var firstWrite = frames.First(frame => frame.Sort.Accesses.Any(action => action.Kind == SandboxSortAccessKind.WriteBuffer));
+                Assert.That(firstWrite.Sort.Buffer, Is.EqualTo(new int?[] { 3, null }));
+                Assert.That(frames[^1].Sort.Buffer, Is.Empty);
+            }
+        }
+
+        [TestCase("8,3,6,2,5")]
+        [TestCase("5,1,5,2,1,5,3,4")]
+        public void MergeSnapshotsFollowTheSplitAndMergeWithoutLosingCards(string input)
+        {
+            var frames = SandboxModel.Create("merge", input);
+            var initial = frames[0].Values;
+            Assert.That(frames[0].Sort.Merge.Groups.Select(group => group.Count), Is.EqualTo(new[] { initial.Length }));
+            var splits = frames.TakeWhile(frame => !frame.Sort.Merge.IsMerging).ToArray();
+            Assert.That(splits.Last().Sort.Merge.Groups.Select(group => group.Count),
+                Is.EqualTo(Enumerable.Repeat(1, initial.Length)));
+            Assert.That(splits.All(frame => frame.Comparisons == 0 && frame.Operations == 0), Is.True);
+
+            foreach (var frame in frames)
+            {
+                var merge = frame.Sort.Merge;
+                if (merge.IsMerging)
+                {
+                    var visibleIds = frame.Ids.Skip(merge.Start + merge.LeftTaken)
+                        .Take(merge.Middle - merge.Start - merge.LeftTaken)
+                        .Concat(frame.Ids.Skip(merge.Middle + merge.RightTaken).Take(merge.End - merge.Middle - merge.RightTaken))
+                        .Concat(merge.OutputIds);
+                    Assert.That(visibleIds, Is.EquivalentTo(frame.Ids.Skip(merge.Start).Take(merge.End - merge.Start)));
+                    Assert.That(merge.OutputIds.Select(id => initial[id]),
+                        Is.EqualTo(frame.Sort.Buffer.Take(merge.OutputIds.Count).Select(value => value.Value)));
+                }
+                else
+                {
+                    Assert.That(merge.Groups.SelectMany(group => Enumerable.Range(group.Start, group.Count)),
+                        Is.EqualTo(Enumerable.Range(0, initial.Length)));
+                }
+            }
+
+            var last = frames[^1];
+            Assert.That(last.Sort.Merge.Groups.Select(group => group.Count), Is.EqualTo(new[] { initial.Length }));
+            Assert.That(last.Ids, Is.EqualTo(Enumerable.Range(0, initial.Length).OrderBy(id => initial[id])));
+            Assert.That(splits.Last().Sort.Merge.Groups.Count, Is.EqualTo(initial.Length));
+        }
+
+        [Test]
+        public void CollectionSummaryCountsPeekAndUnderflowAndRetainsTheLastReadValue()
+        {
+            var frames = SandboxModel.Create("stack", "POP, PUSH 4, PEEK, POP, POP");
+            Assert.That(frames.Select(frame => frame.CommandsProcessed), Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5, 5 }));
+            Assert.That(frames[3].LastCollectionValue, Is.EqualTo("4"));
+            Assert.That(frames[^1].LastCollectionValue, Is.EqualTo("4"));
+            Assert.That(frames[^1].Values, Is.Empty);
         }
 
         [TestCase("bubble", "-1, 9, -1, 0", "-1,-1,0,9")]
@@ -171,8 +257,48 @@ namespace AlgoVenture.Tests
                 var blocked = SandboxModel.Create(id, ".#; #.").Last();
                 Assert.That(blocked.Done, Is.True);
                 Assert.That(blocked.Matrix.Path, Is.Empty);
+                Assert.That(blocked.Matrix.GridLinks.Connections, Is.Empty);
                 Assert.That(blocked.Output, Is.EqualTo(new[] { "A" }));
             }
+        }
+
+        [Test]
+        public void GridLinksDistinguishBreadthDiscoveryFromDepthBacktracking()
+        {
+            var input = SandboxModel.DefaultInputs()["matrix-grid"];
+            var pair = SandboxModel.CreateComparison("matrix-bfs", "matrix-dfs", input);
+            var start = pair.Left[0].Matrix.GridLinks;
+            Assert.That(start.Parents, Is.All.EqualTo(-1));
+            Assert.That(start.Connections, Has.Member((0, 1)).And.Member((0, 4)));
+            Assert.That(start.Connections, Has.No.Member((1, 4)));
+            Assert.That(pair.Left[1].Matrix.GridLinks.Parents[1], Is.EqualTo(0));
+            Assert.That(pair.Left[1].Matrix.GridLinks.Parents[4], Is.EqualTo(0));
+            Assert.That(pair.Right[2].Matrix.GridLinks.Branch, Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(pair.Right[3].Matrix.GridLinks.Backtrack, Is.EqualTo(new[] { 1, 0 }));
+            Assert.That(pair.Right[3].Matrix.GridLinks.Branch, Is.EqualTo(new[] { 0, 4 }));
+            Assert.That(pair.Right[3].Title, Is.EqualTo("Quay lui từ B về A, rồi sang E."));
+
+            foreach (var frame in pair.Left.Concat(pair.Right))
+            {
+                var matrix = frame.Matrix;
+                var links = matrix.GridLinks;
+                foreach (var (from, to) in links.Connections)
+                {
+                    Assert.That(matrix.Walls[from] || matrix.Walls[to], Is.False);
+                    Assert.That(Math.Abs(from / matrix.Columns - to / matrix.Columns) +
+                        Math.Abs(from % matrix.Columns - to % matrix.Columns), Is.EqualTo(1));
+                }
+                for (int cell = 0; cell < links.Parents.Count; cell++)
+                    if (links.Parents[cell] >= 0) AssertAdjacent(links.Parents[cell], cell);
+                foreach (var chain in new[] { links.Branch, links.Backtrack, matrix.Path })
+                    for (int i = 1; i < chain.Count; i++) AssertAdjacent(chain[i - 1], chain[i]);
+
+                void AssertAdjacent(int from, int to) =>
+                    Assert.That(links.Connections, Has.Member((Math.Min(from, to), Math.Max(from, to))));
+            }
+
+            Assert.That(start.Parents, Is.All.EqualTo(-1));
+            Assert.That(pair.Right[2].Matrix.GridLinks.Branch, Is.EqualTo(new[] { 0, 1 }));
         }
 
         [TestCase("stack-push", "PUSH", 5)]
