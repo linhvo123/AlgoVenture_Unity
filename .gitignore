@@ -105,3 +105,7 @@ __pycache__/
 *.MKDN
 *.mkdn.meta
 *.MKDN.meta
+
+# Keep project agent instructions and Ponytail skills in Git.
+!/AGENTS.md
+!/.agents/skills/ponytail*/SKILL.md
