@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Linq;
 using AlgoVenture.Core;
+using AlgoVenture.Features.Learning;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -93,6 +94,10 @@ namespace AlgoVenture.Tests
                 var labels = _lesson.GetComponentsInChildren<TextMeshProUGUI>();
                 var number = labels.Single(label => label.transform.parent.name == (queue ? "Queue card " : "Stack card ") + last);
                 var notice = labels.Single(label => label.name == "Lesson instruction");
+
+                for (int i = 1; i < CollectionLessonView.DemoIntroCount; i++)
+                    next.onClick.Invoke();
+                Assert.That(Read<CollectionExercise>("_state").Steps, Is.Zero);
 
                 for (int i = 0; i < deck.Length * 2; i++)
                 {

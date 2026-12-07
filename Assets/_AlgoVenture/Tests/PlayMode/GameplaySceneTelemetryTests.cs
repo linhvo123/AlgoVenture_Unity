@@ -1862,6 +1862,11 @@ namespace AlgoVenture.Tests
                 }
 
                 bool single = CollectionExercise.OperationFor(lesson).HasValue;
+                if (lesson == "bubble")
+                {
+                    progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { [lesson] = new[] { "easy", "medium" } });
+                    Assert.That(progress.CanSelectDifficulty(lesson, 2), Is.True);
+                }
                 if (single) Call(controller, "StartChallenge");
                 else if (lesson.StartsWith("linked-")) Call(controller, "Begin", 3, false);
                 else Call(controller, CollectionMixedExercise.Supports(lesson) ? "StartRound" : "StartChallenge", 2);
@@ -1880,8 +1885,8 @@ namespace AlgoVenture.Tests
         [UnityTest]
         public IEnumerator EverySignedInControllerCapturesActualInputAndSceneLeave()
         {
-            var listener = _listener = new GameObject("Telemetry test audio listener", typeof(AudioListener));
-            Object.DontDestroyOnLoad(listener);
+            _listener = new GameObject("Telemetry test audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
             yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
             foreach (string lesson in Lessons)
             {
@@ -1928,8 +1933,6 @@ namespace AlgoVenture.Tests
                     ?? account.Attempts.Values.Single().Log.Events.Last().Kind;
                 Assert.That(terminal, Is.EqualTo("abandoned"), lesson);
             }
-            Object.Destroy(listener);
-            yield return null;
             LogAssert.NoUnexpectedReceived();
         }
 

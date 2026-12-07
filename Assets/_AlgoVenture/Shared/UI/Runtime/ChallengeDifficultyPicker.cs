@@ -134,7 +134,7 @@ namespace AlgoVenture.UI
                 button.interactable = available;
                 _locks[i].gameObject.SetActive(!available);
                 _checks[i].gameObject.SetActive(completed);
-                _stars[i].Set(_progress.MapBestStars(_lessonId, i));
+                _stars[i].Set(available ? _progress.MapBestStars(_lessonId, i) : 0);
                 Color fill = completed ? CompletedFill : available ? Gold : Lilac;
                 button.transform.Find("Fill").GetComponent<Image>().color = fill;
                 button.transform.Find("Top highlight").GetComponent<Image>().color = Color.Lerp(fill, Color.white, .6f);

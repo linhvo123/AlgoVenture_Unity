@@ -87,6 +87,7 @@ namespace AlgoVenture.Tests
             account.Advice.LessonId = "bubble";
             account.Advice.AttemptId = Guid.NewGuid().ToString();
             var services = Services(account);
+            services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "easy", "medium" } });
             Assert.That(services.SelectLevelRecommendation(account.Advice, "Bubble"), Is.True);
             var setup = new BubbleLessonSetup(2, null, null, null, _ => 300);
             var issued = new BubbleChallenge { ClientAttemptId = Guid.NewGuid().ToString(), Difficulty = "hard",

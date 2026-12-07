@@ -608,6 +608,12 @@ namespace AlgoVenture.Tests
             {
                 Assert.That(Object.FindObjectsByType<FoxLoadingScreen>(FindObjectsInactive.Exclude), Is.EqualTo(new[] { overlay }));
             }
+            IEnumerator WaitFor(System.Func<bool> ready)
+            {
+                // The overlay animates in unscaled time, while batch mode can render hundreds of frames before it finishes.
+                float deadline = Time.realtimeSinceStartup + 5f;
+                while (!ready() && Time.realtimeSinceStartup < deadline) yield return null;
+            }
             SceneManager.sceneLoaded += Initialize;
             try
             {
@@ -631,7 +637,7 @@ namespace AlgoVenture.Tests
                 Assert.That(GoldStars(), Is.EqualTo(3));
                 Assert.That(overlay.gameObject.activeSelf, Is.False);
                 ButtonNamed("Close difficulty").onClick.Invoke();
-                for (int i = 0; i < 100 && !popup.IsShowingLesson; i++) yield return null;
+                yield return WaitFor(() => popup.IsShowingLesson);
                 Assert.That(popup.IsShowingLesson, Is.True);
                 Assert.That(services.PendingLesson, Is.Null);
                 Assert.That(account.RulesRequests, Is.Zero);
@@ -641,15 +647,15 @@ namespace AlgoVenture.Tests
                 Assert.That(normal.interactable, Is.True);
                 Assert.That(overlay.gameObject.activeSelf, Is.False);
                 normal.onClick.Invoke();
-                for (int i = 0; i < 100 && account.RulesRequests == 0; i++) yield return null;
+                yield return WaitFor(() => account.RulesRequests > 0);
                 Assert.That(account.RulesRequests, Is.EqualTo(1));
                 Assert.That(account.Issues, Is.Zero);
                 account.Rules.TrySetResult(true);
-                for (int i = 0; i < 240 && account.Issues == 0; i++)
+                yield return WaitFor(() =>
                 {
                     if (overlay.gameObject.activeSelf) AssertSingleOverlay();
-                    yield return null;
-                }
+                    return account.Issues > 0;
+                });
                 Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(LearningScene));
                 Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(1));
                 Assert.That(account.Issues, Is.EqualTo(1));
@@ -659,21 +665,38 @@ namespace AlgoVenture.Tests
                 Assert.That(group.blocksRaycasts, Is.True);
 
                 account.Issue.TrySetException(new GameServiceException("Could not issue this round."));
-                for (int i = 0; i < 100 && !overlay.GetComponentsInChildren<Button>().Any(button => button.name == "Thử lại"); i++)
-                    yield return null;
+                yield return WaitFor(() => overlay.GetComponentsInChildren<Button>().Any(button => button.name == "Thử lại"));
                 AssertSingleOverlay();
                 Assert.That(ButtonNamed("Về bản đồ").interactable, Is.True);
                 ButtonNamed("Thử lại").onClick.Invoke();
                 Assert.That(account.Issues, Is.EqualTo(2));
                 AssertSingleOverlay();
+                float retryStarted = Time.realtimeSinceStartup;
                 account.Issue.TrySetResult(true);
-                for (int i = 0; i < 240 && overlay.gameObject.activeSelf; i++) yield return null;
-                Assert.That(overlay.gameObject.activeSelf, Is.False);
+                yield return WaitFor(() => !overlay.gameObject.activeSelf);
+                Assert.That(overlay.gameObject.activeSelf, Is.False, "The overlay should close after a successful retry.");
                 Assert.That(group.blocksRaycasts, Is.False);
-                Assert.That(Object.FindAnyObjectByType<SelectionLesson>().enabled, Is.True);
+                var lesson = Object.FindAnyObjectByType<SelectionLesson>();
+                Assert.That(lesson && lesson.isActiveAndEnabled, Is.True);
+                Canvas.ForceUpdateCanvases();
+                var tile = ButtonNamed("Selection tile 0");
+                var rect = (RectTransform)tile.transform;
+                var pointer = new PointerEventData(EventSystem.current)
+                {
+                    button = PointerEventData.InputButton.Left,
+                    position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center))
+                };
+                var hits = new List<RaycastResult>();
+                EventSystem.current.RaycastAll(pointer, hits);
+                Assert.That(hits, Is.Not.Empty, "The board should receive input after retry.");
+                var target = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+                Assert.That(target, Is.SameAs(tile.gameObject), "The loading overlay must not intercept a board tile.");
+                ExecuteEvents.Execute(target, pointer, ExecuteEvents.pointerClickHandler);
+                Assert.That(LessonMember.Get(lesson, "_selected"), Is.EqualTo(0));
+                Debug.Log($"Selection retry: overlay closed and board accepted input in {Time.realtimeSinceStartup - retryStarted:F3}s after challenge issue.");
 
                 var back = navigation.NavigateAsync(AppScene.WorldMap);
-                for (int i = 0; i < 240 && !back.IsCompleted; i++) yield return null;
+                yield return WaitFor(() => back.IsCompleted);
                 Assert.That(back.IsCompletedSuccessfully, Is.True);
                 node = Object.FindObjectsByType<Button>(FindObjectsInactive.Include).Single(button => button.name == "Lesson_selection");
                 if (!node.gameObject.activeInHierarchy) ButtonNamed("Topic_array").onClick.Invoke();
@@ -684,7 +707,7 @@ namespace AlgoVenture.Tests
                 Assert.That(Object.FindAnyObjectByType<ChallengeDifficultyPicker>(), Is.Null);
                 Assert.That(account.RulesRequests, Is.EqualTo(2));
                 account.Rules.TrySetResult(true);
-                for (int i = 0; i < 240 && overlay.gameObject.activeSelf; i++) yield return null;
+                yield return WaitFor(() => !overlay.gameObject.activeSelf);
                 Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(LearningScene));
                 Assert.That(services.PendingLesson.Mode, Is.EqualTo(LearningMode.Demo));
                 Assert.That(overlay.gameObject.activeSelf, Is.False);

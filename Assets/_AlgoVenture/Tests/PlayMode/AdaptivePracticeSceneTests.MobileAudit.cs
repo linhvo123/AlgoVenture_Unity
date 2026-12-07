@@ -182,9 +182,13 @@ namespace AlgoVenture.Tests
                 Type SimulationType(string name) => assembly.GetType("UnityEditor.DeviceSimulation." + name, true);
                 string description = $@"{{""friendlyName"":""Layout review"",""version"":1,
                     ""screens"":[{{""width"":{width},""height"":{height},""dpi"":{dpi},""orientations"":[
-                    {{""orientation"":1,""safeArea"":{{""x"":0,""y"":0,""width"":{width},""height"":{height}}},""cutouts"":[]}}]}}],
+                    {{""orientation"":1,""cutouts"":[]}}]}}],
                     ""systemInfo"":{{""operatingSystem"":""iOS 15.1"",""graphicsDependentData"":[]}}}}";
-                var device = JsonUtility.FromJson(description, SimulationType("DeviceInfo"));
+                var deviceType = SimulationType("DeviceInfo");
+                var device = JsonUtility.FromJson(description, deviceType);
+                var screens = (Array)deviceType.GetField("screens").GetValue(device);
+                var orientations = (Array)SimulationType("ScreenData").GetField("orientations").GetValue(screens.GetValue(0));
+                SimulationType("OrientationData").GetField("safeArea").SetValue(orientations.GetValue(0), new Rect(0, 0, width, height));
                 var state = Activator.CreateInstance(SimulationType("SimulatorState"), true);
                 var settings = JsonUtility.FromJson("{\"allowedPortrait\":true}", SimulationType("SimulationPlayerSettings"));
                 var appType = SimulationType("ApplicationSimulation");
@@ -195,6 +199,14 @@ namespace AlgoVenture.Tests
                 appType.GetMethod("OnSimulationStart", members).Invoke(_application, new[] { device });
                 appType.GetMethod("Enable", members).Invoke(_application, null);
                 screenType.GetMethod("Enable", members).Invoke(_screen, null);
+            }
+
+            internal void ApplyDisplayMetrics(int width, int height)
+            {
+                // The simulator normally applies pending screen metrics in its Editor update loop.
+                const BindingFlags members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                UnityEngine.Device.Screen.SetResolution(width, height, FullScreenMode.FullScreenWindow);
+                _screen.GetType().GetMethod("ApplyChanges", members).Invoke(_screen, null);
             }
 
             public void Dispose()

@@ -256,17 +256,14 @@ namespace AlgoVenture.Tests
         {
             var (width, height) = landscape ? (844, 390) : (390, 844);
             using var phone = new ReviewPhone(width, height, 160);
+            phone.ApplyDisplayMetrics(width, height);
+            Assert.That(UnityEngine.Device.Screen.safeArea.size, Is.EqualTo(new Vector2(width, height)),
+                $"Simulated resolution {UnityEngine.Device.Screen.width} x {UnityEngine.Device.Screen.height}.");
             yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
             var map = Object.FindAnyObjectByType<WorldMapFlow>();
             map.Initialize(Services(new ReviewLeaderboardAccount()));
-            map.enabled = false;
             Canvas.ForceUpdateCanvases();
-            var layout = (MapJourneyLayout)LessonMember.Get(map, "journeyLayout");
-            // Batch mode does not size the overlay canvas to the simulated phone.
-            typeof(WorldMapFlow).GetMethod("LayoutMobileMap", Hidden).Invoke(map,
-                new object[] { (RectTransform)layout.stage.parent, new Rect(0, 64, width, height - 92), 1f, null });
-            if (!(RectTransform)LessonMember.Get(map, "_bottomNav"))
-                typeof(WorldMapFlow).GetMethod("BuildBottomNavigation", Hidden).Invoke(map, null);
+            yield return null;
             AssertMapHeaderActions(map, mobile: true);
 
             var bell = (Button)LessonMember.Get(map, "_mobileBell");
@@ -284,15 +281,14 @@ namespace AlgoVenture.Tests
             ai.GetComponent<Button>().onClick.Invoke();
             Assert.That(((RectTransform)LessonMember.Get(map, "_aiPanel")).gameObject.activeInHierarchy, Is.True);
 
-            var updateNavigation = typeof(WorldMapFlow).GetMethod("UpdateBottomNavigation", Hidden);
             var bottomNav = (RectTransform)LessonMember.Get(map, "_bottomNav");
             bottomNav.Find("Sandbox").GetComponent<Button>().onClick.Invoke();
-            updateNavigation.Invoke(map, null);
+            yield return null;
             Assert.That(LessonMember.Get(map, "_sandbox"), Is.Not.Null);
-            Assert.That(ai.gameObject.activeSelf, Is.False);
+            Assert.That(ai.gameObject.activeInHierarchy, Is.False);
 
             bottomNav.Find("Bản đồ").GetComponent<Button>().onClick.Invoke();
-            updateNavigation.Invoke(map, null);
+            yield return null;
             Assert.That(ai.gameObject.activeInHierarchy, Is.True);
         }
 

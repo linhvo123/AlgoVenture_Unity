@@ -203,6 +203,8 @@ namespace AlgoVenture.Core
                 recommendation?.IsPlayable != true || !Progress.LessonPublished(recommendation.LessonId) ||
                 Progress.HasServerMapProgress && !Progress.HasMapLessonAccess(recommendation.LessonId) ||
                 recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId) return false;
+            if (recommendation.LessonId == "bubble" && recommendation.Level == 2 &&
+                !Progress.CanSelectDifficulty("bubble", recommendation.Level)) return false;
             return recommendation.Level >= Progress.LessonDifficulty(recommendation.LessonId, 0) ||
                 Progress.IsDifficultyCleared(recommendation.LessonId, recommendation.Level);
         }

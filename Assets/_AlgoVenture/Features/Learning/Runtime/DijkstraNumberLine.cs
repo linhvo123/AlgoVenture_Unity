@@ -100,7 +100,8 @@ namespace AlgoVenture.Features.Learning
         {
             CancelInput();
             _mobile = UnityEngine.Device.Application.isMobilePlatform;
-            bool inline = shortLandscape && stageWidth >= (_mobile ? 480 : 560);
+            // Compact touch stages already have room for seven cells and a stacked action column.
+            bool inline = shortLandscape && (_mobile || stageWidth >= 560);
             bool stackedActions = inline && _mobile && stageWidth < 580;
             const float inset = 17, scaleY = 8, actionGap = 10;
             const float stackedGap = 6;
