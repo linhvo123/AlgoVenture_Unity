@@ -132,8 +132,14 @@ namespace AlgoVenture.Editor
 
         private static void Form(Transform screen, string id)
         {
-            bool register = id == "register", guest = id == "guest";
-            string panelName = register ? "RegisterPanel" : guest ? "GuestPanel" : "LoginPanel";
+            if (id == "guest")
+            {
+                GuestForm(screen);
+                return;
+            }
+
+            bool register = id == "register";
+            string panelName = register ? "RegisterPanel" : "LoginPanel";
             Transform panel = screen.GetComponentsInChildren<RectTransform>(true).First(t => t.name == panelName);
             CleanPanel(panel);
             SetArt(panel, register ? "Entry_Panel_Register" : "Entry_Panel_Login", false);
@@ -147,22 +153,21 @@ namespace AlgoVenture.Editor
             logo.transform.localEulerAngles = new Vector3(0, 0, 3);
             Transform character = Rect(stageRoot, "CharacterScene");
             Character(character, null, true);
-            Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", guest ? "Entry_Logo_Mobile_Form" : "Entry_Logo_Desktop_Form");
+            Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", "Entry_Logo_Desktop_Form");
             portraitLogo.transform.localEulerAngles = logo.transform.localEulerAngles;
-            portraitLogo.preserveAspect = !guest;
-            var portraitLogoBounds = guest ? new Rect(30, 63, 330, 41) : new Rect(51, 18, 288, 101);
-            float height = register ? 575 : guest ? 430 : 367;
-            var panelPlacement = Place(panel, new Rect(640, register ? 94 : guest ? 145 : 40, 450, height),
-                new Rect(20, register ? 150 : guest ? 190 : 136, 350, height));
-            panelPlacement.fitPreferredHeight = !guest;
-            panelPlacement.centerVertically = !register && !guest;
+            portraitLogo.preserveAspect = true;
+            float height = register ? 575 : 367;
+            var panelPlacement = Place(panel, new Rect(640, register ? 94 : 40, 450, height),
+                new Rect(20, register ? 150 : 136, 350, height));
+            panelPlacement.fitPreferredHeight = true;
+            panelPlacement.centerVertically = !register;
             stage.placements = new[] {
                 Place(logo.transform, new Rect(70,115,440,165), new Rect(), true),
-                Place(portraitLogo.transform, new Rect(), portraitLogoBounds),
+                Place(portraitLogo.transform, new Rect(), new Rect(51, 18, 288, 101)),
                 Place(character, new Rect(77,320,416,312), new Rect(), true),
                 panelPlacement };
             Transform title = panel.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "Title");
-            Text(title, register ? "Create account" : guest ? "Your profile" : "Welcome back!", 25, true);
+            Text(title, register ? "Create account" : "Welcome back!", 25, true);
             Transform heading = Art(panel, "HeadingPlate", "Entry_Panel_Heading").transform;
             Horizontal(heading, 18, 18, -25, 68);
             heading.localEulerAngles = new Vector3(0, 0, 1);
@@ -171,16 +176,6 @@ namespace AlgoVenture.Editor
             TransparentButton(back, ""); Box(back, 27, 46, 58, 36);
             Box(Art(back, "Arrow", "Entry_Icon_ArrowLeft_17").transform, 7, 8, 17, 17);
             Box(Art(back, "Home", "Entry_Icon_House_22").transform, 29, 5, 22, 22);
-            if (guest)
-            {
-                Transform guestFox = panel.Find("Fox"); SetArt(guestFox, "Entry_Fox_Happy");
-                Box(guestFox, 177, 170, 96, 120);
-                Field(panel.Find("GuestNameField"), "Display name", "What should we call you?", "Entry_Icon_UserRound_19", 98);
-                Horizontal(panel.Find("Message"), 27, 27, 296, 42); Text(panel.Find("Message"), "", 12);
-                Transform submitGuest = panel.Find("Continue");
-                Horizontal(submitGuest, 27, 27, 347, 50); StyleButton(submitGuest, "Enter game", "Entry_Button_Submit", 17);
-            }
-            else
             {
                 if (register)
                 {
@@ -234,6 +229,85 @@ namespace AlgoVenture.Editor
                 Assign(view, "spinner", spinner);
             }
             stage.Refresh();
+        }
+
+        private static void GuestForm(Transform screen)
+        {
+            Transform stageRoot = Rect(screen, "FormStage");
+            Transform panel = stageRoot.Find("GuestPanel") ??
+                screen.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "GuestPanel");
+            CleanPanel(panel);
+            panel.SetParent(stageRoot, false);
+            SetArt(panel, "Entry_Panel_Login", false);
+            var panelImage = panel.GetComponent<Image>();
+            panelImage.type = Image.Type.Sliced;
+            panelImage.pixelsPerUnitMultiplier = 2;
+
+            var stage = Get<ReferenceStage>(stageRoot.gameObject);
+            stage.portraitSize = new Vector2(390, 452);
+            stage.compactPortraitHeight = 290;
+            Image logo = Art(stageRoot, "BrandLogo", "Entry_Logo_Desktop_Form");
+            logo.transform.localEulerAngles = new Vector3(0, 0, 3);
+            Transform character = Rect(stageRoot, "CharacterScene");
+            Character(character, null, true);
+            Image portraitLogo = Art(stageRoot, "PortraitBrandLogo", "Entry_Logo_Desktop_Form");
+            portraitLogo.preserveAspect = true;
+            portraitLogo.transform.localEulerAngles = Vector3.zero;
+
+            Transform title = panel.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "Title");
+            Transform heading = Art(panel, "HeadingPlate", "Entry_Panel_Heading").transform;
+            Horizontal(heading, 16, 16, -20, 60);
+            heading.localEulerAngles = Vector3.zero;
+            Text(title, "Your profile", 25, true);
+            title.SetParent(heading, false);
+            Stretch(title, 16, 16, 8, 12);
+
+            Transform back = panel.Find("Back");
+            TransparentButton(back, "Trở về");
+            Box(back, 18, 40, 120, 44);
+            Transform backLabel = back.Find("Label");
+            Text(backLabel, "Trở về", 15, true);
+            Stretch(backLabel, 32, 0, 0, 0);
+            backLabel.GetComponent<TMP_Text>().alignment = TextAlignmentOptions.MidlineLeft;
+            Box(Art(back, "Arrow", "Entry_Icon_ArrowLeft_17").transform, 8, 14, 17, 17);
+            if (back.Find("Home") is { } home) Object.DestroyImmediate(home.gameObject);
+
+            Transform field = panel.Find("GuestNameField");
+            Field(field, "Display name", "What should we call you?", "Entry_Icon_UserRound_19", 85);
+            Transform nameLabel = field.Find("Label");
+            Text(nameLabel, "Display name", 15, true);
+            Horizontal(nameLabel, 0, 0, 0, 23);
+            nameLabel.GetComponent<TMP_Text>().alignment = TextAlignmentOptions.MidlineLeft;
+            var input = field.GetComponentInChildren<TMP_InputField>(true);
+            Horizontal(input.transform, 0, 0, 24, 48);
+            input.textComponent.fontSize = 18;
+            ((TMP_Text)input.placeholder).fontSize = 15;
+            input.shouldHideMobileInput = true;
+
+            Transform message = panel.Find("Message");
+            Horizontal(message, 27, 27, 160, 42);
+            Text(message, "", 15);
+            TMP_Text error = message.GetComponent<TMP_Text>();
+            error.color = new Color32(126, 33, 62, 255);
+            error.alignment = TextAlignmentOptions.TopLeft;
+
+            Transform submit = panel.Find("Continue");
+            Horizontal(submit, 27, 27, 202, 50);
+            StyleButton(submit, "Enter game", "Entry_Button_Submit", 18);
+
+            Transform guestFox = stageRoot.Find("Fox") ?? panel.Find("Fox");
+            if (guestFox) Object.DestroyImmediate(guestFox.gameObject);
+            var panelPlacement = Place(panel, new Rect(646, 222, 432, 273), new Rect(16, 171, 358, 273));
+            panelPlacement.compactPortrait = new Rect(16, 15, 358, 273);
+            var portraitLogoPlacement = Place(portraitLogo.transform, new Rect(), new Rect(60, 36, 270, 102));
+            portraitLogoPlacement.hideInLandscape = true;
+            stage.placements = new[] {
+                Place(logo.transform, new Rect(70, 115, 440, 165), new Rect(), true),
+                Place(character, new Rect(77, 320, 416, 312), new Rect(), true),
+                portraitLogoPlacement, panelPlacement
+            };
+            Get<GuestEntryKeyboard>(stageRoot.gameObject);
+            stage.Refresh(force: true);
         }
 
         private static void Field(Transform row, string title, string placeholder, string icon, float y)

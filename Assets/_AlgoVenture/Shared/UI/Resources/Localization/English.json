@@ -193,6 +193,7 @@
     {"source":"Họ và tên","text":"Full name"},
     {"source":"Mật khẩu cần ít nhất 10 ký tự.","text":"Use at least 10 characters."},
     {"source":"Đã xác thực email. Bạn có thể đăng nhập bằng tài khoản vừa tạo.","text":"Email verified. You can sign in with your new account."},
+    {"source":"Đăng ký thành công.","text":"Registration successful."},
     {"source":"Mã hoặc liên kết xác thực không hợp lệ.","text":"The verification code or link is invalid."},
     {"source":"Mã hoặc liên kết xác thực đã hết hạn. Vui lòng gửi lại mã.","text":"The verification code or link has expired. Request a new code."},
     {"source":"Bạn đã vượt quá số lần thử. Vui lòng gửi lại mã.","text":"Too many attempts. Request a new code."},

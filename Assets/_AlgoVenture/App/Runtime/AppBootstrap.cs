@@ -95,9 +95,11 @@ namespace AlgoVenture.App
         private async Task ShowSceneTransition(AppScene scene)
         {
             if (!_sceneTransition) _sceneTransition = FoxLoadingScreen.CreateSceneOverlay(transform);
+            bool fromEntryToMap = scene == AppScene.WorldMap && SceneManager.GetActiveScene().path == config.entryScene;
             _sceneLoad = _sceneTransition.BeginSceneTransition(
-                scene == AppScene.Learning ? FoxLoadingScreen.LessonMessage : "Đang tải…", scene == AppScene.Learning);
-            if (scene == AppScene.Learning) await _sceneTransition.WaitUntilCoveredAsync();
+                scene == AppScene.Learning ? FoxLoadingScreen.LessonMessage : "Đang tải…", scene == AppScene.Learning,
+                sweep: fromEntryToMap);
+            if (scene == AppScene.Learning || fromEntryToMap) await _sceneTransition.WaitUntilCoveredAsync();
             else await Awaitable.NextFrameAsync();
         }
 

@@ -169,8 +169,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 16, y: 0}
+  m_SizeDelta: {x: -32, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &640543898199606612
 CanvasRenderer:
@@ -200,10 +200,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 
+  m_text: "Tr\u1EDF v\u1EC1"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: f41284e88a8f3cf4b923d8e9abc3426a, type: 2}
-  m_sharedMaterial: {fileID: -9028660330925683621, guid: f41284e88a8f3cf4b923d8e9abc3426a, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 2c39c553eb2f6e7429224228f9853dba, type: 2}
+  m_sharedMaterial: {fileID: -427638147906691320, guid: 2c39c553eb2f6e7429224228f9853dba, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -227,15 +227,15 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 13
-  m_fontSizeBase: 44
+  m_fontSize: 15
+  m_fontSizeBase: 15
   m_fontWeight: 400
   m_enableAutoSizing: 0
-  m_fontSizeMin: 10.400001
-  m_fontSizeMax: 13
+  m_fontSizeMin: 12
+  m_fontSizeMax: 15
   m_fontStyle: 0
-  m_HorizontalAlignment: 2
-  m_VerticalAlignment: 512
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 4096
   m_textAlignment: 65535
   m_characterSpacing: 0
   m_characterHorizontalScale: 1
@@ -2148,7 +2148,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 7, y: -8}
+  m_AnchoredPosition: {x: 8, y: -14}
   m_SizeDelta: {x: 17, y: 17}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &4544276271494825093
@@ -2918,81 +2918,6 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
---- !u!1 &1735427558131457536
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 8830681132079050307}
-  - component: {fileID: 5847664634694953338}
-  - component: {fileID: 6451275775667623590}
-  m_Layer: 0
-  m_Name: Home
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &8830681132079050307
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1735427558131457536}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 605177285664295955}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 29, y: -5}
-  m_SizeDelta: {x: 22, y: 22}
-  m_Pivot: {x: 0, y: 1}
---- !u!222 &5847664634694953338
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1735427558131457536}
-  m_CullTransparentMesh: 1
---- !u!114 &6451275775667623590
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1735427558131457536}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: d7927bd130cc2e2449991e750ca0fe62, type: 3}
-  m_Type: 0
-  m_PreserveAspect: 1
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
 --- !u!1 &1786409602519882705
 GameObject:
   m_ObjectHideFlags: 0
@@ -3112,6 +3037,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 520, y: 390}
   portraitSize: {x: 520, y: 390}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -3189,6 +3115,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 1180, y: 720}
   portraitSize: {x: 390, y: 740}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -3206,7 +3133,14 @@ MonoBehaviour:
       y: 0
       width: 0
       height: 0
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 1
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -3225,7 +3159,14 @@ MonoBehaviour:
       y: 18
       width: 288
       height: 101
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -3244,7 +3185,14 @@ MonoBehaviour:
       y: 0
       width: 0
       height: 0
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 1
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -3263,7 +3211,14 @@ MonoBehaviour:
       y: 150
       width: 350
       height: 575
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 1
     centerVertically: 0
@@ -3611,8 +3566,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 12
-  m_fontSizeBase: 36
+  m_fontSize: 15
+  m_fontSizeBase: 15
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 25.199999
@@ -4191,7 +4146,7 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2366696870848637939}
-  m_LocalRotation: {x: 0, y: 0, z: 0.02617695, w: 0.99965733}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -4231,9 +4186,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 299ddcf03f5751a4aad2edf018266718, type: 2}
+  m_Sprite: {fileID: 21300000, guid: eef480f8c7ab5154e9cd7e35fbf74bea, type: 2}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -5363,8 +5318,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: -21}
-  m_SizeDelta: {x: -0, y: 46}
+  m_AnchoredPosition: {x: 0, y: -24}
+  m_SizeDelta: {x: -0, y: 48}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &354817719894999032
 CanvasRenderer:
@@ -5457,7 +5412,7 @@ MonoBehaviour:
   m_AsteriskChar: 42
   m_KeyboardType: 0
   m_LineType: 0
-  m_HideMobileInput: 0
+  m_HideMobileInput: 1
   m_HideSoftKeyboard: 0
   m_CharacterValidation: 0
   m_RegexValue: 
@@ -6598,6 +6553,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 1180, y: 720}
   portraitSize: {x: 390, y: 740}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -6615,7 +6571,14 @@ MonoBehaviour:
       y: 0
       width: 0
       height: 0
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 1
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -6634,7 +6597,14 @@ MonoBehaviour:
       y: 18
       width: 288
       height: 101
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -6653,7 +6623,14 @@ MonoBehaviour:
       y: 0
       width: 0
       height: 0
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 1
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -6672,7 +6649,14 @@ MonoBehaviour:
       y: 136
       width: 350
       height: 367
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 1
     centerVertically: 1
@@ -7298,6 +7282,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 520, y: 390}
   portraitSize: {x: 520, y: 390}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -7488,12 +7473,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 17
-  m_fontSizeBase: 44
+  m_fontSize: 18
+  m_fontSizeBase: 18
   m_fontWeight: 400
   m_enableAutoSizing: 0
-  m_fontSizeMin: 13.6
-  m_fontSizeMax: 17
+  m_fontSizeMin: 14.400001
+  m_fontSizeMax: 18
   m_fontStyle: 0
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512
@@ -7564,7 +7549,6 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 605177285664295955}
-  - {fileID: 5372943084664397508}
   - {fileID: 4224427892885518596}
   - {fileID: 4962675970804808437}
   - {fileID: 7646697124793973071}
@@ -8199,6 +8183,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 520, y: 390}
   portraitSize: {x: 520, y: 390}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -8472,8 +8457,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 16
-  m_fontSizeBase: 44
+  m_fontSize: 18
+  m_fontSizeBase: 18
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 30.8
@@ -9865,7 +9850,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: -0, y: 17}
+  m_SizeDelta: {x: -0, y: 23}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &7885173162434325721
 CanvasRenderer:
@@ -9922,15 +9907,15 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 12
-  m_fontSizeBase: 32
+  m_fontSize: 15
+  m_fontSizeBase: 15
   m_fontWeight: 400
   m_enableAutoSizing: 0
-  m_fontSizeMin: 9.6
-  m_fontSizeMax: 12
+  m_fontSizeMin: 12
+  m_fontSizeMax: 15
   m_fontStyle: 0
   m_HorizontalAlignment: 1
-  m_VerticalAlignment: 512
+  m_VerticalAlignment: 4096
   m_textAlignment: 65535
   m_characterSpacing: 0
   m_characterHorizontalScale: 1
@@ -10227,13 +10212,12 @@ RectTransform:
   m_Children:
   - {fileID: 6831181405253854411}
   - {fileID: 6312110693438116943}
-  - {fileID: 8830681132079050307}
   m_Father: {fileID: 4275631643794217808}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 27, y: -46}
-  m_SizeDelta: {x: 58, y: 36}
+  m_AnchoredPosition: {x: 18, y: -40}
+  m_SizeDelta: {x: 120, y: 44}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &6540138011477575961
 MonoBehaviour:
@@ -10589,7 +10573,7 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5447227011472901183}
-  m_LocalRotation: {x: 0, y: 0, z: 0.008726535, w: 0.9999619}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -10599,8 +10583,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 18, y: 25}
-  m_SizeDelta: {x: -36, y: 68}
+  m_AnchoredPosition: {x: 16, y: 20}
+  m_SizeDelta: {x: -32, y: 60}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &4534384988748125249
 CanvasRenderer:
@@ -12493,6 +12477,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2451392455618797017}
   - component: {fileID: 4354189337771607259}
+  - component: {fileID: 2457854971192172028}
   m_Layer: 0
   m_Name: FormStage
   m_TagString: Untagged
@@ -12536,7 +12521,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 1180, y: 720}
-  portraitSize: {x: 390, y: 740}
+  portraitSize: {x: 390, y: 452}
+  compactPortraitHeight: 290
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -12554,26 +12540,14 @@ MonoBehaviour:
       y: 0
       width: 0
       height: 0
-    hideInPortrait: 1
-    preserveVisibility: 0
-    fitPreferredHeight: 0
-    centerVertically: 0
-    landscapeRotation: 3
-    portraitRotation: 3
-  - target: {fileID: 1818308159612726365}
-    landscape:
+    compactPortrait:
       serializedVersion: 2
       x: 0
       y: 0
       width: 0
       height: 0
-    portrait:
-      serializedVersion: 2
-      x: 30
-      y: 63
-      width: 330
-      height: 41
-    hideInPortrait: 0
+    hideInPortrait: 1
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -12592,7 +12566,40 @@ MonoBehaviour:
       y: 0
       width: 0
       height: 0
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 1
+    hideInLandscape: 0
+    preserveVisibility: 0
+    fitPreferredHeight: 0
+    centerVertically: 0
+    landscapeRotation: 0
+    portraitRotation: 0
+  - target: {fileID: 1818308159612726365}
+    landscape:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
+    portrait:
+      serializedVersion: 2
+      x: 60
+      y: 36
+      width: 270
+      height: 102
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
+    hideInPortrait: 0
+    hideInLandscape: 1
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -12601,22 +12608,41 @@ MonoBehaviour:
   - target: {fileID: 4275631643794217808}
     landscape:
       serializedVersion: 2
-      x: 640
-      y: 145
-      width: 450
-      height: 430
+      x: 646
+      y: 222
+      width: 432
+      height: 273
     portrait:
       serializedVersion: 2
-      x: 20
-      y: 190
-      width: 350
-      height: 430
+      x: 16
+      y: 171
+      width: 358
+      height: 273
+    compactPortrait:
+      serializedVersion: 2
+      x: 16
+      y: 15
+      width: 358
+      height: 273
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
     landscapeRotation: 0
     portraitRotation: 0
+--- !u!114 &2457854971192172028
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6342691948762589991}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fec9256a81959104286a05e0e8817c37, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: AlgoVenture.Entry::AlgoVenture.Features.Entry.GuestEntryKeyboard
 --- !u!1 &6361643950502233135
 GameObject:
   m_ObjectHideFlags: 0
@@ -12727,8 +12753,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 2.5}
-  m_SizeDelta: {x: -24, y: -25}
+  m_AnchoredPosition: {x: 0, y: 2}
+  m_SizeDelta: {x: -32, y: -20}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &3381115331017097826
 MonoBehaviour:
@@ -13161,7 +13187,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 27, y: -296}
+  m_AnchoredPosition: {x: 27, y: -160}
   m_SizeDelta: {x: -54, y: 42}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &7941616413891760470
@@ -13224,7 +13250,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.14117648, g: 0.101960786, b: 0.20784314, a: 1}
+  m_fontColor: {r: 0.49411765, g: 0.12941177, b: 0.24313726, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -13241,15 +13267,15 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 12
-  m_fontSizeBase: 32
+  m_fontSize: 15
+  m_fontSizeBase: 15
   m_fontWeight: 400
   m_enableAutoSizing: 0
-  m_fontSizeMin: 9.6
-  m_fontSizeMax: 12
+  m_fontSizeMin: 12
+  m_fontSizeMax: 15
   m_fontStyle: 0
-  m_HorizontalAlignment: 2
-  m_VerticalAlignment: 512
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
   m_characterHorizontalScale: 1
@@ -13642,7 +13668,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 27, y: -347}
+  m_AnchoredPosition: {x: 27, y: -202}
   m_SizeDelta: {x: -54, y: 50}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &6978530502629170798
@@ -13821,6 +13847,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 520, y: 390}
   portraitSize: {x: 520, y: 390}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -14383,6 +14410,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AlgoVenture.UI::AlgoVenture.UI.ReferenceStage
   landscapeSize: {x: 1180, y: 720}
   portraitSize: {x: 390, y: 740}
+  compactPortraitHeight: 0
   fillHeight: 0
   portraitOffset: {x: 0, y: 0}
   maximumScale: 0
@@ -14400,7 +14428,14 @@ MonoBehaviour:
       y: 77
       width: 330
       height: 126
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -14419,7 +14454,14 @@ MonoBehaviour:
       y: 208
       width: 302
       height: 227
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -14438,7 +14480,14 @@ MonoBehaviour:
       y: 470
       width: 340
       height: 142
+    compactPortrait:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
     hideInPortrait: 0
+    hideInLandscape: 0
     preserveVisibility: 0
     fitPreferredHeight: 0
     centerVertically: 0
@@ -15847,7 +15896,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 27, y: -98}
+  m_AnchoredPosition: {x: 27, y: -85}
   m_SizeDelta: {x: -54, y: 68}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1159555064304089347
@@ -16812,104 +16861,6 @@ MonoBehaviour:
   m_LayoutPriority: 1
   m_MaxWidth: -1
   m_MaxHeight: -1
---- !u!1 &9096860297300173128
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 5372943084664397508}
-  - component: {fileID: 4446492620966711205}
-  - component: {fileID: 4573929223062340464}
-  - component: {fileID: 2099611779349665068}
-  m_Layer: 0
-  m_Name: Fox
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &5372943084664397508
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9096860297300173128}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 4275631643794217808}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 177, y: -170}
-  m_SizeDelta: {x: 96, y: 120}
-  m_Pivot: {x: 0, y: 1}
---- !u!114 &4446492620966711205
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9096860297300173128}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 306cc8c2b49d7114eaa3623786fc2126, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.LayoutElement
-  m_IgnoreLayout: 0
-  m_MinWidth: -1
-  m_MinHeight: 400
-  m_PreferredWidth: -1
-  m_PreferredHeight: 400
-  m_FlexibleWidth: -1
-  m_FlexibleHeight: -1
-  m_LayoutPriority: 1
-  m_MaxWidth: -1
-  m_MaxHeight: -1
---- !u!222 &4573929223062340464
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9096860297300173128}
-  m_CullTransparentMesh: 1
---- !u!114 &2099611779349665068
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9096860297300173128}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 9b7ab800a7fdabf478e9d6c5c5739a1e, type: 3}
-  m_Type: 0
-  m_PreserveAspect: 1
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
 --- !u!1 &9101706864019079660
 GameObject:
   m_ObjectHideFlags: 0

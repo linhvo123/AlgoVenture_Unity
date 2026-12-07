@@ -8,13 +8,24 @@ namespace AlgoVenture.UI
         [SerializeField] private UiScreen[] screens;
         public string CurrentId { get; private set; }
 
-        public void Show(string screenId)
+        public void Show(string screenId, Action<UiScreen, UiScreen> transition = null)
         {
             int matches = 0;
-            foreach (UiScreen screen in screens) if (screen && screen.Id == screenId) matches++;
+            UiScreen previous = null, next = null;
+            foreach (UiScreen screen in screens)
+            {
+                if (!screen) continue;
+                if (screen.Id == CurrentId) previous = screen;
+                if (screen.Id != screenId) continue;
+                next = screen;
+                matches++;
+            }
             if (matches != 1) throw new InvalidOperationException($"Screen '{screenId}' must be registered exactly once.");
-            foreach (UiScreen screen in screens) if (screen) screen.SetVisible(screen.Id == screenId);
+            bool animate = transition != null && previous && previous != next;
+            foreach (UiScreen screen in screens)
+                if (screen && (!animate || screen != previous)) screen.SetVisible(screen == next);
             CurrentId = screenId;
+            if (animate) transition(previous, next);
         }
     }
 }

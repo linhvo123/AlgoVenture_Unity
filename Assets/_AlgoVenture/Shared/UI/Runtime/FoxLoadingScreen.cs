@@ -95,6 +95,11 @@ namespace AlgoVenture.UI
         }
 
         private bool HasLessonTransition => _lessonTransition && _transitionHolds > 0;
+        private const float SweepSeconds = .26f;
+        private bool _sweeping;
+        private float _sweep, _coveredTime;
+        private CanvasGroup _sweepContent;
+        private GameObject _sweepBlocker;
 
         public static IDisposable JoinLessonTransition() =>
             _sceneOverlay && _sceneOverlay.HasLessonTransition ? _sceneOverlay.HoldTransition(lesson: true) : null;
@@ -117,25 +122,40 @@ namespace AlgoVenture.UI
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 2000;
             root.gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+            var blocker = ProfileUi.Rect(root, "Transition input blocker");
+            ProfileUi.Fill(blocker);
+            blocker.gameObject.AddComponent<UnityEngine.UI.Image>().color = Color.clear;
+            blocker.gameObject.SetActive(false);
             var screen = Create(root);
             screen._transitionGroup = screen.gameObject.AddComponent<CanvasGroup>();
             screen._transitionGroup.alpha = 0;
+            screen._sweepContent = screen._content.gameObject.AddComponent<CanvasGroup>();
+            screen._sweepBlocker = blocker.gameObject;
             _sceneOverlay = screen;
             return screen;
         }
 
-        public IDisposable BeginSceneTransition(string message, bool lesson)
+        public IDisposable BeginSceneTransition(string message, bool lesson, bool sweep = false)
         {
+            ResetSweep();
             var hold = HoldTransition(lesson);
             SetBack(null);
             ShowTransitionMessage(message);
             if (!lesson) _transitionGroup.alpha = 1;
+            if (sweep)
+            {
+                _sweeping = true;
+                _sweep = _coveredTime = 0;
+                _sweepContent.alpha = 0;
+                _sweepBlocker.SetActive(true);
+                PositionSweep();
+            }
             return hold;
         }
 
         public async Task WaitUntilCoveredAsync()
         {
-            while (this && _transitionHolds > 0 && _transitionGroup.alpha < 1)
+            while (this && _transitionHolds > 0 && (_transitionGroup.alpha < 1 || _sweeping && _sweep < 1))
                 await Awaitable.NextFrameAsync();
         }
 
@@ -150,6 +170,7 @@ namespace AlgoVenture.UI
         private void ReleaseTransition()
         {
             if (--_transitionHolds > 0) return;
+            if (_sweeping) return;
             _transitionGroup.blocksRaycasts = false;
             if (_lessonTransition) return;
             _transitionGroup.alpha = 0;
@@ -266,6 +287,7 @@ namespace AlgoVenture.UI
 
         public void Hide()
         {
+            ResetSweep();
             _running = false;
             _retryAction = null;
             gameObject.SetActive(false);
@@ -273,6 +295,12 @@ namespace AlgoVenture.UI
 
         private void Update()
         {
+            if (_sweeping)
+            {
+                AdvanceSweep(Time.unscaledDeltaTime);
+                if (_running) Animate(Time.unscaledTime - _startedAt);
+                return;
+            }
             if (_transitionGroup)
             {
                 float target = _transitionHolds > 0 ? 1 : 0;
@@ -285,6 +313,39 @@ namespace AlgoVenture.UI
                 }
             }
             if (_running) Animate(Time.unscaledTime - _startedAt);
+        }
+
+        private void AdvanceSweep(float delta)
+        {
+            bool loading = _transitionHolds > 0;
+            _sweep = Mathf.MoveTowards(_sweep, loading ? 1 : 2, delta / SweepSeconds);
+            PositionSweep();
+            if (_sweep >= 1 && loading) _coveredTime += delta;
+            float target = loading && _coveredTime >= .14f ? 1 : 0;
+            _sweepContent.alpha = Mathf.MoveTowards(_sweepContent.alpha, target, delta / .12f);
+            if (_sweep < 2) return;
+            _transitionGroup.blocksRaycasts = false;
+            _transitionGroup.alpha = 0;
+            Hide();
+        }
+
+        private void PositionSweep()
+        {
+            var rect = (RectTransform)transform;
+            Vector2 size = rect.rect.size;
+            float travel = _sweep <= 1 ? Mathf.SmoothStep(-1, 0, _sweep) : Mathf.SmoothStep(0, 1, _sweep - 1);
+            rect.anchoredPosition = size.x < size.y * .8f
+                ? Vector2.up * size.y * travel
+                : Vector2.left * size.x * travel;
+        }
+
+        private void ResetSweep()
+        {
+            if (!_sweeping) return;
+            _sweeping = false;
+            ((RectTransform)transform).anchoredPosition = Vector2.zero;
+            _sweepContent.alpha = 1;
+            _sweepBlocker.SetActive(false);
         }
 
         private void Animate(float elapsed)

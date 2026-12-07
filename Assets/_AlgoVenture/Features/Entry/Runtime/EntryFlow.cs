@@ -6,6 +6,7 @@ using AlgoVenture.Core;
 using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static AlgoVenture.UI.ProfileUi;
 
@@ -24,6 +25,7 @@ namespace AlgoVenture.Features.Entry
         [SerializeField] private AuthFormView login;
         [SerializeField] private AuthFormView register;
         private ApplicationServices _services;
+        private EntryScreenMotion _motion;
         private bool _busy;
         private AccountVerificationView _verification;
         private IAccountGoogleLogin _google;
@@ -37,11 +39,14 @@ namespace AlgoVenture.Features.Entry
         private GameObject _logoutConfirmation;
         private Button _cancelLogout, _confirmLogout;
         private TMP_Text _logoutMessage;
+        private TMP_Text _registrationNotice;
+        private bool InputLocked => _busy || (_motion && _motion.Running);
 
         public void Initialize(ApplicationServices services)
         {
             if (_services != null) return;
             _services = services;
+            _motion = gameObject.AddComponent<EntryScreenMotion>();
             play.onClick.AddListener(Play);
             _playLabel = play.GetComponentInChildren<TMP_Text>()?.text;
             _loginButtonText = loginButton.GetComponentInChildren<TMP_Text>(true);
@@ -66,6 +71,8 @@ namespace AlgoVenture.Features.Entry
             {
                 _verification = AccountVerificationView.Create((RectTransform)login.transform,
                     heading ? heading.font : guestMessage.font, guestMessage.font, services, verification, FinishVerification);
+                _verification.RegistrationCompleted = FinishRegistration;
+                _verification.AnimateExit = Application.isPlaying;
                 actions.Add(("Quên mật khẩu?", () => _verification.OpenReset(login.Email.Contains("@") ? login.Email : ""), null));
             }
             _google = services.Authentication as IAccountGoogleLogin;
@@ -91,6 +98,7 @@ namespace AlgoVenture.Features.Entry
             }
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, heading ? heading.font : guestMessage.font, guestMessage.font);
             BuildHomeSettings(settings);
+            BuildRegistrationNotice(heading ? heading.font : guestMessage.font);
             BuildLogoutConfirmation(heading ? heading.font : guestMessage.font, guestMessage.font);
             RefreshAccountActions();
             if (services.Account != null) services.Account.SyncChanged += RefreshAccountActions;
@@ -107,6 +115,7 @@ namespace AlgoVenture.Features.Entry
         private void ShowRequestedLogin()
         {
             _busy = false;
+            _motion.Finish();
             RefreshAccountActions();
             ShowLogin();
             string notice = _services.TakeLoginNotice();
@@ -124,7 +133,7 @@ namespace AlgoVenture.Features.Entry
         private void ShowHome() => Show("home");
         private void ShowLogin()
         {
-            if (_busy) return;
+            if (InputLocked) return;
             Show("login");
             RefreshGoogleAvailability();
         }
@@ -150,7 +159,7 @@ namespace AlgoVenture.Features.Entry
         }
         private void ShowRegister()
         {
-            if (_busy || _services.Account?.IsSignedIn == true) return;
+            if (InputLocked || _services.Account?.IsSignedIn == true) return;
             if (!_verification)
             {
                 register.PrefillName(_services.GuestProgress.GuestName);
@@ -158,14 +167,38 @@ namespace AlgoVenture.Features.Entry
                 return;
             }
             bool fromHome = router.CurrentId == "home";
-            ShowLogin();
-            _verification.OpenRegistration(fromHome ? ShowHome : null);
+            Show("login", () => _verification.OpenRegistration(fromHome ? ShowHome : null));
         }
 
         private void FinishVerification(string notice)
         {
             ShowLogin();
             if (!string.IsNullOrEmpty(notice)) login.ShowSuccess(notice);
+        }
+
+        private void FinishRegistration(string notice)
+        {
+            ShowHome();
+            _registrationNotice.text = notice;
+            _registrationNotice.transform.parent.gameObject.SetActive(true);
+        }
+
+        private void BuildRegistrationNotice(TMP_FontAsset font)
+        {
+            var home = transform.Find("Screen_home");
+            var banner = Outline(home, "Registration success", Lilac, Ink, 2, radius: 12);
+            banner.raycastTarget = false;
+            var rect = banner.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0);
+            rect.pivot = new Vector2(.5f, 0);
+            rect.anchoredPosition = new Vector2(0, 8);
+            rect.sizeDelta = new Vector2(320, 44);
+            banner.gameObject.AddComponent<ResponsivePanelWidth>();
+            _registrationNotice = Text(rect, font, "", 16);
+            Fill(_registrationNotice.rectTransform, 5);
+            _registrationNotice.textWrappingMode = TextWrappingModes.Normal;
+            _registrationNotice.raycastTarget = false;
+            banner.gameObject.SetActive(false);
         }
 
         private void RefreshAccountActions()
@@ -262,7 +295,7 @@ namespace AlgoVenture.Features.Entry
 
         private void LoginOrLogout()
         {
-            if (_busy) return;
+            if (InputLocked) return;
             if (_services.Account?.IsSignedIn != true) { ShowLogin(); return; }
             _services.Audio.Play(AudioCue.UiOpen);
             _logoutMessage.text = "Bạn có chắc muốn đăng xuất không?";
@@ -310,30 +343,35 @@ namespace AlgoVenture.Features.Entry
             }
         }
 
-        private void Show(string id)
+        private void Show(string id, Action prepare = null)
         {
             if (_busy || _services == null) return;
+            _motion.Finish();
+            _registrationNotice.transform.parent.gameObject.SetActive(false);
             CloseLogoutConfirmation(restoreFocus: false);
             _services.Audio.PlayTap();
             login.ClearSecrets(); register.ClearSecrets();
             guestMessage.text = "";
-            router.Show(id);
+            prepare?.Invoke();
+            router.Show(id, Application.isPlaying ? _motion.Begin : null);
         }
 
         private async void Play()
         {
-            if (_busy) return;
+            if (InputLocked) return;
             if (_services.Account?.IsSignedIn != true && string.IsNullOrEmpty(_services.GuestProgress.GuestName)) { Show("guest"); return; }
             await OpenMap();
         }
 
         private async void ContinueGuest()
         {
-            if (_busy) return;
+            if (InputLocked) return;
             string error = AccountValidator.ValidateName(guestName.text);
             if (error != null) { _services.Audio.PlayTap(); guestMessage.text = error; guestName.ActivateInputField(); return; }
             try { _services.GuestProgress.SetGuestName(guestName.text); }
             catch (Exception exception) { Debug.LogException(exception); guestMessage.text = "Chưa lưu được hồ sơ. Hãy thử lại."; return; }
+            guestName.DeactivateInputField();
+            EventSystem.current?.SetSelectedGameObject(null);
             await OpenMap();
         }
 
@@ -406,13 +444,14 @@ namespace AlgoVenture.Features.Entry
 
         private async void Submit(bool createAccount)
         {
-            if (_busy || _services == null) return;
+            if (InputLocked || _services == null) return;
             _services.Audio.PlayTap();
             AuthFormView view = createAccount ? register : login;
             string error = AccountValidator.Validate(createAccount, view.FullName, view.Email, view.Password, view.Confirmation);
             if (error != null) { view.ShowMessage(error); return; }
             _busy = true;
             view.SetBusy(true);
+            bool registered = false;
             try
             {
                 string identifier = view.Email.Trim().ToLowerInvariant();
@@ -424,22 +463,32 @@ namespace AlgoVenture.Features.Entry
                         _services.GuestProgress.GuestBubbleTrialForRegistration(), destroyCancellationToken);
                 else
                     session = await _services.Authentication.RegisterAsync(view.FullName.Trim(), identifier, view.Password, destroyCancellationToken);
-                await FinishLogin(session, view, destroyCancellationToken, newAccount: createAccount);
+                await FinishLogin(session, view, destroyCancellationToken, newAccount: createAccount, openMap: !createAccount);
+                registered = createAccount;
             }
             catch (OperationCanceledException) { }
             catch (AuthenticationUnavailableException exception) { if (this) view.ShowMessage(exception.Message); }
             catch (GameServiceException exception) { if (this) view.ShowMessage(exception.Message); }
             catch (Exception exception) { Debug.LogError($"Authentication failed ({exception.GetType().Name})."); if (this) view.ShowMessage("Không thể kết nối tài khoản. Hãy thử lại sau."); }
-            finally { if (this) { view.SetBusy(false); _busy = false; } }
+            finally
+            {
+                if (this)
+                {
+                    view.SetBusy(false);
+                    _busy = false;
+                    if (registered) FinishRegistration("Đăng ký thành công.");
+                }
+            }
         }
 
-        private async Task FinishLogin(AuthSession session, AuthFormView view, CancellationToken cancellation, bool newAccount = false)
+        private async Task FinishLogin(AuthSession session, AuthFormView view, CancellationToken cancellation,
+            bool newAccount = false, bool openMap = true)
         {
             await _services.SignInAsync(session, cancellation, newAccount);
             if (!this) return;
             view.ClearSecrets();
             RefreshAccountActions();
-            await _services.Navigation.NavigateAsync(AppScene.WorldMap);
+            if (openMap) await _services.Navigation.NavigateAsync(AppScene.WorldMap);
         }
     }
 }

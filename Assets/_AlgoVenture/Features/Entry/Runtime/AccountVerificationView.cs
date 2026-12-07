@@ -26,14 +26,21 @@ namespace AlgoVenture.Features.Entry
         private Action _backToHome;
         private TMP_InputField _email, _otp, _name, _username, _password, _confirmation;
         private TMP_Text _heading, _progress, _description, _notice, _submitText, _resendText, _backText;
-        private RectTransform _card, _loginPanel, _content, _noticeBox;
+        private RectTransform _card, _loginPanel, _portraitLogo, _content, _noticeBox;
         private CanvasGroup _loginPanelVisibility;
+        private CanvasGroup _stepContent;
+        private RectMask2D _stepMask;
         private Button _submit, _resend, _back;
         private EmailChallenge _challenge;
         private PasswordResetGrant _grant;
         private DateTimeOffset _resendAt;
         private string _address, _instructions;
         private bool _busy, _layoutDirty;
+        private bool _closeWithScreen;
+        private float _stepStart = -1, _stepFromHeight, _targetHeight;
+        private Vector2 _entryOffset;
+        internal Action<string> RegistrationCompleted { get; set; }
+        internal bool AnimateExit { get; set; }
 
         internal static AccountVerificationView Create(RectTransform loginPanel, TMP_FontAsset headingFont, TMP_FontAsset bodyFont,
             ApplicationServices services, IAccountVerification api, Action<string> close)
@@ -44,6 +51,7 @@ namespace AlgoVenture.Features.Entry
             var view = panel.gameObject.AddComponent<AccountVerificationView>();
             view._card = panel.rectTransform;
             view._loginPanel = loginPanel;
+            view._portraitLogo = loginPanel.parent.Find("PortraitBrandLogo") as RectTransform;
             if (!loginPanel.TryGetComponent(out view._loginPanelVisibility))
                 view._loginPanelVisibility = loginPanel.gameObject.AddComponent<CanvasGroup>();
             view._api = api;
@@ -68,11 +76,18 @@ namespace AlgoVenture.Features.Entry
             _instructions = null;
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
-            Show(step);
+            Show(step, animate: false);
         }
 
-        private void Show(Step step)
+        private void Show(Step step, bool animate = true)
         {
+            if (animate && Application.isPlaying && step == Step.RegistrationOtp && _step == Step.RegistrationEmail)
+            {
+                _stepStart = Time.unscaledTime;
+                _stepFromHeight = _card.rect.height;
+                _stepMask.enabled = true;
+                _stepContent.blocksRaycasts = _stepContent.interactable = false;
+            }
             _step = step;
             ClearPasswords();
             _otp.text = "";
@@ -114,12 +129,27 @@ namespace AlgoVenture.Features.Entry
         {
             GameLanguage.Changed += MarkLayoutDirty;
             SetLoginPanelVisible(false);
+            MarkLayoutDirty();
         }
 
         private void OnDisable()
         {
             GameLanguage.Changed -= MarkLayoutDirty;
             if (_loginPanelVisibility) SetLoginPanelVisible(true);
+            FinishStepMotion();
+        }
+
+        internal void CompleteScreenExit()
+        {
+            if (!_closeWithScreen) return;
+            _closeWithScreen = false;
+            gameObject.SetActive(false);
+        }
+
+        internal void SetEntryOffset(Vector2 offset)
+        {
+            _card.anchoredPosition += offset - _entryOffset;
+            _entryOffset = offset;
         }
 
         private void SetLoginPanelVisible(bool visible)
@@ -134,6 +164,7 @@ namespace AlgoVenture.Features.Entry
 
         private void Update()
         {
+            if (_closeWithScreen) return;
             if (_step == Step.NewPassword && !_busy && _grant.ExpiresAt <= DateTimeOffset.UtcNow)
             {
                 Show(Step.ResetEmail);
@@ -178,7 +209,7 @@ namespace AlgoVenture.Features.Entry
 
         private void Submit()
         {
-            if (_busy) return;
+            if (_busy || _stepStart >= 0) return;
             string validation = _step switch
             {
                 Step.RegistrationEmail or Step.ResetEmail => AccountValidator.ValidateEmail(_email.text),
@@ -205,7 +236,10 @@ namespace AlgoVenture.Features.Entry
                             string.IsNullOrWhiteSpace(_username.text) ? null : _username.text.Trim(),
                             _services.GuestProgress.GuestBubbleTrialForRegistration());
                         _services.ConfirmGuestBubbleTransfer(transferred);
-                        Close("Đã xác thực email. Bạn có thể đăng nhập bằng tài khoản vừa tạo.");
+                        const string registered = "Đã xác thực email. Bạn có thể đăng nhập bằng tài khoản vừa tạo.";
+                        if (RegistrationCompleted is { } complete)
+                            Close(null, () => complete("Đăng ký thành công."), leaveWithScreen: AnimateExit);
+                        else Close(registered);
                         break;
                     case Step.ResetEmail:
                         _address = _email.text.Trim();
@@ -270,12 +304,12 @@ namespace AlgoVenture.Features.Entry
                 if (this)
                 {
                     _busy = false;
-                    if (isActiveAndEnabled) RefreshActions();
+                    if (isActiveAndEnabled && !_closeWithScreen) RefreshActions();
                 }
             }
         }
 
-        private void Close(string notice, Action cancelDestination = null)
+        private void Close(string notice, Action cancelDestination = null, bool leaveWithScreen = false)
         {
             ClearPasswords();
             _otp.text = "";
@@ -283,7 +317,8 @@ namespace AlgoVenture.Features.Entry
             _challenge = null;
             _backToHome = null;
             EventSystem.current?.SetSelectedGameObject(null);
-            gameObject.SetActive(false);
+            _closeWithScreen = leaveWithScreen;
+            if (!leaveWithScreen) gameObject.SetActive(false);
             if (cancelDestination != null) cancelDestination();
             else _close(notice);
         }
@@ -302,25 +337,62 @@ namespace AlgoVenture.Features.Entry
             MarkLayoutDirty();
         }
 
-        private void FitCard()
+        internal void FitCard()
         {
+            // Sign-up is prepared before its screen opens, while its layout group is still inactive.
+            if (!isActiveAndEnabled) return;
             // Use the same slot as the login form in the team's desktop and portrait layouts.
             var loginSize = _loginPanel.rect.size;
             var center = _loginPanel.anchoredPosition + Vector2.Scale(_card.pivot - _loginPanel.pivot, loginSize);
             if (_card.anchorMin != _loginPanel.anchorMin) _card.anchorMin = _loginPanel.anchorMin;
             if (_card.anchorMax != _loginPanel.anchorMax) _card.anchorMax = _loginPanel.anchorMax;
-            if (_card.anchoredPosition != center) _card.anchoredPosition = center;
             if (_layoutDirty || !Mathf.Approximately(_card.rect.width, loginSize.x))
             {
-                _layoutDirty = false;
                 _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, loginSize.x);
                 LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
-                float height = LayoutUtility.GetPreferredHeight(_content);
-                _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, ContentTop + height + ContentBottom);
+                _targetHeight = ContentTop + LayoutUtility.GetPreferredHeight(_content) + ContentBottom;
+                _layoutDirty = false;
             }
-            float stageHeight = ((RectTransform)_card.parent).rect.height;
+            float height = _targetHeight;
+            if (_stepStart >= 0)
+            {
+                float progress = Mathf.Clamp01((Time.unscaledTime - _stepStart) / .24f);
+                height = Mathf.SmoothStep(_stepFromHeight, _targetHeight, progress);
+                _stepContent.alpha = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.25f, 1, progress));
+                if (progress >= 1) FinishStepMotion();
+            }
+            if (!Mathf.Approximately(_card.rect.height, height))
+            {
+                _card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                if (_stepStart < 0) LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+            }
+            var stage = (RectTransform)_card.parent;
+            float stageHeight = stage.rect.height;
             float scale = stageHeight > 40 ? Mathf.Min(1, (stageHeight - 40) / _card.rect.height) : 1;
+            if (_portraitLogo && _portraitLogo.gameObject.activeInHierarchy && _portraitLogo.rect.height > 0)
+            {
+                float top = _portraitLogo.anchoredPosition.y - _portraitLogo.rect.height - 24;
+                float bottom = -stageHeight + 20;
+                if (top > bottom)
+                {
+                    scale = Mathf.Min(scale, (top - bottom) / _card.rect.height);
+                    float fittedHeight = _card.rect.height * scale;
+                    center.y = Mathf.Clamp(center.y, bottom + fittedHeight * _card.pivot.y,
+                        top - fittedHeight * (1 - _card.pivot.y));
+                }
+            }
+            center += _entryOffset;
+            if (_card.anchoredPosition != center) _card.anchoredPosition = center;
             if (!Mathf.Approximately(_card.localScale.x, scale)) _card.localScale = Vector3.one * scale;
+        }
+
+        private void FinishStepMotion()
+        {
+            _stepStart = -1;
+            if (_stepMask) _stepMask.enabled = false;
+            if (!_stepContent) return;
+            _stepContent.alpha = 1;
+            _stepContent.blocksRaycasts = _stepContent.interactable = true;
         }
 
         private void Build(TMP_FontAsset headingFont, TMP_FontAsset bodyFont)
@@ -331,6 +403,9 @@ namespace AlgoVenture.Features.Entry
             Fill(_content, 26);
             _content.offsetMin = new Vector2(26, ContentBottom);
             _content.offsetMax = new Vector2(-26, -ContentTop);
+            _stepContent = _content.gameObject.AddComponent<CanvasGroup>();
+            _stepMask = _content.gameObject.AddComponent<RectMask2D>();
+            _stepMask.enabled = false;
             AddColumn(_content, 10);
             _progress = AddBodyText(_content, headingFont, 14);
             _progress.color = Plum;
@@ -347,7 +422,7 @@ namespace AlgoVenture.Features.Entry
 
             (_submit, _submitText) = AddAction(_content, headingFont, "Submit", Gold, 49, Submit);
             (_back, _backText) = AddAction(_content, headingFont, "Back", Pale, 39,
-                () => Close(null, _backToHome), raised: false);
+                () => Close(null, _backToHome, AnimateExit && _backToHome != null), raised: false);
             SmoothCardEdges(_card);
         }
 

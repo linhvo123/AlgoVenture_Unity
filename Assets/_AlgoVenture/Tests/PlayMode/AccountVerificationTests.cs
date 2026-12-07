@@ -25,6 +25,7 @@ namespace AlgoVenture.Tests
 #if UNITY_EDITOR
         [TestCase("login", "LoginPanel")]
         [TestCase("register", "RegisterPanel")]
+        [TestCase("guest", "GuestPanel")]
         public void PortraitAuthFormsShowTheFullLogoAboveTheHeading(string screen, string panel)
         {
             const string path = "Assets/_AlgoVenture/Features/Entry/Prefabs/PF_EntryScreen.prefab";
@@ -58,6 +59,73 @@ namespace AlgoVenture.Tests
             finally { UnityEngine.Object.DestroyImmediate(viewport); }
         }
 
+        [TestCase(1280, 720, 0)]
+        [TestCase(1920, 1080, 0)]
+        [TestCase(320, 540, 0)]
+        [TestCase(390, 766, 0)]
+        [TestCase(320, 540, 258)]
+        [TestCase(390, 766, 306)]
+        public void GuestFormFitsTextAndControlsInTheUsableArea(int width, int safeHeight, int coveredHeight)
+        {
+            const string path = "Assets/_AlgoVenture/Features/Entry/Prefabs/PF_EntryScreen.prefab";
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var viewport = new GameObject("Guest safe area", typeof(RectTransform));
+            try
+            {
+                var safe = (RectTransform)viewport.transform;
+                safe.sizeDelta = new Vector2(width, safeHeight);
+                var entry = UnityEngine.Object.Instantiate(prefab, safe, false);
+                var form = entry.transform.Find("Screen_guest/FormStage");
+                form.parent.gameObject.SetActive(true);
+                var stage = form.GetComponent<AlgoVenture.UI.ReferenceStage>();
+                var input = form.GetComponentInChildren<TMP_InputField>();
+                var submit = (RectTransform)form.Find("GuestPanel/Continue");
+                var logo = form.Find("PortraitBrandLogo");
+                Assert.That(form.Find("Fox"), Is.Null);
+                stage.SetBottomInset((float)coveredHeight / safeHeight);
+
+                Assert.That(logo.gameObject.activeInHierarchy, Is.EqualTo(coveredHeight == 0 && width < safeHeight));
+                float keyboardTop = safe.TransformPoint(0, safe.rect.yMin + coveredHeight, 0).y;
+                foreach (RectTransform control in new[] { (RectTransform)input.transform, submit })
+                {
+                    var corners = new Vector3[4];
+                    control.GetWorldCorners(corners);
+                    Assert.That(corners[0].y, Is.GreaterThan(keyboardTop));
+                    Assert.That(corners[1].y, Is.LessThan(safe.TransformPoint(0, safe.rect.yMax, 0).y));
+                }
+
+                AssertTextFits(form.Find("GuestPanel/HeadingPlate/Title").GetComponent<TMP_Text>(), "Your profile", "Hồ sơ của bạn");
+                AssertTextFits(form.Find("GuestPanel/GuestNameField/Label").GetComponent<TMP_Text>(), "Display name", "Tên hiển thị");
+                AssertTextFits((TMP_Text)input.placeholder, "What should we call you?", "Bạn muốn được gọi là gì?");
+                AssertTextFits(submit.Find("Label").GetComponent<TMP_Text>(), "Enter game", "Vào trò chơi");
+                AssertTextFits(form.Find("GuestPanel/Message").GetComponent<TMP_Text>(),
+                    "Could not save your profile. Try again.", "Chưa lưu được hồ sơ. Hãy thử lại.");
+
+                if (coveredHeight > 0)
+                {
+                    var keyboard = form.GetComponent<GuestEntryKeyboard>();
+                    Call(keyboard, "Awake");
+                    Call(keyboard, "ObserveInset", (float)coveredHeight / safeHeight, 0f);
+                    Call(keyboard, "ObserveInset", 0f, .1f);
+                    Assert.That(logo.gameObject.activeInHierarchy, Is.False);
+                    Call(keyboard, "ObserveInset", 0f, .4f);
+                    Assert.That(logo.gameObject.activeInHierarchy, Is.True);
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(viewport); }
+        }
+
+        private static void AssertTextFits(TMP_Text label, params string[] translations)
+        {
+            Vector2 size = label.rectTransform.rect.size;
+            foreach (string translation in translations)
+            {
+                Vector2 preferred = label.GetPreferredValues(translation, size.x, 0);
+                Assert.That(preferred.x, Is.LessThanOrEqualTo(size.x), translation);
+                Assert.That(preferred.y, Is.LessThanOrEqualTo(size.y), translation);
+            }
+        }
+
         [Test]
         public void VerificationBackUsesTheRegistrationReturnActionAndResetsForPasswordRecovery()
         {
@@ -82,7 +150,7 @@ namespace AlgoVenture.Tests
                 Call(verification, "OpenRegistration", (Action)null);
                 type.GetField("_challenge", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(verification,
                     new EmailChallenge { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5) });
-                Call(verification, "Show", Enum.Parse(type.GetNestedType("Step", BindingFlags.NonPublic), "RegistrationOtp"));
+                Call(verification, "Show", Enum.Parse(type.GetNestedType("Step", BindingFlags.NonPublic), "RegistrationOtp"), false);
                 Assert.That(Field<TMP_Text>(verification, "_description").gameObject.activeSelf, Is.False);
                 Assert.That(Field<TMP_InputField>(verification, "_otp").gameObject.activeInHierarchy, Is.True);
                 AssertBack("Về đăng nhập", "login");
@@ -103,6 +171,161 @@ namespace AlgoVenture.Tests
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(viewport); }
+        }
+
+        [UnityTest]
+        public IEnumerator EntryTransitionsCoverAllThreeRoutesInBothLayouts()
+        {
+            const string path = "Assets/_AlgoVenture/Features/Entry/Prefabs/PF_EntryScreen.prefab";
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            foreach (Vector2 size in new[] {
+                new Vector2(1222, 670), new Vector2(1280, 720), new Vector2(1920, 1080),
+                new Vector2(320, 568), new Vector2(390, 844) })
+            {
+                var viewport = new GameObject("Entry motion viewport", typeof(RectTransform), typeof(Canvas));
+                viewport.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+                try
+                {
+                    var rect = (RectTransform)viewport.transform;
+                    rect.sizeDelta = size;
+                    var entry = UnityEngine.Object.Instantiate(prefab, rect, false).GetComponent<EntryFlow>();
+                    var progress = new ProgressService(new MemoryProgress());
+                    var navigation = new EntryNavigation();
+                    var account = new EntryAccount(progress);
+                    entry.Initialize(new ApplicationServices(progress, navigation, account, new GuestAudio()));
+                    var router = Field<AlgoVenture.UI.ScreenRouter>(entry, "router");
+                    var play = Field<Button>(entry, "play");
+                    var login = Field<Button>(entry, "loginButton");
+                    var register = Field<Button>(entry, "registerButton");
+
+                    play.onClick.Invoke();
+                    Assert.That(router.CurrentId, Is.EqualTo("guest"));
+                    Assert.That(entry.transform.Find("Screen_guest").GetComponent<CanvasGroup>().interactable, Is.False);
+                    login.onClick.Invoke();
+                    Assert.That(router.CurrentId, Is.EqualTo("guest"), "A second button press changed the destination mid-transition.");
+                    yield return WaitForEntryMotion(entry);
+                    Assert.That(entry.transform.Find("Screen_guest").GetComponent<CanvasGroup>().interactable, Is.True);
+                    Field<TMP_InputField>(entry, "guestName").text = "Guest motion QA";
+                    Field<Button>(entry, "guestContinue").onClick.Invoke();
+                    Assert.That(navigation.OpenedMap, Is.EqualTo(1));
+                    Field<Button>(entry, "guestBack").onClick.Invoke();
+                    yield return WaitForEntryMotion(entry);
+
+                    register.onClick.Invoke();
+                    var verification = Field<MonoBehaviour>(entry, "_verification");
+                    Assert.That(verification.gameObject.activeInHierarchy, Is.True);
+                    AssertVerificationRowsFit(verification);
+                    yield return WaitForEntryMotion(entry);
+                    AssertVerificationRowsFit(verification);
+                    Field<TMP_InputField>(verification, "_email").text = "entry-motion@example.test";
+                    Field<Button>(verification, "_submit").onClick.Invoke();
+                    Assert.That(Field<TMP_InputField>(verification, "_otp").gameObject.activeInHierarchy, Is.True);
+                    var stepContent = Field<CanvasGroup>(verification, "_stepContent");
+                    Assert.That(stepContent.blocksRaycasts, Is.False);
+                    float deadline = Time.realtimeSinceStartup + 2;
+                    while (!stepContent.blocksRaycasts && Time.realtimeSinceStartup < deadline) yield return null;
+                    Assert.That(stepContent.blocksRaycasts, Is.True);
+                    AssertVerificationRowsFit(verification);
+                    if (size.x < size.y)
+                    {
+                        var logo = (RectTransform)verification.transform.parent.Find("PortraitBrandLogo");
+                        var heading = (RectTransform)verification.transform.Find("HeadingPlate");
+                        var corners = new Vector3[4];
+                        logo.GetWorldCorners(corners);
+                        float logoBottom = corners.Min(point => point.y);
+                        heading.GetWorldCorners(corners);
+                        Assert.That(corners.Max(point => point.y), Is.LessThan(logoBottom));
+                    }
+                    Field<TMP_InputField>(verification, "_otp").text = "123456";
+                    Field<TMP_InputField>(verification, "_name").text = "Entry QA";
+                    Field<TMP_InputField>(verification, "_password").text = "MotionTest19!";
+                    Field<TMP_InputField>(verification, "_confirmation").text = "MotionTest19!";
+                    Field<Button>(verification, "_submit").onClick.Invoke();
+                    Assert.That(router.CurrentId, Is.EqualTo("home"));
+                    Assert.That(navigation.OpenedMap, Is.EqualTo(1), "Registration opened the map.");
+                    yield return WaitForEntryMotion(entry);
+                    Assert.That(verification.gameObject.activeSelf, Is.False);
+                    Assert.That(Field<TMP_Text>(entry, "_registrationNotice").gameObject.activeInHierarchy, Is.True);
+
+                    login.onClick.Invoke();
+                    yield return WaitForEntryMotion(entry);
+                    var loginForm = Field<AuthFormView>(entry, "login");
+                    Field<TMP_InputField>(loginForm, "email").text = "entry-motion@example.test";
+                    Field<TMP_InputField>(loginForm, "password").text = "MotionTest19!";
+                    Call(entry, "SubmitLogin");
+                    Assert.That(navigation.OpenedMap, Is.EqualTo(2));
+                }
+                finally { UnityEngine.Object.DestroyImmediate(viewport); }
+            }
+        }
+
+        private static void AssertVerificationRowsFit(MonoBehaviour verification)
+        {
+            Canvas.ForceUpdateCanvases();
+            var content = Field<RectTransform>(verification, "_content");
+            var card = (RectTransform)verification.transform;
+            Assert.That(content.rect.height, Is.GreaterThan(180), "Registration card collapsed before laying out its fields.");
+            float previousBottom = card.rect.yMax;
+            var corners = new Vector3[4];
+            foreach (RectTransform row in content)
+            {
+                if (!row.gameObject.activeSelf) continue;
+                Assert.That(row.rect.height, Is.GreaterThan(0), row.name);
+                row.GetWorldCorners(corners);
+                float rowTop = card.InverseTransformPoint(corners[1]).y;
+                float rowBottom = card.InverseTransformPoint(corners[0]).y;
+                Assert.That(rowTop, Is.LessThanOrEqualTo(previousBottom + .5f), row.name + " overlaps the row above.");
+                Assert.That(rowBottom, Is.GreaterThanOrEqualTo(card.rect.yMin - .5f), row.name + " extends past the card.");
+                previousBottom = rowBottom;
+            }
+        }
+
+        private static IEnumerator WaitForEntryMotion(EntryFlow entry)
+        {
+            var motion = Field<MonoBehaviour>(entry, "_motion");
+            var running = motion.GetType().GetProperty("Running", Members);
+            Assert.That((bool)running.GetValue(motion), Is.True);
+            float deadline = Time.realtimeSinceStartup + 2;
+            while ((bool)running.GetValue(motion) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That((bool)running.GetValue(motion), Is.False);
+        }
+
+        private sealed class EntryNavigation : ISceneNavigator
+        {
+            public bool IsLoading => false;
+            public int OpenedMap { get; private set; }
+            public Task NavigateAsync(AppScene scene)
+            {
+                if (scene == AppScene.WorldMap) OpenedMap++;
+                return Task.CompletedTask;
+            }
+        }
+
+        private sealed class EntryAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame, IAccountVerification
+        {
+            private readonly ProgressService _progress;
+            public EntryAccount(ProgressService progress)
+            {
+                _progress = progress;
+                IsSignedIn = false;
+            }
+
+            Task<AuthSession> IAuthenticationService.LoginAsync(string email, string password, CancellationToken cancellation) =>
+                Task.FromResult(new AuthSession(AccountId, "Entry QA", "test"));
+            Task<ProgressService> IAccountGame.OpenAsync(AuthSession session, CancellationToken cancellation)
+            {
+                IsSignedIn = true;
+                return Task.FromResult(_progress);
+            }
+            public Task<EmailChallenge> StartRegistrationAsync(string email, CancellationToken cancellation) =>
+                Task.FromResult(new EmailChallenge { RegistrationId = Guid.NewGuid(), ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5) });
+            public Task<Guid?> VerifyRegistrationAsync(Guid id, string otp, string fullName, string password,
+                CancellationToken cancellation, string username = null, GuestBubbleTrial guestTrial = null) =>
+                Task.FromResult<Guid?>(null);
+            public Task<EmailChallenge> ResendRegistrationAsync(Guid id, CancellationToken cancellation) => throw new NotSupportedException();
+            public Task<string> RequestResetCodeAsync(string email, bool resend, CancellationToken cancellation) => throw new NotSupportedException();
+            public Task<PasswordResetGrant> VerifyResetCodeAsync(string email, string otp, CancellationToken cancellation) => throw new NotSupportedException();
+            public Task ResetPasswordAsync(string token, string newPassword, CancellationToken cancellation) => throw new NotSupportedException();
         }
 #endif
 

@@ -12,7 +12,9 @@ namespace AlgoVenture.UI
             public RectTransform target;
             public Rect landscape;
             public Rect portrait;
+            public Rect compactPortrait;
             public bool hideInPortrait;
+            public bool hideInLandscape;
             public bool preserveVisibility;
             public bool fitPreferredHeight;
             public bool centerVertically;
@@ -21,11 +23,21 @@ namespace AlgoVenture.UI
         }
         public Vector2 landscapeSize = new Vector2(1180, 720);
         public Vector2 portraitSize = new Vector2(390, 740);
+        public float compactPortraitHeight;
         public bool fillHeight;
         public Vector2 portraitOffset;
         [Min(0)] public float maximumScale;
         public Placement[] placements = Array.Empty<Placement>();
         private Vector2 _previous = new Vector2(-1, -1);
+        private float _bottomInset;
+
+        public void SetBottomInset(float fraction)
+        {
+            fraction = Mathf.Clamp(fraction, 0, .95f);
+            if (Mathf.Approximately(_bottomInset, fraction)) return;
+            _bottomInset = fraction;
+            Refresh(force: true);
+        }
         private void OnEnable()
         {
             _previous = new Vector2(-1, -1); Refresh();
@@ -57,8 +69,12 @@ namespace AlgoVenture.UI
             Vector2 available = parent.rect.size;
             if (available.x <= 0 || available.y <= 0 || (!force && available == _previous)) return;
             _previous = available;
-            bool portrait = available.x / available.y < .8f;
+            bool compact = _bottomInset > 0 && compactPortraitHeight > 0;
+            bool portrait = compact || available.x / available.y < .8f;
+            float inset = available.y * _bottomInset;
+            available.y -= inset;
             Vector2 design = portrait ? portraitSize : landscapeSize;
+            if (compact) design.y = compactPortraitHeight;
             foreach (Placement item in placements)
             {
                 if (!item.fitPreferredHeight || !item.target || (portrait && item.hideInPortrait)) continue;
@@ -71,14 +87,16 @@ namespace AlgoVenture.UI
             if (maximumScale > 0) scale = Mathf.Min(scale, maximumScale);
             var stage = (RectTransform)transform;
             stage.anchorMin = stage.anchorMax = stage.pivot = new Vector2(.5f, .5f);
-            stage.anchoredPosition = portrait ? portraitOffset : Vector2.zero;
+            stage.anchoredPosition = (portrait ? portraitOffset : Vector2.zero) + Vector2.up * (inset * .5f);
             stage.sizeDelta = design;
             stage.localScale = Vector3.one * scale;
             foreach (Placement item in placements)
             {
                 if (!item.target) continue;
-                if (!item.preserveVisibility) item.target.gameObject.SetActive(!portrait || !item.hideInPortrait);
-                Rect bounds = GetBounds(item, portrait);
+                bool visible = compact ? item.compactPortrait.height > 0 :
+                    portrait ? !item.hideInPortrait : !item.hideInLandscape;
+                if (!item.preserveVisibility) item.target.gameObject.SetActive(visible);
+                Rect bounds = compact ? item.compactPortrait : GetBounds(item, portrait);
                 if (item.centerVertically) bounds.y = (design.y - bounds.height) * .5f;
                 item.target.anchorMin = item.target.anchorMax = new Vector2(0, 1);
                 item.target.pivot = new Vector2(0, 1);
