@@ -102,6 +102,27 @@ namespace AlgoVenture.Tests
         [UnityTest] public IEnumerator EasyResultOpensRecommendedHardAndLinksOnlyTheChosenAttempt() =>
             OpenRecommendedLevel(hard: true);
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BubbleReplayRecommendationBelowMinimumRequiresAClearedLevel(bool mediumCleared)
+        {
+            var account = new CompletionAccount();
+            var advice = account.Advice;
+            advice.LessonId = "bubble";
+            advice.AttemptId = Guid.NewGuid().ToString();
+            advice.OwnerAccountId = account.AccountId;
+            advice.RecommendedDifficulty = "medium";
+            var services = Services(account);
+            services.Progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "bubble", Published = true, Difficulty = "Hard" } });
+            services.Progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties:
+                mediumCleared ? new[] { "easy", "medium", "hard" } : new[] { "easy", "hard" });
+            services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge, bubbleLevel: 0);
+
+            Assert.That(services.CanSelectLevelRecommendation(advice), Is.EqualTo(mediumCleared));
+            Assert.That(services.SelectLevelRecommendation(advice, "Bubble Sort"), Is.EqualTo(mediumCleared));
+            Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(mediumCleared ? 1 : 0));
+        }
+
         [UnityTest] public IEnumerator AiOffersMediumAndLinksItsOwnRecommendedAttempt() =>
             OpenRecommendedLevel(hard: false);
 

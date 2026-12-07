@@ -197,13 +197,19 @@ namespace AlgoVenture.Core
             PendingLesson = new LessonLaunch("bubble", title, LearningMode.Challenge, adaptiveBubbleWarmup: true);
         }
 
-        public bool SelectLevelRecommendation(LevelRecommendation recommendation, string title)
+        public bool CanSelectLevelRecommendation(LevelRecommendation recommendation)
         {
             if (!IsSignedIn || Account.CanJoinClassrooms != true || AccessRevoked || MaintenanceActive || Account.Settings?.Maintenance == true ||
                 recommendation?.IsPlayable != true || !Progress.LessonPublished(recommendation.LessonId) ||
                 Progress.HasServerMapProgress && !Progress.HasMapLessonAccess(recommendation.LessonId) ||
-                recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId ||
-                recommendation.Level < Progress.LessonDifficulty(recommendation.LessonId, 0)) return false;
+                recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId) return false;
+            return recommendation.Level >= Progress.LessonDifficulty(recommendation.LessonId, 0) ||
+                Progress.IsDifficultyCleared(recommendation.LessonId, recommendation.Level);
+        }
+
+        public bool SelectLevelRecommendation(LevelRecommendation recommendation, string title)
+        {
+            if (!CanSelectLevelRecommendation(recommendation)) return false;
             PendingLesson = recommendation.ToLaunch(title);
             return true;
         }

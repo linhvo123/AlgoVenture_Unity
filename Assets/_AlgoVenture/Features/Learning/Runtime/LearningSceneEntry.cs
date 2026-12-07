@@ -145,7 +145,8 @@ namespace AlgoVenture.Features.Learning
                 if (!ReferenceEquals(progress, _services.Progress) || !ReferenceEquals(request, _services.CurrentMapLesson)) return;
                 var recommendation = await api.GetLevelRecommendationAsync(easyAttempt, cancellation);
                 if (this && ReferenceEquals(progress, _services.Progress) && ReferenceEquals(request, _services.CurrentMapLesson) &&
-                    ReferenceEquals(result, _result) && recommendation?.LessonId == request.LessonId)
+                    ReferenceEquals(result, _result) && recommendation?.LessonId == request.LessonId &&
+                    _services.CanSelectLevelRecommendation(recommendation))
                     result.ApplyLevelRecommendation(easyAttempt, recommendation);
             }
             catch (OperationCanceledException) { }

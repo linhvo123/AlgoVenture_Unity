@@ -264,7 +264,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator BubbleResultOffersSelectionAfterTheRemainingDifficulty([Values(false, true)] bool transferredHard)
+        public IEnumerator BubbleResultOffersHardAfterMediumAndSelectionAfterHard([Values(false, true)] bool transferredHard)
         {
             var progress = new ProgressService(new MemoryProgress());
             progress.SetSoundEnabled(false);
@@ -324,24 +324,22 @@ namespace AlgoVenture.Tests
                     yield return null;
                 }
 
-                showResult.Invoke(bubble, null);
-                Assert.That(HasNextAlgorithm(), Is.False);
-                var replay = ButtonNamed("Chơi lại");
                 if (transferredHard)
-                {
                     progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "medium", "hard" });
-                }
                 else
-                {
                     progress.CompleteBubbleLevel(1);
-                    var difficulty = ButtonNamed("Tăng độ khó");
-                    Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Khó"));
-                    difficulty.onClick.Invoke();
-                    yield return null;
-                    progress.CompleteBubbleLevel(2);
-                }
 
                 showResult.Invoke(bubble, null);
+                Assert.That(HasNextAlgorithm(), Is.False);
+                var difficulty = ButtonNamed("Tăng độ khó");
+                Assert.That(difficulty.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo("Chơi mức Khó"));
+                difficulty.onClick.Invoke();
+                yield return null;
+                Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(2));
+                progress.CompleteBubbleLevel(2);
+
+                showResult.Invoke(bubble, null);
+                var replay = ButtonNamed("Chơi lại");
                 var next = ButtonNamed("Thuật toán tiếp theo");
                 Assert.That(Object.FindObjectsByType<Button>().Any(b => b.name == "Tăng độ khó"), Is.False);
                 Assert.That(next.transform.position.y, Is.EqualTo(replay.transform.position.y).Within(.01f));
@@ -997,7 +995,7 @@ namespace AlgoVenture.Tests
                 for (int played = 0; played < 3; played++)
                 {
                     Assert.That(ChallengeProgression.CanOpenNextLesson(mastered, id, played),
-                        Is.EqualTo(played == finalLevel || id == "bubble" && played == 1), id);
+                        Is.EqualTo(played == finalLevel), id);
                     int? nextDifficulty = !singleStage && played < 2 ? played + 1 : null;
                     Assert.That(ChallengeProgression.NextDifficulty(mastered, id, played, canContinueStage: true),
                         Is.EqualTo(nextDifficulty), id);

@@ -172,7 +172,7 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void WinningTheMissingMediumRoundCanContinueToSelection()
+        public void BubbleMediumContinuesToHardEvenWhenHardWasAlreadyCompleted()
         {
             var progress = new ProgressService(new Store());
             progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "hard" });
@@ -187,7 +187,21 @@ namespace AlgoVenture.Tests
             progress.ApplyServerMapProgress(Array.Empty<string>(), new[] { "bubble" }, Array.Empty<string>());
             Assert.That(progress.HasMapLessonAccess("selection"), Is.True);
             Assert.That(progress.CanSelectDifficulty("bubble", 2), Is.True);
-            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "bubble", 1), Is.True);
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "bubble", 1), Is.False);
+            Assert.That(ChallengeProgression.NextDifficulty(progress, "bubble", 1, false), Is.EqualTo(2));
+            Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "bubble", 2), Is.True);
+        }
+
+        [Test]
+        public void BubbleEasyReplayOffersMediumBelowTheMinimumWhenMediumWasAlreadyCleared()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "bubble", Published = true, Difficulty = "Hard" } });
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "hard" });
+            Assert.That(ChallengeProgression.NextDifficulty(progress, "bubble", 0, false), Is.EqualTo(2));
+
+            progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "medium", "hard" });
+            Assert.That(ChallengeProgression.NextDifficulty(progress, "bubble", 0, false), Is.EqualTo(1));
         }
 
         [Test]

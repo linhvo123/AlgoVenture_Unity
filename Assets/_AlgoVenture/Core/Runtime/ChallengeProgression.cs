@@ -43,8 +43,12 @@ namespace AlgoVenture.Core
                     return canContinueStage && playedLevel < 2 ? playedLevel + 1 : null;
                 case Kind.SelectableDifficulties:
                     int minimum = progress.LessonDifficulty(lessonId, 0);
-                    int? next = progress.FirstUnclearedDifficulty(lessonId, playedLevel, minimum) ??
-                        (playedLevel < 2 ? (int?)System.Math.Max(minimum, playedLevel + 1) : null);
+                    int? next = progress.FirstUnclearedDifficulty(lessonId, playedLevel, minimum);
+                    if (!next.HasValue && playedLevel < 2)
+                    {
+                        int following = playedLevel + 1;
+                        next = progress.IsDifficultyCleared(lessonId, following) ? following : Math.Max(minimum, following);
+                    }
                     return next is int level && progress.CanSelectDifficulty(lessonId, level) ? next : null;
                 default:
                     return null;
@@ -56,7 +60,7 @@ namespace AlgoVenture.Core
             {
                 Kind.SingleStage => playedLevel == 0 && progress.IsCompleted(lessonId),
                 Kind.SequentialStages => playedLevel == 2 && progress.IsCompleted(lessonId),
-                Kind.SelectableDifficulties => (playedLevel == 2 || lessonId == "bubble" && playedLevel == 1) &&
+                Kind.SelectableDifficulties => playedLevel == 2 &&
                     !progress.FirstUnclearedDifficulty(lessonId, minimum: progress.LessonDifficulty(lessonId, 0)).HasValue,
                 _ => false
             };
