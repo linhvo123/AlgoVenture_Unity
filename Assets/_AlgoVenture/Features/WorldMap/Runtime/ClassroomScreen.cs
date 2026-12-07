@@ -239,11 +239,12 @@ namespace AlgoVenture.Features.WorldMap
             var chapter = _view.Chapter(Content, null, _classroom.Title, _classroom.InstructorName, ClassroomSymbol.Book, authoredTitle: true);
             if (!IsPreview && _classroom.ArchivedAt == null)
             {
+                bool mobile = UnityEngine.Device.Application.isMobilePlatform;
                 var actions = Rect(chapter, "Classroom membership actions");
                 Vertical(actions, 0);
-                Width(actions, _view.Narrow ? 126 : 155);
+                Width(actions, mobile ? LessonIconButton.TouchSize : _view.Narrow ? 126 : 155);
                 actions.GetComponent<UnityEngine.UI.LayoutElement>().flexibleHeight = 1;
-                ActionButton(actions, "Leave classroom", "Rời lớp", ClassroomSymbol.Exit,
+                ActionButton(actions, "Leave classroom", mobile ? null : "Rời lớp", ClassroomSymbol.Exit,
                     () => Switch(Screen.Leave), Paper, Berry);
             }
             DrawNotice(Content);
