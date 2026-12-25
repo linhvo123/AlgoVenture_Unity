@@ -123,7 +123,7 @@ namespace AlgoVenture.Features.Learning
             _layoutViewport = viewport;
             _layoutUnit = unit;
 
-            // Use the same desktop scale as Settings, with a readable minimum on smaller landscape screens.
+            // Dùng cùng tỉ lệ với Cài đặt trên máy tính và giữ kích thước tối thiểu đủ đọc trên màn hình ngang nhỏ.
             Vector2 size = viewport / unit;
             bool portrait = size.x < .95f * size.y;
             float preferredScale = portrait ? 1 : Mathf.Max(.9f, Mathf.Sqrt((size.x / 1536f) * (size.y / 864f)));

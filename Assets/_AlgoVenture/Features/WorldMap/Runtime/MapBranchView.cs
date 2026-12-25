@@ -38,7 +38,7 @@ namespace AlgoVenture.Features.WorldMap
         [NonSerialized] private Vector2[] _lessonPositions;
         [NonSerialized] private Vector2[] _captionSizes;
 
-        // Consecutive lessons on the same side are two steps apart.
+        // Hai bài liên tiếp nằm cùng phía cách nhau hai bước.
         internal static float UpperJoinGap(bool compact) => compact ? 12f : 24f;
 
         internal static float RowStep(float captionHeight, bool portrait, bool compact)
@@ -150,7 +150,7 @@ namespace AlgoVenture.Features.WorldMap
                 float leafX = portrait ? railX + side * 66f : railX + side * 46f + (from.x - railX) * .35f;
                 float endpoint = portrait ? leafX - side * (DiamondWidth / 2f - 5f) : leafX;
                 var to = new Vector2(endpoint, y);
-                // Let longer mobile connections turn in the gap beside the card, away from the labels.
+                // Cho các đường nối dài trên di động rẽ ở khe bên cạnh thẻ, cách xa nhãn.
                 var firstHandle = new Vector2(Mathf.Lerp(from.x, to.x, portrait ? .25f : .55f), from.y);
                 var lastHandle = new Vector2(Mathf.Lerp(from.x, to.x, portrait ? .39f : .55f), y);
                 SetCurve(lesson.fork, size, from, firstHandle, lastHandle, to, mobile, joint: !portrait);
@@ -201,7 +201,7 @@ namespace AlgoVenture.Features.WorldMap
             float run = Mathf.Abs(offset.x);
             if (offset.y >= 22f && run > 1.5f * offset.y)
             {
-                // Drop clear of the card before the long run, then round into the vertical rail.
+                // Hạ đường nối xuống khỏi thẻ trước đoạn chạy dài, rồi bo cong để nhập vào trục dọc.
                 float direction = Mathf.Sign(offset.x);
                 float radius = Mathf.Min(34f, Mathf.Min(run * .16f, offset.y * .7f));
                 if (sideBranch) radius = Mathf.Min(radius, Mathf.Max(8f, offset.y - SideConnectorDrop));

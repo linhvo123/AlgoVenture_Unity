@@ -32,7 +32,7 @@ namespace AlgoVenture.Features.Learning
                     .6f * (1 - Mathf.SmoothStep(0, 1, (progress - .6f) / .4f));
                 float scale = 1 + .06f * pulse;
                 var tile = RectOf(TappedTile(i));
-                // Keep the pulse centered despite the grid's top-left pivots.
+                // Giữ hiệu ứng nhấp nháy ở chính giữa dù các pivot của lưới nằm ở góc trên trái.
                 _tapOffsets[i] = tile.rect.center * (1 - scale) + Vector2.up * (pulse * Mathf.Min(5, _cellSize * .035f));
                 tile.anchoredPosition += _tapOffsets[i];
                 tile.localScale = Vector3.one * scale;
@@ -49,7 +49,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RestoreTileTapPoses()
         {
-            // Layout, path lines and highlights must use the resting grid positions.
+            // Bố cục, đường đi và vùng tô nổi bật phải dùng vị trí của lưới khi đứng yên.
             for (int i = 0; i < _tapRemaining.Length; i++)
                 if (_tapRemaining[i] > 0) RestoreTileTapPose(i);
         }

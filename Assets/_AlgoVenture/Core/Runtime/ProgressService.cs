@@ -11,7 +11,7 @@ namespace AlgoVenture.Core
         public string guestName = "";
         public string guestAvatarImage = "";
         public List<string> guestPracticeDays = new List<string>();
-        public long guestAchievementFlags; // Keep the save key used by the original four badges.
+        public long guestAchievementFlags; // Giữ khóa lưu của bốn huy hiệu ban đầu.
         public bool soundEnabled = true;
         public int bubbleLevels;
         public int[] guestBubbleBestStars = new int[3];
@@ -29,7 +29,7 @@ namespace AlgoVenture.Core
         public int linkedInsertionStages;
         public int linkedDeletionStages;
         public int linkedReversalStages;
-        // Two local difficulty bits per operation. Hard is stored as a lesson completion.
+        // Dùng hai bit độ khó cục bộ cho mỗi thao tác. Mức Hard được lưu dưới dạng bài đã hoàn thành.
         public int stackLevels;
         public int queueLevels;
         public int mixedStackLevels;
@@ -175,7 +175,7 @@ namespace AlgoVenture.Core
 
         public bool IsCompleted(string lessonId) => _snapshot.completedLessonIds.Contains(lessonId);
 
-        // These grants belong to the signed-in session. The server restores the earned topics on every sign-in.
+        // Các quyền mở khóa này thuộc phiên đang đăng nhập. Máy chủ khôi phục các chủ đề đã mở khóa sau mỗi lần đăng nhập.
         private readonly HashSet<string> _earnedTopicIds = new(StringComparer.Ordinal);
         private readonly Dictionary<Guid, string> _topicUnlockAttempts = new();
         private readonly Dictionary<Guid, string> _lessonUnlockAttempts = new();
@@ -195,7 +195,7 @@ namespace AlgoVenture.Core
         {
             if (easyPassedLessonIds == null || unlockedLessonIds == null || unlockedTopicIds == null) return;
             var passed = new HashSet<string>(easyPassedLessonIds, StringComparer.Ordinal);
-            // An earlier request can arrive after a verified win. It cannot take that win back.
+            // Yêu cầu gửi trước có thể trả về sau một lượt thắng đã xác minh. Nó không được ghi đè kết quả thắng đó.
             if (!_mapEasyPassed.IsSubsetOf(passed)) return;
             var unlocked = new HashSet<string>(unlockedLessonIds, StringComparer.Ordinal);
             var topics = new HashSet<string>(unlockedTopicIds, StringComparer.Ordinal);
@@ -581,7 +581,7 @@ namespace AlgoVenture.Core
                 "queue-mixed" => _snapshot.mixedQueueLevels,
                 _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
             };
-            // Legacy profiles can have a lesson completion without an individual Hard receipt.
+            // Hồ sơ cũ có thể ghi nhận bài đã hoàn thành mà không có xác nhận riêng cho mức Hard.
             return level == 0 && HasPassedMapEasy(lessonId) || (completed & (1 << level)) != 0 ||
                 (completed & 4) == 0 && IsCompleted(lessonId);
         }
@@ -596,7 +596,7 @@ namespace AlgoVenture.Core
 
         public void ApplyServerMixedLevels(IReadOnlyDictionary<string, string[]> difficulties)
         {
-            // Older backends omit this read model. Keep the last verified local state in that case.
+            // Backend cũ có thể không trả mô hình dữ liệu này. Khi đó, giữ trạng thái cục bộ được xác minh gần nhất.
             if (difficulties == null) return;
             var stack = MixedLevelMask(difficulties, "stack-mixed");
             var queue = MixedLevelMask(difficulties, "queue-mixed");
@@ -627,7 +627,7 @@ namespace AlgoVenture.Core
             {
                 bool completed = IsCompleted(GraphLessonData.LessonId(lesson));
                 bool won = (_snapshot.graphLevels & GraphLevelBit(lesson, level)) != 0;
-                // Older versions awarded the lesson completion after the original first board.
+                // Các phiên bản cũ ghi nhận hoàn thành bài sau bàn đầu tiên của phiên bản gốc.
                 return level == 0 ? won || completed : level == 1 ? won : won && completed;
             }
             if (level == 2) return IsCompleted(GraphLessonData.LessonId(lesson));
@@ -682,7 +682,7 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        // Call only after a real lesson win has been accepted by the game rules.
+        // Chỉ gọi sau khi luật chơi đã chấp nhận một lượt thắng thực tế của bài.
         public bool CompleteLesson(string lessonId, bool recordGuestPractice = false)
         {
             if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("Lesson ID is required.", nameof(lessonId));
@@ -765,7 +765,7 @@ namespace AlgoVenture.Core
             next.linkedInsertionStages = ServerStages(LinkedInsertion.LessonId, linkedInsertionStages, next.linkedInsertionStages);
             next.linkedDeletionStages = ServerStages(LinkedInsertion.DeletionLessonId, linkedDeletionStages, next.linkedDeletionStages);
             next.linkedReversalStages = ServerStages(LinkedReversal.LessonId, linkedReversalStages, next.linkedReversalStages);
-            // Older servers only supply a Bubble lesson completion, which indicated Hard.
+            // Máy chủ cũ chỉ trả trạng thái hoàn thành bài Bubble, vốn tương ứng với mức Hard.
             if (bubbleDifficulties == null)
                 next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
             else
@@ -844,7 +844,7 @@ namespace AlgoVenture.Core
         private void Commit(ProgressSnapshot next, bool notify = true)
         {
             next.Validate();
-            _store.Save(next.Copy()); // Persist first: a disk failure must not commit an in-memory win.
+            _store.Save(next.Copy()); // Lưu xuống đĩa trước để lỗi ghi không làm lượt thắng được ghi nhận chỉ trong bộ nhớ.
             _snapshot = next;
             if (notify) Changed?.Invoke();
         }

@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Features.WorldMap
 {
-    /// <summary>Positions the route and its expanded lessons for the current viewport.</summary>
+    /// <summary>Đặt tuyến đường và các bài đang mở rộng theo viewport hiện tại.</summary>
     [ExecuteAlways]
     public sealed class MapJourneyLayout : MonoBehaviour
     {
@@ -163,7 +163,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 if (index < 0)
                 {
-                    // Keep the outgoing geometry and scroll space until the branches retract.
+                    // Giữ hình dạng và khoảng cuộn của nhánh cũ cho đến khi nhánh thu lại xong.
                     _closingTopic = expandedTopic;
                 }
                 else
@@ -222,7 +222,7 @@ namespace AlgoVenture.Features.WorldMap
             else _layoutMotion.Clear();
             _size=stage.rect.size;_expanded=visibleTopic;_selection=expandedTopic;_english=english;
             _lastPortrait = portrait;
-            // Mobile header buttons are siblings above this viewport. The map can scroll between and behind them.
+            // Các nút đầu trang trên di động là đối tượng cùng cấp nằm phía trên viewport. Bản đồ có thể cuộn qua khoảng giữa và phía sau chúng.
             float header = _mobileHeader > 0 ? 0 : portrait ? 230 : 100;
             viewport.anchorMin=Vector2.zero;viewport.anchorMax=Vector2.one;viewport.offsetMin=Vector2.zero;viewport.offsetMax=new Vector2(0,-header);
             content.anchorMin=new Vector2(0,1);content.anchorMax=Vector2.one;content.pivot=new Vector2(.5f,1);
@@ -230,7 +230,7 @@ namespace AlgoVenture.Features.WorldMap
             bool mobilePortrait = portrait && _mobileHeader > 0;
             float edgePadding = mobilePortrait ? MobileEdgePadding : 0;
             float cursor = 90 + edgePadding, first = 0, selectedPortraitTop = 0, collapsedTop = 0;
-            // Keep the cards the same size and tighten the gaps if the final main card can fit.
+            // Giữ nguyên kích thước các thẻ. Nếu thẻ chính cuối cùng có thể vừa, thu hẹp khoảng cách giữa các thẻ.
             float collapsedStep = mobilePortrait
                 ? Mathf.Clamp((viewportHeight - cursor - TopicHeight / 2 - edgePadding) / (topics.Length - .5f), 86, 100)
                 : 100;
@@ -325,7 +325,7 @@ namespace AlgoVenture.Features.WorldMap
                         int firstPort = left ? leftPort : rightPort;
                         if (left) leftPort += group.lessons.Length;
                         else rightPort += group.lessons.Length;
-                        // Give each route its own point along the card edge in the same order as its lesson.
+                        // Cấp cho mỗi tuyến một điểm nối riêng dọc mép thẻ theo đúng thứ tự các bài học.
                         portSpacing = Mathf.Min(10f, (TopicHeight - 28f) / Mathf.Max(1, routesOnSide - 1));
                         float edge = topicLeft + (left ? 4f : topicWidth - 4f);
                         start = new Vector2(edge, portraitCenter + (firstPort - (routesOnSide - 1) / 2f) * portSpacing);
@@ -375,7 +375,7 @@ namespace AlgoVenture.Features.WorldMap
             if (changedSelection || changedMode || !canScroll) scroll.StopMovement();
             scroll.enabled = canScroll;
             spine.sprite=portrait?verticalSpine:horizontalSpine;spine.preserveAspect=false;spine.type=Image.Type.Sliced;spine.pixelsPerUnitMultiplier=2;
-            // The spine sprite's stroke occupies the first nine of its sixteen units.
+            // Nét của sprite trục chính chiếm chín đơn vị đầu trong tổng số mười sáu đơn vị.
             MapBranchView.Box(spine.rectTransform, portrait ? PortraitSpineCenter - 4.5f : 133, portrait ? 52 + edgePadding : first - 4.5f,
                 portrait ? 16 : 1326, portrait ? height - 90 - 2 * edgePadding : 16);
             float markerWidth = portrait ? 62 : 72;
@@ -412,7 +412,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             startTent.gameObject.SetActive(true);startLabel.gameObject.SetActive(true);
             for(int i=0;i<arrows.Length;i++){arrows[i].gameObject.SetActive(!portrait);MapBranchView.Box(arrows[i],234+230*i,first-15,26,26);}
-            // Horizontal scrolling is disabled; do not retain a serialized or transient X offset.
+            // Đã tắt cuộn ngang nên không giữ độ lệch X đã lưu hoặc phát sinh tạm thời.
             Vector2 position=previousScrollTarget;
             position.x=0;
             if (mobilePortrait && changedSelection && visibleTopic >= 0)
@@ -443,7 +443,7 @@ namespace AlgoVenture.Features.WorldMap
         private void CaptureLayout()
         {
             _layoutMotion.Clear();
-            // Content and topics come first so scroll and branch offsets can use their motion.
+            // Cập nhật nội dung và chủ đề trước để các độ lệch cuộn và nhánh dùng được vị trí đang chuyển động.
             Capture(content);
             foreach (var topic in topics) Capture(topic);
             Capture(spine.rectTransform);
@@ -482,7 +482,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     var rect = (RectTransform)group.transform;
                     if (rect.parent != branches[visibleTopic].transform) continue;
-                    // Keep the branch connector attached to its moving topic throughout the reveal.
+                    // Giữ đầu nối nhánh bám vào chủ đề đang di chuyển trong suốt hiệu ứng mở.
                     _layoutMotion.Add(new LayoutMotion
                     {
                         Rect = rect, FromPosition = rect.anchoredPosition + offset, ToPosition = rect.anchoredPosition,
@@ -518,7 +518,7 @@ namespace AlgoVenture.Features.WorldMap
             return 26.5f + 230 * topic + (group.sideBranch ? ArraySideOffset : 0f);
         }
 
-        // Matrix and Sort have five lessons each. Pair their rows and put Search below them.
+        // Matrix và Sort có năm bài mỗi chủ đề. Ghép các hàng tương ứng và đặt Search bên dưới.
         private static bool BelowPortraitPair(int topic, MapBranchView group) => topic == 0 && group.upper;
 
         private Vector2 CaptionBounds(int topic, MapBranchView group, float left, bool portrait)
@@ -527,12 +527,12 @@ namespace AlgoVenture.Features.WorldMap
             float max = _size.x - SideMargin;
             if (!portrait && topic == 0 && !group.upper)
             {
-                // Leave a gap between the facing captions of Sort and Matrix.
+                // Chừa khoảng trống giữa các nhãn của Sort và Matrix đang quay mặt vào nhau.
                 const float divider = 134 + ArraySideOffset / 2;
                 if (group.sideBranch) min = divider + SideMargin;
                 else max = divider - SideMargin;
             }
-            if (!portrait && topic == 1) min = 195; // Keep Linked List clear of Start.
+            if (!portrait && topic == 1) min = 195; // Chừa khoảng cách giữa Linked List và điểm Start.
             return new Vector2(min - left, max - left);
         }
 
@@ -559,7 +559,7 @@ namespace AlgoVenture.Features.WorldMap
             float startOffset = compact ? 4f : ArrayStartTopOffset;
             float topMargin = compact ? 8f : 10f;
             float minimumY = visibleTopic == 0 ? aboveTopic + startOffset + topMargin : Mathf.Max(140, aboveTopic + topMargin);
-            float belowTopic = 100; // The Finish caption extends below the spine even with no branch.
+            float belowTopic = 100; // Nhãn Finish kéo xuống dưới trục chính kể cả khi không có nhánh.
             if (lowerHeight > 0)
                 belowTopic = TopicHeight + LowerBranchGap(compact) + lowerHeight + (compact ? 10 : 18);
 

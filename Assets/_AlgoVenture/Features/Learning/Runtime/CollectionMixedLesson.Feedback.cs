@@ -199,7 +199,7 @@ namespace AlgoVenture.Features.Learning
                     return;
                 }
                 LandCard();
-                // Let the final placement settle before the first card turns green.
+                // Chờ thao tác đặt cuối cùng ổn định rồi mới đổi thẻ đầu tiên sang màu xanh.
                 return;
             }
             if (!_demo && _ended && _won && !_result.IsOpen) AnimateCompletion(delta);

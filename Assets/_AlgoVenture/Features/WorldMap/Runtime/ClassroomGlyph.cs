@@ -8,7 +8,7 @@ namespace AlgoVenture.Features.WorldMap
         Play, Check, Lock, Trophy, History, Exit, Info, Spark, Send, Book, Plus, Bell, Map, Flask, Sliders, Settings, Robot
     }
 
-    // Small vector icons, independent of the font and sharp at every Canvas scale.
+    // Các biểu tượng vector nhỏ, không phụ thuộc vào phông chữ và vẫn sắc nét ở mọi tỉ lệ Canvas.
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class ClassroomGlyph : UnityEngine.UI.MaskableGraphic
     {

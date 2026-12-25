@@ -1,2 +1,2 @@
-// Persist guest profiles and pending uploads to IndexedDB when their files change.
+// Lưu hồ sơ khách và các mục chờ tải lên vào IndexedDB khi tệp tương ứng thay đổi.
 Module['autoSyncPersistentDataPath'] = true;

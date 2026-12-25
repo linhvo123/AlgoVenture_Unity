@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.UI
 {
-    /// <summary>UI geometry with an alpha fringe measured in final screen pixels.</summary>
+    /// <summary>Hình học giao diện có dải chuyển độ trong suốt ở rìa, đo theo pixel sau khi hiển thị trên màn hình.</summary>
     public static class MobileUiMesh
     {
         public static float PixelSize(RectTransform rect, Canvas canvas)

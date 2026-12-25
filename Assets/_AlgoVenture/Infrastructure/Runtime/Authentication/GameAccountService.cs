@@ -159,7 +159,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private static bool TryNormalizeUserId(string value, out string userId)
         {
-            // Canonical IDs keep account save paths stable and reject path segments.
+            // ID đã chuẩn hóa giữ đường dẫn lưu tài khoản ổn định và loại bỏ những giá trị có thể trở thành đoạn đường dẫn.
             if (Guid.TryParseExact(value, "D", out Guid uuid) && uuid != Guid.Empty)
             {
                 userId = uuid.ToString("D");
@@ -191,7 +191,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             SetStatus(null);
             if (session == null) return;
             try { await SendAsync<object>("POST", "/auth/logout", session); }
-            catch (GameServiceException) { } // The local session is already cleared.
+            catch (GameServiceException) { } // Phiên cục bộ đã được xóa.
         }
 
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
@@ -214,7 +214,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     var id = Guid.NewGuid();
                     File.WriteAllText(temporary, id.ToString("D"));
                     try { File.Move(temporary, path); return id; }
-                    catch (IOException) when (File.Exists(path)) { } // A concurrent launch saved its key first.
+                    catch (IOException) when (File.Exists(path)) { } // Một lượt khởi chạy đồng thời đã lưu khóa trước.
                 }
                 finally { File.Delete(temporary); }
             }
@@ -602,7 +602,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string temporary = path + ".tmp";
             try
             {
-                // Replace atomically on every actual input; a crash never truncates the prior snapshot.
+                // Thay thế dữ liệu theo cách nguyên tử sau mỗi thao tác thực tế để nếu ứng dụng gặp sự cố, bản chụp trước đó không bị cắt dở.
                 using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(attempt, Json));
@@ -687,7 +687,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 bool refresh = _refreshRequested;
                 _refreshRequested = false;
                 await SynchronizeAsync(session, directory, refresh, priorityVersion);
-                // A win may have been queued while the previous snapshot was uploading.
+                // Kết quả thắng có thể đã được đưa vào hàng đợi trong khi bản chụp trước còn đang tải lên.
                 if (version == _pendingVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
             }
         }
@@ -739,7 +739,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                         uploadedSnapshot = File.ReadAllText(file);
                         await UploadPendingAsync(session, file, uploadedSnapshot);
                         if (!ReferenceEquals(_session, session)) return;
-                        // Gameplay can append while the HTTP request is in flight. Keep the newer snapshot.
+                        // Gameplay có thể ghi thêm thao tác trong lúc yêu cầu HTTP đang chạy. Giữ bản chụp mới hơn.
                         if (File.Exists(file) && File.ReadAllText(file) == uploadedSnapshot) File.Delete(file);
                     }
                     catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
@@ -836,7 +836,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public async Task RefreshConfigurationAsync(CancellationToken cancellation)
         {
-            // Availability is applied even if the subsequent feature request fails.
+            // Trạng thái khả dụng vẫn được áp dụng kể cả khi yêu cầu lấy tính năng sau đó thất bại.
             var configuration = await SendAsync<GameSettings>("GET", "/settings", null, null, cancellation);
             configuration.TopicNames ??= new Dictionary<string, string>();
             configuration.AchievementAvailability ??= new Dictionary<string, bool>();
@@ -867,8 +867,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 (path == "/settings" || path == "/features" || path == "/lesson-rules" || path == "/curriculum")) ||
             prefix == "/api/learner" && method == "GET" && path == "/game-notifications";
 
-        // These requests all use UnityWebRequest on the main thread. Resume queued requests in
-        // arrival order on the player loop, including in single-threaded WebGL builds.
+        // Những yêu cầu này đều dùng UnityWebRequest trên luồng chính. Tiếp tục các yêu cầu đang chờ
+        // theo thứ tự đến trên Player Loop, kể cả ở bản WebGL chỉ có một luồng.
         private async Awaitable WaitForStateTurnAsync(CancellationToken cancellation = default)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -908,7 +908,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 "&lessonId=" + Uri.EscapeDataString(launch.LessonId) + "&stage=" + launch.AssignmentStage;
             string pending = starting && launch.LessonId == "bubble" && HasPendingBubbleChallenge(launch.AssignmentId)
                 ? BubbleRequestFile(launch.AssignmentId) : null;
-            // An ambiguous issue may already count as a start. The keyed POST verifies whether it can be recovered.
+            // Khi chưa rõ kết quả, lượt cấp bài có thể đã được tính là bắt đầu. Dùng POST mang cùng khóa để kiểm tra có khôi phục được lượt đó không.
             if (starting && pending == null) query += "&starting=true";
             try { await SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation); }
             catch (GameServiceException error) when (pending != null && RejectedBubbleRequest(error))
@@ -966,7 +966,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = ClassroomSession();
             var assignments = await SendClassroomAsync<ClassroomAssignment[]>(session, "GET",
                 ClassroomAssignmentsPath(classroomId), null, cancellation);
-            // The list of active assignments is authoritative. The detail endpoint can also return closed quizzes.
+            // Danh sách bài giao đang hoạt động là nguồn xác định trạng thái chính thức. Endpoint chi tiết cũng có thể trả về bài kiểm tra đã đóng.
             if (!assignments.Any(assignment => assignment != null && assignment.Id == quizId && assignment.IsUnarchivedQuiz))
                 throw QuizUnavailable();
 
@@ -980,7 +980,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             CancellationToken cancellation)
         {
             if (submission == null) throw new ArgumentNullException(nameof(submission));
-            // Retrying the same ID may return the already saved result even if the quiz has since closed.
+            // Thử lại với cùng ID có thể nhận được kết quả đã lưu, kể cả khi bài kiểm tra đã đóng.
             var result = await SendClassroomAsync<ClassroomQuizResult>(ClassroomSession(), "POST",
                 QuizPath(quizId) + "/attempts", submission, cancellation);
             if (!ValidQuizResult(result, quizId))
@@ -1033,7 +1033,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var acknowledgement = await SendAsync<LogAcknowledgement>("PUT",
                     "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
                 var last = gameplay.Log.Events.LastOrDefault();
-                // The acknowledgement includes a score for the whole attempt. A stage score lives on its event.
+                // Phản hồi xác nhận chứa điểm của cả lượt làm. Điểm từng chặng nằm trong sự kiện tương ứng.
                 RequireLogAcknowledgement(acknowledgement, gameplay.Log.Events.Count,
                     last?.Kind == "completed" ? last.ClientTimeScore : null);
                 if (ReferenceEquals(_session, session) && gameplay.Log.Source == "map" && gameplay.Log.AssignmentId == null)
@@ -1095,7 +1095,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
             {
                 QueueLevelRecommendation(attemptId, "bubble", attempt.Log.Difficulty, attempt.Log.AssignmentId, outcome);
-                // Old outbox entries can still upload to an older backend.
+                // Các mục cũ trong hàng đợi gửi vẫn có thể tải lên backend cũ.
                 await WaitForStateTurnAsync();
                 try
                 {
@@ -1173,7 +1173,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private async Task<GameState> UpdateStateAsync(AuthSession session, string method, string path, object body = null,
             CancellationToken cancellation = default)
         {
-            // Apply profile edits and progress responses in request order.
+            // Áp dụng thay đổi hồ sơ và phản hồi tiến độ theo thứ tự yêu cầu.
             await WaitForStateTurnAsync(cancellation);
             try
             {
@@ -1232,7 +1232,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (csrfToken != null)
             {
                 request.SetRequestHeader("X-XSRF-TOKEN", csrfToken);
-                // UnityWebRequest sends the XSRF-TOKEN cookie from the preceding GET.
+                // UnityWebRequest gửi cookie XSRF-TOKEN nhận được từ yêu cầu GET trước đó.
             }
             if (body != null)
             {

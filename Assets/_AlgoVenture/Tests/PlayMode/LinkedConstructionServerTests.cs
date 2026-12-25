@@ -44,7 +44,7 @@ namespace AlgoVenture.Tests
         public void Setup()
         {
 #if UNITY_EDITOR
-            // The project's Bootstrap override must not replace the scene created by the test runner.
+            // Phần ghi đè Bootstrap của dự án không được thay scene do trình kiểm thử tạo.
             var previous = UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene;
             UnityEditor.SessionState.SetString("ConstructionServerTests.StartScene", UnityEditor.AssetDatabase.GetAssetPath(previous));
             string testScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
@@ -88,7 +88,7 @@ namespace AlgoVenture.Tests
                 var lesson = entry.GetComponentInChildren<LinkedConstructionLesson>(true);
                 Assert.That(lesson, Is.Not.Null);
 
-                // Replay while requests are pending: an earlier stage response must not replace the current attempt.
+                // Phát lại khi còn yêu cầu đang chờ. Phản hồi của chặng trước không được thay thế lượt hiện tại.
                 var begin = typeof(LinkedConstructionLesson).GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic);
                 begin.Invoke(lesson, new object[] { 2, false });
                 begin.Invoke(lesson, new object[] { 1, false });
@@ -124,7 +124,7 @@ namespace AlgoVenture.Tests
             Assert.That(fixturePath, Is.Not.Null.And.Not.Empty);
             var fixture = JsonUtility.FromJson<RoleFixture>(File.ReadAllText(fixturePath));
             Assert.That(Uri.TryCreate(fixture.baseUrl, UriKind.Absolute, out var endpoint) && endpoint.IsLoopback, Is.True);
-            // Keep room for the server hash, account ID and pending filename on Windows.
+            // Chừa đủ độ dài đường dẫn trên Windows cho mã băm máy chủ, ID tài khoản và tên tệp đang chờ.
             _roleDirectory = Path.Combine(Path.GetTempPath(), "av-test-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             _roleOriginalBackground = Application.runInBackground;
             _roleListener = new GameObject("Role verification audio listener", typeof(AudioListener));

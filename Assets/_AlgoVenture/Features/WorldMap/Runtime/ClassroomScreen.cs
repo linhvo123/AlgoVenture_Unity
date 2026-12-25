@@ -122,6 +122,7 @@ namespace AlgoVenture.Features.WorldMap
             catch (OperationCanceledException) { }
             catch (GameServiceException)
             {
+                // Thử lại sau khoảng chờ dự phòng và giữ nguyên bản nháp bài kiểm tra.
                 _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
             }
             finally { _pollingAvailability = false; }
@@ -788,7 +789,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
                 catch (GameServiceException error)
                 {
-                    // Keep the frozen payload after an ambiguous failure, so a retry cannot create a second attempt.
+                    // Giữ nguyên dữ liệu đã chốt khi gặp lỗi chưa rõ kết quả, để lần thử lại không tạo ra lượt làm thứ hai.
                     _quizBlocked = error.StatusCode is >= 400 and < 500 and not 408 and not 429;
                     throw;
                 }

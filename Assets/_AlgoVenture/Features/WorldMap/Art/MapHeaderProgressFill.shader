@@ -67,8 +67,8 @@ Shader "AlgoVenture/UI/Map Header Progress Fill"
 
             fixed4 frag(Varyings input) : SV_Target
             {
-                // Both images sample the same track. Its lavender interior and purple rim
-                // provide the exact coverage of the rounded inner edge at any scale.
+                // Cả hai ảnh lấy mẫu từ cùng một thanh. Phần nền tím nhạt và viền tím
+                // cho biết chính xác độ che phủ của mép trong bo tròn ở mọi tỉ lệ.
                 const float rimRed = 94.0 / 255.0;
                 const float interiorRed = 216.0 / 255.0;
                 float2 endpoints = float2(rimRed, interiorRed);

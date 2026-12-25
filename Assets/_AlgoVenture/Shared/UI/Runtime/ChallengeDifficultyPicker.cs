@@ -11,7 +11,7 @@ namespace AlgoVenture.UI
 {
     public sealed class ChallengeDifficultyPicker : MonoBehaviour
     {
-        // Match the face of the map's completed lesson diamond.
+        // Dùng cùng hình dáng với ô hình thoi của bài đã hoàn thành trên bản đồ.
         private static readonly Color32 CompletedFill = new(137, 102, 197, 255);
         private static readonly Color32 GoldDepth = new(174, 130, 39, 255);
         private readonly TaskCompletionSource<int?> _choice = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -124,7 +124,7 @@ namespace AlgoVenture.UI
 
         private void Refresh()
         {
-            // Wire keyboard/controller navigation only to actions available in this dialog.
+            // Chỉ gắn điều hướng bàn phím và tay cầm cho thao tác có trong hộp thoại này.
             Button previous = _close;
             for (int i = 0; i < _buttons.Length; i++)
             {

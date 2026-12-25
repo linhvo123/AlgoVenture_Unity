@@ -31,7 +31,7 @@ namespace AlgoVenture.Core
         public PreviewLessonConfiguration Configuration(string lessonId) =>
             Assignment?.LessonConfigs?.GetValueOrDefault(lessonId);
 
-        // Gameplay receives neither the signed-in account nor any persistent progress store.
+        // Chế độ chơi không nhận tài khoản đang đăng nhập hay nơi lưu tiến độ lâu dài.
         public ApplicationServices CreateLessonServices(ApplicationServices original, string lessonId, string title)
         {
             if (Assignment?.Kind != "challenge" || Assignment.LessonIds?.Contains(lessonId) != true)

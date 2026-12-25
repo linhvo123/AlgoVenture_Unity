@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace AlgoVenture.UI
 {
-    /// <summary>Fits an editable web design stage; only reapplies layout when the viewport changes.</summary>
+    /// <summary>Căn stage thiết kế web có thể chỉnh sửa vào vùng hiển thị. Chỉ áp dụng lại bố cục khi viewport thay đổi.</summary>
     [ExecuteAlways, RequireComponent(typeof(RectTransform))]
     public sealed class ReferenceStage : MonoBehaviour
     {
@@ -63,7 +63,7 @@ namespace AlgoVenture.UI
         private void OnRectTransformDimensionsChange() => Refresh();
         public void Refresh(bool force = false)
         {
-            // RectTransform callbacks can run on disabled behaviours too.
+            // Callback của RectTransform vẫn có thể chạy trên component đã tắt.
             if (!isActiveAndEnabled) return;
             if (!(transform.parent is RectTransform parent)) return;
             Vector2 available = parent.rect.size;

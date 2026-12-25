@@ -137,7 +137,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 catch (Exception error) when (error is System.IO.IOException or ObjectDisposedException or OperationCanceledException)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    // Ignore closed connections and wait for the actual browser redirect.
+                    // Bỏ qua các kết nối đã đóng và chờ trình duyệt thực sự chuyển hướng.
                 }
             }
         }

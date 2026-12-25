@@ -19,10 +19,10 @@ namespace AlgoVenture.Core
         public MatrixWalkGraph Graph { get; set; }
     }
 
-    /// <summary>Rules shared by challenge gestures and replayable demos.</summary>
+    /// <summary>Các quy tắc dùng chung cho thao tác trong thử thách và bản minh họa có thể phát lại.</summary>
     public sealed class MatrixExercise
     {
-        // Retain the original ID and its completion when extending the curriculum.
+        // Giữ ID gốc và trạng thái hoàn thành đi kèm khi mở rộng giáo trình.
         public const string LessonId = "matrix";
         public static readonly string[] LessonIds = { LessonId, "matrix-transpose", "matrix-spiral", "matrix-bfs", "matrix-dfs" };
         private readonly Random _random;
@@ -86,7 +86,7 @@ namespace AlgoVenture.Core
         public int Start => 0;
         public int Goal => CellCount - 1;
         public int CompletedActions { get; private set; }
-        // The number of DFS moves depends on the branches the learner chooses.
+        // Số bước DFS phụ thuộc vào những nhánh người học chọn.
         public int? RequiredActions => IsDepthFirst ? (PhaseComplete ? CompletedActions : null) : PlannedActions;
         private int PlannedActions => Phase == MatrixPhase.Locate ? 3 : Phase == MatrixPhase.Place ? CardCount : _order.Count;
         public int Mistakes { get; private set; }
@@ -288,8 +288,8 @@ namespace AlgoVenture.Core
             return path.ToArray();
         }
 
-        // The learner may choose the order of siblings in the newest group.
-        // Candidates from shallower branches wait until that group is exhausted.
+        // Trong nhóm mới nhất, người học được chọn thứ tự duyệt các nút anh em.
+        // Các nút ứng viên thuộc nhánh nông hơn chờ cho đến khi nhóm đó được duyệt hết.
         public bool CanVisitDepthCell(int cell)
         {
             if (!IsDepthFirst || PhaseComplete || cell < 0 || cell >= CellCount) return false;
@@ -317,8 +317,8 @@ namespace AlgoVenture.Core
             if (cell == Goal) _path = BuildPath(cell);
             else
             {
-                // Move an already waiting neighbor to the newest group without duplicating it.
-                // Reverse insertion preserves the demo's up, right, down, left order at the top.
+                // Đưa nút lân cận đang chờ vào nhóm mới nhất mà không tạo bản trùng.
+                // Chèn theo thứ tự ngược để đỉnh stack vẫn cho ra thứ tự trên, phải, dưới, trái của bản minh họa.
                 foreach (int neighbor in Neighbors(cell).Reverse())
                 {
                     if (_done[neighbor]) continue;

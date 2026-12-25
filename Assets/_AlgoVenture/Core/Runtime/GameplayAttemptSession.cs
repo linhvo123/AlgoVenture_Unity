@@ -2,7 +2,7 @@ using System;
 
 namespace AlgoVenture.Core
 {
-    /// <summary>Records one lesson's attempts using the host's monotonic clock and account store.</summary>
+    /// <summary>Ghi lại các lượt chơi của một bài bằng đồng hồ đơn điệu và nơi lưu tài khoản do môi trường chạy cung cấp.</summary>
     public sealed class GameplayAttemptSession
     {
         private readonly IAccountGame _account;

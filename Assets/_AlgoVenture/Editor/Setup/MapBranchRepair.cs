@@ -109,7 +109,7 @@ namespace AlgoVenture.Editor
             var buttonsProperty=so.FindProperty("lessonButtons");buttonsProperty.arraySize=lessonButtons.Length;
             for(int i=0;i<lessonButtons.Length;i++)buttonsProperty.GetArrayElementAtIndex(i).objectReferenceValue=lessonButtons[i];
             so.ApplyModifiedPropertiesWithoutUndo();
-            // The surrounding stage owns the header/popup only. The journey owns every map waypoint.
+            // Stage bao quanh chỉ quản lý thanh đầu trang và hộp thông tin. Thành phần hành trình quản lý mọi điểm trên tuyến bản đồ.
             var stage=panel.GetComponent<AlgoVenture.UI.ReferenceStage>();
             stage.placements=stage.placements.Where(p=>p.target&& !p.target.IsChildOf(journey)).ToArray();
             layout.Refresh();
@@ -117,7 +117,7 @@ namespace AlgoVenture.Editor
         }
         private static void EnsureMatrix(Transform container)
         {
-            // Reuse the authored Map artwork and label styling when upgrading an existing prefab.
+            // Dùng lại hình ảnh và kiểu nhãn đã thiết kế cho bản đồ khi nâng cấp prefab hiện có.
             CloneIfMissing(container, "BranchTitle_Matrix", "BranchTitle_Sort");
             Find(container,"BranchTitle_Matrix").GetComponent<TMP_Text>().text="Matrix";
             CloneIfMissing(container, "Route_Matrix", "Route_Sort");

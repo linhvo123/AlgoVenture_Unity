@@ -44,7 +44,7 @@ namespace AlgoVenture.Features.Learning
                 _nodeWidth = Mathf.Min(183, (_width - 182 - (count + 1) * gap) / count);
             _nodeHeight = _nodeWidth * (_portrait ? 112f / 96 : 112f / 184);
             Target focus = _demo ? DemoTarget() : _highlight;
-            // Split both the hit area and the highlight at the gap in the sprite.
+            // Chia cả vùng nhận thao tác và vùng tô nổi bật tại khe hở của sprite.
             float dataFraction = _portrait ? .66f : .73f;
             for (int i = 0; i < _nodes.Length; i++)
             {
@@ -166,7 +166,7 @@ namespace AlgoVenture.Features.Learning
             highlight.enabled = target == node.Data || target == node.Next;
             if (!highlight.enabled) return;
 
-            // Fill the node artwork itself so transparent corners stay transparent.
+            // Chỉ tô phần hình của nút để các góc trong suốt vẫn trong suốt.
             bool data = target == node.Data;
             highlight.sprite = node.Art.sprite;
             highlight.material = error ? null : _correctHighlight;
@@ -225,7 +225,7 @@ namespace AlgoVenture.Features.Learning
                     : _nodes[next].Position + (_portrait ? new Vector2(_nodeWidth / 2, 0) : new Vector2(0, _nodeHeight * .46f));
                 if (DemoBypassesSecond && i == 0)
                 {
-                    // Leave the next port along its outward axis and reserve a straight leg for the arrowhead.
+                    // Đi ra khỏi cổng next theo hướng của cổng và chừa một đoạn thẳng cho đầu mũi tên.
                     var skipped = _nodes[1];
                     float sourceEdge = _portrait ? _nodes[0].Position.y + _nodeHeight : _nodes[0].Position.x + _nodeWidth;
                     float gap = (_portrait ? skipped.Position.y : skipped.Position.x) - sourceEdge;

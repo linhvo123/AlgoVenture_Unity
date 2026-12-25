@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Features.Learning
 {
-    // The draft's open lavender tube, with fixed-width rims so resizing does not stretch either mouth.
+    // Ống màu tím nhạt hở hai đầu theo bản thiết kế. Viền có độ rộng cố định để hai miệng ống không bị kéo giãn khi đổi kích thước.
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class QueueTubeGraphic : MaskableGraphic
     {
@@ -70,7 +70,7 @@ namespace AlgoVenture.Features.Learning
             if (rx <= 0 || ry <= 0) return;
             const int segments = 80;
             var radii = new Vector2(rx, ry);
-            // Fade across the ellipse edge in screen pixels so both rims stay smooth at different UI scales.
+            // Làm mờ dần mép elip theo pixel màn hình để hai vành ống vẫn mịn ở các tỉ lệ giao diện khác nhau.
             feather = Vector2.Min(feather, radii * .5f);
             var innerRadii = radii - feather;
             var outerRadii = radii + feather;

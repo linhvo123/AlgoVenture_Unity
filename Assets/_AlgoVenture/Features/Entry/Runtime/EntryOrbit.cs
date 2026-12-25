@@ -40,7 +40,7 @@ namespace AlgoVenture.Features.Entry
             float angle = phase * 2 * Mathf.PI;
             float x = 260 + 225 * Mathf.Cos(angle);
             float y = _portrait ? 180 + 115 * Mathf.Sin(angle) : 165 + 145 * Mathf.Sin(angle);
-            // The planet images have a top-left pivot, but the orbit tracks their centers.
+            // Ảnh hành tinh có pivot ở góc trên trái, nhưng quỹ đạo được tính theo tâm ảnh.
             planet.anchoredPosition = new Vector2(x - planet.rect.width * .5f, -y + planet.rect.height * .5f);
 
             int foxIndex = fox.GetSiblingIndex();

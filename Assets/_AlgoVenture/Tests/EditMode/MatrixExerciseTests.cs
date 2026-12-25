@@ -16,7 +16,7 @@ namespace AlgoVenture.Tests
             {
                 Assert.That(round.Rows, Is.EqualTo(round.SourceColumns));
                 Assert.That(round.Columns, Is.EqualTo(round.SourceRows));
-                // Reverse placement order proves interaction does not force a single arbitrary order.
+                // Đặt theo thứ tự ngược để chứng minh thao tác không áp đặt một thứ tự tùy ý duy nhất.
                 for (int card = round.CardCount - 1; card >= 0; card--)
                 {
                     int row = card / round.SourceColumns, column = card % round.SourceColumns;

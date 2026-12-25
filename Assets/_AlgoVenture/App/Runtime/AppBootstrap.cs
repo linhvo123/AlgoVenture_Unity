@@ -60,6 +60,7 @@ namespace AlgoVenture.App
                 if (Path.GetFileName(config.guestSaveFile) != config.guestSaveFile || string.IsNullOrWhiteSpace(config.guestSaveFile))
                     throw new InvalidOperationException("The save filename must not contain a directory.");
                 Application.targetFrameRate = config.targetFrameRate;
+                // Đọc tiến trình của người chơi từ tệp JSON trong thư mục persistentDataPath. Nếu tệp không tồn tại, tiến trình mới sẽ được tạo.
                 var progress = new ProgressService(new JsonProgressStore(Path.Combine(Application.persistentDataPath, config.guestSaveFile)));
                 var scenes = new Dictionary<AppScene, string>
                 {
@@ -76,6 +77,7 @@ namespace AlgoVenture.App
                 backendUrl = AppConfig.ReadSharedBackendUrl() ?? backendUrl;
 #endif
 #endif
+                // Nó cũng tạo GameAccountService để game có thể đăng ký, đăng nhập và đồng bộ sau này
                 var account = new GameAccountService(backendUrl, Application.persistentDataPath);
                 account.RestoreConfiguration(progress);
                 GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
@@ -373,7 +375,7 @@ namespace AlgoVenture.App
             _current = null;
         }
 
-        // A fatal startup fallback only; normal game UI is authored as uGUI prefabs.
+        // Chỉ dùng làm phương án dự phòng khi khởi động lỗi nghiêm trọng. Giao diện game thông thường được dựng bằng prefab uGUI.
         private void OnGUI()
         {
             if (_revocationOverlay != null)

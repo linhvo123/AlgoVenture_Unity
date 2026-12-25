@@ -90,7 +90,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private async Task<T> PostVerificationAsync<T>(string path, object body, CancellationToken cancellation)
         {
-            // These shared account endpoints use Spring's CSRF cookie/header pair. Game JWTs stay on /api/game.
+            // Các endpoint tài khoản dùng chung sử dụng cặp cookie và header CSRF của Spring. JWT của game chỉ dùng cho /api/game.
             var csrf = await SendAsync<CsrfResponse>("GET", "/csrf", null, null, cancellation, "/api/auth");
             if (!string.Equals(csrf.HeaderName, "X-XSRF-TOKEN", StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(csrf.Token) || csrf.Token.IndexOfAny(new[] { '\r', '\n' }) >= 0)

@@ -22,7 +22,7 @@ namespace AlgoVenture.Features.Learning
 
         private bool IntroActive => IsSearch && !_demo && _introTime < IntroDuration;
 
-        // Board coordinates from the top left, shared by the preview and all of the covered nodes.
+        // Tọa độ bàn tính từ góc trên trái, dùng chung cho phần xem trước và mọi nút bị che.
         private Vector2 IntroStack => new Vector2(_portrait ? 190 : _board.rect.width / 2, _board.rect.height / 2);
 
         private void BuildSearchIntro()
@@ -130,7 +130,7 @@ namespace AlgoVenture.Features.Learning
 
             float open = IntroProgress(LiftEnd, OpenEnd);
             float cover = IntroProgress(CoverStart, CoverEnd);
-            // Swap faces at edge-on, with the artwork and the number turning as one object.
+            // Đổi mặt khi thẻ xoay đến vị trí chỉ còn thấy cạnh. Hình và số xoay cùng nhau như một đối tượng.
             float yaw = Mathf.Sin(Mathf.PI * open) * 90 - Mathf.Sin(Mathf.PI * cover) * 90;
             _introPreview.localRotation = Quaternion.Euler(0, yaw, 0);
             _introFace.sprite = _faces[_portrait ? 1 : 0, 0];

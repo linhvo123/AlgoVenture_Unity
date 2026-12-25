@@ -394,7 +394,7 @@ namespace AlgoVenture.Features.Learning
                 else _relation.text = $"Chèn {key}";
                 if (held)
                 {
-                    // Keep the badge to the side of the held card on compact screens.
+                    // Đặt nhãn cạnh thẻ đang cầm trên màn hình nhỏ.
                     captionX = leftX;
                     captionY = rail - 37;
                 }

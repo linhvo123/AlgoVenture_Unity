@@ -63,7 +63,7 @@ namespace AlgoVenture.Features.Entry
                 _insetChangedAt = now;
             }
 
-            // A tap can close the keyboard on pointer-down. Keep the button under the pointer through release.
+            // Thao tác chạm có thể đóng bàn phím ngay lúc nhấn xuống. Giữ nút dưới con trỏ cho đến khi thả.
             if (Mathf.Approximately(_appliedInset, inset) ||
                 inset < _appliedInset && now - _insetChangedAt < DismissSettleSeconds) return;
             _appliedInset = inset;
@@ -73,20 +73,20 @@ namespace AlgoVenture.Features.Entry
 #if UNITY_ANDROID && !UNITY_EDITOR
         private float KeyboardTop()
         {
-            // Unity reports an empty TouchScreenKeyboard.area on Android.
+            // Trên Android, Unity trả về TouchScreenKeyboard.area rỗng.
             int windowHeight = _decorView.Call<int>("getHeight");
             if (_androidApi >= 30)
             {
                 using var insets = _decorView.Call<AndroidJavaObject>("getRootWindowInsets");
                 if (insets == null || !insets.Call<bool>("isVisible", _imeType)) return 0;
                 using var ime = insets.Call<AndroidJavaObject>("getInsets", _imeType);
-                // Subtract any height the Unity surface already lost when the window resized.
+                // Trừ đi phần chiều cao Unity đã mất khi cửa sổ đổi kích thước.
                 return ime.Get<int>("bottom") - Mathf.Max(0, windowHeight - Screen.height);
             }
 
             if (!TouchScreenKeyboard.visible) return 0;
             _decorView.Call("getWindowVisibleDisplayFrame", _visibleFrame);
-            // Keep the Java array so Android's output is readable after the JNI call.
+            // Giữ tham chiếu đến mảng Java để còn đọc được kết quả Android ghi vào mảng sau lời gọi JNI.
             var location = AndroidJNI.NewIntArray(2);
             try
             {

@@ -70,7 +70,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_stackBounds.width <= 0) return;
             int count = _board.Cards.Count;
-            // Anchor the bottom card to the base. Push and pop only move the top of the stack.
+            // Neo thẻ dưới cùng vào đế. Push và Pop chỉ làm thay đổi phần đỉnh stack.
             Vector2 topCard = StackTopCenter(count);
             for (int i = 0; i < count; i++)
                 BoxCard(_cards[i], _numbers[i], topCard + new Vector2(0, i * (CardHeight + StackCardGap)));

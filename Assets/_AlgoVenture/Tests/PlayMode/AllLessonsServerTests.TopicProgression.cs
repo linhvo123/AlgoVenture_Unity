@@ -269,7 +269,7 @@ namespace AlgoVenture.Tests
                     Assert.That(Get<int>(lesson, "_level"), Is.EqualTo(0));
                     Assert.That(Get<bool>(Get<object>(lesson, "_challenge"), "ServerIssued"), Is.True);
                     Debug.Log("[Easy map] Quick demo play -> server-issued Quick Easy");
-                    // The next iteration wins this same board, without reopening Quick from the map.
+                    // Lần lặp tiếp theo thắng chính bàn hiện tại mà không cần mở lại Quick từ bản đồ.
                 }
 
                 var refresh = account.SyncAsync(refresh: true);
@@ -290,7 +290,7 @@ namespace AlgoVenture.Tests
                 Assert.That(catalog.NextJourneyDemo(freshServices.Progress), Has.Property("LessonId").EqualTo("bubble")
                     .And.Property("DifficultyLevel").EqualTo(1));
 
-                // Check the real bell with saved recommendations already present on this account.
+                // Kiểm tra nút chuông thật khi tài khoản đã có sẵn các gợi ý được lưu.
                 var pending = account.LoadPendingLevelRecommendationsAsync(CancellationToken.None);
                 yield return Wait(() => pending.IsCompleted, "Load saved recommendations", account);
                 Assert.That(pending.GetAwaiter().GetResult(), Is.Not.Empty);

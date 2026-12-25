@@ -6,8 +6,8 @@ using static AlgoVenture.UI.ProfileUi;
 
 namespace AlgoVenture.Features.WorldMap
 {
-    // Draw at the current canvas scale so circles and rounded corners keep a soft,
-    // one-pixel edge even when the Game View changes size.
+    // Vẽ theo tỉ lệ Canvas hiện tại để đường tròn và góc bo có viền mềm
+    // rộng một pixel kể cả khi cửa sổ Game View đổi kích thước.
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed class SandboxShape : Image
     {
@@ -93,8 +93,8 @@ namespace AlgoVenture.Features.WorldMap
             return .6f / Mathf.Max(.05f, Vector2.Distance(origin, right));
         }
 
-        // The perimeter is counter-clockwise. Interpolate coverage across the fringe
-        // instead of relying on MSAA, which the overlay canvas does not use.
+        // Đường bao đi ngược chiều kim đồng hồ. Nội suy độ che phủ qua dải viền
+        // thay vì dựa vào MSAA, vì Canvas dạng Overlay không dùng MSAA.
         internal static void Convex(VertexHelper mesh, IReadOnlyList<Vector2> perimeter, Color32 tint, float feather)
         {
             int count = perimeter.Count;

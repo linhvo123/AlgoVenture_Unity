@@ -11,8 +11,8 @@ using UnityEngine;
 
 namespace AlgoVenture.Tests
 {
-    // Cross-runtime fixtures use the actual C# rules and wire serializer; the backend integration
-    // runner uploads these synthetic logs to its isolated database, never a production account.
+    // Bộ dữ liệu kiểm thử liên môi trường dùng đúng quy tắc C# và bộ tuần tự hóa dữ liệu truyền đi. Trình chạy kiểm thử tích hợp backend
+    // tải các nhật ký tổng hợp này lên cơ sở dữ liệu cô lập của nó, không dùng tài khoản production.
     public sealed class GameplayWireFixturesTests
     {
         private static readonly JsonSerializerSettings Json = new()

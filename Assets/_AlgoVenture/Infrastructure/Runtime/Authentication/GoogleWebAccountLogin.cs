@@ -33,7 +33,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private async Task<GoogleLoginResult> LoginWithWebGoogleAsync(CancellationToken cancellation)
         {
-            // A tab returning from an older same-tab build can finish its existing sign-in.
+            // Thẻ trình duyệt quay về từ bản cũ vẫn có thể hoàn tất lượt đăng nhập đã bắt đầu trong chính thẻ đó.
             var callback = HasGoogleCallback
                 ? JsonConvert.DeserializeObject<WebGoogleCallback>(AV_GoogleTakeCallback() ?? "{}")
                 : await RequestWebGoogleCodeAsync(cancellation);

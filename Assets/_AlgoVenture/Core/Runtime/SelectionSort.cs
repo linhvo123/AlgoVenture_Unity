@@ -78,7 +78,7 @@ namespace AlgoVenture.Core
             var result = ApplyPlacement(id, target);
             bool correct = result == SelectionPlacement.Correct;
             if (!correct && result != SelectionPlacement.Ignored) Mistakes++;
-            // Replays identify the minimum card even when the player drags in reverse.
+            // Bản phát lại vẫn xác định được thẻ nhỏ nhất khi người chơi kéo theo chiều ngược lại.
             bool reversed = correct && from == firstUnsorted;
             move = new LessonMoveEvent("select", reversed ? other : id, reversed ? from : target, correct ? "accepted" : result == SelectionPlacement.Ignored ? "ignored" : "rejected");
             return result;
@@ -112,7 +112,7 @@ namespace AlgoVenture.Core
 
         private void SkipSortedPrefix(int from)
         {
-            // A position needs work if a smaller value still appears to its right.
+            // Một vị trí vẫn cần xử lý nếu bên phải còn giá trị nhỏ hơn.
             int first = _items.Length;
             int best = _items[_items.Length - 1].Value;
             for (int i = _items.Length - 1; i >= from; i--)

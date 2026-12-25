@@ -164,7 +164,7 @@ namespace AlgoVenture.Features.Learning
             float availableHeight = availableBottom - availableTop;
             float availableWidth = _width - (narrow ? 20 : 36);
             float cardsWidth = availableWidth - RailLabelWidth - (slots - 1) * RailGap;
-            // Limit the rail height on short screens so the graph also has room for all its rows.
+            // Giới hạn chiều cao thanh trên màn hình thấp để đồ thị vẫn đủ chỗ cho mọi hàng.
             _cell = Mathf.Min(narrow ? 36 : 42, cardsWidth / slots, Mathf.Max(12, (availableHeight - 52) / 7));
             float width = RailLabelWidth + slots * (_cell + RailGap) - RailGap;
             _railLeft = (_width - width) / 2 + RailLabelWidth;
@@ -230,7 +230,7 @@ namespace AlgoVenture.Features.Learning
             bool outerEdge = board.Edges.Any(edge => edge.Id == "AG");
             foreach (var vertex in board.Vertices)
             {
-                // Separate the labels of the direct route and the middle diagonals on short screens.
+                // Tách nhãn của đường đi trực tiếp khỏi nhãn các cạnh chéo ở giữa trên màn hình thấp.
                 float x = vertex.X + (compact && outerEdge && vertex.Id == 'E' ? 34 : 0);
                 _points[vertex.Id] = new Vector2(180 + (x - 180) * 1.35f, 120 + (vertex.Y - 120) * 1.45f);
             }
@@ -315,7 +315,7 @@ namespace AlgoVenture.Features.Learning
                 }).ToArray();
             if (compact)
             {
-                // Spread the vertices across the width while keeping their vertical order.
+                // Dàn các đỉnh theo chiều ngang và giữ nguyên thứ tự theo chiều dọc.
                 var columns = Enumerable.Range(0, slots.Length).OrderBy(i => slots[i].x).ToArray();
                 for (int column = 0; column < columns.Length; column++)
                 {
@@ -332,7 +332,7 @@ namespace AlgoVenture.Features.Learning
                 groupStart = end;
             }
 
-            // Seven vertices at most. Search their order once per board, then keep it throughout the round.
+            // Có tối đa bảy đỉnh. Tìm thứ tự một lần cho mỗi bàn và dùng lại trong suốt lượt.
             var positions = new Dictionary<char, Vector2>();
             float best = float.PositiveInfinity;
             _traversalPositions.Clear();
@@ -403,7 +403,7 @@ namespace AlgoVenture.Features.Learning
                 _points[vertex.Id] = origin + new Vector2(
                     (Array.IndexOf(columns, vertex.X) - (columns.Length - 1) / 2f) * pitch,
                     (vertex.Y - (minY + maxY) / 2) * scaleY);
-            // Keep the D–E edge readable without forcing its badge into the gap.
+            // Giữ cạnh D–E dễ đọc mà không phải ép nhãn trọng số vào khe hẹp.
             if (_points.TryGetValue('D', out var from) && _points.TryGetValue('E', out var to))
                 _points['D'] = new Vector2(Mathf.Min(from.x, to.x - _diameter - 44), from.y);
             _curveY = padding - 10 * _graphScale;
@@ -681,7 +681,7 @@ namespace AlgoVenture.Features.Learning
                 Record(i, edge.Id, Control(edge.Id, from, to, radius, midpoints), from, to);
             }
 
-            // An earlier edge can move away from a weight placed later at a crowded intersection.
+            // Cạnh được đặt trước có thể dịch ra xa nhãn trọng số được đặt sau tại một giao điểm chật.
             for (int i = 0; i < edges.Length; i++)
             {
                 var edge = edges[i];
@@ -759,7 +759,7 @@ namespace AlgoVenture.Features.Learning
             Vector2 direction = (to - from).normalized;
             Vector2 normal = new(-direction.y, direction.x);
             Vector2 best = center;
-            // Keep the midpoint legible when edges cross or run close together.
+            // Giữ vị trí giữa cạnh dễ nhìn khi các cạnh giao nhau hoặc chạy sát nhau.
             float increment = _lesson.IsDijkstra ? Mathf.Max(3, _diameter * .26f) : Mathf.Max(4, _diameter * .4f);
             int steps = Mathf.Clamp(Mathf.CeilToInt((_graphHeight * 1.5f + _width * .16f) / increment), 10, 48);
             for (int step = 1; step <= steps; step++)
@@ -835,7 +835,7 @@ namespace AlgoVenture.Features.Learning
         private Vector2 OuterEdgeControl(Vector2 from, Vector2 to, float topInset = 2)
         {
             Vector2 midpoint = (from + to) / 2;
-            // Trimming the curve endpoints toward the control point raises the arc.
+            // Rút hai đầu đường cong về phía điểm điều khiển để nâng cung lên.
             return new Vector2(midpoint.x, 2 * (StrokeClearance + topInset) + EdgeTrim - midpoint.y);
         }
 
@@ -848,7 +848,7 @@ namespace AlgoVenture.Features.Learning
             for (int sample = 0; sample <= 32; sample++)
             {
                 Vector2 point = CurvePoint(from, control, to, sample / 32f);
-                // Penalize routes leaving the visible board using the same clearance threshold.
+                // Cộng điểm phạt cho tuyến đi ra ngoài vùng nhìn thấy của bàn theo cùng ngưỡng khoảng hở.
                 float border = Mathf.Min(point.x, _width - point.x, point.y, _graphHeight - point.y);
                 clearance = Mathf.Min(clearance, border + _diameter / 2);
                 foreach (var vertex in _points)

@@ -40,7 +40,7 @@ namespace AlgoVenture.Features.Learning
         private int? PreviewBypassTarget(int source) => IsDeletion && DeletionPreviewSource == source
             ? Shown.DeletionBypassTarget(source) : null;
 
-        // Keep the bypass socket separate from the skipped node's next until that node is removed.
+        // Giữ điểm nối tắt tách khỏi next của nút bị bỏ qua cho đến khi nút đó được xóa.
         private int? DeletionHeadSocket => DisplayHead != Shown.Slots[0] ? DisplayHead : PreviewBypassTarget(HeadSource);
 
         private void BuildDeletion()

@@ -39,7 +39,7 @@ namespace AlgoVenture.Core
         }
     }
 
-    /// <summary>Stable Bubble Sort with an explicit sort order. Neither rendering nor time is part of the model.</summary>
+    /// <summary>Bubble Sort ổn định với chiều sắp xếp được chỉ định rõ. Mô hình không phụ thuộc vào cách hiển thị hay thời gian.</summary>
     public sealed class BubbleSort
     {
         public string Order { get; }

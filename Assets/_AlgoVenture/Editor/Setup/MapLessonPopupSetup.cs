@@ -53,7 +53,7 @@ namespace AlgoVenture.Editor
             Icon(popup.challenge.transform,"Icon","Map_Icon_Popup_Challenge",-49,21);
             Icon(popup.challenge.transform,"Next","Map_Icon_Popup_Next",51,14);
             popup.infoClose=card.Find("Close").GetComponent<Button>();popup.infoClose.gameObject.SetActive(false);
-            // Keep the prefab itself reviewable before a runtime lesson supplies an anchor.
+            // Giữ prefab ở trạng thái có thể xem trước khi bài học cung cấp điểm neo lúc chạy.
             MapBranchView.Box((RectTransform)card,12,320,300,113);
             MapBranchView.Box(popup.title.rectTransform,14,14,272,25);
             popup.status.gameObject.SetActive(false);

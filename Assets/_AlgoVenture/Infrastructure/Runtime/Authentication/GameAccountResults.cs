@@ -67,7 +67,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             catch (GameServiceException)
             {
-                // A result is displayed only after this session can verify it with the server.
+                // Chỉ hiện kết quả sau khi phiên hiện tại xác minh được với máy chủ.
                 return null;
             }
             catch (IOException) { return null; }
@@ -92,7 +92,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 string temporary = path + ".tmp";
                 try
                 {
-                    // Keep only the ID locally. On restart the authenticated server supplies the authoritative result.
+                    // Chỉ giữ ID ở thiết bị. Sau khi khởi động lại, máy chủ trả kết quả chính thức cho phiên đã xác thực.
                     File.WriteAllText(temporary, id.ToString("D"));
                     if (File.Exists(path)) File.Replace(temporary, path, null);
                     else File.Move(temporary, path);

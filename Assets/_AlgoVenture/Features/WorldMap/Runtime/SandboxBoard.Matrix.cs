@@ -156,7 +156,7 @@ namespace AlgoVenture.Features.WorldMap
                 Chain(links.Branch, "Grid DFS branch", activeColor, activeStroke);
                 for (int i = 1; i < links.Backtrack.Count; i++)
                 {
-                    // Place the dashes in the visible gutter, rather than behind the tiles.
+                    // Đặt các nét đứt trong khe trống nhìn thấy giữa các ô.
                     for (int dash = -1; dash <= 1; dash += 2)
                     {
                         var line = DrawGridLine("Grid DFS backtrack", links.Backtrack[i - 1], links.Backtrack[i],

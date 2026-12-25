@@ -105,7 +105,7 @@ namespace AlgoVenture.Core
                 Mistakes++;
                 return false;
             }
-            // Placing a node changes the visual order. Existing pointers remain connected.
+            // Đặt nút làm thay đổi thứ tự hiển thị. Các con trỏ hiện có vẫn nối như cũ.
             _slots.Insert(slot, value);
             _links.Add(value, null);
             _trace.Add("place", value, slot);

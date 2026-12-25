@@ -60,7 +60,7 @@ namespace AlgoVenture.Tests
             recorder.Action("lift", 2, null, "rejected");
             recorder.Action("lift", 1, null, "accepted");
             recorder.Action("lift", 1, null, "undone");
-            elapsed = 10; // The clock going backwards must never corrupt event ordering.
+            elapsed = 10; // Đồng hồ lùi lại cũng không được làm sai thứ tự sự kiện.
             recorder.Pause(true, "hidden");
             recorder.Pause(true, "hidden");
             recorder.Pause(false);

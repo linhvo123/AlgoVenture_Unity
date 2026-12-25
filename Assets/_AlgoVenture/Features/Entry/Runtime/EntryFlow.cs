@@ -89,7 +89,7 @@ namespace AlgoVenture.Features.Entry
 #if UNITY_WEBGL && !UNITY_EDITOR
                 if (_google != null) buttons[^1].gameObject.AddComponent<WebGoogleButton>();
 #endif
-                // Windows and WebGL validate OAuth options on click, so a failed request can be retried.
+                // Windows và WebGL kiểm tra cấu hình OAuth lúc bấm nút, nên yêu cầu bị lỗi có thể thử lại.
                 if (_google != null && Application.platform is not (RuntimePlatform.WindowsPlayer or RuntimePlatform.WebGLPlayer))
                 {
                     _googleButtonToCheck = buttons[^1];
@@ -355,7 +355,7 @@ namespace AlgoVenture.Features.Entry
             prepare?.Invoke();
             router.Show(id, Application.isPlaying ? _motion.Begin : null);
         }
-
+        // mở ô nhập tên nếu đây là lần đầu, gọi OpenMap() nếu đã có tên
         private async void Play()
         {
             if (InputLocked) return;

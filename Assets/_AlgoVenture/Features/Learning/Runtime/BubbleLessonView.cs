@@ -66,7 +66,7 @@ namespace AlgoVenture.Features.Learning
 
         internal static void StretchBackdrop(RectTransform backdrop, RectTransform canvas)
         {
-            // The backdrop can extend outside a safe-area container without moving its dialog.
+            // Nền phủ có thể vượt ra ngoài vùng an toàn mà không làm hộp thoại dịch chuyển.
             var parent = (RectTransform)backdrop.parent;
             var canvasToParent = parent.worldToLocalMatrix * canvas.localToWorldMatrix;
             backdrop.offsetMin = (Vector2)canvasToParent.MultiplyPoint3x4(canvas.rect.min) - parent.rect.min;
@@ -157,7 +157,7 @@ namespace AlgoVenture.Features.Learning
                 ? Mathf.Clamp(available.x * canvasScale, 320, 500)
                 : Mathf.Clamp(available.x * canvasScale, 660, 1440);
             float referenceScale = Mathf.Min(available.x / referenceWidth, available.y / (portrait ? 510 : 420));
-            // Match Linked List even when a lesson scales its board differently.
+            // Giữ giao diện nhất quán với Linked List ngay cả khi bài học co giãn bàn chơi theo tỉ lệ khác.
             float unit = touch ? TouchControlUnit() : referenceScale / Stage.localScale.x;
             var bounds = Vector2.Min(available / Stage.localScale.x, Stage.rect.size) / unit;
             float width = Mathf.Min(500, bounds.x - (touch ? 16 : 32));

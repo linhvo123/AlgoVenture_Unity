@@ -33,7 +33,7 @@ namespace AlgoVenture.Features.Learning
                 int key = (_round.Missed == i || _wrongCard == i) ? WrongFace
                     : _round.Found == i ? FoundFace : open ? OpenFace : CoveredFace;
                 SetFace(card, key, open, i);
-                // Keep the visible side facing the viewer. Swap faces only at the edge of the turn.
+                // Giữ mặt đang hiển thị hướng về người xem. Chỉ đổi mặt khi xoay đến vị trí thấy cạnh.
                 float yaw = targetTurning ? (turn - (targetFaceUp ? 1 : 0)) * 180 : 0;
                 card.Art.rectTransform.localRotation = Quaternion.Euler(0, yaw, 0);
                 bool inRange = i >= low && i <= high;

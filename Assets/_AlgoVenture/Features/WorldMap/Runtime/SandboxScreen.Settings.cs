@@ -68,7 +68,7 @@ namespace AlgoVenture.Features.WorldMap
                 var (frames, other) = DraftCompare
                     ? SandboxModel.CreateComparison(_draftAlgorithm, _draftOther, input)
                     : (SandboxModel.Create(_draftAlgorithm, input), null);
-                // Applying settings always starts a fresh run for the selected algorithms.
+                // Áp dụng cài đặt luôn khởi động lượt chạy mới cho các thuật toán đã chọn.
                 Pause();
                 _inputs[inputKey] = input; _mode = _draftMode; _algorithm = _draftAlgorithm; _other = _draftOther;
                 _frames = frames; _otherFrames = other ?? frames; _cursor = 0;

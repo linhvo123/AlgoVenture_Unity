@@ -86,7 +86,7 @@ namespace AlgoVenture.Core
         void Initialize(ApplicationServices services);
     }
 
-    // Composition is explicit. Features receive these contracts; they do not locate singletons.
+    // Các dịch vụ được lắp ghép tường minh. Từng tính năng nhận các giao ước này qua tham số thay vì tự tìm singleton.
     public sealed class ApplicationServices
     {
         private readonly ProgressService _guestProgress;
@@ -111,12 +111,14 @@ namespace AlgoVenture.Core
         public bool AccessRevoked { get; set; }
         public bool MaintenanceActive { get; set; }
 
+        // Xóa yêu cầu mở bài và điểm quay về lớp học khi game chuyển vào chế độ bảo trì
         public void ClearPendingLessonForMaintenance()
         {
             PendingLesson = null;
             _classroomReturn = default;
         }
 
+        //Kiểm tra game có đang bảo trì hay không trước khi chọn bài học
         private void RequireAvailable()
         {
             if (MaintenanceActive || Account?.Settings?.Maintenance == true)
@@ -143,6 +145,7 @@ namespace AlgoVenture.Core
 
         public LessonLaunch CurrentMapLesson => !AccessRevoked && !MaintenanceActive && PendingLesson?.IsMapLesson == true ? PendingLesson : null;
 
+        //Gợi ý mức hoặc chặng tiếp theo của bài vừa chơi
         public int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
         {
             if (AccessRevoked || PendingLesson == null) return null;
@@ -275,8 +278,8 @@ namespace AlgoVenture.Core
         {
             if (trialId is not Guid transferred) return;
             try { _guestProgress.RetireGuestBubbleTrial(transferred); }
-            catch (IOException) { /* Registration already succeeded. Retry on the next sign-in. */ }
-            catch (UnauthorizedAccessException) { /* Keep the local save until it can be updated. */ }
+            catch (IOException) { /* Đăng ký đã thành công. Thử lại ở lần đăng nhập sau. */ }
+            catch (UnauthorizedAccessException) { /* Giữ bản lưu cục bộ cho đến khi có thể cập nhật. */ }
         }
 
         public Task SignOutAsync()
@@ -296,7 +299,7 @@ namespace AlgoVenture.Core
         Task<AuthSession> RegisterAsync(string name, string email, string password, CancellationToken cancellation);
     }
 
-    // Session credentials are memory-only; this type is intentionally not a save-data object.
+    // Thông tin xác thực của phiên chỉ nằm trong bộ nhớ. Kiểu này không dùng để lưu dữ liệu xuống đĩa.
     public sealed class AuthSession
     {
         public string UserId { get; }

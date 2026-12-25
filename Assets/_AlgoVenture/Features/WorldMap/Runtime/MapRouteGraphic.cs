@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Features.WorldMap
 {
-    /// <summary>Cubic map paths rendered at a constant UI stroke width.</summary>
+    /// <summary>Vẽ các tuyến bản đồ bằng đường cong bậc ba với độ dày nét không đổi trong giao diện.</summary>
     [ExecuteAlways, RequireComponent(typeof(CanvasRenderer))]
     public sealed class MapRouteGraphic : MaskableGraphic
     {
@@ -76,7 +76,7 @@ namespace AlgoVenture.Features.WorldMap
             SetVerticesDirty();
         }
 
-        // The branch trunks are monotonic in Y. Find when the drawn line reaches a fork.
+        // Các đoạn thân nhánh đi đơn điệu theo trục Y. Tìm lúc đường đang vẽ chạm điểm rẽ.
         internal float ParameterAtY(float y)
         {
             float finalY = PointAt(1f).y;
@@ -98,7 +98,7 @@ namespace AlgoVenture.Features.WorldMap
             if (!SmoothMobileEdges || !canvas)
                 return .5f / Mathf.Max(.01f, (canvas ? canvas.scaleFactor : 1f) * Mathf.Abs(transform.lossyScale.x));
 
-            // Measure the final projection, including the scaled map stage.
+            // Đo trên hình chiếu cuối cùng, tính cả tỉ lệ co giãn của stage bản đồ.
             Canvas root = canvas.rootCanvas;
             Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
             Vector2 origin = RectTransformUtility.WorldToScreenPoint(camera, transform.position);
@@ -162,7 +162,7 @@ namespace AlgoVenture.Features.WorldMap
             clear.a = 0;
             Rect rect = rectTransform.rect;
             var scale = new Vector2(rect.width / referenceSize.x, rect.height / referenceSize.y);
-            // Connected cubics use a single ring of vertices at their join.
+            // Các đường cong bậc ba nối nhau dùng chung một vòng đỉnh tại điểm nối.
             for (int i = previousRing < 0 ? 0 : 1; i <= steps; i++)
             {
                 float t = Mathf.Lerp(from, to, (float)i / steps);

@@ -19,7 +19,7 @@ namespace AlgoVenture.Core
         public GameplayAction[] CopyCompletionActions()
         {
             if (!WillFinish) return CopyActions();
-            // The last placement is final while the board is still showing its partition.
+            // Vị trí đặt cuối cùng đã được chốt trong khi bàn vẫn đang hiển thị phân hoạch hiện tại.
             var completed = new QuickSort(this);
             completed.CommitPartition();
             return completed.CopyActions();
@@ -134,7 +134,7 @@ namespace AlgoVenture.Core
             if (!Move(id, destination, out move, out error)) return false;
             if (Ready)
             {
-                // Keep the completed lanes for playback while the game immediately enters the next partition.
+                // Giữ các dãy đã hoàn tất để phát lại trong khi game chuyển ngay sang phân hoạch tiếp theo.
                 partition = new QuickSort(this);
                 CommitPartition();
             }

@@ -277,7 +277,7 @@ namespace AlgoVenture.Features.Learning
         {
             var anchor = _groups.FirstOrDefault(group => group.WasVisible && group.Rect.gameObject.activeSelf);
             if (anchor == null) return;
-            // The row that survives the change anchors the entering row before both slide together.
+            // Hàng được giữ lại làm mốc cho hàng mới đi vào trước khi cả hai trượt cùng nhau.
             Vector2 offset = anchor.Origin - anchor.Target;
             foreach (var group in _groups)
             {

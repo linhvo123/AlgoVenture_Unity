@@ -41,7 +41,7 @@ namespace AlgoVenture.Core
             {
                 TreeMove move = sample.Expected;
                 int slot = move.Slot;
-                // Tree Basics skips showing the full search for each insertion.
+                // Tree Basics bỏ qua phần minh họa quá trình tìm vị trí đầy đủ ở mỗi lần chèn.
                 int operationCost = kind == TreeLessonKind.Basics && move.Kind == TreeMoveKind.Place ? Depth(slot) + 1 : 1;
                 void Add(TreeDemoCue cue, string caption, int from = -1, int to = -1, string card = null) =>
                     steps.Add(new TreeDemoStep(cue, move, caption, from, to, card, operationCost));

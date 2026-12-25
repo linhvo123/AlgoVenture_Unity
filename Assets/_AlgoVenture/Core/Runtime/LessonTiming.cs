@@ -4,7 +4,7 @@ namespace AlgoVenture.Core
 {
     public static class LessonTiming
     {
-        // Cumulative shares of the original limit after each mistake.
+        // Tỉ lệ phạt tích lũy theo số lỗi, tính trên giới hạn thời gian ban đầu.
         private static readonly int[] PenaltyPercent = { 0, 5, 15, 35, 75, 155 };
         private const int MaximumTimeScore = 1000;
 

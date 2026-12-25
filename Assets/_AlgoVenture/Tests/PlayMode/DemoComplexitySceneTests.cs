@@ -455,7 +455,7 @@ namespace AlgoVenture.Tests
 
         private static void AssertBfsDemoArrow(TreeLesson tree, IReadOnlyList<TreeDemoStep> steps, string context)
         {
-            // Reproduce the curved transition from 50 to 70 in the BFS example.
+            // Tái hiện đoạn chuyển động cong từ 50 đến 70 trong ví dụ BFS.
             int follow = steps.Select((step, index) => (step, index))
                 .Single(item => item.step.Cue == TreeDemoCue.Follow && item.step.From == 5 && item.step.To == 6).index + 1;
             typeof(TreeLesson).GetMethod("RestoreDemo", Members).Invoke(tree, new object[] { follow - 1 });
@@ -571,7 +571,7 @@ namespace AlgoVenture.Tests
                 Assert.That(ShowsSummary(), Is.True, lesson.id);
                 if (lesson.id is "linked-insertion" or "linked-deletion" or "linked-reversal")
                 {
-                    // The summary shows the fully painted board even if the preceding wave was skipped.
+                    // Phần tổng kết hiển thị bàn đã tô đủ kể cả khi đợt tô trước đó bị bỏ qua.
                     if (lesson.id == "linked-reversal")
                         Assert.That(((UnityEngine.UI.Image)LessonMember.Get(demo, "_reversePulse")).gameObject.activeSelf, Is.False);
                     else

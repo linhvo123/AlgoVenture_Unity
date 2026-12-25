@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 
 namespace AlgoVenture.Editor
 {
-    /// <summary>Restyles existing prefab objects without breaking the serialized flow references.</summary>
+    /// <summary>Đổi kiểu hiển thị cho các đối tượng prefab hiện có và giữ nguyên tham chiếu đã lưu của luồng điều khiển.</summary>
     public static class WebVisualLayout
     {
         private const string Root = "Assets/_AlgoVenture/";
@@ -368,7 +368,7 @@ namespace AlgoVenture.Editor
             Transform journey = panel.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(t=>t.name=="Journey") ?? Rect(panel,"Journey");
             var layout = new List<ReferenceStage.Placement> { Place(header,new Rect(0,0,1536,100),new Rect(0,0,390,220)) };
             var journeyLayout = new List<ReferenceStage.Placement>();
-            // Journey remains centered vertically as viewport height changes.
+            // Hành trình vẫn nằm giữa theo chiều dọc khi chiều cao viewport thay đổi.
             var journeyRect = (RectTransform)journey; journeyRect.anchorMin = journeyRect.anchorMax = journeyRect.pivot = new Vector2(.5f,.5f); journeyRect.sizeDelta = new Vector2(1536,430); journeyRect.anchoredPosition = Vector2.zero;
             Transform title = panel.Find("Title") ?? header.Find("Title"); title.SetParent(header,false); Text(title,"Learning Map",27,true); Box(title,82,26,300,42); title.GetComponent<TMP_Text>().alignment = TextAlignmentOptions.Left;
             layout.Add(Place(title,new Rect(82,26,300,42),new Rect(64,18,200,32)));
@@ -466,8 +466,8 @@ namespace AlgoVenture.Editor
             if(!sprite) throw new InvalidOperationException("Missing artwork: "+name);
             if (Padded(name))
             {
-                // Exported CSS frames include transparent margins. Use a Sprite rect on the
-                // original texture, retaining all visible shadow pixels and the source PNG.
+                // Khung xuất từ CSS có lề trong suốt. Dùng vùng cắt Sprite trên
+                // texture gốc để giữ mọi điểm ảnh bóng đổ nhìn thấy và giữ nguyên tệp PNG nguồn.
                 string folder=Root+"Shared/UI/Sprites/Web";
                 Directory.CreateDirectory(folder);
                 string path=folder+"/"+name+".asset";
