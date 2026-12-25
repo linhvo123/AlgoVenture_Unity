@@ -15,6 +15,7 @@ namespace AlgoVenture.Core
         public string Title { get; }
         public LearningMode Mode { get; }
         public string AssignmentId { get; }
+        public DateTimeOffset? AssignmentDeadline { get; }
         public int AssignmentStage { get; }
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
@@ -33,12 +34,13 @@ namespace AlgoVenture.Core
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
             AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false,
             LevelRecommendation levelRecommendation = null, bool progressionDemo = false, string mapExerciseId = null,
-            string nextPlayReasonCode = null)
+            string nextPlayReasonCode = null, DateTimeOffset? assignmentDeadline = null)
         {
             LessonId = lessonId;
             Title = title;
             Mode = mode;
             AssignmentId = assignmentId;
+            AssignmentDeadline = assignmentDeadline;
             AssignmentStage = assignmentStage;
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
@@ -172,10 +174,11 @@ namespace AlgoVenture.Core
         }
 
         public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1,
-            int? bubbleLevel = null)
+            int? bubbleLevel = null, DateTimeOffset? assignmentDeadline = null)
         {
             RequireAvailable();
-            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage, bubbleLevel: bubbleLevel);
+            PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage,
+                bubbleLevel: bubbleLevel, assignmentDeadline: assignmentDeadline);
         }
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null)
         {

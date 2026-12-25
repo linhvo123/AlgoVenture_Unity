@@ -38,6 +38,8 @@ namespace AlgoVenture.Features.WorldMap
         private bool _quizzes, _busy, _quizBlocked, _error;
         private bool _pollingAvailability;
         private float _nextAvailabilityRefresh;
+        private int _availabilityRevision;
+        private bool _availabilityStreaming;
         private string _code = "", _notice;
         private TMP_InputField _inviteField;
         private IInstructorPreview _previewApi;
@@ -75,9 +77,16 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Update()
         {
-            if (!_busy && !_pollingAvailability && Account?.IsSignedIn == true && Time.unscaledTime >= _nextAvailabilityRefresh)
+            var stream = Account as IAccountStream;
+            bool healthy = stream?.StreamHealthy == true;
+            if (!healthy && _availabilityStreaming) _nextAvailabilityRefresh = 0;
+            _availabilityStreaming = healthy;
+            bool changed = _availabilityRevision != (stream?.DataRevision ?? 0);
+            if (!_busy && !_pollingAvailability && Account?.IsSignedIn == true && (Time.unscaledTime >= _nextAvailabilityRefresh || changed))
             {
-                _nextAvailabilityRefresh = Time.unscaledTime + 10;
+                _availabilityRevision = stream?.DataRevision ?? 0;
+                _nextAvailabilityRefresh = Time.unscaledTime + (healthy
+                    ? AccountRefreshPolicy.ReconcileSeconds : AccountRefreshPolicy.FallbackSeconds);
                 _ = PollAvailabilityAsync();
             }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && _inviteField?.isFocused != true)
@@ -111,7 +120,10 @@ namespace AlgoVenture.Features.WorldMap
                 if (changed) Render(_view.ScrollPosition);
             }
             catch (OperationCanceledException) { }
-            catch (GameServiceException) { /* The next scheduled refresh retries without discarding a quiz draft. */ }
+            catch (GameServiceException)
+            {
+                _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
+            }
             finally { _pollingAvailability = false; }
         }
 
@@ -577,12 +589,19 @@ namespace AlgoVenture.Features.WorldMap
         private async Task LoadClassesAsync((string ClassroomId, string AssignmentId) resume = default)
         {
             _screen = Screen.Classes;
+            // The initial fetch is already a snapshot. Preserve any later revision during the await.
+            var stream = Account as IAccountStream;
+            _availabilityRevision = stream?.DataRevision ?? 0;
+            _availabilityStreaming = stream?.StreamHealthy == true;
+            _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
             await RunAsync("Đang tải lớp học…", async () =>
             {
                 if (!IsPreview && resume.AssignmentId != null) await Account.SyncAsync();
                 if (!this) return;
                 var classes = await FetchClassesAsync();
                 if (!this) return;
+                if (_availabilityStreaming)
+                    _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.ReconcileSeconds;
                 _classes = classes;
                 if (resume.ClassroomId != null)
                 {
@@ -797,7 +816,8 @@ namespace AlgoVenture.Features.WorldMap
                 await Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
                 if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
                 if (!progress.LessonPublished(lesson.id)) throw new GameServiceException("Bài học hiện chưa được mở.");
-                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage);
+                _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage,
+                    assignmentDeadline: Due(_assignment.DueAt));
             }
             _services.SetClassroomReturn(_classroom.Id, _assignment.Id);
             try { await _services.Navigation.NavigateAsync(AppScene.Learning); }

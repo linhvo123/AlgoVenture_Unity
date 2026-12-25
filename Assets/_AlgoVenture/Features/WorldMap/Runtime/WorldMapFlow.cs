@@ -68,6 +68,8 @@ namespace AlgoVenture.Features.WorldMap
         private int _gameNotificationRequest;
         private bool _syncWasPending;
         private float _nextNotificationRefresh;
+        private int _notificationRevision;
+        private bool _notificationStreaming;
         private bool _notificationPolling;
 
         public void Initialize(ApplicationServices services)
@@ -201,7 +203,11 @@ namespace AlgoVenture.Features.WorldMap
                 // Scene initialization runs before SceneNavigator clears its loading flag.
                 OpenClassroom(returningFromLesson: true);
             }
-            if (_services.Account?.IsSignedIn == true) _ = ReloadGameNotificationsAsync(refreshProgress: true);
+            if (_services.Account?.IsSignedIn == true)
+            {
+                ScheduleNotifications(_services.Account as IAccountStream);
+                _ = PollNotificationsAsync(refreshProgress: true);
+            }
         }
 
         private void BindProfile()
@@ -304,9 +310,17 @@ namespace AlgoVenture.Features.WorldMap
         private void LateUpdate()
         {
             if (_services == null || !_mapStage) return;
-            if (!_notificationPolling && Time.unscaledTime >= _nextNotificationRefresh && _services.Account?.IsSignedIn == true)
+            var stream = _services.Account as IAccountStream;
+            if (stream?.HasReactivationNotice == true && lessonPopup && home && !lessonPopup.gameObject.activeSelf)
             {
-                _nextNotificationRefresh = Time.unscaledTime + 10;
+                lessonPopup.ShowInformation("Thông báo", "Tài khoản của bạn đã được kích hoạt lại. Bạn có thể tiếp tục học với tiến độ đã lưu.", (RectTransform)home.transform);
+                stream.AcknowledgeReactivation();
+            }
+            if (_notificationStreaming && stream?.StreamHealthy != true) _nextNotificationRefresh = 0;
+            bool changed = _notificationRevision != (stream?.DataRevision ?? 0);
+            if (!_notificationPolling && (Time.unscaledTime >= _nextNotificationRefresh || changed) && _services.Account?.IsSignedIn == true)
+            {
+                ScheduleNotifications(stream);
                 _ = PollNotificationsAsync();
             }
             UpdateBottomNavigation();
@@ -485,10 +499,23 @@ namespace AlgoVenture.Features.WorldMap
             RefreshNotifications();
         }
 
-        private async Task PollNotificationsAsync()
+        private void ScheduleNotifications(IAccountStream stream)
+        {
+            _notificationRevision = stream?.DataRevision ?? 0;
+            _notificationStreaming = stream?.StreamHealthy == true;
+            _nextNotificationRefresh = Time.unscaledTime + (_notificationStreaming
+                ? AccountRefreshPolicy.ReconcileSeconds : AccountRefreshPolicy.FallbackSeconds);
+        }
+
+        private async Task PollNotificationsAsync(bool refreshProgress = false)
         {
             _notificationPolling = true;
-            try { await ReloadGameNotificationsAsync(); }
+            try
+            {
+                await ReloadGameNotificationsAsync(refreshProgress);
+                if (_gameNotificationsUnavailable)
+                    _nextNotificationRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
+            }
             finally { _notificationPolling = false; }
         }
 

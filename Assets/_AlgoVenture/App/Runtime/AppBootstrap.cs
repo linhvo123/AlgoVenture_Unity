@@ -28,7 +28,9 @@ namespace AlgoVenture.App
         private ProgressService _achievementOwner;
         private readonly Queue<AchievementDefinition> _pendingAchievements = new();
         private string _failure;
-        private float _nextAccountSync;
+        private float _nextAccountSync, _nextAssignmentCheck;
+        private int _assignmentRevision;
+        private bool _streamWasHealthy;
         private bool _refreshing;
         private string _invalidatedSessionNotice;
         private string _revocationOverlay;
@@ -138,6 +140,11 @@ namespace AlgoVenture.App
 
         private void Update()
         {
+            var stream = _services?.Account as GameAccountService;
+            stream?.TickAccountStream();
+            bool healthy = stream?.StreamHealthy == true;
+            if (!healthy && _streamWasHealthy) _nextAccountSync = 0;
+            _streamWasHealthy = healthy;
             if (_services == null || _services.Navigation.IsLoading) return;
             if (_invalidatedSessionNotice != null)
             {
@@ -145,13 +152,20 @@ namespace AlgoVenture.App
                 return;
             }
             HandleMaintenance();
+            if (!_maintenanceHeld) UpdateAchievementCelebration();
+            if (_refreshing) return; // Keep pending revisions until the in-flight snapshot finishes.
+            var changes = stream?.TakeAccessRefresh() ?? AccessRefresh.None;
+            if (stream?.TakeProgressRefresh() == true) changes |= AccessRefresh.Progress;
+            if (Time.unscaledTime >= _nextAccountSync) changes = AccessRefresh.All;
             if (_maintenanceHeld)
             {
-                if (Time.unscaledTime >= _nextAccountSync) RefreshAccess();
+                if (changes != AccessRefresh.None) RefreshAccess();
                 return;
             }
-            UpdateAchievementCelebration();
-            if (Time.unscaledTime >= _nextAccountSync) RefreshAccess();
+            if (changes != AccessRefresh.None) RefreshAccess(changes);
+            else if (healthy && (_assignmentRevision != stream.DataRevision || Time.unscaledTime >= _nextAssignmentCheck) &&
+                _services.PendingLesson?.AssignmentId != null && SceneManager.GetActiveScene().path == config.learningScene)
+                RefreshAccess(AccessRefresh.None);
         }
 
         private void QueueAchievement(string id)
@@ -211,23 +225,38 @@ namespace AlgoVenture.App
             }
         }
 
-        private async void RefreshAccess()
+        private async void RefreshAccess(AccessRefresh changes = AccessRefresh.All)
         {
             if (_refreshing || _services?.Account == null) return;
             _refreshing = true;
-            _nextAccountSync = Time.unscaledTime + 10;
             var account = _services.Account;
             var progress = _services.Progress;
             var launch = _services.PendingLesson;
+            var stream = account as IAccountStream;
+            bool streaming = stream?.StreamHealthy == true;
+            if (changes == AccessRefresh.All)
+                _nextAccountSync = Time.unscaledTime + (streaming && !account.Settings.Maintenance
+                    ? AccountRefreshPolicy.ReconcileSeconds : AccountRefreshPolicy.FallbackSeconds);
             try
             {
-                await account.RefreshSettingsAsync(destroyCancellationToken);
-                if (_maintenanceScreen) _maintenanceScreen.SetStatus(null);
-                HandleMaintenance();
-                if (_maintenanceHeld || account.Settings.Maintenance) return;
-                _ = account.SyncAsync(refresh: true);
-                await account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
-                GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
+                if (changes != AccessRefresh.None)
+                {
+                    if (account is GameAccountService game)
+                    {
+                        if ((changes & AccessRefresh.Settings) != 0)
+                            await game.RefreshConfigurationAsync(destroyCancellationToken);
+                        if ((changes & AccessRefresh.Features) != 0)
+                            await game.RefreshFeaturesAsync(destroyCancellationToken);
+                    }
+                    else await account.RefreshSettingsAsync(destroyCancellationToken);
+                    if (_maintenanceScreen) _maintenanceScreen.SetStatus(null);
+                    HandleMaintenance();
+                    if (_maintenanceHeld || account.Settings.Maintenance) return;
+                    if ((changes & AccessRefresh.Progress) != 0) _ = account.SyncAsync(refresh: true);
+                    if ((changes & AccessRefresh.Rules) != 0)
+                        await account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
+                    GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
+                }
                 if (SceneManager.GetActiveScene().path != config.learningScene || launch == null ||
                     !ReferenceEquals(_services.PendingLesson, launch) || _services.Navigation.IsLoading) return;
 
@@ -235,6 +264,9 @@ namespace AlgoVenture.App
                     : launch.PracticeExercise != null && !account.FeatureEnabled("practice") ? "Tính năng luyện tập đang tắt." : null;
                 if (notice == null && launch.AssignmentId != null)
                 {
+                    _assignmentRevision = stream?.DataRevision ?? 0;
+                    _nextAssignmentCheck = Time.unscaledTime + AccountRefreshPolicy.AssignmentInterval(
+                        streaming, launch.AssignmentDeadline, DateTimeOffset.UtcNow);
                     try { await account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken, starting: false); }
                     catch (GameServiceException error) when (error.StatusCode is 400 or 404 or 409) { notice = error.Message; }
                 }
@@ -246,6 +278,8 @@ namespace AlgoVenture.App
             }
             catch (GameServiceException)
             {
+                _nextAccountSync = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
+                _nextAssignmentCheck = _nextAccountSync;
                 if (_maintenanceScreen) _maintenanceScreen.SetStatus("Chưa kết nối được với máy chủ. Tiến độ đã lưu vẫn được giữ nguyên.");
             }
             catch (OperationCanceledException) { }
@@ -316,7 +350,11 @@ namespace AlgoVenture.App
 
         private void OnApplicationFocus(bool focused)
         {
-            if (focused) RefreshAccess();
+            if (focused)
+            {
+                _nextAccountSync = 0;
+                RefreshAccess();
+            }
         }
 
         private void OnDestroy()
@@ -327,6 +365,7 @@ namespace AlgoVenture.App
             if (_services?.Account is GameAccountService account)
             {
                 account.AchievementEarned -= QueueAchievement;
+                account.StopAccountStream();
                 account.SessionInvalidated -= SessionInvalidated;
             }
             if (_revocationOverlay != null) Time.timeScale = _previousTimeScale;

@@ -143,6 +143,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _progress = progress;
             _prioritizedMapWins.Clear();
             RegisteredGuestTrialId = state.GuestBubbleTrialId;
+            StopAccountStream();
             _session = session;
             _acceptedAssignmentAttempts.Clear();
             ResetResults(state.Achievements);
@@ -176,6 +177,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task CloseAsync()
         {
             var session = _session;
+            StopAccountStream();
             _session = null;
             _prioritizedMapWins.Clear();
             RegisteredGuestTrialId = null;
@@ -828,6 +830,12 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public async Task RefreshSettingsAsync(CancellationToken cancellation)
         {
+            await RefreshConfigurationAsync(cancellation);
+            await RefreshFeaturesAsync(cancellation);
+        }
+
+        public async Task RefreshConfigurationAsync(CancellationToken cancellation)
+        {
             // Availability is applied even if the subsequent feature request fails.
             var configuration = await SendAsync<GameSettings>("GET", "/settings", null, null, cancellation);
             configuration.TopicNames ??= new Dictionary<string, string>();
@@ -839,13 +847,17 @@ namespace AlgoVenture.Infrastructure.Authentication
                 !Settings.AchievementAvailability.OrderBy(pair => pair.Key).SequenceEqual(configuration.AchievementAvailability.OrderBy(pair => pair.Key));
             Settings = configuration;
             if (changed) { WriteCache("settings", new CachedSettings {Features = _features, Settings = configuration}); SyncChanged?.Invoke(); }
+        }
+
+        public async Task RefreshFeaturesAsync(CancellationToken cancellation)
+        {
             var flags = await SendAsync<FeatureFlag[]>("GET", "/features", null, null, cancellation);
             var next = flags.Where(flag => flag != null && !string.IsNullOrEmpty(flag.Id))
                 .ToDictionary(flag => flag.Id, flag => flag.Enabled, StringComparer.Ordinal);
             if (next.Count != _features.Count || next.Any(flag => !_features.TryGetValue(flag.Key, out bool enabled) || enabled != flag.Value))
             {
                 _features = next;
-                WriteCache("settings", new CachedSettings {Features = next, Settings = configuration});
+                WriteCache("settings", new CachedSettings {Features = next, Settings = Settings});
                 SyncChanged?.Invoke();
             }
         }
@@ -1124,6 +1136,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private void InvalidateSession(AuthSession session, string message)
         {
             if (!ReferenceEquals(_session, session) || _reauthenticate) return;
+            StopAccountStream();
             _reauthenticate = true;
             SetStatus(message);
             SessionInvalidated?.Invoke(message);
