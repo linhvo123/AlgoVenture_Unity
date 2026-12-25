@@ -23,7 +23,7 @@ using Object = UnityEngine.Object;
 
 namespace AlgoVenture.Tests
 {
-    /// <summary>Opt-in end-to-end check. It may create learner fixtures only on the dedicated local test backend.</summary>
+    /// <summary>Kiểm thử đầu cuối chỉ chạy khi được bật. Dữ liệu người học thử nghiệm chỉ được tạo trên backend kiểm thử cục bộ chuyên dụng.</summary>
     public sealed class AdaptivePracticeServerTests : IPrebuildSetup, IPostBuildCleanup
     {
         private const BindingFlags Fields = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
@@ -242,7 +242,7 @@ namespace AlgoVenture.Tests
         {
             if (Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != "http://127.0.0.1:18081")
                 Assert.Ignore("Set ALGOVENTURE_AI_TEST_BACKEND=http://127.0.0.1:18081 with an isolated database and real AI.");
-            // Keep the account outbox within the Windows path limit used by the Editor.
+            // Giữ hàng đợi gửi của tài khoản trong giới hạn độ dài đường dẫn Windows mà Editor sử dụng.
             string directory = Path.Combine(Path.GetTempPath(), "av-ai-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var account = new GameAccountService("http://127.0.0.1:18081", directory);
             var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, new Audio());

@@ -20,7 +20,7 @@ namespace AlgoVenture.Features.WorldMap
             bool narrow = compact || width < 470;
             float gap = narrow ? 4 : 7;
             float groupGap = narrow ? 11 : 23;
-            // Budget space for the widest split so the cards stay the same width as groups change.
+            // Chừa chỗ cho lần tách rộng nhất để bề rộng thẻ giữ nguyên khi các nhóm thay đổi.
             int count = frame.Values.Length;
             float tile = Mathf.Min(narrow ? 62 : 78, (width - 16 - groupGap * (count - 1)) / count);
             float pitch = tile + gap;

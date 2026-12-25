@@ -6,7 +6,7 @@ namespace AlgoVenture.Core
 {
     public static class DemoComplexity
     {
-        // The extra step reuses the result snapshot without adding an algorithm operation.
+        // Bước bổ sung dùng lại ảnh chụp trạng thái kết quả và không tính thêm thao tác thuật toán.
         public static T[] Append<T>(IReadOnlyList<T> frames) => frames.Append(frames[frames.Count - 1]).ToArray();
 
         public static string Text(string lesson) => lesson switch

@@ -118,7 +118,7 @@ namespace AlgoVenture.Core
         {
             if (_children.Count > 0) return new TreeMove(TreeMoveKind.AddChild, _children[0]);
             int entry = _pending[TakeIndex];
-            // A complemented slot is a deferred visit in the DFS stack.
+            // Một chỉ số lấy bù bit trong stack DFS biểu thị lượt thăm được hoãn.
             if (entry < 0) return new TreeMove(TreeMoveKind.Visit, ~entry);
             return new TreeMove(DeferredDfs ? TreeMoveKind.Expand : TreeMoveKind.Visit, entry);
         }

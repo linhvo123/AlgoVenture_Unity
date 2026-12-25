@@ -129,7 +129,7 @@ namespace AlgoVenture.Features.Learning
                     if (Vector2.Dot(axis, segment.normalized) < .83f) break;
                     run += segment.magnitude;
                 }
-                // Keep the head on the final leg of tight bends so it still points into its socket.
+                // Giữ đầu mũi tên trên đoạn cuối của khúc cua gấp để nó vẫn hướng vào điểm nối.
                 float arrowLength = Mathf.Min(28 * scale, length * .55f, run);
                 float trim = arrowLength;
                 while (Vector2.Distance(path[^1].Point, path[^2].Point) < trim && path.Count > 2)

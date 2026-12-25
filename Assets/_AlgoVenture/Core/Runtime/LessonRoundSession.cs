@@ -7,7 +7,7 @@ namespace AlgoVenture.Core
         bool Finished { get; }
         int Mistakes { get; }
     }
-
+    // LessonRoundSession giữ thời gian và kết quả tạm tính.
     public sealed class LessonRoundSession
     {
         private readonly Func<bool> _completed;

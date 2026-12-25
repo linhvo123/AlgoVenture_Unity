@@ -40,7 +40,7 @@ namespace AlgoVenture.Editor
         private static void EnsurePlayModeStartScene(PlayModeStateChange state)
         {
             if (state != PlayModeStateChange.ExitingEditMode || EditorSceneManager.playModeStartScene) return;
-            // Batch PlayMode runners supply their own bootstrap scene.
+            // Trình chạy PlayMode theo lô dùng scene khởi động riêng.
             if (Application.isBatchMode) return;
 
             var bootstrap = AssetDatabase.LoadAssetAtPath<SceneAsset>(BootstrapScene);
@@ -98,7 +98,7 @@ namespace AlgoVenture.Editor
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(TMP_Text).Assembly);
             if (package == null) throw new InvalidOperationException("Cannot locate the installed TextMeshPro package.");
             string essentials = Path.Combine(package.resolvedPath, "Package Resources/TMP Essential Resources.unitypackage");
-            // Import is asynchronous in Unity 6.6. Font creation must wait for TMP Settings/shaders.
+            // Unity 6.6 nhập tài nguyên bất đồng bộ. Cần đợi cấu hình TMP và shader sẵn sàng trước khi tạo phông chữ.
             AssetDatabase.importPackageCompleted -= OnTmpImported;
             AssetDatabase.importPackageCompleted += OnTmpImported;
             UnityEditor.AssetPackage.Package.Import(essentials, false);
@@ -121,7 +121,7 @@ namespace AlgoVenture.Editor
             TMP_FontAsset asset = TMP_FontAsset.CreateFontAsset(font, 64, 7, GlyphRenderMode.SDFAA, 2048, 2048, AtlasPopulationMode.Dynamic, true);
             if (!asset) throw new InvalidOperationException("Cannot create TMP font " + source);
             asset.name = name;
-            // Warm only the shipped UI corpus. Gameplay can add glyphs dynamically.
+            // Chỉ nạp trước glyph cho nội dung giao diện đi kèm. Gameplay có thể bổ sung glyph lúc chạy.
             string corpus = File.ReadAllText("Documentation/AssetSources/Entry/UI_Text.csv") + "AlgoVenture Âm thanh Bật Tắt Sắp ra mắt Chọn một chủ đề Khu học tập";
             asset.TryAddCharacters(new string(corpus.Distinct().Where(c => !char.IsControl(c)).ToArray()), out string missing);
             AssetDatabase.CreateAsset(asset, path);
@@ -371,7 +371,7 @@ namespace AlgoVenture.Editor
 
         private static TMP_InputField Input(Transform parent, string id, string placeholder)
         {
-            // A standalone field prefab needs a parent to retain its authorable label/viewport hierarchy.
+            // Prefab ô nhập liệu độc lập cần đối tượng cha để giữ cấu trúc nhãn và viewport có thể chỉnh sửa trong Editor.
             if (!parent) { GameObject wrapper = Rect(id + "Field", null); var wrapperRect = wrapper.GetComponent<RectTransform>(); wrapperRect.anchorMin = wrapperRect.anchorMax = new Vector2(.5f, .5f); wrapperRect.sizeDelta = new Vector2(800, 150); parent = wrapper.transform; }
             GameObject go = Rect(id, parent);
             var image = go.AddComponent<Image>(); image.sprite = _theme.secondaryButton; image.type = Image.Type.Sliced; image.pixelsPerUnitMultiplier = 2; image.color = new Color(1.08f, 1.06f, 1.02f);

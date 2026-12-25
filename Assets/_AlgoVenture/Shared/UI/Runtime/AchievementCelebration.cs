@@ -108,7 +108,7 @@ namespace AlgoVenture.UI
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            // The UI input module reports a touch as a primary click.
+            // Mô-đun nhận thao tác của giao diện báo một lần chạm như thao tác bấm chính.
             if (eventData.button == PointerEventData.InputButton.Left && _dismissElapsed < 0)
                 _dismissElapsed = 0;
         }

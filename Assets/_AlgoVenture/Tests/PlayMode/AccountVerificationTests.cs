@@ -410,7 +410,7 @@ namespace AlgoVenture.Tests
                 var oldLogin = SignInFixture(account, services, oldEmail, password, token);
                 while (!oldLogin.IsCompleted) yield return null;
                 AuthSession existing = oldLogin.GetAwaiter().GetResult();
-                // Create independent account progress before the guest trial.
+                // Tạo tiến độ độc lập cho tài khoản trước khi thử chế độ khách.
                 services.Progress.CompleteBubbleLevel(0, recordGuestPractice: false);
                 var logout = services.SignOutAsync();
                 while (!logout.IsCompleted) yield return null;
@@ -520,7 +520,7 @@ namespace AlgoVenture.Tests
                 Assert.That(Field<int>(hard, "_level"), Is.EqualTo(2));
                 Assert.That(Field<float>(hard, "_timeLimit"), Is.EqualTo(limits[2]));
                 Assert.That(Field<BubbleAttempt>(hard, "_attempt").ServerIssuedDifficulty, Is.True);
-                // Each incorrect swap is scored from the original clock and the fifth ends the attempt.
+                // Mỗi lần đổi chỗ sai bị tính phạt dựa trên thời gian ban đầu. Lỗi thứ năm kết thúc lượt.
                 var model = Field<BubbleSort>(hard, "_model");
                 var attempt = Field<BubbleAttempt>(hard, "_attempt");
                 for (int error = 1; error <= 5; error++)

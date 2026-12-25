@@ -221,7 +221,7 @@ namespace AlgoVenture.Core
 
             if (lesson == TreeLessonKind.Delete && round == 1)
             {
-                // Keep the sibling empty so this round always has a one-child node to delete.
+                // Để nhánh anh em trống nhằm bảo đảm lượt này luôn có một nút chỉ có một con để xóa.
                 int child = Grow();
                 open.Remove(child % 2 == 1 ? child + 1 : child - 1);
             }

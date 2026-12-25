@@ -171,7 +171,7 @@ namespace AlgoVenture.Tests
             return new Rect(min, max - min);
         }
 
-        // Use the same Editor shims as Device Simulator so mobile-only layout code runs in PlayMode.
+        // Dùng cùng lớp tương thích Editor như Device Simulator để bố cục dành riêng cho di động chạy được trong PlayMode.
         private sealed class ReviewPhone : IDisposable
         {
             private readonly IDisposable _application, _screen;
@@ -203,7 +203,7 @@ namespace AlgoVenture.Tests
 
             internal void ApplyDisplayMetrics(int width, int height)
             {
-                // The simulator normally applies pending screen metrics in its Editor update loop.
+                // Simulator thường áp dụng các thông số màn hình đang chờ trong vòng cập nhật của Editor.
                 const BindingFlags members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
                 UnityEngine.Device.Screen.SetResolution(width, height, FullScreenMode.FullScreenWindow);
                 _screen.GetType().GetMethod("ApplyChanges", members).Invoke(_screen, null);

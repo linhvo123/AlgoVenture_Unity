@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 
 namespace AlgoVenture.Core
 {
-    // The owner is a local queue boundary, never sent as trusted authentication.
+    // Chủ sở hữu chỉ dùng để phân tách hàng đợi cục bộ. Giá trị này không được gửi đi như thông tin xác thực đáng tin cậy.
     public sealed class GameplayAttempt
     {
         public string OwnerUserId { get; set; }
@@ -42,7 +42,7 @@ namespace AlgoVenture.Core
         public string Action { get; set; }
         public int? Index { get; set; }
         public int? Target { get; set; }
-        // Describes the client's feedback, never server verification or AI truth.
+        // Mô tả phản hồi của phía máy khách. Giá trị này không xác nhận kết quả từ máy chủ hay kết luận của AI.
         public string ClientOutcome { get; set; }
         public string Reason { get; set; }
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
@@ -51,7 +51,7 @@ namespace AlgoVenture.Core
         public JToken InputSnapshot { get; set; }
     }
 
-    /// <summary>Append-only actual input history. Every append persists a full, immutable snapshot.</summary>
+    /// <summary>Lịch sử thao tác thực tế chỉ cho phép bổ sung. Mỗi lần thêm sẽ lưu một ảnh chụp đầy đủ và bất biến.</summary>
     public sealed class GameplayAttemptRecorder
     {
         private readonly Action<GameplayAttempt> _persist;

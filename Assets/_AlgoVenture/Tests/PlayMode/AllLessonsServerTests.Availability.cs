@@ -24,7 +24,7 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AllLessonsServerTests
     {
-        // Fixture is supplied by the QA runner, never committed. It must target an isolated local API.
+        // Bộ dữ liệu thử nghiệm do trình chạy QA cung cấp và không được commit. Đích phải là một API cục bộ cô lập.
         [UnityTest, Timeout(180_000), Explicit("Requires ALGOVENTURE_AVAILABILITY_FIXTURE and an isolated PostgreSQL backend.")]
         public IEnumerator AvailabilityNotificationsAndProgressSurviveRelogin()
         {

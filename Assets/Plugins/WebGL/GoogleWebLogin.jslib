@@ -84,7 +84,7 @@ mergeInto(LibraryManager.library, {
   AV_GooglePollPopup__deps: ["$AVGooglePopup"],
   AV_GooglePollPopup: function () {
     if (!AVGooglePopup.reply && AVGooglePopup.handle && AVGooglePopup.handle.closed) {
-      // A callback may close immediately after posting its message. Let the message queue drain.
+      // Cửa sổ callback có thể đóng ngay sau khi gửi thông điệp. Chờ hàng đợi xử lý hết thông điệp.
       if (!AVGooglePopup.closedAt) AVGooglePopup.closedAt = Date.now();
       else if (Date.now() - AVGooglePopup.closedAt >= 500) AVGooglePopup.reply = { cancelled: true };
     }
@@ -117,7 +117,7 @@ mergeInto(LibraryManager.library, {
         var y = event.detail ? event.clientY : point.top + point.height / 2;
         {{{ makeDynCall('vff', 'activate') }}}((x - bounds.left) / bounds.width, 1 - (y - bounds.top) / bounds.height);
       };
-      // Unity captures page keyboard events, which can suppress the button's native click.
+      // Unity bắt sự kiện bàn phím của trang, nên thao tác bấm mặc định của nút có thể bị chặn.
       button.onkeydown = function (event) {
         if (!event.isTrusted || (event.key !== "Enter" && event.key !== " ")) return;
         event.preventDefault();

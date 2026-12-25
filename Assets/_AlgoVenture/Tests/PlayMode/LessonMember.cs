@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace AlgoVenture.Tests
 {
-    // Scene tests drive the same controllers while round state can be exposed by a Core-backed property.
+    // Các kiểm thử scene điều khiển cùng các bộ điều khiển. Trạng thái lượt chơi có thể được đọc qua thuộc tính lấy dữ liệu từ Core.
     internal static class LessonMember
     {
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;

@@ -4,7 +4,7 @@ using AlgoVenture.Core;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    // Deliberately unavailable until a real server adapter is supplied. No fabricated sessions.
+    // Tính năng chỉ khả dụng khi được cung cấp bộ kết nối đến máy chủ thật. Không tạo phiên giả.
     public sealed class UnavailableAuthenticationService : IAuthenticationService
     {
         public Task<AuthSession> LoginAsync(string email, string password, CancellationToken cancellation)

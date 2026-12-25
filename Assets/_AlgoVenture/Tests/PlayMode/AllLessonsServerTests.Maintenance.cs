@@ -151,7 +151,7 @@ namespace AlgoVenture.Tests
                 if (config) UnityEngine.Object.DestroyImmediate(config);
                 if (canvas) UnityEngine.Object.Destroy(canvas);
                 Time.timeScale = 1;
-                // HTTP cleanup must not capture Unity's synchronization context while finally blocks the runner.
+                // Phần dọn dẹp bằng HTTP không được giữ SynchronizationContext của Unity trong khi finally đang chặn trình chạy.
                 Task.Run(async () =>
                 {
                     await AvailabilityWrite(admin, "admin/settings", new {maintenance = false});

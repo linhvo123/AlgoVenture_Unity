@@ -126,7 +126,7 @@ namespace AlgoVenture.Features.Learning
             var right = Local(_to - forward * length - side * halfWidth);
             var center = (tip + left + right) / 3;
 
-            // End the shaft inside the base of the head so it cannot protrude beside the tip.
+            // Kết thúc thân mũi tên bên trong chân đầu mũi tên để thân không nhô ra cạnh mũi.
             float start = 0, end = 1;
             for (int i = 0; i < 8; i++)
             {

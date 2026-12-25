@@ -41,7 +41,7 @@ namespace AlgoVenture.Tests
             try
             {
                 Application.runInBackground = true;
-                // Legacy creation is permitted only by the isolated Backend fixture. Production OTP is unchanged.
+                // Chỉ môi trường kiểm thử Backend cô lập được tạo dữ liệu theo cách cũ. OTP của production vẫn giữ nguyên.
                 var registration = account.RegisterAsync("Redis integration QA", email, password, CancellationToken.None);
                 yield return Done(registration, account);
                 var session = registration.GetAwaiter().GetResult();

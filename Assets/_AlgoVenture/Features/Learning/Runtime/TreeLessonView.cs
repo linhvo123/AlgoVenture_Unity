@@ -437,7 +437,7 @@ namespace AlgoVenture.Features.Learning
             _railY = rails.ResultY;
             _railStep = rails.RowStep;
 
-            // Fit the same diameter to the five-node DFS example and the four-leaf BFS example.
+            // Dùng cùng đường kính nút cho ví dụ DFS có năm nút và ví dụ BFS có bốn nút lá.
             float dfsHeight = TraversalRailTop(dfs.ResultY, dfs.RowStep, dfs.PendingSize, dfs.ResultSize) - _hudBottom - DfsGuideHeight;
             float dfsRoleSpace = CompactTraversalDemo ? 0 : 2 * (DemoTextHeight + 4);
             const int depth = 2;
@@ -519,13 +519,13 @@ namespace AlgoVenture.Features.Learning
             var slots = new HashSet<int>(layout);
             if (slots.Count == 0) return;
             bool touchPortrait = !_demo && _width < 540 && _height > _width && UnityEngine.Device.Application.isMobilePlatform;
-            // Include the comparison route even while a deleted node leaves a temporary hole.
+            // Giữ đường so sánh kể cả khi nút vừa xóa để lại chỗ trống tạm thời.
             foreach (int slot in slots.ToArray())
                 for (int parent = BinaryTreeSlots.Parent(slot); parent >= 0; parent = BinaryTreeSlots.Parent(parent)) slots.Add(parent);
             if (!_lesson.IsBasics && !touchPortrait)
                 foreach (int slot in slots.ToArray())
                     if (slot > 0) slots.Add(slot % 2 == 1 ? slot + 1 : slot - 1);
-            // A single child still needs room on the missing side so the edge shows left or right.
+            // Nút chỉ có một con vẫn cần chừa chỗ ở phía trống để cạnh thể hiện đúng bên trái hoặc phải.
             const float emptyBranchWidth = .72f;
             var weights = new Dictionary<int, float>();
             float Weight(int slot)
@@ -611,7 +611,7 @@ namespace AlgoVenture.Features.Learning
                 for (int row = 0; row <= Mathf.Min(1, layers); row++) labelSpace[row] = DemoTextHeight + 4;
             if (BfsDemo)
                 labelSpace[layers] = BfsLevelGuideOffset + BfsLevelGuideHeight;
-            // In the complete Tree Basics board, adjacent rows are offset by at least half a leaf lane.
+            // Trên bàn Tree Basics hoàn chỉnh, các hàng kề nhau lệch ít nhất nửa khoảng dành cho một nút lá.
             float diameterBetweenLabels = (touchPortrait ? columnPitch : span / leaves) - ConceptWidthLimit - 8;
             bool cardsFitBetweenNodes = _lesson.IsBasics && diameterBetweenLabels >= (_demo ? DemoNodeDiameter : diameter);
             if (cardsFitBetweenNodes) diameter = Mathf.Min(diameter, diameterBetweenLabels);
@@ -626,7 +626,7 @@ namespace AlgoVenture.Features.Learning
             }
             float gapSpace = labelSpace.Take(layers).Sum();
             float edgePadding = BfsDemo ? 4 : balancedBst ? (_demo ? 5 : 8) : 11;
-            // Give the busier branch more room while reserving space for the other side.
+            // Dành thêm chỗ cho nhánh có nhiều nút hơn và vẫn giữ chỗ cho nhánh còn lại.
             float leftShare = splitRoot && insertion && !_demo
                 ? Mathf.Clamp(leftLeaves / leaves, .28f, .72f) : .5f;
             float leftSpan = span * leftShare;
@@ -644,7 +644,7 @@ namespace AlgoVenture.Features.Learning
             float lastY = Mathf.Max(firstY, _boardBottom - radius - labelSpace[layers]);
             if (DfsDemo)
             {
-                // Keep the last row above the stack and use the space above to spread out the tree.
+                // Giữ hàng cuối cùng phía trên stack và dùng khoảng trống phía trên để dàn cây rộng hơn.
                 bottom = lastY;
                 top = Mathf.Max(firstY, bottom - layers * _nodeSize * 1.35f - gapSpace);
             }
@@ -687,7 +687,7 @@ namespace AlgoVenture.Features.Learning
             }
             else if (InsertionDemo)
             {
-                // Reserve the last row from the start so opening or filling the slot never shifts the tree.
+                // Chừa chỗ cho hàng cuối ngay từ đầu để việc hiện hoặc lấp vị trí này không làm cây dịch chuyển.
                 foreach (int slot in slots)
                 {
                     int row = BinaryTreeSlots.Depth(slot), count = 1 << row;
@@ -718,8 +718,8 @@ namespace AlgoVenture.Features.Learning
             }
             VisitInOrder(0);
 
-            // In each direction, pack from the edge while keeping adjacent nodes apart
-            // and each child on the correct side of its parent.
+            // Ở mỗi phía, xếp các nút từ mép vào trong, giữ khoảng cách giữa các nút kề nhau
+            // và giữ mỗi nút con ở đúng phía so với nút cha.
             Dictionary<int, float> Pack(IEnumerable<int> order, bool fromLeft)
             {
                 var packed = new Dictionary<int, float>();
@@ -830,7 +830,7 @@ namespace AlgoVenture.Features.Learning
             int largestRow = Mathf.Max(1, Mathf.Min(columns, items.Count));
             float cap = labels ? (_narrow || _shortScreen ? 52 : 68) : _shortScreen ? 56 : _narrow ? 76 : _demo ? 88 : 100;
             if (insertion) cap = _shortScreen ? 66 : _narrow ? 86 : 118;
-            // Reserve gap space on the build rail so returning another node lengthens even a nearly full row.
+            // Chừa khoảng trống trên thanh dựng cây để khi đưa thêm nút về, hàng gần đầy chỉ dài ra.
             int gaps = _lesson.IsBasics && !_demo && !labels ? columns - 1 : largestRow - 1;
             float width = Mathf.Min(cap, (right - 16 - gaps * gap) / largestRow);
             float height = labels ? width * _conceptTag.rect.height / _conceptTag.rect.width : width;

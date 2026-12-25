@@ -45,7 +45,7 @@ namespace AlgoVenture.Features.Learning
         private float _width, _height, _boardScale;
         private int _size;
 
-        // Keep the stack compact vertically while making each value wide enough to read.
+        // Giữ stack gọn theo chiều dọc và chừa đủ chiều ngang để đọc từng giá trị.
         internal const float StackCardAspect = .78f;
         private float CardHeight => _queue ? _tile : _tile * StackCardAspect;
         private float ActionHeight => 52 * _boardScale;
@@ -472,7 +472,7 @@ namespace AlgoVenture.Features.Learning
                 float drift = 5 + 14 * progress;
                 if (feedbackAbove)
                 {
-                    // Reserve a line above Front/Rear so the text can drift sideways on a narrow screen.
+                    // Chừa một dòng phía trên Front và Rear để chữ có chỗ dịch ngang trên màn hình hẹp.
                     const float maxDrift = 19;
                     float edge = rear ? tube.xMax : tube.xMin;
                     float calloutWidth = Mathf.Min(176, stageWidth - 2 * (inset + maxDrift));

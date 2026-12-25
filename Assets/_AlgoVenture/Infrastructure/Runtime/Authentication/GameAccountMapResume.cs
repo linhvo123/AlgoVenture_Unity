@@ -75,7 +75,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             try
             {
                 var sync = SyncAsync();
-                // Stop waiting as soon as this lesson's writes are resolved. Other uploads can continue.
+                // Dừng chờ ngay khi việc ghi dữ liệu của bài này đã được xử lý. Các lượt tải lên khác có thể tiếp tục.
                 while (ReferenceEquals(_session, session) && wins.Any(StillPending) && !sync.IsCompleted)
                     await UnityEngine.Awaitable.NextFrameAsync(cancellation);
 

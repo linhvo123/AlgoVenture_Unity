@@ -339,9 +339,9 @@ namespace AlgoVenture.Features.Entry
 
         internal void FitCard()
         {
-            // Sign-up is prepared before its screen opens, while its layout group is still inactive.
+            // Biểu mẫu đăng ký được chuẩn bị trước khi mở màn hình, lúc nhóm bố cục của nó vẫn chưa hoạt động.
             if (!isActiveAndEnabled) return;
-            // Use the same slot as the login form in the team's desktop and portrait layouts.
+            // Dùng cùng vị trí với biểu mẫu đăng nhập trong bố cục máy tính và bố cục dọc của dự án.
             var loginSize = _loginPanel.rect.size;
             var center = _loginPanel.anchoredPosition + Vector2.Scale(_card.pivot - _loginPanel.pivot, loginSize);
             if (_card.anchorMin != _loginPanel.anchorMin) _card.anchorMin = _loginPanel.anchorMin;

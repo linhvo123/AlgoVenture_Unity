@@ -280,7 +280,7 @@ namespace AlgoVenture.Features.Learning
             float width = LineWidth(LaneColumns(slots));
             if (_previewLane != lane) return width;
 
-            // Add space around the group while keeping the occupied columns in place.
+            // Chừa thêm khoảng trống quanh nhóm và giữ nguyên vị trí các cột đang có dữ liệu.
             float expanded = width + _tile + _gap;
             return _portrait && lane != QuickLane.Equal ? Mathf.Min(expanded, _width / 2 - 14) : expanded;
         }
@@ -323,7 +323,7 @@ namespace AlgoVenture.Features.Learning
 
         private QuickLane? DropLane(Vector2 point)
         {
-            // The lane can shift as it expands. Keep the original drop area reachable.
+            // Làn có thể dịch khi mở rộng. Giữ vùng thả ban đầu trong tầm thao tác.
             if (_previewLane.HasValue && _previewOriginHit.Contains(point)) return _previewLane;
             for (int i = 0; i < LaneCount; i++)
                 if (_hits[i].Contains(point)) return (QuickLane)i;
@@ -448,7 +448,7 @@ namespace AlgoVenture.Features.Learning
                 return track;
             }
 
-            // Where a side approach is blocked, connect the bottom and top edges directly.
+            // Khi lối tiếp cận từ bên bị chặn, nối trực tiếp mép dưới với mép trên.
             float overlapLeft = Mathf.Max(source.x, pivotX) - _tile / 2 + 8;
             float overlapRight = Mathf.Min(source.x, pivotX) + _tile / 2 - 8;
             bool aligned = overlapLeft <= overlapRight;

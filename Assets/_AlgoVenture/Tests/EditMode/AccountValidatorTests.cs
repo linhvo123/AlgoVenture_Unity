@@ -8,7 +8,7 @@ namespace AlgoVenture.Tests
         [Test]
         public void RegistrationHonoursUtf8ByteLimit()
         {
-            string password = new string('ế', 25); // 25 UTF-16 chars, 75 UTF-8 bytes.
+            string password = new string('ế', 25); // 25 đơn vị mã UTF-16, tương đương 75 byte UTF-8.
             Assert.That(AccountValidator.Validate(true, "Người chơi", "a@example.com", password, password), Does.Contain("72 byte"));
         }
 

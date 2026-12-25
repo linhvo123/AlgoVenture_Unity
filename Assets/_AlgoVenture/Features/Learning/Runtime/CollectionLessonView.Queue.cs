@@ -30,7 +30,7 @@ namespace AlgoVenture.Features.Learning
             }
             const float labelRoom = 32;
             float labelAndFeedback = labelRoom + (feedbackAbove ? QueueFeedbackRow : 0);
-            // Fit the full card outside each mouth during an enqueue or dequeue.
+            // Chừa đủ chỗ cho toàn bộ thẻ nằm ngoài mỗi đầu ống khi thực hiện Enqueue hoặc Dequeue.
             float widthLimit = (_width - 16 - trayPadding - rimOverhang - gap * (_size - 1)) / (_size + 2.16f);
             if (!feedbackAbove)
                 widthLimit = Mathf.Min(widthLimit,
@@ -90,7 +90,7 @@ namespace AlgoVenture.Features.Learning
 
         private Vector2 QueuePath(Vector2 source, Vector2 target, bool add, float progress)
         {
-            // Enqueue approaches Rear from the right. Dequeue clears Front to the left before dropping.
+            // Enqueue tiến tới Rear từ bên phải. Dequeue dịch thẻ qua khỏi Front về bên trái trước khi hạ xuống.
             Vector2 tray = add ? source : target, tube = add ? target : source;
             float corridor = _tubeX + (add ? 1 : -1) * (_queueTubeWidth / 2 + _tile * .58f);
             float leg = (add ? progress : 1 - progress) * 4;

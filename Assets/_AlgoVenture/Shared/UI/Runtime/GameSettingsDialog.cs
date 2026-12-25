@@ -228,7 +228,7 @@ namespace AlgoVenture.UI
         private bool LayoutMobile()
         {
             var stage = (RectTransform)_panelStage.transform;
-            // The overlay can belong to the map, a lesson, or a scaled nested stage.
+            // Lớp phủ có thể thuộc bản đồ, bài học hoặc một stage lồng bên trong đã co giãn.
             FitMobileModal(RectTransform, _mobileModalRoot);
             var camera = _rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _rootCanvas.worldCamera;
             Rect overlay = RectTransform.rect;
@@ -256,7 +256,7 @@ namespace AlgoVenture.UI
             float availableHeight = bounds.height / density - 16;
             bool landscape = availableWidth >= 444 && bounds.width > bounds.height;
             float width = Mathf.Clamp(availableWidth, 280, landscape ? 540 : 420);
-            // Keep the last button clear of the panel's fixed-depth 9-slice shadow.
+            // Đặt nút cuối cách vùng bóng đổ nine-slice có độ sâu cố định của bảng.
             bool hasActions = _logoutButton && _logoutButton.gameObject.activeSelf;
             float height = landscape ? (hasActions ? 226 : 166) : (hasActions ? 310 : 246);
             if (_logoutError && _logoutError.gameObject.activeSelf) height += 24;
@@ -310,7 +310,7 @@ namespace AlgoVenture.UI
             if (!_desktopPlate) return;
             if (!_mobilePlate)
             {
-                // The source artwork is 2x. Include the whole corner and its lower shadow in the slices.
+                // Hình nguồn có tỉ lệ 2x. Các lát cắt cần bao gồm trọn góc và bóng đổ bên dưới.
                 _mobilePlate = Sprite.Create(_desktopPlate.texture, _desktopPlate.rect, Vector2.one / 2,
                     _desktopPlate.pixelsPerUnit, 0, SpriteMeshType.FullRect, new Vector4(56, 72, 56, 56));
                 _mobilePlate.name = "Settings panel (mobile)";

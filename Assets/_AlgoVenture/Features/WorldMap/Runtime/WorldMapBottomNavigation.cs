@@ -131,8 +131,8 @@ namespace AlgoVenture.Features.WorldMap
             }
             var area = new Rect(min, max - min);
             float scale = DeviceScreen.dpi > 0 ? DeviceScreen.dpi / 160f : 1;
-            // CanvasScaler can settle a frame after the device/safe area changes.
-            // The same screen bounds can then have different local coordinates.
+            // CanvasScaler có thể ổn định muộn hơn một khung hình sau khi thiết bị hoặc vùng an toàn thay đổi.
+            // Khi đó, cùng một vùng màn hình có thể có tọa độ cục bộ khác.
             float hostScale = Mathf.Abs(host.lossyScale.x);
             if (_bottomArea != area || _bottomScale != scale || _bottomHostScale != hostScale ||
                 _bottomHostRect != host.rect)
@@ -223,7 +223,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (!DeviceApplication.isMobilePlatform || !page) return;
             if (_incomingTab) _incomingTab.alpha = 1;
-            // Unity can return a missing component reference that compares equal to null only via its own operators.
+            // Unity có thể trả về tham chiếu đến component đã mất. Tham chiếu đó chỉ được xem là null qua toán tử của Unity.
             if (!page.TryGetComponent<CanvasGroup>(out var group) || !group)
                 group = page.gameObject.AddComponent<CanvasGroup>();
             _incomingTab = group;

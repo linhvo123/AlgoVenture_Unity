@@ -79,8 +79,8 @@ namespace AlgoVenture.Core
             Merge = merge;
         }
 
-        // A displayed unit is a buffer cell, a held value, or an active recursive call.
-        // Loop indices and visualization-only identities are outside this teaching model.
+        // Một đơn vị hiển thị là một ô bộ đệm, giá trị đang giữ hoặc lời gọi đệ quy đang hoạt động.
+        // Mô hình giảng dạy này không tính chỉ số vòng lặp hoặc ID chỉ dùng để hiển thị.
         public int WorkingSlots => Buffer.Count + RecursionDepth + (HeldKind == SandboxSortHeldKind.None ? 0 : 1)
             + (SwapValue.HasValue ? 1 : 0);
         public int Writes => ArrayWrites + BufferWrites;
@@ -215,7 +215,7 @@ namespace AlgoVenture.Core
                                 : $"{value} có thể đứng sau {previous}. Đã tìm được chỗ chèn.", j, j + 1);
                             if (previous <= value) break;
 
-                            // Moving the visible key one position left counts once and writes both positions.
+                            // Dịch khóa đang hiện một vị trí sang trái được tính là một bước và ghi vào cả hai vị trí.
                             Write(j + 1, previous, ids[j]);
                             Write(j, value, identity);
                             t.Operations++;

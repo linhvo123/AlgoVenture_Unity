@@ -36,7 +36,7 @@ namespace AlgoVenture.Tests
             if (UnityEditor.SessionState.GetString(StartSceneKey, NoSavedStartScene) != NoSavedStartScene) return;
             var previous = UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene;
             UnityEditor.SessionState.SetString(StartSceneKey, UnityEditor.AssetDatabase.GetAssetPath(previous));
-            // Run the test runner's scene before the project's normal Bootstrap.
+            // Chạy scene của trình kiểm thử trước Bootstrap thông thường của dự án.
             UnityEditor.SceneManagement.EditorSceneManager.playModeStartScene =
                 UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.SceneAsset>(SceneManager.GetActiveScene().path);
 #endif
@@ -753,7 +753,7 @@ namespace AlgoVenture.Tests
             var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
             entry.Initialize(services);
             var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(component => component.GetType().Name == "BubbleLesson");
-            // Solve all rounds at their starting time regardless of frame duration.
+            // Giải mọi lượt tại thời điểm bắt đầu của chúng, bất kể độ dài khung hình.
             controller.enabled = false;
             for (int level = 0; level < 3; level++)
             {
@@ -1749,7 +1749,7 @@ namespace AlgoVenture.Tests
             IEnumerator ClickAndSettle(Button button)
             {
                 Canvas.ForceUpdateCanvases();
-                // Batch-mode UI has no sorting depth until the canvas has been rendered.
+                // Giao diện chạy theo lô chưa có thứ tự hiển thị theo chiều sâu cho đến khi Canvas đã được vẽ.
                 RenderPipeline.SubmitRenderRequest(_testCamera, render);
                 var rect = (RectTransform)button.transform;
                 var input = new PointerEventData(EventSystem.current)
@@ -1892,7 +1892,7 @@ namespace AlgoVenture.Tests
             {
                 var account = new TestAccount();
                 var progress = new ProgressService(new MemoryProgress());
-                // A returning player can start directly on Hard and receive a server-issued challenge.
+                // Người chơi quay lại có thể bắt đầu ngay ở mức Hard và nhận thử thách do máy chủ cấp.
                 progress.ApplyServerCompletions(new[] { lesson });
                 progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Hard" } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());

@@ -270,7 +270,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             _safeArea = DeviceScreen.safeArea;
             _dpi = DeviceScreen.dpi;
-            // Lay out controls in density-independent units, independently of the map's CanvasScaler.
+            // Dàn các nút điều khiển theo đơn vị độc lập với mật độ điểm ảnh và với CanvasScaler của bản đồ.
             float pixelsPerUnit = _dpi > 0 ? _dpi / 160f : 1;
             float scale = pixelsPerUnit / _canvasScale;
             Vector2 bottomLeft = RectTransformUtility.WorldToScreenPoint(null, _host.TransformPoint(_host.rect.min));

@@ -90,7 +90,7 @@ namespace AlgoVenture.Core
         public int ReferenceExerciseCount { get; set; }
     }
 
-    /// <summary>Only launch catalog exercises under the same contract used for the recommendation.</summary>
+    /// <summary>Chỉ mở bài tập trong danh mục theo đúng giao ước mà hệ thống gợi ý đã dùng.</summary>
     public static class AdaptivePractice
     {
         public const string Policy = "target-correctness-v1:0.70";

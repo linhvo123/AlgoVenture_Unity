@@ -43,7 +43,7 @@ namespace AlgoVenture.UI
             return root;
         }
 
-        // Keep the overlay owned by its page, but cover the canvas above the page and the tab bar.
+        // Giữ lớp phủ thuộc trang của nó, đồng thời để lớp phủ che Canvas phía trên cả trang lẫn thanh thẻ.
         public static Vector2 FitMobileModal(RectTransform overlay, Canvas root)
         {
             if (!root || overlay.parent is not RectTransform parent) return overlay.rect.size;
@@ -62,7 +62,7 @@ namespace AlgoVenture.UI
             if (overlay.offsetMin != offsetMin) overlay.offsetMin = offsetMin;
             if (overlay.offsetMax != offsetMax) overlay.offsetMax = offsetMax;
 
-            // Limit the card symmetrically around the screen center to keep it inside the safe area.
+            // Giới hạn kích thước thẻ đối xứng quanh tâm màn hình để thẻ nằm trong vùng an toàn.
             var camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
             Vector2 center = RectTransformUtility.WorldToScreenPoint(camera, overlay.TransformPoint(overlay.rect.center));
             Rect safe = UnityEngine.Device.Screen.safeArea;

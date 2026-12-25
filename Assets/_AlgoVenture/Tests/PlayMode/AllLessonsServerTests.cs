@@ -95,7 +95,7 @@ namespace AlgoVenture.Tests
                         && !CollectionExercise.OperationFor(id).HasValue;
                     yield return Ready(lesson, id);
                     bool offlineInsertion = verifyOffline && id == "insertion";
-                    // All moves use the real rule model and all submissions use the real lesson's save method.
+                    // Mọi thao tác dùng mô hình luật thực tế và mọi lần nộp dùng đúng hàm lưu của bài.
                     if (linked)
                     {
                         for (int stage = 1; stage <= 3; stage++)
@@ -763,7 +763,7 @@ namespace AlgoVenture.Tests
                 Invoke(lesson, "Vertex", edge.To);
             }
 
-            // Keep a vertex isolated until the draft is already over budget.
+            // Giữ một đỉnh cô lập cho đến khi bản nháp đã vượt giới hạn.
             var extras = roads.Except(solution).ToArray();
             char isolated = vertices.OrderBy(vertex => extras.Count(edge => edge.From == vertex || edge.To == vertex)).First();
             var detours = extras.Where(edge => edge.From != isolated && edge.To != isolated).ToArray();
@@ -842,7 +842,7 @@ namespace AlgoVenture.Tests
                 Invoke(lesson, "SelectCell", model.ExpectedCell);
             }
             Assert.That(model.CompletedActions, Is.EqualTo(before + 1), model.Id + " input");
-            // Advance the presentation without adding simulated time to the live backend clock.
+            // Tiến tới phần trình bày tiếp theo mà không cộng thời gian mô phỏng vào đồng hồ của backend đang chạy.
             float elapsed = Get<float>(lesson, "_elapsed");
             Invoke(lesson, "Tick", 4f);
             Set(lesson, "_elapsed", elapsed);
@@ -917,7 +917,7 @@ namespace AlgoVenture.Tests
         {
             double deadline = Time.realtimeSinceStartupAsDouble + 20;
             while (!done()) { Assert.That(Time.realtimeSinceStartupAsDouble, Is.LessThan(deadline), label + ": " + account?.SyncStatus); yield return null; }
-            // Let the frame finish before the caller reads the resulting scene state.
+            // Đợi khung hình kết thúc rồi đọc trạng thái scene ở nơi gọi.
             yield return null;
         }
         private static async Task SignIn(ApplicationServices services, GameAccountService account, string email, string password)

@@ -2,7 +2,7 @@ using System;
 
 namespace AlgoVenture.Core
 {
-    // The order also defines the local difficulty bits for each topic.
+    // Thứ tự này cũng quy định vị trí các bit độ khó cục bộ của từng chủ đề.
     public enum CollectionOperation { Push = 0, Pop = 1, Peek = 2, Enqueue = 3, Dequeue = 4, PeekFront = 5 }
 
     public sealed class CollectionExercise

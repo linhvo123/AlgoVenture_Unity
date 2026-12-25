@@ -83,7 +83,7 @@ namespace AlgoVenture.Features.Learning
         private static Vector2 Direction(float degrees) => new(Mathf.Cos(degrees * Mathf.Deg2Rad), Mathf.Sin(degrees * Mathf.Deg2Rad));
     }
 
-    // Tree and Graph use pixel-sized canvas coordinates. A translucent fringe smooths mesh edges on overlay canvases.
+    // Tree và Graph dùng tọa độ Canvas theo kích thước pixel. Viền bán trong suốt làm mịn mép mesh trên Canvas dạng Overlay.
     internal static class CourseMesh
     {
         internal const float Feather = .6f;

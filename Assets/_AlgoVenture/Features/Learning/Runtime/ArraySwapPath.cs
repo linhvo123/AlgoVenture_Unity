@@ -16,7 +16,7 @@ namespace AlgoVenture.Features.Learning
             const float minimumTile = 48;
             const float padding = 3 * LanePadding + LabelSpace;
             bool wantsTwoRows = count == 8 || count * 56 + 16 > width;
-            // Two stationary rows share the available height with two flight lanes and the lower indices.
+            // Hai hàng đứng yên chia sẻ chiều cao với hai làn di chuyển và dải chỉ số của hàng dưới.
             float maxWrappedTileHeight = (availableHeight - padding) / (2 + 2 * MinimumFlightScale);
             bool shortBoard = maxWrappedTileHeight < minimumTile * tileAspect;
             bool wrapped = wantsTwoRows && !shortBoard;
@@ -27,7 +27,7 @@ namespace AlgoVenture.Features.Learning
             float tileByWidth = (width - 24 - (columns - 1) * gap) / columns;
             float tileHeight = wrapped ? maxWrappedTileHeight : availableHeight + 20;
             if (singleRowFlightHeight > 0)
-                // A compact row leaves a lane on each side of the tiles. Its index strip sits above both.
+                // Một hàng nhỏ gọn chừa một làn ở mỗi phía của các ô. Dải chỉ số nằm phía trên.
                 tileHeight = (singleRowFlightHeight - 4 * LanePadding) / (1 + 2 * MinimumFlightScale);
             tile = Mathf.Clamp(Mathf.Min(tileByWidth, tileHeight / tileAspect), 1, 68);
             return wrapped;
@@ -35,7 +35,7 @@ namespace AlgoVenture.Features.Learning
 
         internal static float WrappedRowPitch(float tileHeight, float availableHeight)
         {
-            // Leave room for two moving tiles between rows and for the indices above the lower row.
+            // Chừa chỗ cho hai ô di chuyển giữa các hàng và cho dải chỉ số nằm trên hàng dưới.
             float preferredGap = 2 * tileHeight * WrappedFlightScale + 3 * LanePadding + LabelSpace;
             float gap = Mathf.Clamp(availableHeight - 2 * tileHeight, 22, preferredGap);
             return tileHeight + gap;
@@ -46,7 +46,7 @@ namespace AlgoVenture.Features.Learning
         {
             Vector2 start = BubbleLessonView.ArraySlotPoint(from, 4, pitch, rowPitch);
             Vector2 end = BubbleLessonView.ArraySlotPoint(to, 4, pitch, rowPitch);
-            // Separate the tiles before they cross. Reversing progress retraces the same swap.
+            // Tách hai ô ra trước khi chúng đi qua nhau. Khi tua ngược, chúng đi lại đúng đường hoán đổi này.
             const float liftTime = .22f;
             float lift = Mathf.SmoothStep(0, 1, Mathf.Min(progress, 1 - progress) / liftTime);
             float travel = Mathf.SmoothStep(0, 1, (progress - liftTime) / (1 - 2 * liftTime));
@@ -54,7 +54,7 @@ namespace AlgoVenture.Features.Learning
             b = Vector2.Lerp(end, start, travel);
             if (start.x == end.x)
             {
-                // A vertical swap fits in the two halves of its own column.
+                // Chuyển động hoán đổi theo chiều dọc nằm gọn trong hai nửa của cùng cột.
                 scale = Mathf.Lerp(1, MinimumFlightScale, lift);
                 a.x -= tileWidth * .25f * lift;
                 b.x += tileWidth * .25f * lift;
@@ -64,7 +64,7 @@ namespace AlgoVenture.Features.Learning
             float gap = rowPitch - tileHeight;
             float flyingHeight = Mathf.Min(tileHeight * WrappedFlightScale, (gap - 3 * LanePadding - LabelSpace) / 2);
             scale = Mathf.Lerp(1, flyingHeight / tileHeight, lift);
-            // PlaceTile scales about the centre. These are its unscaled top-left coordinates.
+            // PlaceTile co giãn quanh tâm. Đây là tọa độ góc trên trái trước khi co giãn.
             float nearLane = tileHeight / 2 + LanePadding + flyingHeight / 2;
             float farLane = nearLane + flyingHeight + LanePadding;
             a.y = Mathf.Lerp(a.y, nearLane, lift);
@@ -88,7 +88,7 @@ namespace AlgoVenture.Features.Learning
             float lift = Mathf.SmoothStep(0, 1, Mathf.Min(progress, 1 - progress) / .2f);
             arc = ((tileHeight + flyingHeight) / 2 + clearance) * lift;
             scale = Mathf.Lerp(1, flyingHeight / tileHeight, lift);
-            // Complete the lift before crossing the intervening tiles.
+            // Nâng ô lên hết trước khi cho nó đi qua các ô nằm giữa.
             horizontal = Mathf.SmoothStep(0, 1, (progress - .17f) / .66f);
         }
     }

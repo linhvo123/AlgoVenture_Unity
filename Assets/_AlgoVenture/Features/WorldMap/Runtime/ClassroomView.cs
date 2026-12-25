@@ -100,7 +100,7 @@ namespace AlgoVenture.Features.WorldMap
             Resize(out _);
         }
 
-        // Keep the map's canvas settings. Only the classroom content scales inside the safe area.
+        // Giữ cấu hình Canvas của bản đồ. Chỉ phần nội dung lớp học co giãn trong vùng an toàn.
         internal bool Resize(out float scrollPosition)
         {
             scrollPosition = 1;
@@ -420,7 +420,7 @@ namespace AlgoVenture.Features.WorldMap
         internal static RectTransform Plate(Transform parent, string name, Color fill, Color border, int radius,
             bool raised = false)
         {
-            // The nine-slice sprite's source dimensions must not set the card's minimum height.
+            // Kích thước gốc của sprite dạng nine-slice không được quyết định chiều cao tối thiểu của thẻ.
             var plate = Rect(parent, name);
             var background = Outline(plate, "Plate background", fill, border, 2, radius: radius,
                 highlight: raised ? 2 : 0);

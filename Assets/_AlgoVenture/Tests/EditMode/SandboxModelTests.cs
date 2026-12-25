@@ -8,7 +8,7 @@ namespace AlgoVenture.Tests
 {
     public sealed class SandboxModelTests
     {
-        // Expected outcomes and metrics for the default-input timelines.
+        // Kết quả và số liệu mong đợi đối với các dòng thời gian dùng đầu vào mặc định.
         [TestCase("bubble", "2,3,5,6,8", 10, 48, 1)]
         [TestCase("selection", "2,3,5,6,8", 10, 32, 1)]
         [TestCase("insertion", "2,3,5,6,8", 9, 27, 1)]

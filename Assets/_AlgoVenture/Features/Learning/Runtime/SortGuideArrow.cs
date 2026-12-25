@@ -81,7 +81,7 @@ namespace AlgoVenture.Features.Learning
             _route.Add(points[points.Length - 1]);
         }
 
-        // The web guide draws its centerline in layout units before adding the shaft and heads.
+        // Đường chỉ dẫn trên web vẽ đường tâm theo đơn vị bố cục trước khi thêm thân và đầu mũi tên.
         private void BuildRoute(float width, float height)
         {
             _route.Clear();
@@ -129,7 +129,7 @@ namespace AlgoVenture.Features.Learning
             _contour.Add(center - wing);
             for (int i = _contour.Count - 3; i < _contour.Count; i++)
                 AddVertex(mesh, bounds, _contour[i], Fill);
-            // Use the shaft's edge vertices so the head and shaft share the same boundary.
+            // Dùng các đỉnh dọc mép thân để đầu và thân mũi tên chung đường biên.
             mesh.AddTriangle(first, first + 1, outer);
             mesh.AddTriangle(outer, first + 1, inner);
             mesh.AddTriangle(inner, first + 1, first + 2);
@@ -173,7 +173,7 @@ namespace AlgoVenture.Features.Learning
                     continue;
                 }
 
-                // Round the exposed edge at the arrowhead corners.
+                // Bo tròn các mép lộ ra ở hai góc đầu mũi tên.
                 bool convex = before.x * after.y - before.y * after.x < 0;
                 const int steps = 8;
                 for (int step = 0; step <= steps; step++)

@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.Features.Entry
 {
-    // A native button receives the original browser gesture, even if Unity's next frame is delayed.
+    // Nút gốc của trình duyệt nhận thao tác trực tiếp của người dùng ngay cả khi khung hình tiếp theo của Unity bị chậm.
     internal sealed class WebGoogleButton : MonoBehaviour
     {
         private delegate void Activate(float x, float y);

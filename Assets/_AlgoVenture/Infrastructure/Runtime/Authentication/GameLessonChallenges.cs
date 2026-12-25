@@ -27,7 +27,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private async Task<LessonChallenge> IssueLessonChallenge(string lessonId, int level,
             string assignmentId, CancellationToken cancellation, string exerciseId = null)
         {
-            // Keep the typed API validation while sharing cancellation/loading across lesson views.
+            // Giữ bước xác thực dữ liệu API có kiểu rõ ràng và dùng chung cơ chế hủy, tải cho các giao diện bài học.
             if (lessonId is "selection" or "insertion" or "merge" or "quick")
             {
                 var issued = await IssueSortChallengeAsync(lessonId, level, assignmentId, cancellation, exerciseId);

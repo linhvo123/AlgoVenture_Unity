@@ -31,7 +31,7 @@ namespace AlgoVenture.Infrastructure.Persistence
                 }
                 catch (Exception error) when (error is ArgumentException || error is FormatException)
                 {
-                    // Preserve the original for diagnosis. Never classify IO/access failures as corrupt data.
+                    // Giữ tệp gốc để tìm nguyên nhân. Lỗi nhập xuất hoặc lỗi quyền truy cập không đồng nghĩa với dữ liệu hỏng.
                     File.Copy(_path, _path + ".corrupt-" + Guid.NewGuid().ToString("N"));
                     Debug.LogWarning("Local progress was invalid. Attempting backup recovery.");
                 }
@@ -49,7 +49,7 @@ namespace AlgoVenture.Infrastructure.Persistence
         private static ProgressSnapshot Read(string path)
         {
             string text = File.ReadAllText(path, Encoding.UTF8);
-            // JsonUtility can return default field values for empty JSON; reject missing version explicitly.
+            // JsonUtility có thể trả các giá trị mặc định khi JSON rỗng. Cần kiểm tra riêng trường hợp thiếu phiên bản.
             if (string.IsNullOrWhiteSpace(text) || !text.Contains("\"schemaVersion\"")) throw new FormatException("Missing save schema.");
             ProgressSnapshot data = JsonUtility.FromJson<ProgressSnapshot>(text);
             if (data == null) throw new FormatException("Empty progress data.");
@@ -65,7 +65,7 @@ namespace AlgoVenture.Infrastructure.Persistence
             try
             {
                 File.WriteAllText(temporary, JsonUtility.ToJson(snapshot, true), new UTF8Encoding(false));
-                // After recovery, keep the valid backup instead of rotating the damaged primary into it.
+                // Sau khi khôi phục, giữ bản sao lưu hợp lệ. Tránh thay thế nó bằng tệp chính đã hỏng.
                 if (File.Exists(_path))
                     File.Replace(temporary, _path, _recoveredFromBackup ? null : _backup);
                 else File.Move(temporary, _path);

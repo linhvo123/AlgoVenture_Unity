@@ -100,7 +100,7 @@ namespace AlgoVenture.Features.Learning
         {
             CancelInput();
             _mobile = UnityEngine.Device.Application.isMobilePlatform;
-            // Compact touch stages already have room for seven cells and a stacked action column.
+            // Bố cục cảm ứng nhỏ gọn đã chừa chỗ cho bảy ô và một cột nút xếp dọc.
             bool inline = shortLandscape && (_mobile || stageWidth >= 560);
             bool stackedActions = inline && _mobile && stageWidth < 580;
             const float inset = 17, scaleY = 8, actionGap = 10;
@@ -230,7 +230,7 @@ namespace AlgoVenture.Features.Learning
             if (_retrying && Time.unscaledTime >= _retryUntil) ClearRetry();
             if (!_pointerId.HasValue) return;
             if (!_canUse()) { CancelInput(); return; }
-            // On touch screens the center of either end cell remains a drop target.
+            // Trên màn hình cảm ứng, tâm của cả hai ô ở hai đầu vẫn là vị trí có thể thả.
             float edgeWidth = _pitch * (_mobile ? .28f : .55f);
             var bounds = _scale.rect;
             int direction = !bounds.Contains(_pointer) ? 0 :

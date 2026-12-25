@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace AlgoVenture.Features.Learning
 {
-    // One cancellable request per lesson. The overlay blocks input and the lesson clock stays paused.
+    // Mỗi bài có một yêu cầu có thể hủy. Lớp phủ chặn thao tác và đồng hồ của bài vẫn tạm dừng.
     public sealed class LessonChallengeLoader : MonoBehaviour
     {
         private MonoBehaviour _owner;

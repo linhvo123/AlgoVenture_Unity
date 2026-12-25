@@ -48,7 +48,7 @@ namespace AlgoVenture.Core
     {
         public const long First = 1, Region = 2, Streak = 4, All = 8;
 
-        // The first four positions are retained for existing local saves. Append new awards.
+        // Giữ nguyên bốn vị trí đầu để tương thích với bản lưu cũ. Thêm phần thưởng mới vào cuối.
         public static IReadOnlyList<AchievementDefinition> Definitions { get; } = Array.AsReadOnly(new AchievementDefinition[]
         {
             new("first", "Bước đầu tiên", "Vượt thử thách đầu tiên.", AchievementMetric.Lessons, 1),

@@ -256,7 +256,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void FinishTopicUnlockResult(LessonResultView result)
         {
-            // A view also calls Hide() while being constructed; only a dismissed result starts a new baseline.
+            // Giao diện cũng gọi Hide() khi được dựng. Chỉ khi đóng phần kết quả đang hiển thị mới đặt lại mốc tính.
             if (ReferenceEquals(result, _result)) CaptureTopicUnlock(_services, _services.CurrentMapLesson);
         }
 
@@ -508,10 +508,10 @@ namespace AlgoVenture.Features.Learning
                 screen.gameObject.AddComponent<GraphLesson>().Open(services, graph, request, bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
-            if(request!=null)
+            if (request != null)
             {
-                if(lessonTitle)lessonTitle.text=request.Title;
-                if(lessonMessage)lessonMessage.text=(request.Mode==LearningMode.Demo?"Demo":"Challenge")+"\nNội dung bài học đang được chuẩn bị.";
+                if (lessonTitle) lessonTitle.text = request.Title;
+                if (lessonMessage) lessonMessage.text = (request.Mode == LearningMode.Demo ? "Demo" : "Challenge") + "\nNội dung bài học đang được chuẩn bị.";
             }
             backToMap.onClick.AddListener(Back);
             var settings = GameSettingsDialog.Create((RectTransform)transform, services, bubbleHeading, bubbleBody);

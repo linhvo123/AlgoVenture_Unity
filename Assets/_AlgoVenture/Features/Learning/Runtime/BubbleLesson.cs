@@ -516,7 +516,7 @@ namespace AlgoVenture.Features.Learning
                     : pair >= 0 && (slot == pair || slot == pair + 1) ? "tile-active" : "tile";
                 if (_incorrect && (item.Id == _movingA || item.Id == _movingB)) art = "tile-retry";
                 tile.sprite = _view.Sprite(art);
-                // Keep the GameObject active so it still receives the end-drag event.
+                // Giữ GameObject hoạt động để nó vẫn nhận sự kiện kết thúc kéo.
                 tile.enabled = number.enabled = item.Id != _drag;
                 number.text = item.Value.ToString();
                 number.fontSize = Mathf.Clamp(_tile * .43f, 16, _demo ? DemoNumberSize : 64);

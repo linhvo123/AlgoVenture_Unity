@@ -30,7 +30,7 @@ namespace AlgoVenture.UI
         private bool _lessonTransition;
         private int _transitionHolds;
 
-        // Keeps the same canvas visible while navigation and the arriving lesson each finish their work.
+        // Giữ cùng một Canvas hiển thị trong lúc bộ điều hướng và bài học vừa mở hoàn tất phần việc của chúng.
         public sealed class LessonLoading
         {
             private readonly Transform _parent;

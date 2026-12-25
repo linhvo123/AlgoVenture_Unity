@@ -247,7 +247,7 @@ namespace AlgoVenture.Features.WorldMap
 
             var before = _collectionFrame;
             _collectionFrame = frame;
-            // Adjacent frames differ by one card on successful mutations, even with duplicate values.
+            // Hai khung liên tiếp chênh nhau một thẻ khi thao tác thêm hoặc xóa thành công, kể cả khi có giá trị trùng.
             bool transfer = animate && before != null && Mathf.Abs(count - before.Nodes.Length) == 1;
             bool entering = transfer && count > before.Nodes.Length;
             bool addition = transfer && entering == (frame.Operations > before.Operations);
@@ -350,7 +350,7 @@ namespace AlgoVenture.Features.WorldMap
                 var center = new Vector2(size / 2 + n.X * (w - size), insetY + size / 2 + n.Y * vertical);
                 if (graph)
                 {
-                    // The ring uses the available drawing bounds instead of a fixed center cluster.
+                    // Vòng dùng toàn bộ vùng vẽ khả dụng thay vì dồn vào một cụm cố định ở giữa.
                     float angle = -Mathf.PI / 2 + 2 * Mathf.PI * i / count;
                     float x = count == 2 ? (i == 0 ? -.65f : .65f) : Mathf.Cos(angle);
                     float y = count == 2 ? 0 : Mathf.Sin(angle);

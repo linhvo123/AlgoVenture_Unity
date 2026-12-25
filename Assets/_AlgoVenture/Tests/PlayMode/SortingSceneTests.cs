@@ -242,7 +242,7 @@ namespace AlgoVenture.Tests
             yield return WaitForPose(() => tiles[0].anchoredPosition.y > firstSlot.y + 1, $"8 to lift from {firstSlot}");
             Assert.That(tiles.Skip(1).Select(tile => tile.anchoredPosition.y), Is.All.EqualTo(firstSlot.y).Within(.02f));
 
-            // Stepping mid-lift resets the vertical offset before the next comparison.
+            // Tua giữa lúc nâng sẽ đặt lại độ lệch dọc trước phép so sánh tiếp theo.
             next.onClick.Invoke();
             Assert.That(AtSlot(tiles[0], firstSlot), Is.True);
             Assert.That(narration.text, Does.StartWith("Xét số 3"));
@@ -610,7 +610,7 @@ namespace AlgoVenture.Tests
             }
             IEnumerator WaitFor(System.Func<bool> ready)
             {
-                // The overlay animates in unscaled time, while batch mode can render hundreds of frames before it finishes.
+                // Lớp phủ chạy hiệu ứng theo thời gian không phụ thuộc time scale. Chế độ chạy theo lô có thể vẽ hàng trăm khung hình trước khi hiệu ứng xong.
                 float deadline = Time.realtimeSinceStartup + 5f;
                 while (!ready() && Time.realtimeSinceStartup < deadline) yield return null;
             }

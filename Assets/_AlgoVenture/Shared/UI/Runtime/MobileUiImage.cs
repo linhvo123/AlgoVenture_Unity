@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace AlgoVenture.UI
 {
-    /// <summary>Mobile rendering for shared UI surfaces and controls; unrelated sprites keep Image rendering.</summary>
+    /// <summary>Hiển thị giao diện và nút điều khiển dùng chung trên di động. Sprite ngoài phạm vi này tiếp tục dùng Image.</summary>
     public sealed class MobileUiImage : Image
     {
         private Sprite _surface;
@@ -22,7 +22,7 @@ namespace AlgoVenture.UI
         private bool _mobilePreview;
         private void LateUpdate()
         {
-            // Switching Game / Simulator can keep the same scene and its Image components alive.
+            // Chuyển Game View sang Simulator hoặc ngược lại có thể giữ nguyên scene và các component Image.
             bool mobile = UnityEngine.Device.Application.isMobilePlatform;
             if (_mobilePreview == mobile) return;
             _mobilePreview = mobile;

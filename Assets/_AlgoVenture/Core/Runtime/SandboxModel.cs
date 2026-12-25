@@ -44,7 +44,7 @@ namespace AlgoVenture.Core
         { From = from; To = to; Directed = directed; Weight = weight; }
     }
 
-    // Each frame owns its data, so seeking never mutates a previous state or its counters.
+    // Mỗi khung hình sở hữu dữ liệu riêng, nên tua đến một vị trí không đổi trạng thái hoặc bộ đếm của khung trước.
     public sealed class SandboxFrame
     {
         public string Title, Context, Auxiliary, Kind, PeekValue;

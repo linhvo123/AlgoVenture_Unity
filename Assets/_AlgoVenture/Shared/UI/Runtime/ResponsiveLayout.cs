@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace AlgoVenture.UI
 {
-    // Keep designer-authored layouts. Switch one root; do not rebuild the hierarchy every frame.
+    // Giữ bố cục do người thiết kế dựng sẵn. Chuyển giữa các đối tượng gốc mà không dựng lại cây giao diện mỗi khung hình.
     public sealed class ResponsiveLayout : MonoBehaviour
     {
         [SerializeField] private GameObject landscape;

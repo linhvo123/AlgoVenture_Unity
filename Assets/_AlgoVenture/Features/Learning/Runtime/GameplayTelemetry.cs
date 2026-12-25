@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace AlgoVenture.Features.Learning
 {
-    /// <summary>Shared lifecycle and durable input logging; gameplay controllers supply actual inputs.</summary>
+    /// <summary>Quản lý vòng đời và lưu bền vững nhật ký thao tác dùng chung. Các bộ điều khiển gameplay cung cấp thao tác thực tế.</summary>
     internal sealed class GameplayTelemetry : MonoBehaviour
     {
         private IAccountGame _account;

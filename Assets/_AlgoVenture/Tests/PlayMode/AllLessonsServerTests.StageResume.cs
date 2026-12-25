@@ -246,7 +246,7 @@ namespace AlgoVenture.Tests
             public IEnumerator SignIn(string id, string key, bool register, string profileRoot = "p")
             {
                 Close();
-                // GameAccountService already isolates progress by server and user ID under this root.
+                // GameAccountService đã tách tiến độ theo máy chủ và ID người dùng bên dưới thư mục gốc này.
                 string profile = Path.Combine(_directory, profileRoot);
                 _account = new GameAccountService(_api, profile);
                 _services = new ApplicationServices(new ProgressService(new MemoryStore()), this, _account, new Audio());
@@ -336,7 +336,7 @@ namespace AlgoVenture.Tests
                 yield return PlayPartial(id);
                 string before = CheckpointFlags(id, stage - 1);
                 _evidence = ProgressEvidence(before);
-                // Run the same quit callbacks for each independent profile before the second process opens it.
+                // Chạy cùng các callback khi thoát cho từng hồ sơ độc lập trước khi tiến trình thứ hai mở chúng.
                 _lesson.gameObject.SendMessage("OnApplicationQuit", SendMessageOptions.DontRequireReceiver);
                 File.AppendAllText(tickets, $"{id}\t{stage}\t{key}\t{before}\n");
             }
@@ -435,7 +435,7 @@ namespace AlgoVenture.Tests
                     Assert.That(model.CompletedActions, Is.Zero);
                     AssertMatrixReveal();
 
-                    // The last cell is selectable but not a legal first step in any of these lessons.
+                    // Ô cuối có thể chọn nhưng không phải bước đầu hợp lệ ở bất kỳ bài nào trong số này.
                     Assert.That(model.Goal, Is.Not.EqualTo(model.ExpectedCell));
                     Click(cells[model.Goal]);
                     Assert.That(model.CompletedActions, Is.Zero);
@@ -587,7 +587,7 @@ namespace AlgoVenture.Tests
                 Assert.That(Stage, Is.EqualTo(stage), id);
             }
 
-            // Exercise the view with controlled local counters. The server receives the real actions from the solver.
+            // Kiểm thử giao diện bằng các bộ đếm cục bộ có kiểm soát. Máy chủ nhận các thao tác thật do bộ giải tạo ra.
             private int AuditMistakes(int mistakes)
             {
                 var counterValue = LessonMember.GetIfPresent(_lesson, "_mistakes");
@@ -601,7 +601,7 @@ namespace AlgoVenture.Tests
                     var state = LessonMember.GetIfPresent(_lesson, name);
                     if (state is BubbleSort bubble)
                     {
-                        // Bubble checks the recorded mistakes before accepting a timeout reached through penalties.
+                        // Bubble kiểm tra số lỗi đã ghi trước khi chấp nhận việc hết giờ do bị trừ thời gian.
                         int originalMistakes = bubble.Mistakes;
                         int target = Enumerable.Range(0, bubble.SettledFrom).First(cell => cell != bubble.Pair && cell != bubble.Pair + 1);
                         var attempt = Get<BubbleAttempt>(_lesson, "_attempt");
@@ -952,7 +952,7 @@ namespace AlgoVenture.Tests
                     else
                     {
                         Solve(_lesson, id, testInsertionRecovery);
-                        // Solve replays directly against the model, bypassing the controller's completion callback.
+                        // Giải lại lượt chơi trực tiếp trên mô hình mà không gọi callback hoàn thành của bộ điều khiển.
                         if (graph) Invoke(_lesson, "StartWin");
                     }
                     if (graph)
@@ -985,7 +985,7 @@ namespace AlgoVenture.Tests
                 else if (CollectionExercise.OperationFor(id).HasValue)
                 {
                     var state = Get<CollectionExercise>(_lesson, "_state");
-                    // A peek challenge is won with its first valid action.
+                    // Một thử thách Peek được hoàn thành ngay ở thao tác hợp lệ đầu tiên.
                     if (state.TotalSteps > 1) Invoke(_lesson, "Act", state.NextDemoOperation);
                 }
                 else switch (id)

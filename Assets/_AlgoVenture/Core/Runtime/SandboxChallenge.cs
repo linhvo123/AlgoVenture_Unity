@@ -121,7 +121,7 @@ namespace AlgoVenture.Core
                 {
                     var indices = Enumerable.Range(0, bankSize).ToArray();
                     Shuffle(indices);
-                    // Finish the old cycle first. At refill, defer questions from either adjacent round.
+                    // Hoàn tất chu kỳ cũ trước. Khi bổ sung câu hỏi, hoãn các câu thuộc hai lượt liền kề.
                     foreach (int index in indices.OrderBy(index => selected.Contains(index) ? 2 : previous.Contains(index) ? 1 : 0))
                         order.Enqueue(index);
                 }
@@ -170,7 +170,7 @@ namespace AlgoVenture.Core
                 Add("output", OutputPrompt(algorithm), string.Join(", ", output), OutputAlternatives(algorithm, frames));
 
                 var steps = frames.Skip(1).Take(frames.Count - 2).ToArray();
-                // The existing timeline counts the initial frame as step 1.
+                // Dòng thời gian hiện tại tính khung hình ban đầu là bước 1.
                 for (int i = 0; algorithm.InputKey != "array-search" && i < steps.Length; i++)
                 {
                     if (algorithm.InputKey == "array" && steps[i].Operations == frames[i].Operations) continue;

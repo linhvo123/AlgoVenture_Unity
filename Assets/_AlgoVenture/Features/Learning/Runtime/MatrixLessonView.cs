@@ -158,7 +158,7 @@ namespace AlgoVenture.Features.Learning
 
         private Button Tile(Transform parent, string name, Action clicked)
         {
-            // Number tiles use the same whole sprite and proportions as the sorting lessons.
+            // Các ô số dùng cùng sprite nguyên vẹn và cùng tỉ lệ với các bài sắp xếp.
             var image = _ui.Art(parent, name, "tile");
             image.raycastTarget = true;
             var button = image.gameObject.AddComponent<Button>();
@@ -244,8 +244,8 @@ namespace AlgoVenture.Features.Learning
             _columnTitle.gameObject.SetActive(false);
             if (extended)
             {
-                // Advanced lessons keep the same header and footer, with a scrollable board only
-                // when a short portrait viewport cannot contain two legible transpose grids.
+                // Bài nâng cao giữ nguyên phần đầu và chân trang. Bàn chỉ cuộn
+                // khi viewport dọc thấp không đủ chỗ cho hai lưới chuyển vị dễ đọc.
                 if (compactDemo)
                     _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width - 32, narrationHeight);
                 float bottom = demo ? -_demoControls.anchoredPosition.y - 8 : height - 26;
@@ -366,7 +366,7 @@ namespace AlgoVenture.Features.Learning
             int rows = transpose && portrait ? round.Rows + round.SourceRows : Mathf.Max(round.Rows, transpose ? round.SourceRows : 0);
             float boardWidth = sideRails ? width - railWidth : width;
             float widthRoom = boardWidth - (sideRails || touchTranspose ? 24 : portrait ? 52 : transpose ? 170 : 100);
-            // The touch challenge hides both captions. Use their space for the source and target tiles.
+            // Thử thách trên màn hình cảm ứng ẩn cả hai chú thích. Dùng chỗ đó cho các ô nguồn và đích.
             float transposeTop = touchTranspose ? 12 : compactTranspose ? 52 : 62;
             float transposeGap = touchTranspose ? 56 : compactTranspose ? 80 : 120;
             float extra = compactDfs ? 16 : walk ? 24 : 62;
@@ -408,7 +408,7 @@ namespace AlgoVenture.Features.Learning
                     sourceTop += (Mathf.Max(sh, gh) - sh) / 2;
                     gridTop += (Mathf.Max(sh, gh) - gh) / 2;
                 }
-                // Keep captions inside the board even when both grids are tall.
+                // Giữ các chú thích bên trong bàn kể cả khi cả hai lưới đều cao.
                 float titleHeight = compactTranspose ? 24 : 32;
                 _sourceTitle.fontSize = _destinationTitle.fontSize = compactTranspose ? 21 : 28;
                 Box(_sourceTitle.rectTransform, sourceLeft, sourceTop - transposeTop, sw, titleHeight);
@@ -701,7 +701,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void HideCard(int card)
         {
-            // Retain the GameObject so the event system still delivers EndDrag.
+            // Giữ GameObject để hệ thống sự kiện vẫn gửi EndDrag.
             _cards[card].image.enabled = false;
             Label(_cards[card]).enabled = false;
             PlaceHighlight(_focus, _ghost.transform, 5);

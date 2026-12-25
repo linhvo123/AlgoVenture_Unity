@@ -85,7 +85,7 @@ namespace AlgoVenture.Features.WorldMap
                 if (remaining.Length == 0) continue;
                 var next = remaining.FirstOrDefault(lesson => CanPlayLesson(progress, lesson) &&
                     progress.CanStartMapRound(lesson.id, level));
-                // If the rest of this level is locked, keep the learner in this level.
+                // Nếu các phần còn lại của cấp độ này chưa mở khóa, giữ người học ở cấp độ hiện tại.
                 return next == null ? null : new LessonLaunch(next.id, progress.LessonName(next.id, next.title),
                     LearningMode.Demo, bubbleLevel: level, progressionDemo: true);
             }

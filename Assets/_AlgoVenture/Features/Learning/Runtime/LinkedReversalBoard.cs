@@ -148,7 +148,7 @@ namespace AlgoVenture.Features.Learning
             {
                 int target = _reversal.Link(source) ?? (Backwards(_reversal, source) ? LeftNull : RightNull);
                 if (target != destination) continue;
-                // Prefer curr when multiple arrows share the same socket.
+                // Ưu tiên curr khi nhiều mũi tên dùng cùng điểm nối.
                 if (source == _reversal.Current) return BeginDrag(data, Pick.Link, source);
                 incoming ??= source;
             }
@@ -328,7 +328,7 @@ namespace AlgoVenture.Features.Learning
             Vector2 anchor = _portrait ? new Vector2(355, p.y + 44) : new Vector2(p.x, 168);
             if (!state.At(pointer).HasValue && key >= 0)
             {
-                // Stack out-of-range cards behind the card on the boundary, keeping each label exposed.
+                // Xếp các thẻ ngoài phạm vi sau thẻ ở ranh giới và để lộ nhãn của từng thẻ.
                 int depth = state.Current.HasValue || pointer == Pointer.Curr ? 1 : 2;
                 anchor.y -= depth * (_portrait ? 50 : 42);
             }

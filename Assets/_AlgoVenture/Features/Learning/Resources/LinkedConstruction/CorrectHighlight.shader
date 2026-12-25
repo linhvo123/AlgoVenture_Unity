@@ -75,7 +75,7 @@ Shader "AlgoVenture/UI/Linked Construction Correct Highlight"
                 const float3 fill = float3(72, 199, 142);
                 const float3 light = float3(145, 228, 181);
                 const float3 shine = float3(216, 249, 231);
-                // 211 is the main yellow fill in both node sprites. Map it to the reference green.
+                // Giá trị 211 là màu vàng nền của cả hai sprite nút. Ánh xạ nó sang màu xanh theo mẫu.
                 if (green <= 160) return lerp(ink, shadow, saturate((green - 35) / 125));
                 if (green <= 211) return lerp(shadow, fill, (green - 160) / 51);
                 if (green <= 231) return lerp(fill, light, (green - 211) / 20);

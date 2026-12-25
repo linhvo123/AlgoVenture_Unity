@@ -35,7 +35,7 @@ namespace AlgoVenture.Core
     {
         public const int Seed = 42;
 
-        // Show the index swap with an off-diagonal cell before placing the rest in row order.
+        // Minh họa việc đổi chỉ số bằng một ô ngoài đường chéo trước khi đặt các ô còn lại theo thứ tự hàng.
         public static int Card(MatrixExercise round) => round.CompletedActions switch
         {
             0 => 1,
