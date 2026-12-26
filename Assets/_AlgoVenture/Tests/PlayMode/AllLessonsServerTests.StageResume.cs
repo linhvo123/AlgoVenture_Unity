@@ -50,6 +50,7 @@ namespace AlgoVenture.Tests
                     yield return audit.Run(id, stage, "restart-setup", audit.PrepareRestart(id, stage, tickets, key));
                 }
             }
+            audit.AssertNoFailures();
         }
 
         [UnityTest, Timeout(600_000), Explicit("Run in a fresh Unity process after PrepareStageResumeAudit.")]
@@ -66,6 +67,7 @@ namespace AlgoVenture.Tests
                 if (stage >= 2 || CollectionExercise.OperationFor(id).HasValue)
                     yield return audit.Run(id, stage, "finish-after-restart", audit.FinishAfterRestart(id, row[2], stage));
             }
+            audit.AssertNoFailures();
         }
 
         [UnityTest, Explicit("Requires a loopback QA network fixture.")]
@@ -202,6 +204,15 @@ namespace AlgoVenture.Tests
                 Application.runInBackground = true;
                 _canvas = new GameObject("Stage resume audit", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(AudioListener));
                 _canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            }
+
+            // Chạy hết các bài để lưu đủ bằng chứng rồi mới báo lỗi cho Unity Test Runner.
+            public void AssertNoFailures()
+            {
+                var rows = File.ReadAllLines(_report).Skip(1).Select(line => line.Split('\t')).ToArray();
+                Assert.That(rows, Is.Not.Empty, _report);
+                Assert.That(rows.Where(row => row[3] is "FAIL" or "BLOCKED")
+                    .Select(row => string.Join(" ", row.Take(4))), Is.Empty, _report);
             }
 
             public bool SignedIn => _services?.IsSignedIn == true;
