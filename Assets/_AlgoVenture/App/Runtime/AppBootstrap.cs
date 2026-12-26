@@ -69,13 +69,10 @@ namespace AlgoVenture.App
                     [AppScene.Learning] = config.learningScene
                 };
                 audioService.Enabled = progress.SoundEnabled;
-#if UNITY_WEBGL && !UNITY_EDITOR
-                string backendUrl = new Uri(Application.absoluteURL).GetLeftPart(UriPartial.Authority);
-#else
                 string backendUrl = string.IsNullOrEmpty(builtBackendUrl) ? config.gameApiBaseUrl : builtBackendUrl;
 #if UNITY_EDITOR
-                backendUrl = AppConfig.ReadSharedBackendUrl() ?? backendUrl;
-#endif
+                // Dùng cùng địa chỉ với bản build, kể cả khi .env chỉ cấu hình PORT.
+                backendUrl = AppConfig.ReadSharedBackendUrl(useLocalPort: false) ?? backendUrl;
 #endif
                 // Nó cũng tạo GameAccountService để game có thể đăng ký, đăng nhập và đồng bộ sau này
                 var account = new GameAccountService(backendUrl, Application.persistentDataPath);

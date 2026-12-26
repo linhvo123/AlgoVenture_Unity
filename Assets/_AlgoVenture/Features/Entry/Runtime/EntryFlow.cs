@@ -86,11 +86,8 @@ namespace AlgoVenture.Features.Entry
             if (actions.Count > 0)
             {
                 var buttons = login.AddActions(actions.ToArray());
-#if UNITY_WEBGL && !UNITY_EDITOR
-                if (_google != null) buttons[^1].gameObject.AddComponent<WebGoogleButton>();
-#endif
-                // Windows và WebGL kiểm tra cấu hình OAuth lúc bấm nút, nên yêu cầu bị lỗi có thể thử lại.
-                if (_google != null && Application.platform is not (RuntimePlatform.WindowsPlayer or RuntimePlatform.WebGLPlayer))
+                // Windows kiểm tra cấu hình OAuth lúc bấm nút để người chơi có thể thử lại khi kết nối lỗi.
+                if (_google != null && Application.platform != RuntimePlatform.WindowsPlayer)
                 {
                     _googleButtonToCheck = buttons[^1];
                     _googleButtonToCheck.gameObject.SetActive(false);
@@ -393,9 +390,7 @@ namespace AlgoVenture.Features.Entry
             _services.Audio.PlayTap();
             _busy = true;
             login.SetBusy(true, allowBack: true);
-            login.ShowMessage(Application.platform == RuntimePlatform.WebGLPlayer
-                ? "Hãy chọn tài khoản Google trong cửa sổ vừa mở."
-                : "Hãy hoàn tất đăng nhập trong trình duyệt.");
+            login.ShowMessage("Hãy hoàn tất đăng nhập trong trình duyệt.");
             using var attempt = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
             _googleAttempt = attempt;
             try

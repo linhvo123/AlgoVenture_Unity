@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace AlgoVenture.Infrastructure.Audio
 {
-#if !UNITY_WEBGL || UNITY_EDITOR
     [RequireComponent(typeof(AudioListener))]
     internal sealed class MasterAudioGain : MonoBehaviour
     {
@@ -28,5 +27,4 @@ namespace AlgoVenture.Infrastructure.Audio
             }
         }
     }
-#endif
 }

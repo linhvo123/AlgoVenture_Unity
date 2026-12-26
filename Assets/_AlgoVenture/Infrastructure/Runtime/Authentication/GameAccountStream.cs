@@ -1,15 +1,11 @@
 using System;
 using System.Globalization;
+using System.Net.WebSockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using UnityEngine;
-#if UNITY_WEBGL && !UNITY_EDITOR
-using System.Runtime.InteropServices;
-#else
-using System.Net.WebSockets;
-using System.Text;
-#endif
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
@@ -48,7 +44,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             _configVersion = _personalVersion = null;
             _retryAt = 0;
             _backoff = 1;
-#if !UNITY_WEBGL || UNITY_EDITOR
             // Locally initiated logout: detach the old session first. Its receive loop
             // can finish the handshake without delaying login or accepting stale frames.
             if (old != null && !old.IsCancellationRequested && _receiving?.State == WebSocketState.Open)
@@ -57,7 +52,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 _ = CloseSessionAsync(_receiving, old.Token);
                 return;
             }
-#endif
             old?.Cancel();
         }
 
@@ -177,31 +171,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             return changed;
         }
 
-#if UNITY_WEBGL && !UNITY_EDITOR
-        [DllImport("__Internal")] private static extern int AVStreamOpen(string url, string protocol);
-        [DllImport("__Internal")] private static extern string AVStreamRead(int handle);
-        [DllImport("__Internal")] private static extern void AVStreamAck(int handle, string value);
-        [DllImport("__Internal")] private static extern void AVStreamClose(int handle);
-
-        private async Task ListenAsync(string url, string protocol, CancellationTokenSource lifetime)
-        {
-            int handle = AVStreamOpen(url, protocol);
-            if (handle == 0) return;
-            try
-            {
-                while (!lifetime.IsCancellationRequested)
-                {
-                    await Awaitable.NextFrameAsync(lifetime.Token);
-                    var frame = AVStreamRead(handle);
-                    if (frame == "closed") break;
-                    if (string.IsNullOrEmpty(frame)) continue;
-                    string reply = ReceiveState(lifetime, frame);
-                    if (reply != null) AVStreamAck(handle, reply);
-                }
-            }
-            finally { AVStreamClose(handle); }
-        }
-#else
         private static readonly UTF8Encoding StrictUtf8 = new(false, true);
         private ClientWebSocket _receiving;
 
@@ -257,6 +226,5 @@ namespace AlgoVenture.Infrastructure.Authentication
                     await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(reply)), WebSocketMessageType.Text, true, token);
             }
         }
-#endif
     }
 }

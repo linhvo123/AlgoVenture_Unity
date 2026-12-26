@@ -867,8 +867,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 (path == "/settings" || path == "/features" || path == "/lesson-rules" || path == "/curriculum")) ||
             prefix == "/api/learner" && method == "GET" && path == "/game-notifications";
 
-        // Những yêu cầu này đều dùng UnityWebRequest trên luồng chính. Tiếp tục các yêu cầu đang chờ
-        // theo thứ tự đến trên Player Loop, kể cả ở bản WebGL chỉ có một luồng.
+        // UnityWebRequest chạy trên luồng chính. Xử lý các yêu cầu đang chờ theo thứ tự đến.
         private async Awaitable WaitForStateTurnAsync(CancellationToken cancellation = default)
         {
             cancellation.ThrowIfCancellationRequested();
