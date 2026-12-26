@@ -52,6 +52,7 @@ namespace AlgoVenture.Features.Learning
         private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon;
         private Image _focusCorners, _dropOutline;
         private BubbleLessonRound _round;
+        private float _retryWriteAt;
         private BubbleSort _model => _round?.Model;
         private BubbleAttempt _attempt => _round?.Attempt;
         private Guid _officialResultAttempt => _round?.OfficialResultAttempt ?? Guid.Empty;
@@ -193,6 +194,7 @@ namespace AlgoVenture.Features.Learning
 
         private void StartDemo(int? level = null, BubbleReplay replay = null)
         {
+            if (_round?.NeedsSaveRetry == true) RetrySave();
             _round = null;
             _demoTargetLevel = level;
             _demoReplay = replay;
@@ -283,7 +285,7 @@ namespace AlgoVenture.Features.Learning
             if (UsesNextActions && !_adaptiveWarmup)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
-            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, _launch); }
+            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, _launch, Time.realtimeSinceStartup); }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             {
                 Debug.LogWarning("Could not save guest Bubble trial (" + error.GetType().Name + ").");
@@ -319,6 +321,7 @@ namespace AlgoVenture.Features.Learning
             if (_lastSize != _host.rect.size || _lastCanvasScale != _canvas.scaleFactor ||
                 _touchChallenge != (!_demo && DeviceApplication.isMobilePlatform)) Layout();
             UpdateAttemptPause();
+            if (_round?.NeedsSaveRetry == true && Time.realtimeSinceStartup >= _retryWriteAt) RetrySave();
             if (Paused || _waitingForChallenge) return;
             float delta = Time.unscaledDeltaTime;
             if (_demo)
@@ -787,6 +790,7 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             BubbleLessonSetup.Completion? completion;
+            _retryWriteAt = Time.realtimeSinceStartup + 5f;
             try { completion = _round.SaveWin(ReportQueueError); }
             catch (Exception error)
             {
@@ -795,7 +799,11 @@ namespace AlgoVenture.Features.Learning
                 RenderLevelMarks();
                 return;
             }
-            if (!completion.HasValue) return;
+            if (!completion.HasValue)
+            {
+                if (_round.NeedsSaveRetry) _result.Note = "Đã thắng màn. Game đang thử lưu lại tiến độ.";
+                return;
+            }
             _result.Note = null;
             if (_resultSync != null) _ = RefreshReplayAfterSyncAsync(_resultSync);
             bool queued = _round.AttemptQueued;
@@ -836,6 +844,12 @@ namespace AlgoVenture.Features.Learning
 
         private bool EndAttempt(string kind, string reason = null)
         {
+            if (_round?.NeedsSaveRetry == true && _session.Won)
+            {
+                SaveWin();
+                return _round.AttemptQueued;
+            }
+            _retryWriteAt = Time.realtimeSinceStartup + 5f;
             try
             {
                 bool queued = (kind == "leave" ? _round?.Leave() : _round?.End(kind, reason)) == true;
@@ -851,10 +865,19 @@ namespace AlgoVenture.Features.Learning
         private void UpdateAttemptPause()
         {
             if (_round?.SetPaused(Paused, !_focused || _applicationPaused) == true) CheckpointAttempt();
+            _round?.UpdateSync(Time.realtimeSinceStartup);
+        }
+
+        private void RetrySave()
+        {
+            if (_session.Won) SaveWin();
+            else if (_round.Ending) EndAttempt("leave");
+            else CheckpointAttempt();
         }
 
         private void CheckpointAttempt()
         {
+            _retryWriteAt = Time.realtimeSinceStartup + 5f;
             try
             {
                 if (_round?.Checkpoint() == true)

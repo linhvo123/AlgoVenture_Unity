@@ -2,6 +2,28 @@ using System;
 
 namespace AlgoVenture.Core
 {
+    // Mỗi lượt chỉ yêu cầu đồng bộ khi có sự kiện mới. Hàng đợi tài khoản chịu trách nhiệm thử lại HTTP.
+    internal sealed class GameplayUploadSchedule
+    {
+        private readonly float _interval;
+        private float _nextUpload;
+        private int _requestedCount;
+
+        public GameplayUploadSchedule(Guid attempt, float now)
+        {
+            _interval = 15f + ((uint)attempt.GetHashCode() % 15001) / 1000f;
+            _nextUpload = now + _interval;
+        }
+
+        public bool Request(float now, int count, bool urgent)
+        {
+            if (count <= _requestedCount || !urgent && now < _nextUpload) return false;
+            _requestedCount = count;
+            _nextUpload = now + _interval;
+            return true;
+        }
+    }
+
     /// <summary>Ghi lại các lượt chơi của một bài bằng đồng hồ đơn điệu và nơi lưu tài khoản do môi trường chạy cung cấp.</summary>
     public sealed class GameplayAttemptSession
     {
@@ -10,7 +32,9 @@ namespace AlgoVenture.Core
         private readonly Action<Exception> _reportError;
         private GameplayAttemptRecorder _recorder;
         private Guid _issuedAttempt;
-        private float _started, _nextFlush;
+        private GameplayUploadSchedule _uploads;
+        private float _started, _retryWriteAt;
+        private bool _urgent;
         public Guid CompletedAttempt { get; private set; }
         public Guid CompletedLogId { get; private set; }
         public bool LimitReached { get; private set; }
@@ -31,6 +55,7 @@ namespace AlgoVenture.Core
             bool canonical = serverIssued && challenge != _issuedAttempt;
             _issuedAttempt = serverIssued ? challenge : Guid.Empty;
             _recorder = null;
+            _urgent = false;
             LimitReached = false;
             if (demo || _account?.IsSignedIn != true || challenge == Guid.Empty) return challenge;
             _started = _now();
@@ -41,7 +66,10 @@ namespace AlgoVenture.Core
             if (_recorder != null && serverIssued)
                 _recorder.Attempt.Log.DifficultyRecommendationId = launch?.TakeLevelRecommendation(lesson, difficulty, assignment, _account.AccountId);
             Try(() => _recorder?.Flush());
-            return _recorder == null ? challenge : Guid.Parse(_recorder.Attempt.ClientAttemptId);
+            if (_recorder == null) return challenge;
+            var id = Guid.Parse(_recorder.Attempt.ClientAttemptId);
+            _uploads = new GameplayUploadSchedule(id, _started);
+            return id;
         }
 
         public void Action(string action, int? index, int? target, bool accepted, object details = null) =>
@@ -61,7 +89,7 @@ namespace AlgoVenture.Core
             if (_recorder == null || _recorder.Ended) return;
             CompletedLogId = Guid.Parse(_recorder.Attempt.ClientAttemptId);
             Try(() => _recorder.CompleteStage((int)Math.Floor(activeSeconds * 1000), clientTimeScore));
-            _ = _account.SyncAsync();
+            RequestUpload(_now(), urgent: true);
         }
 
         public void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true)
@@ -73,20 +101,38 @@ namespace AlgoVenture.Core
 
         public void End(string kind, string reason = null, float? activeSeconds = null, int? clientTimeScore = null)
         {
-            bool active = _recorder != null && !_recorder.Ended;
-            Try(() => _recorder?.End(kind, reason, activeSeconds.HasValue ? (int)Math.Floor(activeSeconds.Value * 1000) : null,
-                clientTimeScore));
-            if (active && _account?.IsSignedIn == true) _ = _account.SyncAsync();
+            if (_recorder == null || _recorder.Ended && !_recorder.NeedsFlush) return;
+            if (_recorder.Ended) Try(_recorder.Flush);
+            else Try(() => _recorder.End(kind, reason, activeSeconds.HasValue ? (int)Math.Floor(activeSeconds.Value * 1000) : null,
+                    clientTimeScore));
+            RequestUpload(_now(), urgent: true);
         }
+
         public void Update(Func<bool> paused, bool hidden)
         {
-            Try(() => _recorder?.Pause(hidden || (paused?.Invoke() ?? false), hidden ? "hidden" : "settings"));
+            if (_recorder == null || _recorder.Ended && !_recorder.NeedsFlush) return;
             float now = _now();
-            if (now < _nextFlush) return;
-            _nextFlush = now + 2;
-            CheckLimit();
-            Try(() => _recorder?.Flush());
-            if (_issuedAttempt != Guid.Empty && _recorder?.Ended == false) _ = _account.SyncAsync();
+            if (!_recorder.Ended)
+            {
+                bool pause = hidden || (paused?.Invoke() ?? false);
+                if (pause != _recorder.Paused)
+                {
+                    try { _recorder.Pause(pause, hidden ? "hidden" : "settings"); }
+                    catch (Exception error) { ReportWriteError(error); }
+                    _urgent |= pause;
+                    CheckLimit();
+                }
+            }
+            if (_recorder.NeedsFlush && now >= _retryWriteAt) Try(_recorder.Flush);
+            if (_urgent || _issuedAttempt != Guid.Empty) RequestUpload(now, _urgent);
+        }
+
+        private void RequestUpload(float now, bool urgent)
+        {
+            _urgent |= urgent;
+            if (_recorder.NeedsFlush || !_account.IsSignedIn || _account.AccountId != _recorder.Attempt.OwnerUserId) return;
+            if (_uploads.Request(now, _recorder.Attempt.Log.Events.Count, _urgent)) _ = _account.SyncAsync();
+            _urgent = false;
         }
         private void CheckLimit()
         {
@@ -98,7 +144,13 @@ namespace AlgoVenture.Core
         private void Try(Action write)
         {
             try { write(); }
-            catch (Exception error) { _reportError(error); }
+            catch (Exception error) { ReportWriteError(error); }
+        }
+
+        private void ReportWriteError(Exception error)
+        {
+            _retryWriteAt = _now() + 5f;
+            _reportError(error);
         }
     }
 }

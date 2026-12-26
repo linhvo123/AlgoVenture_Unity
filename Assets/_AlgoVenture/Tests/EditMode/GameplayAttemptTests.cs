@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
 using Newtonsoft.Json;
@@ -13,6 +14,48 @@ namespace AlgoVenture.Tests
 {
     public sealed class GameplayAttemptTests
     {
+        [TestCase("PUT", "/me/learning-attempts/123?format=gameplay-v1", true, 0, true)]
+        [TestCase("POST", "/me/completions", true, -1, true)]
+        [TestCase("POST", "/me/completions", true, 503, false)]
+        [TestCase("POST", "/me/completions", false, 0, false)]
+        [TestCase("POST", "/me/bubble-next-actions/123", true, 0, false)]
+        [TestCase("POST", "/me/search-challenges", true, 0, false)]
+        public void RetryOnlyIdempotentUploadsWithoutHttpResponse(string method, string path, bool connection, long status, bool expected)
+        {
+            var retry = typeof(GameAccountService).GetMethod("RetryableUpload", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.AreEqual(expected, retry.Invoke(null, new object[] { method, path, connection, status }));
+        }
+
+        [Test]
+        public void DelayedRetryCannotCrossAccountsOrResumeAfterBackgroundOrBypassNewLog()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "av-upload-retry-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var service = QueueService(directory, "first");
+                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var retry = typeof(GameAccountService).GetMethod("RetryStillCurrent", flags);
+                var session = typeof(GameAccountService).GetField("_session", flags).GetValue(service);
+                var id = Guid.NewGuid();
+                service.QueueCompletion(id, "linear");
+                string file = Directory.GetFiles(directory).Single(), original = File.ReadAllText(file);
+                bool Current(object owner, string payload) => (bool)retry.Invoke(service, new[] { owner, 0, file, payload });
+                Assert.IsTrue(Current(session, original));
+                Assert.IsFalse(Current(session, "old snapshot"));
+                Assert.IsFalse(Current(new AuthSession("second", "Second", "test"), original));
+                string log = Path.Combine(directory, id + ".gameplay.pending.json");
+                File.WriteAllText(log, "{}");
+                Assert.IsFalse(Current(session, original));
+                File.Delete(log);
+                service.InForeground = false;
+                Assert.IsFalse(Current(session, original));
+                service.InForeground = true;
+                Assert.IsFalse(Current(session, original));
+                Assert.AreEqual(original, File.ReadAllText(file));
+            }
+            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        }
+
         [Test]
         public void GuestBubbleCheckpointStaysOnDiskAndOnlyTheClaimedTrialIsPendingForUpload()
         {
@@ -123,6 +166,112 @@ namespace AlgoVenture.Tests
                 var other = QueueService(directory, "second");
                 Assert.Throws<GameServiceException>(() => other.QueueGameplayAttempt(recorder.Attempt));
                 Assert.That(File.ReadAllText(file), Is.EqualTo(beforeRejectedWrite));
+            }
+            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        }
+
+        [Test]
+        public void DeferredWritesKeepLatestLogAndCompletionIsolatedUntilStorageRecovers()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "av-write-retry-" + Guid.NewGuid().ToString("N"));
+            string directory = Path.Combine(root, "first");
+            Directory.CreateDirectory(root);
+            try
+            {
+                File.WriteAllText(directory, "simulate unavailable account directory");
+                var service = QueueService(directory, "first");
+                var id = Guid.NewGuid();
+                var log = new GameplayAttemptRecorder("first", "linear", 0, 1, null, id,
+                    new { target = 2 }, service.QueueGameplayAttempt, () => 0, persistImmediately: false, attemptId: id);
+                Assert.Throws<IOException>(log.Flush);
+                Assert.Throws<IOException>(() => log.End("completed", activePlayMs: 1000, clientTimeScore: 950));
+                Assert.Throws<IOException>(() => service.QueueCompletion(id, "linear"));
+                Assert.That(service.SyncStatus, Does.Contain("Chưa lưu"));
+                File.Delete(directory);
+                var retry = typeof(GameAccountService).GetMethod("RetryDeferredWrites", BindingFlags.NonPublic | BindingFlags.Instance);
+                retry.Invoke(service, new object[] { Path.Combine(root, "second") });
+                Assert.That(Directory.Exists(directory), Is.False);
+                retry.Invoke(service, new object[] { directory });
+                var files = Directory.GetFiles(directory);
+                Assert.That(files.Length, Is.EqualTo(2));
+                Assert.That(File.Exists(Path.Combine(directory, id + ".completion.pending.json")), Is.True);
+                var saved = JsonConvert.DeserializeObject<GameplayAttempt>(File.ReadAllText(Path.Combine(directory, id + ".gameplay.pending.json")));
+                Assert.That(saved.Log.Events.Select(entry => entry.Kind), Is.EqualTo(new[] { "started", "completed" }));
+                Assert.That(saved.Log.Events.Last().EventId, Is.EqualTo(log.Attempt.Log.Events.Last().EventId));
+                Assert.That(saved.Log.Events.Last().ClientTimeScore, Is.EqualTo(950));
+                foreach (var file in files) File.Delete(file);
+                retry.Invoke(service, new object[] { directory });
+                Assert.That(Directory.GetFiles(directory), Is.Empty);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public void RejectedLogsDoNotBlockUnrelatedRecommendationsButPendingEvidenceDoes()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "av-rejected-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var service = QueueService(directory, "first");
+                var pending = typeof(GameAccountService).GetMethod("HasPendingPracticeEvidence", BindingFlags.NonPublic | BindingFlags.Instance);
+                File.WriteAllText(Path.Combine(directory, Guid.NewGuid() + ".gameplay.pending.json.old.rejected"), "{}");
+                File.WriteAllText(Path.Combine(directory, Guid.NewGuid() + ".level-advice.pending.json"), "advice");
+                Assert.That(pending.Invoke(service, null), Is.False);
+                service.QueueCompletion(Guid.NewGuid(), "linear");
+                Assert.That(pending.Invoke(service, null), Is.True);
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
+        [Test]
+        public void MovesDuringAnUploadDoNotRequestAnotherPassUntilExplicitSync()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "av-batching-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var service = QueueService(directory, "first");
+                var inFlight = new TaskCompletionSource<bool>();
+                FieldInfo Field(string name) => typeof(GameAccountService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+                Field("_syncSession").SetValue(service, Field("_session").GetValue(service));
+                Field("_sync").SetValue(service, inFlight.Task);
+                var log = new GameplayAttemptRecorder("first", "linear", 0, 1, null, null,
+                    new { target = 2 }, service.QueueGameplayAttempt, () => 0);
+                Assert.That(service.SyncAsync(), Is.SameAs(inFlight.Task));
+                long requested = (long)Field("_requestedVersion").GetValue(service);
+                for (int i = 0; i < 10; i++) log.Action("scan", i, null, "accepted");
+                Assert.That(Field("_requestedVersion").GetValue(service), Is.EqualTo(requested));
+                Assert.That(service.SyncAsync(), Is.SameAs(inFlight.Task));
+                Assert.That(Field("_requestedVersion").GetValue(service), Is.GreaterThan(requested));
+                inFlight.SetResult(true);
+            }
+            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LateReplyForAnOlderSnapshotCannotRemoveOrRejectTheWinningLog(bool accepted)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "av-late-reply-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var service = QueueService(directory, "first");
+                var log = new GameplayAttemptRecorder("first", "linear", 0, 1, null, null,
+                    new { target = 2 }, service.QueueGameplayAttempt, () => 0);
+                string file = Directory.GetFiles(directory).Single();
+                string sent = File.ReadAllText(file);
+                log.End("completed", activePlayMs: 1000, clientTimeScore: 950);
+                string win = File.ReadAllText(file);
+                var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(finish.Invoke(null, new object[] { file, sent, accepted }), Is.False);
+                Assert.That(File.ReadAllText(file), Is.EqualTo(win));
+                string old = file + ".older.rejected";
+                File.WriteAllText(old, sent);
+                Assert.That(finish.Invoke(null, new object[] { file, win, true }), Is.True);
+                Assert.That(File.Exists(file), Is.False);
+                Assert.That(File.Exists(old), Is.False);
+                Assert.That(File.ReadAllText(old + ".superseded"), Is.EqualTo(sent));
+                Assert.That(finish.Invoke(null, new object[] { file, win, true }), Is.False);
             }
             finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
         }
