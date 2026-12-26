@@ -74,8 +74,7 @@ namespace AlgoVenture.Features.WorldMap
         private bool _gameNotificationsUnavailable;
         private int _gameNotificationRequest;
         private bool _syncWasPending;
-        private float _nextNotificationRefresh, _nextPlayExpires;
-        private int _notificationRevision, _nextPlayRevision;
+        private readonly MapNotificationRefreshPolicy _notificationPolicy = new();
         private int NotificationRevision => (_services.Account as IAccountRevisions)?.NotificationRevision ?? 0;
         private bool _notificationPolling;
 
@@ -391,7 +390,7 @@ namespace AlgoVenture.Features.WorldMap
 
             if (!_notificationPolling && _services.Account?.IsSignedIn == true && !_services.MaintenanceActive &&
                 (_services.Account as IAccountRevisions)?.InForeground != false &&
-                (_notificationRevision != NotificationRevision || Time.unscaledTime >= _nextNotificationRefresh))
+                _notificationPolicy.RefreshDue(NotificationRevision, Time.unscaledTime))
                 _ = PollNotificationsAsync();
             UpdateBottomNavigation();
             UpdateTabFade();
@@ -600,9 +599,8 @@ namespace AlgoVenture.Features.WorldMap
             string resultKey = latestMapResult == null ? null : NotificationInbox.Key(latestMapResult);
             bool sameResult = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey;
             var nextPlay = sameResult ? _nextPlaySuggestion : null;
-            if (!sameResult && !unavailable) _nextPlayExpires = 0;
-            // A successful 204 is a cacheable answer too. A failed request can be tried again.
-            bool cached = sameResult && _nextPlayRevision == revision && Time.unscaledTime < _nextPlayExpires;
+            if (!sameResult && !unavailable) _notificationPolicy.InvalidateSuggestion();
+            bool cached = _notificationPolicy.CanReuseSuggestion(sameResult, revision, Time.unscaledTime);
             if (!unavailable && !cached && (_nextActions || _aiPanel?.gameObject.activeSelf == true || resultKey != null) &&
                 account is INextPlayAccount nextPlayAccount)
             {
@@ -610,14 +608,13 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     nextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken);
                     if (!Current()) return;
-                    _nextPlayRevision = revision;
-                    _nextPlayExpires = Time.unscaledTime + 120f;
+                    _notificationPolicy.CacheSuggestion(revision, Time.unscaledTime);
                 }
                 catch (OperationCanceledException)
                 {
                     return;
                 }
-                catch (GameServiceException) { if (Current()) _nextPlayExpires = 0; }
+                catch (GameServiceException) { if (Current()) _notificationPolicy.InvalidateSuggestion(); }
                 if (!Current()) return;
             }
 
@@ -645,11 +642,7 @@ namespace AlgoVenture.Features.WorldMap
             {
                 await ReloadGameNotificationsAsync();
                 if (!this) return;
-                _notificationRevision = revision;
-                // Classroom notices can expire without a database write. Map-only results do not.
-                _nextNotificationRefresh = _gameNotificationsUnavailable ? Time.unscaledTime + 60f :
-                    Array.Exists(_gameNotifications, item => item.AssignmentId != null) ? Time.unscaledTime + 300f :
-                    float.PositiveInfinity;
+                _notificationPolicy.Schedule(revision, Time.unscaledTime, _gameNotificationsUnavailable, _gameNotifications);
             }
             finally { _notificationPolling = false; }
         }
