@@ -140,6 +140,45 @@ namespace AlgoVenture.Tests
             Assert.That(recorder.Attempt.ClientAttemptId, Is.Not.EqualTo(recorder.Attempt.Log.ServerChallengeId));
         }
 
+        [TestCase("easy", "completed", true)]
+        [TestCase("medium", "completed", true)]
+        [TestCase("hard", "completed", false)]
+        [TestCase("easy", "started", false)]
+        [TestCase("easy", "timed_out", false)]
+        public void PendingMapWinOnlyWaitsForAnUnlockOnTheSameAccount(string difficulty, string outcome, bool pending)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "av-map-unlock-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var service = QueueService(directory, "learner");
+                var attempt = new GameplayAttempt
+                {
+                    OwnerUserId = "learner", ClientAttemptId = Guid.NewGuid().ToString("D"),
+                    Log = new GameplayAttemptLog { LessonId = "merge", Difficulty = difficulty }
+                };
+                attempt.Log.Events.Add(new GameplayAttemptEvent { Kind = outcome });
+                service.QueueGameplayAttempt(attempt);
+                Assert.That(service.HasPendingMapWin("merge"), Is.EqualTo(pending));
+                var verified = new ProgressService(new AlgoVenture.Infrastructure.Persistence.JsonProgressStore(
+                    Path.Combine(directory, "progress.json")));
+                verified.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["merge"] = new[] { "easy", "medium" } });
+                var otherService = QueueService(directory, "learner");
+                typeof(GameAccountService).GetField("_progress", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .SetValue(otherService, verified);
+                Assert.That(otherService.HasPendingMapWin("merge"), Is.False);
+                Assert.That(service.HasPendingMapWin("selection"), Is.False);
+                Assert.That(QueueService(directory, "other").HasPendingMapWin("merge"), Is.False);
+                attempt.Log.Mode = "practice";
+                service.QueueGameplayAttempt(attempt);
+                Assert.That(service.HasPendingMapWin("merge"), Is.False);
+                attempt.Log.Mode = "play";
+                attempt.Log.AssignmentId = "homework";
+                service.QueueGameplayAttempt(attempt);
+                Assert.That(service.HasPendingMapWin("merge"), Is.False);
+            }
+            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        }
+
         [Test]
         public void QueueSurvivesNewServiceInstanceAndNeverCrossesAccountBoundary()
         {

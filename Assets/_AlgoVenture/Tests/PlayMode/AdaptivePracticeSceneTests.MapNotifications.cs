@@ -86,6 +86,50 @@ namespace AlgoVenture.Tests
             PlayerPrefs.DeleteKey("AlgoVenture.AiRecommendation.Announced." + id);
         }
 
+        private sealed class PendingWinAccount : GameplaySceneTelemetryTests.TestAccount, IMapLessonResume
+        {
+            internal readonly TaskCompletionSource<bool> Confirmed = new();
+            internal int Reads;
+            public bool HasPendingMapWin(string lessonId) => lessonId == "bubble" && !Confirmed.Task.IsCompleted;
+            public Task ResolvePendingMapWinsAsync(string lessonId, CancellationToken cancellation)
+            {
+                Reads++;
+                return Confirmed.Task;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MapWaitsForPendingWinBeforeBuildingDifficultyChoices()
+        {
+            yield return SceneManager.LoadSceneAsync(WorldMapScene);
+            var account = new PendingWinAccount { AccountId = "map-qa-" + Guid.NewGuid().ToString("N") };
+            var services = Services(account);
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            try
+            {
+                map.Initialize(services);
+                var catalog = (CurriculumCatalog)LessonMember.Get(map, "catalog");
+                var open = (Task)typeof(WorldMapFlow).GetMethod("OpenLesson", Hidden).Invoke(map,
+                    new object[] { catalog.FindLesson("bubble"), LearningMode.Challenge, null, null });
+                Assert.That(account.Reads, Is.EqualTo(1));
+                Assert.That(map.GetComponentInChildren<AlgoVenture.UI.ChallengeDifficultyPicker>(), Is.Null);
+                services.Progress.CompleteBubbleLevel(0, false);
+                account.Confirmed.SetResult(true);
+                yield return null;
+                var picker = map.GetComponentInChildren<AlgoVenture.UI.ChallengeDifficultyPicker>();
+                Assert.That(picker, Is.Not.Null);
+                var choices = (UnityEngine.UI.Button[])LessonMember.Get(picker, "_buttons");
+                Assert.That(choices[1].interactable, Is.True);
+                Assert.That(choices[2].interactable, Is.False);
+                choices[1].onClick.Invoke();
+                yield return new WaitUntil(() => open.IsCompleted);
+                open.GetAwaiter().GetResult();
+                Assert.That(services.PendingLesson?.DifficultyLevel, Is.EqualTo(1));
+                Assert.That(account.Reads, Is.EqualTo(1));
+            }
+            finally { ClearMapPreferences(account.AccountId); }
+        }
+
         [UnityTest]
         public IEnumerator MapCachesEmptyRepliesAndRetriesFailedSuggestions()
         {

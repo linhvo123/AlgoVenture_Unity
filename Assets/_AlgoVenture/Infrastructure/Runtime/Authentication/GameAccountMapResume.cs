@@ -99,18 +99,34 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private IEnumerable<string> PendingMapWins(string lessonId)
         {
-            if (_session == null || _directory == null || !SupportsPendingMapWin(lessonId)) yield break;
+            if (_session == null || _directory == null) yield break;
+            bool checkCompletions = SupportsPendingMapWin(lessonId);
+            bool gameplay = lessonId != "bubble" &&
+                ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties;
+            if (!checkCompletions && !gameplay) yield break;
             foreach (string file in PendingFiles(_directory))
             {
                 Guid attemptId = PendingAttemptId(file);
                 if (attemptId == Guid.Empty) continue;
-                if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
+                if (checkCompletions && file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                 {
                     var completion = ReadPendingMapWin<LessonCompletion>(file);
                     if (completion?.LessonId == lessonId && completion.AssignmentId == null &&
                         (completion.OwnerUserId == null || completion.OwnerUserId == AccountId) &&
                         (!IsLinkedMapLesson(lessonId) || completion.Stage is >= 1 and <= 3 &&
                             !_progress.IsLinkedStageCompleted(lessonId, completion.Stage)))
+                        yield return file;
+                }
+                // Các bài chọn độ khó có thể mở mức tiếp theo chỉ bằng nhật ký lượt chơi.
+                // Không đợi bản lưu dở, bài giao, bài luyện hoặc lượt không mở thêm mức.
+                else if (gameplay && file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
+                {
+                    var attempt = ReadPendingMapWin<GameplayAttempt>(file);
+                    var log = attempt?.Log;
+                    if (attempt?.OwnerUserId == AccountId && log?.LessonId == lessonId &&
+                        log.Source == "map" && log.Mode == "play" && log.AssignmentId == null &&
+                        log.Difficulty is "easy" or "medium" && log.Events?.LastOrDefault()?.Kind == "completed" &&
+                        _progress?.HasVerifiedMapDifficulty(lessonId, log.Difficulty == "easy" ? 0 : 1) != true)
                         yield return file;
                 }
                 else if (lessonId == "bubble" && Path.GetFileName(file) == attemptId.ToString("D") + ".pending.json")

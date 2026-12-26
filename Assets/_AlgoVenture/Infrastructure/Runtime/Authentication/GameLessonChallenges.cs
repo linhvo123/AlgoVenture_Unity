@@ -27,6 +27,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         private async Task<LessonChallenge> IssueLessonChallenge(string lessonId, int level,
             string assignmentId, CancellationToken cancellation, string exerciseId = null)
         {
+            // Nút tăng độ khó ở bảng kết quả có thể mở thẳng lượt mới, bỏ qua màn hình bản đồ.
+            if (assignmentId == null && exerciseId == null && level > 0 &&
+                ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties &&
+                _progress?.HasVerifiedMapDifficulty(lessonId, level - 1) != true)
+                await ResolvePendingMapWinsAsync(lessonId, cancellation);
+
             // Giữ bước xác thực dữ liệu API có kiểu rõ ràng và dùng chung cơ chế hủy, tải cho các giao diện bài học.
             if (lessonId is "selection" or "insertion" or "merge" or "quick")
             {
