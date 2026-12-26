@@ -720,16 +720,17 @@ namespace AlgoVenture.Features.WorldMap
             var progress = _services.Progress;
             var bubble = FindLesson("bubble");
             var latestResult = Array.Find(_gameNotifications, item => item.IsMap);
-            var nextPlay = NextPlayLaunch(progress, latestResult);
+            var lessons = new MapRecommendationResolver(catalog, progress);
+            bool canPractice = account.FeatureEnabled("adaptive") && account.FeatureEnabled("practice");
+            var nextPlay = lessons.NextPlayLaunch(_nextPlaySuggestion, latestResult, canPractice);
             bool journeyComplete = nextPlay == null && catalog.IsComplete(progress);
             var advice = nextPlay == null && !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) &&
                 (latestResult == null || (latestResult.LessonId == "bubble" && string.Equals(latestResult.AttemptId,
                     progress.BubbleNextAction?.attemptId, StringComparison.OrdinalIgnoreCase)))
                 ? progress.BubbleNextAction : null;
-            if (advice?.replay?.IsPlayable == true &&
-                (account?.FeatureEnabled("adaptive") != true || account.FeatureEnabled("practice") != true))
+            if (advice?.replay?.IsPlayable == true && !canPractice)
                 advice = null;
-            var continuation = journeyComplete ? null : nextPlay ?? RecommendMapLesson(progress, latestResult);
+            var continuation = journeyComplete ? null : nextPlay ?? lessons.RecommendMapLesson(latestResult);
 
             // Hiện đề luyện cá nhân hóa ở bảng AI, còn các bước tiếp theo khác ở hộp thông báo.
             string bubbleTitle = progress.LessonName("bubble", "Bubble Sort");
@@ -773,79 +774,8 @@ namespace AlgoVenture.Features.WorldMap
             RefreshNotificationLabel();
             if (_nextActions)
                 _nextActions.Show(continuation, advice, bubbleTitle, journeyComplete,
-                    visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), NextLessonAfterNotice,
+                    visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), lessons.NextLessonAfterNotice,
                     _gameNotificationsUnavailable);
-        }
-
-        // Chuyển gợi ý lượt chơi đã tải thành LessonLaunch nếu bài, cấp độ và tính năng cần dùng vẫn hợp lệ.
-        // RefreshNotifications gọi để quyết định có thể hiện gợi ý chơi tiếp hay cần tìm một bước khác.
-        private LessonLaunch NextPlayLaunch(ProgressService progress, GameNotification latestResult)
-        {
-            // Kiểm tra lại bài và cấp độ theo tiến độ hiện tại trước khi biến gợi ý đã tải thành lượt chơi.
-            var suggestion = _nextPlaySuggestion;
-            if (suggestion == null || FindLesson(suggestion.LessonId) is not { } lesson || !catalog.CanPlayLesson(progress, lesson))
-                return null;
-            string title = progress.LessonName(lesson.id, lesson.title);
-            if (!string.IsNullOrEmpty(suggestion.ExerciseId))
-            {
-                if (!_services.Account.FeatureEnabled("practice") || !_services.Account.FeatureEnabled("adaptive"))
-                    return null;
-                if (lesson.id == "bubble" && suggestion.BubbleReplay is { IsPlayable: true } replay &&
-                    replay.exerciseId == suggestion.ExerciseId)
-                {
-                    var launch = replay.ToLaunch(title);
-                    return new LessonLaunch(lesson.id, title, LearningMode.Challenge, practiceExercise: launch.PracticeExercise,
-                        recommendationId: launch.RecommendationId, nextPlayReasonCode: suggestion.ReasonCode);
-                }
-                return lesson.id != "bubble" && progress.CanStartMapRound(lesson.id, suggestion.Level)
-                    ? new LessonLaunch(lesson.id, title, LearningMode.Challenge, bubbleLevel: suggestion.Level,
-                        mapExerciseId: suggestion.ExerciseId, nextPlayReasonCode: suggestion.ReasonCode)
-                    : null;
-            }
-            int level = suggestion.Level;
-            if (!progress.CanStartMapRound(lesson.id, level)) return null;
-            if (suggestion.ReasonCode is not ("review_history" or "route" or "queue_ready" or "continue_stage" or "increase_difficulty"))
-                return null;
-            if (suggestion.ReasonCode != "review_history" && progress.IsMapRoundCleared(lesson.id, level))
-                return null;
-            bool intro = suggestion.ReasonCode == "route" && latestResult?.IsCompleted == true &&
-                NextLessonAfterNotice(latestResult) is { ProgressionDemo: true } next && next.LessonId == lesson.id;
-            return new LessonLaunch(lesson.id, title, intro ? LearningMode.Demo : LearningMode.Challenge,
-                bubbleLevel: level, progressionDemo: intro, nextPlayReasonCode: suggestion.ReasonCode);
-        }
-
-        // Tự chọn lượt chơi tiếp theo từ kết quả gần nhất hoặc từ tiến độ chung khi thiếu gợi ý lượt chơi hợp lệ.
-        // RefreshNotifications gọi khi hành trình chưa hoàn thành và NextPlayLaunch không trả về lượt chơi.
-        private LessonLaunch RecommendMapLesson(ProgressService progress, GameNotification latestResult)
-        {
-            if (latestResult != null && FindLesson(latestResult.LessonId) is { } lesson && catalog.CanPlayLesson(progress, lesson))
-            {
-                if (latestResult.IsCompleted && NextLessonAfterNotice(latestResult) is { } next &&
-                    !progress.IsCompleted(next.LessonId) && !progress.HasPassedMapEasy(next.LessonId))
-                    return next;
-
-                if (latestResult.Level is int played)
-                {
-                    int target = latestResult.IsCompleted ? played + 1 : played;
-                    if (progress.CanStartMapRound(lesson.id, target) && !progress.IsMapRoundCleared(lesson.id, target))
-                        return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title),
-                            LearningMode.Challenge, bubbleLevel: target);
-                }
-            }
-            // Nếu kết quả gần nhất không cho ra bước tiếp theo, thử tiếp tục hành trình từ tiến độ hiện tại.
-            return catalog.Resume(progress) ?? catalog.NextJourneyDemo(progress);
-        }
-
-        // Tìm bài có thể chơi sau kết quả trong thông báo. Ưu tiên bản minh họa của bài vừa được mở khóa nếu tìm được.
-        // NextPlayLaunch và RecommendMapLesson gọi trực tiếp. RefreshNotifications cũng truyền hàm này cho NextActionsScreen.Show.
-        private LessonLaunch NextLessonAfterNotice(GameNotification item)
-        {
-            // Ưu tiên bản minh họa của bài được mở khóa bởi chính lượt chơi trong thông báo.
-            var progress = _services.Progress;
-            if (Guid.TryParse(item.AttemptId, out var attempt) && progress.UnlockedLessonForAttempt(attempt) is { } unlocked)
-                return catalog.MapDemoForLesson(progress, unlocked)?.Demo;
-            return item.Level is int level && ChallengeProgression.CanOpenNextLesson(progress, item.LessonId, level)
-                ? catalog.NextPlayableLesson(progress, item.LessonId) : null;
         }
 
         // Tạo hoặc mở màn hình hồ sơ rồi ẩn phần bản đồ. Từ hồ sơ, người chơi có thể tiếp tục một bài hoặc mở trang tài khoản.
@@ -1155,16 +1085,7 @@ namespace AlgoVenture.Features.WorldMap
             lessonButtons = buttons.ToArray();
         }
 
-        // Tra định nghĩa bài trong catalog theo ID. Trả về null nếu không tìm thấy.
-        // Được gọi bởi RefreshNotifications, NextPlayLaunch, RecommendMapLesson và OpenNotificationLesson khi xử lý gợi ý.
-        // RefreshProgress, AddCollectionRoutes và ShowLesson cũng dùng để tra dữ liệu cho giao diện bản đồ.
-        private LessonDefinition FindLesson(string id)
-        {
-            foreach (TopicDefinition topic in catalog.topics)
-                foreach (LessonDefinition lesson in topic.lessons)
-                    if (lesson.id == id) return lesson;
-            return null;
-        }
+        private LessonDefinition FindLesson(string id) => catalog.FindLesson(id);
 
         // Tạo bộ ba gồm tên bài, lời giải thích trạng thái và cờ cho biết người chơi có thể bắt đầu hay không.
         // ShowLesson gọi khi mở hộp thông tin. RefreshProgress gọi để cập nhật hộp thông tin đang mở khi tiến độ thay đổi.
