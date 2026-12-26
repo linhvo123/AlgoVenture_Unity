@@ -145,54 +145,6 @@ namespace AlgoVenture.Features.Learning
             Center(icon.rectTransform, -(labelWidth + gap) / 2, 2.5f, iconSize, iconSize);
         }
 
-        internal void LayoutDemoFooter(RectTransform footer, TextMeshProUGUI stats,
-            TextMeshProUGUI complexity, TextMeshProUGUI position, Image track, Button previous, Button play,
-            Button next, Button speed)
-        {
-            bool touch = UnityEngine.Device.Application.isMobilePlatform;
-            var available = ((RectTransform)Stage.parent).rect.size;
-            float canvasScale = Stage.GetComponentInParent<Canvas>().rootCanvas.scaleFactor;
-            bool portrait = available.x / available.y < .92f;
-            float referenceWidth = portrait
-                ? Mathf.Clamp(available.x * canvasScale, 320, 500)
-                : Mathf.Clamp(available.x * canvasScale, 660, 1440);
-            float referenceScale = Mathf.Min(available.x / referenceWidth, available.y / (portrait ? 510 : 420));
-            // Giữ giao diện nhất quán với Linked List ngay cả khi bài học co giãn bàn chơi theo tỉ lệ khác.
-            float unit = touch ? TouchControlUnit() : referenceScale / Stage.localScale.x;
-            var bounds = Vector2.Min(available / Stage.localScale.x, Stage.rect.size) / unit;
-            float width = Mathf.Min(500, bounds.x - (touch ? 16 : 32));
-            bool compact = !portrait && bounds.y <= (touch ? 440 : 500);
-            bool inline = compact && width >= 438;
-            const float gap = 8, playHeight = 48, positionWidth = 66;
-            float arrow = touch ? 48 : 44;
-            float speedHeight = touch ? 48 : 42;
-            float playY = compact || touch ? 26 : 31;
-            float progressY = inline ? playY + (playHeight - speedHeight) / 2
-                : playY + playHeight + (compact || touch ? gap : 11);
-            float height = progressY + speedHeight;
-            float bottom = (compact || touch ? 8 : 12) * unit;
-            float stageInset = (Stage.rect.height - bounds.y * unit) / 2;
-
-            Box(footer, (Stage.rect.width - width * unit) / 2,
-                Stage.rect.height - stageInset - height * unit - bottom, width, height);
-            footer.localScale = Vector3.one * unit;
-            LayoutDemoSummary(stats, complexity, width, portrait || compact || touch, playY - 2);
-
-            float playbackWidth = inline ? 260 : width;
-            float arrowY = playY + (playHeight - arrow) / 2;
-            Box(RectOf(previous), 0, arrowY, arrow, arrow);
-            Box(RectOf(play), arrow + gap, playY, playbackWidth - 2 * (arrow + gap), playHeight);
-            Box(RectOf(next), playbackWidth - arrow, arrowY, arrow, arrow);
-            foreach (var button in new[] { previous, next })
-                Center((RectTransform)button.transform.Find("Icon"), 0, 2.5f, 24, 24);
-            FitDemoLabel(Label(play), 16, 12);
-
-            float progressX = inline ? playbackWidth + gap : 0;
-            Box(position.rectTransform, progressX, progressY, positionWidth, speedHeight);
-            FitDemoLabel(position, portrait ? 13 : 14, 10);
-            LayoutDemoSpeed(track, speed, width, progressX + positionWidth + 4, progressY, speedHeight);
-        }
-
         internal static void FitDemoLabel(TMP_Text label, float size, float minSize)
         {
             label.fontSize = size;
@@ -200,13 +152,6 @@ namespace AlgoVenture.Features.Learning
             label.fontSizeMin = minSize;
             label.fontSizeMax = size;
             label.textWrappingMode = TextWrappingModes.NoWrap;
-        }
-
-        internal static void RenderDemoProgress(Image track, Image fill, float fraction)
-        {
-            var rect = track.rectTransform;
-            fill.gameObject.SetActive(fraction > 0);
-            Box(fill.rectTransform, rect.anchoredPosition.x, -rect.anchoredPosition.y, rect.rect.width * fraction, rect.rect.height);
         }
 
         internal float FitWebStage(Vector2 available, float canvasScale)
@@ -334,17 +279,6 @@ namespace AlgoVenture.Features.Learning
 
         internal static string DemoStepTotal(int operations) => $"Tổng số bước: <b>{operations}</b> bước";
 
-        private static void LayoutDemoSpeed(Image track, Button speed, float right, float trackX, float y,
-            float height)
-        {
-            const float speedWidth = 60, gap = 10, trackHeight = 12;
-            float speedX = right - speedWidth;
-            Box(track.rectTransform, trackX, y + (height - trackHeight) / 2, Mathf.Max(1, speedX - gap - trackX), trackHeight);
-            Box(RectOf(speed), speedX, y, speedWidth, height);
-            var label = Label(speed);
-            FitDemoLabel(label, 15, 12);
-        }
-
         internal float TouchControlUnit()
         {
             Canvas canvas = Stage.GetComponentInParent<Canvas>().rootCanvas;
@@ -353,19 +287,6 @@ namespace AlgoVenture.Features.Learning
             Vector2 right = RectTransformUtility.WorldToScreenPoint(camera, Stage.TransformPoint(Vector3.right));
             float dpi = UnityEngine.Device.Screen.dpi;
             return (dpi > 0 ? dpi / 160f : 1) / Mathf.Max(.01f, Vector2.Distance(origin, right));
-        }
-
-        internal static void LayoutDemoSummary(TextMeshProUGUI stats, TextMeshProUGUI complexity, float width, bool compact, float height)
-        {
-            float split = stats ? width * .46f : 0;
-            if (stats)
-            {
-                FitDemoLabel(stats, compact ? 15 : 17, 12);
-                Box(stats.rectTransform, 0, 0, split, height);
-            }
-            if (!complexity) return;
-            FitDemoLabel(complexity, compact ? 15 : 17, 12);
-            Box(complexity.rectTransform, split, 0, width - split, height);
         }
 
         internal Sprite Sprite(string name)

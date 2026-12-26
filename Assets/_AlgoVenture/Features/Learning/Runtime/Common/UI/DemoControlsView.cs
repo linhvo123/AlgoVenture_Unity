@@ -31,6 +31,7 @@ namespace AlgoVenture.Features.Learning
         {
             _ui = ui;
             _iconStyle = icon;
+            // Tên GameObject giữ tương thích với scene và test. LocalizedText xử lý ngôn ngữ hiển thị.
             Root = Rect(ui.Stage, vietnameseNames ? "Điều khiển demo" : "Demo controls");
             if (showOperations)
             {
@@ -74,17 +75,91 @@ namespace AlgoVenture.Features.Learning
 
         internal void SetVisible(bool visible) => Root.gameObject.SetActive(visible);
 
-        internal void Layout() =>
-            _ui.LayoutDemoFooter(Root, Operations, Complexity, Position, _track, Previous, Play, Next, Speed);
+        internal void Layout()
+        {
+            var stage = _ui.Stage;
+            bool touch = UnityEngine.Device.Application.isMobilePlatform;
+            var available = ((RectTransform)stage.parent).rect.size;
+            float canvasScale = stage.GetComponentInParent<Canvas>().rootCanvas.scaleFactor;
+            bool portrait = available.x / available.y < .92f;
+            float referenceWidth = portrait
+                ? Mathf.Clamp(available.x * canvasScale, 320, 500)
+                : Mathf.Clamp(available.x * canvasScale, 660, 1440);
+            float referenceScale = Mathf.Min(available.x / referenceWidth, available.y / (portrait ? 510 : 420));
+            // Giữ giao diện nhất quán với Linked List ngay cả khi bài học co giãn bàn chơi theo tỉ lệ khác.
+            float unit = touch ? _ui.TouchControlUnit() : referenceScale / stage.localScale.x;
+            var bounds = Vector2.Min(available / stage.localScale.x, stage.rect.size) / unit;
+            float width = Mathf.Min(500, bounds.x - (touch ? 16 : 32));
+            bool compact = !portrait && bounds.y <= (touch ? 440 : 500);
+            bool inline = compact && width >= 438;
+            const float gap = 8, playHeight = 48, positionWidth = 66;
+            float arrow = touch ? 48 : 44;
+            float speedHeight = touch ? 48 : 42;
+            float playY = compact || touch ? 26 : 31;
+            float progressY = inline ? playY + (playHeight - speedHeight) / 2
+                : playY + playHeight + (compact || touch ? gap : 11);
+            float height = progressY + speedHeight;
+            float bottom = (compact || touch ? 8 : 12) * unit;
+            float stageInset = (stage.rect.height - bounds.y * unit) / 2;
+
+            Box(Root, (stage.rect.width - width * unit) / 2,
+                stage.rect.height - stageInset - height * unit - bottom, width, height);
+            Root.localScale = Vector3.one * unit;
+            LayoutSummary(width, portrait || compact || touch, playY - 2);
+
+            float playbackWidth = inline ? 260 : width;
+            float arrowY = playY + (playHeight - arrow) / 2;
+            Box(RectOf(Previous), 0, arrowY, arrow, arrow);
+            Box(RectOf(Play), arrow + gap, playY, playbackWidth - 2 * (arrow + gap), playHeight);
+            Box(RectOf(Next), playbackWidth - arrow, arrowY, arrow, arrow);
+            Center((RectTransform)Previous.transform.Find("Icon"), 0, 2.5f, 24, 24);
+            Center(_nextIcon.rectTransform, 0, 2.5f, 24, 24);
+            FitDemoLabel(Label(Play), 16, 12);
+
+            float progressX = inline ? playbackWidth + gap : 0;
+            Box(Position.rectTransform, progressX, progressY, positionWidth, speedHeight);
+            FitDemoLabel(Position, portrait ? 13 : 14, 10);
+            LayoutSpeed(width, progressX + positionWidth + 4, progressY, speedHeight);
+        }
+
+        private void LayoutSpeed(float right, float trackX, float y, float height)
+        {
+            const float speedWidth = 60, gap = 10, trackHeight = 12;
+            float speedX = right - speedWidth;
+            Box(_track.rectTransform, trackX, y + (height - trackHeight) / 2, Mathf.Max(1, speedX - gap - trackX), trackHeight);
+            Box(RectOf(Speed), speedX, y, speedWidth, height);
+            FitDemoLabel(Label(Speed), 15, 12);
+        }
+
+        private void LayoutSummary(float width, bool compact, float height)
+        {
+            float split = Operations ? width * .46f : 0;
+            if (Operations)
+            {
+                FitDemoLabel(Operations, compact ? 15 : 17, 12);
+                Box(Operations.rectTransform, 0, 0, split, height);
+            }
+            if (!Complexity) return;
+            FitDemoLabel(Complexity, compact ? 15 : 17, 12);
+            Box(Complexity.rectTransform, split, 0, width - split, height);
+        }
 
         internal void SetProgress(string position, float fraction)
         {
             Position.text = position;
-            RenderDemoProgress(_track, _fill, fraction);
+            var rect = _track.rectTransform;
+            _fill.gameObject.SetActive(fraction > 0);
+            Box(_fill.rectTransform, rect.anchoredPosition.x, -rect.anchoredPosition.y, rect.rect.width * fraction, rect.rect.height);
         }
 
         internal void SetSpeed(string label) => Label(Speed).text = label;
-        internal void SetSpeed(float speed) => SetSpeed(speed.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x");
+        internal void SetSpeed(float speed) => SetSpeed(speed switch
+        {
+            1f => "1x",
+            1.5f => "1.5x",
+            2f => "2x",
+            _ => speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x"
+        });
 
         internal void SetPlayback(bool atStart, bool playing, bool finished, string challengeLabel)
         {
@@ -105,7 +180,7 @@ namespace AlgoVenture.Features.Learning
         internal void RenderSteps(int step, int lastStep, int operations, bool playing, bool finished,
             string speed = null, string challengeLabel = TryLessonLabel)
         {
-            Operations.text = DemoStepTotal(operations);
+            if (Operations) Operations.text = DemoStepTotal(operations);
             SetProgress($"{step + 1} / {lastStep + 1}", (float)step / Mathf.Max(1, lastStep));
             SetPlayback(step == 0, playing, finished, challengeLabel);
             Previous.interactable = step > 0;
