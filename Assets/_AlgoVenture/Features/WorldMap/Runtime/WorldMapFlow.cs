@@ -718,49 +718,10 @@ namespace AlgoVenture.Features.WorldMap
             }
 
             var progress = _services.Progress;
-            var bubble = FindLesson("bubble");
-            var latestResult = Array.Find(_gameNotifications, item => item.IsMap);
-            var lessons = new MapRecommendationResolver(catalog, progress);
-            bool canPractice = account.FeatureEnabled("adaptive") && account.FeatureEnabled("practice");
-            var nextPlay = lessons.NextPlayLaunch(_nextPlaySuggestion, latestResult, canPractice);
-            bool journeyComplete = nextPlay == null && catalog.IsComplete(progress);
-            var advice = nextPlay == null && !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) &&
-                (latestResult == null || (latestResult.LessonId == "bubble" && string.Equals(latestResult.AttemptId,
-                    progress.BubbleNextAction?.attemptId, StringComparison.OrdinalIgnoreCase)))
-                ? progress.BubbleNextAction : null;
-            if (advice?.replay?.IsPlayable == true && !canPractice)
-                advice = null;
-            var continuation = journeyComplete ? null : nextPlay ?? lessons.RecommendMapLesson(latestResult);
-
-            // Hiện đề luyện cá nhân hóa ở bảng AI, còn các bước tiếp theo khác ở hộp thông báo.
-            string bubbleTitle = progress.LessonName("bubble", "Bubble Sort");
-            var suggestion = _nextPlaySuggestion;
-            if (nextPlay != null && !string.IsNullOrEmpty(suggestion?.ModelVersion) && !string.IsNullOrEmpty(suggestion.ExerciseId))
-            {
-                SetAiRecommendation(owner, nextPlay.RecommendationId ?? $"{suggestion.LessonId}:{suggestion.ExerciseId}:{_nextPlayResultKey}",
-                    nextPlay, suggestion.BubbleReplay);
-                continuation = null;
-            }
-            else if (advice?.replay is { IsPlayable: true } replay)
-            {
-                SetAiRecommendation(owner, replay.recommendationId, replay.ToLaunch(bubbleTitle), replay);
-                advice = null;
-                continuation = null;
-            }
-            else
-                SetAiRecommendation(owner, null, null, null);
-
-            // Dùng khóa của từng mục để đối chiếu với danh sách đã đọc và tính số thông báo chưa đọc.
-            var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
-            var keys = new List<string>(visibleFeed.Length + 1);
-            foreach (var item in visibleFeed)
-                keys.Add(NotificationInbox.Key(item));
-            if (advice?.IsActionable == true)
-                keys.Add(NotificationInbox.AttemptKey(advice.attemptId));
-            else if (continuation != null && latestResult == null &&
-                (progress.IsCompleted("bubble") || progress.HasPassedMapEasy("bubble")))
-                keys.Add(NotificationInbox.JourneyKey(continuation));
-            var (count, playSound, seenChanged) = inbox.Update(keys, _nextActions,
+            var state = MapNotificationResolver.Resolve(catalog, progress, _gameNotifications, _nextPlaySuggestion,
+                _nextPlayResultKey, account.FeatureEnabled("adaptive") && account.FeatureEnabled("practice"));
+            SetAiRecommendation(owner, state.AiId, state.AiLesson, state.AiReplay);
+            var (count, playSound, seenChanged) = inbox.Update(state.Keys, _nextActions,
                 !account.CanJoinClassrooms || _gameNotificationOwner == owner);
             if (seenChanged)
             {
@@ -773,9 +734,9 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.Play(AudioCue.Notification);
             RefreshNotificationLabel();
             if (_nextActions)
-                _nextActions.Show(continuation, advice, bubbleTitle, journeyComplete,
-                    visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), lessons.NextLessonAfterNotice,
-                    _gameNotificationsUnavailable);
+                _nextActions.Show(state.Continuation, state.Advice, state.BubbleTitle, state.JourneyComplete,
+                    state.VisibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id),
+                    new MapRecommendationResolver(catalog, progress).NextLessonAfterNotice, _gameNotificationsUnavailable);
         }
 
         // Tạo hoặc mở màn hình hồ sơ rồi ẩn phần bản đồ. Từ hồ sơ, người chơi có thể tiếp tục một bài hoặc mở trang tài khoản.

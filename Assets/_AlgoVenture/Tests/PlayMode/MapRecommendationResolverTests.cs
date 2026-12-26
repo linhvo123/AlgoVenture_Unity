@@ -96,6 +96,78 @@ namespace AlgoVenture.Tests
             Assert.That(_lessons.NextPlayLaunch(suggestion, result, false), Is.Null);
         }
 
+        private MapNotificationState Resolve(GameNotification[] feed, NextPlaySuggestion suggestion = null,
+            bool canPractice = true) => MapNotificationResolver.Resolve(_catalog, _progress, feed, suggestion, "result", canPractice);
+
+        [Test]
+        public void AiAndBellKeepSeparateActionsAndKeys()
+        {
+            var feed = new[]
+            {
+                new GameNotification { Kind = "assignment_completed", AssignmentId = "a" },
+                new GameNotification { Kind = "map_timed_out", LessonId = "merge", Level = 0, AttemptId = "AB" }
+            };
+            var suggestion = new NextPlaySuggestion
+                { LessonId = "merge", Level = 0, ExerciseId = "exercise", ModelVersion = "v1", ReasonCode = "review_ai" };
+            var state = Resolve(feed, suggestion);
+            Assert.That(state.AiLesson.MapExerciseId, Is.EqualTo("exercise"));
+            Assert.That(state.AiId, Is.EqualTo("merge:exercise:result"));
+            Assert.That(state.Continuation, Is.Null);
+            Assert.That(state.Keys, Is.EqualTo(new[] { "assignment:a", "attempt:ab" }));
+            state = Resolve(feed, suggestion, false);
+            Assert.That(state.AiId, Is.Null);
+            Assert.That(state.Continuation.LessonId, Is.EqualTo("merge"));
+            Assert.That(state.Continuation.MapExerciseId, Is.Null);
+        }
+
+        [Test]
+        public void BubbleAdviceReplacesOnlyItsOwnResult()
+        {
+            _progress.SetBubbleNextAction(new BubbleNextAction { kind = "demo", attemptId = "ABC" });
+            var result = new GameNotification { Kind = "map_timed_out", LessonId = "bubble", AttemptId = "abc" };
+            var archived = new GameNotification { Kind = "classroom_archived", ClassroomId = "c" };
+            var state = Resolve(new[] { archived, result });
+            Assert.That(state.Advice.IsDemo, Is.True);
+            Assert.That(state.VisibleFeed, Is.EqualTo(new[] { archived }));
+            Assert.That(state.Keys, Is.EqualTo(new[] { NotificationInbox.Key(archived), "attempt:abc" }));
+            var newer = new GameNotification { Kind = "map_timed_out", LessonId = "queue-peek", Level = 0, AttemptId = "def" };
+            state = Resolve(new[] { archived, newer, result });
+            Assert.That(state.Advice, Is.Null);
+            Assert.That(state.Continuation.LessonId, Is.EqualTo("queue-peek"));
+            Assert.That(state.VisibleFeed, Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void BubbleReplayMustMatchTheSelectedExerciseAndFeatureFlags()
+        {
+            var replay = new BubbleReplay
+            {
+                exerciseId = "bubble-ai", recommendationId = Guid.NewGuid().ToString(), version = 1,
+                input = new[] { 1, 2, 3, 5, 4 }, difficulty = "easy", modelArchitecture = "simplekt",
+                policyVersion = AdaptivePractice.Policy, predictionTarget = AdaptivePractice.Target, predictedCorrectness = .68
+            };
+            var suggestion = new NextPlaySuggestion
+                { LessonId = "bubble", ExerciseId = "other", ModelVersion = "test", BubbleReplay = replay };
+            Assert.That(Resolve(Array.Empty<GameNotification>(), suggestion).AiLesson, Is.Null);
+            suggestion.ExerciseId = replay.exerciseId;
+            var state = Resolve(Array.Empty<GameNotification>(), suggestion);
+            Assert.That(state.AiLesson.PracticeExercise.Id, Is.EqualTo(replay.exerciseId));
+            Assert.That(state.AiId, Is.EqualTo(replay.recommendationId));
+            Assert.That(state.Keys, Is.Empty);
+            _progress.SetBubbleNextAction(new BubbleNextAction { kind = "play", replay = replay, attemptId = "ABC" });
+            Assert.That(Resolve(Array.Empty<GameNotification>()).AiReplay, Is.Not.Null);
+            Assert.That(Resolve(Array.Empty<GameNotification>(), canPractice: false).AiLesson, Is.Null);
+        }
+
+        [Test]
+        public void JourneyKeyAppearsOnlyForContinuationWithoutMapResults()
+        {
+            var state = Resolve(Array.Empty<GameNotification>());
+            Assert.That(state.Keys, Is.EqualTo(new[] { NotificationInbox.JourneyKey(state.Continuation) }));
+            Assert.That(state.JourneyComplete, Is.False);
+            Assert.That(state.Continuation.LessonId, Is.EqualTo("merge"));
+        }
+
         [Test]
         public void MapExerciseNeedsBothFeaturesAndKeepsItsId()
         {
