@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.IO;
 using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
@@ -71,8 +72,12 @@ namespace AlgoVenture.Tests
         [UnityTest]
         public IEnumerator DemoSnapshotsAcrossViewports()
         {
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ALGOVENTURE_REVIEW_CAPTURES")))
+            string directory = Environment.GetEnvironmentVariable("ALGOVENTURE_REVIEW_CAPTURES");
+            if (string.IsNullOrEmpty(directory))
                 Assert.Ignore("Set ALGOVENTURE_REVIEW_CAPTURES to capture demo screens.");
+            Directory.CreateDirectory(directory);
+            using var report = new StreamWriter(Path.Combine(directory, "demo-controls.tsv"));
+            report.WriteLine("Frame\tParent\tElement\tBounds\tEnabled\tSprite\tLabel");
             var lessons = MainCurriculum.topics.SelectMany(t => t.lessons).Where(l => l.hasPlayableContent).ToArray();
             var open = typeof(LearningSceneEntry).GetMethod("OpenLesson", Hidden);
             foreach (var (width, height, dpi) in new[] { (1920, 1080, 0), (1440, 810, 0), (1366, 768, 0),
@@ -90,17 +95,41 @@ namespace AlgoVenture.Tests
                         string name = $"demo-{width}x{height}-{row.id}";
                         var launch = new LessonLaunch(row.id, row.title, LearningMode.Demo);
                         var content = (RectTransform)open.Invoke(entry, new object[] { Services(new TopicAccount()), launch });
-                        yield return null;
+                        // Chụp trước Update để các bước tự chạy không phụ thuộc tốc độ máy.
+                        // Tắt thời gian chuyển màu của nút trong ảnh, giữ nguyên màu theo trạng thái.
+                        foreach (var button in content.GetComponentsInChildren<Button>(true))
+                        {
+                            var colors = button.colors;
+                            colors.fadeDuration = 0;
+                            button.colors = colors;
+                        }
                         var demo = content.GetComponentsInChildren<MonoBehaviour>().Single(c =>
                             c.GetType().Name == DemoComplexitySceneTests.LessonType(row.id));
                         demo.GetType().GetMethod("OnApplicationFocus", Hidden)?.Invoke(demo, new object[] { true });
-                        WriteCapture(camera, name + "-start");
+                        var footer = content.GetComponentsInChildren<RectTransform>()
+                            .Single(rect => rect.name is "Demo controls" or "Điều khiển demo");
+                        Snapshot("start");
                         DemoComplexitySceneTests.SeekDemoFrame(demo, halfway: true);
-                        WriteCapture(camera, name + "-middle");
+                        Snapshot("middle");
                         DemoComplexitySceneTests.SeekPenultimate(demo)();
-                        WriteCapture(camera, name + "-end");
+                        Snapshot("end");
                         content.gameObject.SetActive(false);
                         Object.Destroy(content.gameObject);
+                        yield return null;
+
+                        void Snapshot(string step)
+                        {
+                            string frame = name + "-" + step;
+                            WriteCapture(camera, frame);
+                            foreach (var item in footer.GetComponentsInChildren<RectTransform>())
+                            {
+                                var bounds = ScreenBounds(item, camera);
+                                var label = item.GetComponent<TMP_Text>();
+                                string caption = label ? label.textPreprocessor?.PreprocessText(label.text) ?? label.text : "";
+                                report.WriteLine($"{frame}\t{item.parent.name}\t{item.name}\t{bounds.ToString("F2")}\t" +
+                                    $"{item.GetComponent<Button>()?.interactable}\t{item.GetComponent<Image>()?.sprite?.name}\t{caption}");
+                            }
+                        }
                     }
                 }
                 finally { DisposeCapture(camera); }

@@ -69,6 +69,8 @@ namespace AlgoVenture.Tests
                         entry.Initialize(services);
                         yield return null;
                         var content = (RectTransform)typeof(LearningSceneEntry).GetField("_lessonContent", Members).GetValue(entry);
+                        var footer = DemoFooter(content);
+                        Assert.That(footer.gameObject.activeInHierarchy, Is.EqualTo(mode == LearningMode.Demo), context);
                         var controller = content.GetChild(0).GetComponents<MonoBehaviour>()
                             .Single(component => component.GetType().Name.EndsWith("Lesson", System.StringComparison.Ordinal));
                         var type = controller.GetType();
@@ -124,6 +126,8 @@ namespace AlgoVenture.Tests
                             Assert.That((float)LessonMember.Get(controller, "_elapsed"), Is.LessThan(2f), context);
                         }
                         Assert.That(audio.Cues, Is.EqualTo(new[] { AudioCue.Tap, AudioCue.Tap }), context);
+                        Assert.That(DemoFooter(content), Is.SameAs(footer), context);
+                        Assert.That(footer.gameObject.activeInHierarchy, Is.EqualTo(mode == LearningMode.Demo), context);
                         audio.Cues.Clear();
                         Confirm(back);
                         Assert.That(audio.Cues, Is.EqualTo(new[] { AudioCue.Tap, AudioCue.Tap }), context);
@@ -135,6 +139,10 @@ namespace AlgoVenture.Tests
             }
             finally { Object.DestroyImmediate(canvas); }
         }
+
+        private static RectTransform DemoFooter(RectTransform content) =>
+            content.GetComponentsInChildren<RectTransform>(true)
+                .Single(rect => rect.name is "Demo controls" or "Điều khiển demo");
 
         private static Button Header(RectTransform content, string icon)
         {
