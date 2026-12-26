@@ -72,11 +72,8 @@ namespace AlgoVenture.Features.WorldMap
         private string _nextPlayResultKey;
         private string _gameNotificationOwner;
         private bool _gameNotificationsUnavailable;
-        private int _gameNotificationRequest;
         private bool _syncWasPending;
-        private readonly MapNotificationRefreshPolicy _notificationPolicy = new();
-        private int NotificationRevision => (_services.Account as IAccountRevisions)?.NotificationRevision ?? 0;
-        private bool _notificationPolling;
+        private readonly MapNotificationLoader _notificationLoader = new(() => Time.unscaledTime);
 
         // Khởi tạo màn hình bản đồ bằng các dịch vụ dùng chung, gắn sự kiện cho nút và hiển thị trạng thái ban đầu.
         // AppBootstrap.OnSceneLoaded gọi hàm này khi scene được nạp vì WorldMapFlow triển khai ISceneEntryPoint.
@@ -388,9 +385,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_services == null || !_mapStage) return;
 
-            if (!_notificationPolling && _services.Account?.IsSignedIn == true && !_services.MaintenanceActive &&
-                (_services.Account as IAccountRevisions)?.InForeground != false &&
-                _notificationPolicy.RefreshDue(NotificationRevision, Time.unscaledTime))
+            if (_notificationLoader.RefreshDue(_services))
                 _ = PollNotificationsAsync();
             UpdateBottomNavigation();
             UpdateTabFade();
@@ -552,99 +547,32 @@ namespace AlgoVenture.Features.WorldMap
             OpenClassroom();
         }
 
-        // Đồng bộ tài khoản, lấy thông báo và gợi ý lượt chơi nếu cần, rồi gọi RefreshNotifications để cập nhật giao diện.
-        // Initialize, OpenNotifications và OpenAiRecommendation gọi khi mở màn hình tương ứng. PollNotificationsAsync gọi theo chu kỳ.
-        // OnAccountSyncChanged gọi khi đồng bộ kết thúc, còn CloseClassroom gọi khi người chơi quay về bản đồ.
-        private async Task ReloadGameNotificationsAsync(bool refreshProgress = false)
+        private MapNotificationLoader.Result CurrentNotifications =>
+            new(_gameNotificationOwner, _gameNotifications, _nextPlayResultKey, _nextPlaySuggestion);
+
+        private bool RecommendationPanelOpen() => _nextActions || _aiPanel?.gameObject.activeSelf == true;
+
+        private Task PollNotificationsAsync() =>
+            _notificationLoader.PollAsync(_services, CurrentNotifications, RecommendationPanelOpen, ApplyNotifications,
+                destroyCancellationToken);
+
+        private Task ReloadGameNotificationsAsync(bool refreshProgress = false) =>
+            _notificationLoader.LoadAsync(_services, CurrentNotifications, RecommendationPanelOpen, ApplyNotifications,
+                destroyCancellationToken, refreshProgress);
+
+        // Nếu tải lỗi, giữ danh sách của phiên hiện tại và hiển thị trạng thái mất kết nối.
+        private void ApplyNotifications(MapNotificationLoader.Result result)
         {
-            int revision = NotificationRevision;
-            var account = _services.Account;
-            if (account?.IsSignedIn != true) return;
-
-            int request = ++_gameNotificationRequest;
-            var owner = account.AccountId;
-            var progress = _services.Progress;
-            var notifications = Array.Empty<GameNotification>();
-            bool unavailable = false;
-
-            // Sau mỗi await, kiểm tra yêu cầu còn mới nhất và tiến độ vẫn thuộc phiên đang hiển thị.
-            // Hàm cục bộ của ReloadGameNotificationsAsync. Kiểm tra bản đồ còn tồn tại và yêu cầu còn khớp tài khoản, tiến độ hiện tại.
-            // ReloadGameNotificationsAsync gọi sau các bước await và khi xử lý lỗi tải.
-            bool Current() => this &&
-                request == _gameNotificationRequest &&
-                account.IsSignedIn &&
-                account.AccountId == owner &&
-                ReferenceEquals(progress, _services.Progress);
-
-            try
+            if (!this) return;
+            if (!result.Unavailable)
             {
-                await account.SyncAsync(refresh: refreshProgress);
-                if (!Current()) return;
-                notifications = account is IChallengeFeedbackAccount feedback
-                    ? await feedback.LoadGameNotificationsAsync(destroyCancellationToken) : Array.Empty<GameNotification>();
-                if (!Current()) return;
+                _gameNotificationOwner = result.Owner;
+                _gameNotifications = result.Feed;
+                _nextPlaySuggestion = result.Suggestion;
+                _nextPlayResultKey = result.ResultKey;
             }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (GameServiceException)
-            {
-                if (!Current()) return;
-                unavailable = true;
-            }
-
-            // Dùng lại gợi ý lượt chơi nếu tài khoản và kết quả trên bản đồ vẫn giống lần tải trước.
-            var latestMapResult = Array.Find(notifications, item => item.IsMap);
-            string resultKey = latestMapResult == null ? null : NotificationInbox.Key(latestMapResult);
-            bool sameResult = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey;
-            var nextPlay = sameResult ? _nextPlaySuggestion : null;
-            if (!sameResult && !unavailable) _notificationPolicy.InvalidateSuggestion();
-            bool cached = _notificationPolicy.CanReuseSuggestion(sameResult, revision, Time.unscaledTime);
-            if (!unavailable && !cached && (_nextActions || _aiPanel?.gameObject.activeSelf == true || resultKey != null) &&
-                account is INextPlayAccount nextPlayAccount)
-            {
-                try
-                {
-                    nextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken);
-                    if (!Current()) return;
-                    _notificationPolicy.CacheSuggestion(revision, Time.unscaledTime);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-                catch (GameServiceException) { if (Current()) _notificationPolicy.InvalidateSuggestion(); }
-                if (!Current()) return;
-            }
-
-            // Nếu tải lỗi, giữ danh sách đã tải trước đó và báo trạng thái qua cờ unavailable.
-            if (!unavailable)
-            {
-                _gameNotificationOwner = owner;
-                _gameNotifications = notifications;
-                _nextPlaySuggestion = nextPlay;
-                _nextPlayResultKey = resultKey;
-            }
-            _gameNotificationsUnavailable = unavailable;
+            _gameNotificationsUnavailable = result.Unavailable;
             RefreshNotifications();
-        }
-
-        // Bọc ReloadGameNotificationsAsync bằng cờ _notificationPolling để các lượt tải định kỳ không chạy chồng lên nhau.
-        // LateUpdate bắt đầu lượt tải này khi đến kỳ. Khối finally đặt lại cờ ngay cả khi lượt tải gặp lỗi.
-        private async Task PollNotificationsAsync()
-        {
-            if (_notificationPolling || _services.MaintenanceActive ||
-                (_services.Account as IAccountRevisions)?.InForeground == false) return;
-            _notificationPolling = true;
-            int revision = NotificationRevision;
-            try
-            {
-                await ReloadGameNotificationsAsync();
-                if (!this) return;
-                _notificationPolicy.Schedule(revision, Time.unscaledTime, _gameNotificationsUnavailable, _gameNotifications);
-            }
-            finally { _notificationPolling = false; }
         }
 
         // Ẩn và hủy bảng thông báo đang mở, phát tiếng đóng rồi xóa tham chiếu để có thể tạo bảng mới ở lần mở tiếp theo.
@@ -697,8 +625,10 @@ namespace AlgoVenture.Features.WorldMap
             }
             if (_gameNotificationOwner != owner || owner == null)
             {
+                if (_gameNotificationOwner != null || owner == null) _notificationLoader.Clear();
                 _gameNotifications = Array.Empty<GameNotification>();
                 _nextPlaySuggestion = null;
+                _nextPlayResultKey = null;
                 _gameNotificationOwner = null;
                 if (owner == null)
                     _gameNotificationsUnavailable = false;

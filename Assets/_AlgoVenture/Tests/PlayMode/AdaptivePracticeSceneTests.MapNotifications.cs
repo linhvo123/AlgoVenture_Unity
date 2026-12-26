@@ -22,6 +22,7 @@ namespace AlgoVenture.Tests
             internal NextPlaySuggestion Suggestion;
             internal bool FeedError, SuggestionError;
             internal TaskCompletionSource<GameNotification[]> Pending;
+            internal TaskCompletionSource<NextPlaySuggestion> PendingSuggestion;
             public int NotificationRevision { get; set; }
             public int ClassroomRevision => 0;
             public bool InForeground { get; set; } = true;
@@ -37,7 +38,7 @@ namespace AlgoVenture.Tests
             {
                 Suggestions++;
                 if (SuggestionError) throw new GameServiceException("suggestion", 503);
-                return Task.FromResult(Suggestion);
+                return PendingSuggestion?.Task ?? Task.FromResult(Suggestion);
             }
 
             public Task<LessonChallenge> IssueRecommendedExerciseAsync(string lessonId, int level, string exerciseId,
@@ -161,11 +162,96 @@ namespace AlgoVenture.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator MapOnlyPublishesLatestRequestAndKeepsItsCache()
+        {
+            var account = NoticeAccount();
+            var services = Services(account);
+            var loader = new MapNotificationLoader(() => 10f);
+            int count = 0;
+            MapNotificationLoader.Result shown = default;
+            void Publish(MapNotificationLoader.Result result) { shown = result; count++; }
+
+            var pending = account.PendingSuggestion = new TaskCompletionSource<NextPlaySuggestion>();
+            var old = loader.PollAsync(services, shown, () => true, Publish, default);
+            Assert.That(account.Suggestions, Is.EqualTo(1));
+            account.PendingSuggestion = null;
+            account.Feed = NoticeAccount().Feed;
+            account.Suggestion = new NextPlaySuggestion { ExerciseId = "latest" };
+            var latest = loader.LoadAsync(services, shown, () => true, Publish, default, refreshProgress: true);
+            yield return new WaitUntil(() => latest.IsCompleted);
+            latest.GetAwaiter().GetResult();
+            pending.SetResult(new NextPlaySuggestion { ExerciseId = "obsolete" });
+            yield return new WaitUntil(() => old.IsCompleted);
+            old.GetAwaiter().GetResult();
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(shown.Feed, Is.SameAs(account.Feed));
+            Assert.That(shown.Suggestion, Is.SameAs(account.Suggestion));
+            var again = loader.PollAsync(services, shown, () => true, Publish, default);
+            yield return new WaitUntil(() => again.IsCompleted);
+            again.GetAwaiter().GetResult();
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(account.Suggestions, Is.EqualTo(2));
+            Assert.That(shown.Suggestion, Is.SameAs(account.Suggestion));
+        }
+
+        [UnityTest]
+        public IEnumerator MapDropsPendingSuggestionAndCanPollAgain([Values(false, true)] bool cancel)
+        {
+            var account = NoticeAccount();
+            var services = Services(account);
+            var loader = new MapNotificationLoader(() => 0f);
+            using var lifetime = new CancellationTokenSource();
+            int count = 0;
+            var pending = account.PendingSuggestion = new TaskCompletionSource<NextPlaySuggestion>();
+            var task = loader.PollAsync(services, default, () => true, _ => count++, lifetime.Token);
+            if (cancel) lifetime.Cancel();
+            else account.AccountId = "new-" + account.AccountId;
+            pending.SetResult(new NextPlaySuggestion { ExerciseId = "obsolete" });
+            yield return new WaitUntil(() => task.IsCompleted);
+            task.GetAwaiter().GetResult();
+            Assert.That(count, Is.Zero);
+            account.PendingSuggestion = null;
+            var next = loader.PollAsync(services, default, () => true, _ => count++, default);
+            yield return new WaitUntil(() => next.IsCompleted);
+            next.GetAwaiter().GetResult();
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(account.Suggestions, Is.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator MapRepeatedBellOpenAndCloseLeavesNoCardsAndReusesSuggestion()
+        {
+            yield return SceneManager.LoadSceneAsync(WorldMapScene);
+            var account = NoticeAccount();
+            try
+            {
+                var map = StartMap(account);
+                var open = typeof(WorldMapFlow).GetMethod("OpenNotifications", Hidden);
+                var close = typeof(WorldMapFlow).GetMethod("CloseNotifications", Hidden);
+                for (int i = 0; i < 50; i++)
+                {
+                    open.Invoke(map, null);
+                    Assert.That(LessonMember.Get(map, "_nextActions"), Is.Not.Null);
+                    close.Invoke(map, null);
+                    yield return null;
+                }
+                Assert.That(map.GetComponentsInChildren<NextActionsScreen>(true), Is.Empty);
+                Assert.That(account.Suggestions, Is.EqualTo(1));
+                Assert.That(account.FeedReads, Is.EqualTo(51));
+            }
+            finally { ClearMapPreferences(account.AccountId); }
+        }
+
 #if UNITY_EDITOR
         [UnityTest]
-        public IEnumerator MapBellAndAiUseIndependentCards([Values(false, true)] bool mobile)
+        public IEnumerator MapBellAndAiUseIndependentCards([Values(1920, 1440, 1366, 960, 390, 844, 320)] int width)
         {
-            int width = mobile ? 390 : 1366, height = mobile ? 844 : 768;
+            int height = width switch
+            {
+                1920 => 1080, 1440 => 810, 1366 => 768, 960 => 540, 390 => 844, 844 => 390, _ => 640
+            };
+            bool mobile = width < 960;
             using var display = mobile ? new ReviewPhone(width, height, 160) : null;
             display?.ApplyDisplayMetrics(width, height);
             yield return SceneManager.LoadSceneAsync(WorldMapScene);
