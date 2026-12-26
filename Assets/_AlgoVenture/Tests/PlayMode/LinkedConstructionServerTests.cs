@@ -231,7 +231,9 @@ namespace AlgoVenture.Tests
             var form = Get<MonoBehaviour>(entry, "login");
             Get<TMP_InputField>(form, "email").text = email;
             Get<TMP_InputField>(form, "password").text = password;
-            Click(Get<Button>(form, "submit"));
+            var submit = Get<Button>(form, "submit");
+            yield return WaitFor(() => submit.isActiveAndEnabled && submit.IsInteractable(), role + " login form");
+            Click(submit);
             yield return WaitFor(() => services.Account.IsSignedIn && navigation.LastScene == AppScene.WorldMap,
                 role + " login and world-map navigation");
             Assert.That(Get<AuthSession>(services.Account, "_session").Role, Is.EqualTo(role));
@@ -297,7 +299,9 @@ namespace AlgoVenture.Tests
             string suffix = Guid.NewGuid().ToString("N");
             var session = await account.RegisterAsync("Construction QA", "construction-" + suffix + "@example.test",
                 "Construction-QA1!" + suffix, CancellationToken.None);
+            AllLessonsServerTests.SeedPrerequisites("linked-list", session.UserId);
             await services.SignInAsync(session, CancellationToken.None);
+            Assert.That(services.Progress.HasMapLessonAccess("linked-list"), Is.True);
         }
 
         private static IEnumerator WaitFor(Func<bool> ready, string operation, LinkedConstructionLesson lesson = null)

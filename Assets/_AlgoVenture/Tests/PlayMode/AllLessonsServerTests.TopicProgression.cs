@@ -193,7 +193,8 @@ namespace AlgoVenture.Tests
                     {
                         var texts = panel.GetComponentsInChildren<TMP_Text>().Where(t => t.isActiveAndEnabled).Select(t => t.text).ToArray();
                         Assert.That(texts.Any(s => GameLanguage.Text(s).Contains(GameLanguage.Text("Quick Sort"))), Is.True);
-                        Assert.That(texts.Any(s => s.Contains("Cáo") || s.Contains("Fox")), Is.True);
+                        var fox = Get<Image>(result, "_fox");
+                        Assert.That(fox.isActiveAndEnabled && fox.sprite, Is.True, "Merge result mascot");
                         Assert.That(texts.Any(s => s.Contains("%")), Is.False);
                     }
                     Explore().onClick.Invoke();

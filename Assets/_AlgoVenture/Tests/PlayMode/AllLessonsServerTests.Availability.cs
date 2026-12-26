@@ -92,9 +92,8 @@ namespace AlgoVenture.Tests
                 yield return Wait(() => feed.IsCompleted, "Read Unpublished notice");
                 Assert.That(feed.GetAwaiter().GetResult().Any(row => row.Kind == "lesson_unpublished" && row.LessonId == "bubble"), Is.True);
 
-                var roomType = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.ClassroomScreen", true);
-                var room = (MonoBehaviour)roomType.GetMethod("Create", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, new object[] { canvas.transform,
-                    services, LoadTestCatalog(), TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset, (Action)(() => { }) });
+                var room = ClassroomScreen.Create(canvas.transform, services, LoadTestCatalog(),
+                    TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset, () => { }, parentAlreadyInset: false);
                 yield return Wait(() => Get<LearnerClassroom[]>(room, "_classes") != null, "Read learner classrooms");
                 var classroom = Get<LearnerClassroom[]>(room, "_classes").Single(row => row.Id == fixture.ClassroomId);
                 var enter = (Task)room.GetType().GetMethod("OpenClassroomAsync", Fields).Invoke(room, new object[] { classroom });
