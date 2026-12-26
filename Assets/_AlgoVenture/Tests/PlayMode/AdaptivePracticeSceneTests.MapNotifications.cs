@@ -15,7 +15,7 @@ namespace AlgoVenture.Tests
     public sealed partial class AdaptivePracticeSceneTests
     {
         private sealed class MapAccount : GameplaySceneTelemetryTests.TestAccount,
-            IAccountRevisions, INextPlayAccount, IChallengeFeedbackAccount
+            IAccountGame, IAccountRevisions, INextPlayAccount, IChallengeFeedbackAccount
         {
             internal int FeedReads, Suggestions;
             internal GameNotification[] Feed = Array.Empty<GameNotification>();
@@ -26,6 +26,19 @@ namespace AlgoVenture.Tests
             public int NotificationRevision { get; set; }
             public int ClassroomRevision => 0;
             public bool InForeground { get; set; } = true;
+
+            Task<ProgressService> IAccountGame.OpenAsync(AuthSession session, CancellationToken cancellation)
+            {
+                AccountId = session.UserId;
+                IsSignedIn = true;
+                return Task.FromResult(new ProgressService(new Memory()));
+            }
+
+            Task IAccountGame.CloseAsync()
+            {
+                IsSignedIn = false;
+                return Task.CompletedTask;
+            }
 
             public Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation)
             {
@@ -220,6 +233,55 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator MapRejectsResponsesFromPreviousSessionEvenOnSameAccount([Values(true, false)] bool reopen)
+        {
+            var account = NoticeAccount();
+            var services = Services(account);
+            var session = new AuthSession(account.AccountId, "Test", "local", long.MaxValue);
+            services.SignInAsync(session, default).GetAwaiter().GetResult();
+            var progress = services.Progress;
+            var pending = account.Pending = new TaskCompletionSource<GameNotification[]>();
+            var loader = new MapNotificationLoader(() => 1f);
+            int count = 0;
+            var task = loader.PollAsync(services, default, () => true, _ => count++, default);
+            Assert.That(account.FeedReads, Is.EqualTo(1));
+            services.SignOutAsync().GetAwaiter().GetResult();
+            Assert.That(account.IsSignedIn, Is.False);
+            if (reopen) services.SignInAsync(session, default).GetAwaiter().GetResult();
+            Assert.That(services.Progress, Is.Not.SameAs(progress));
+            pending.SetResult(account.Feed);
+            yield return new WaitUntil(() => task.IsCompleted);
+            task.GetAwaiter().GetResult();
+            Assert.That(count, Is.Zero);
+            Assert.That(account.Suggestions, Is.Zero);
+        }
+
+        [Test]
+        public void MapDoesNotPollWhileSignedOutInBackgroundOrUnderMaintenance()
+        {
+            var account = NoticeAccount();
+            var services = Services(account);
+            var loader = new MapNotificationLoader(() => 0f);
+            void CheckBlocked()
+            {
+                Assert.That(loader.RefreshDue(services), Is.False);
+                loader.PollAsync(services, default, () => true, _ => Assert.Fail("Unexpected refresh"), default)
+                    .GetAwaiter().GetResult();
+                Assert.That(account.FeedReads, Is.Zero);
+            }
+            services.MaintenanceActive = true;
+            CheckBlocked();
+            services.MaintenanceActive = false;
+            account.InForeground = false;
+            CheckBlocked();
+            account.InForeground = true;
+            account.IsSignedIn = false;
+            CheckBlocked();
+            account.IsSignedIn = true;
+            Assert.That(loader.RefreshDue(services), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator MapRepeatedBellOpenAndCloseLeavesNoCardsAndReusesSuggestion()
         {
             yield return SceneManager.LoadSceneAsync(WorldMapScene);
@@ -262,6 +324,10 @@ namespace AlgoVenture.Tests
             };
             var map = StartMap(account);
             var camera = CameraForCapture(map.GetComponentInParent<Canvas>().rootCanvas, width, height);
+            // Thanh điều hướng định vị theo pixel của Canvas Overlay. Giữ 1 đơn vị thế giới = 1 pixel khi chụp.
+            camera.orthographic = true;
+            camera.orthographicSize = height / 2f;
+            camera.transform.position = new Vector3(width / 2f, height / 2f, -10f);
             try
             {
                 yield return null;
@@ -276,6 +342,14 @@ namespace AlgoVenture.Tests
                 Assert.That(LessonMember.Get(map, "_nextActions"), Is.Null);
                 Assert.That(((LessonLaunch)LessonMember.Get(map, "_aiRecommendation")).MapExerciseId, Is.EqualTo("qa-merge"));
                 Assert.That(account.Suggestions, Is.EqualTo(1));
+                if (mobile)
+                {
+                    var nav = (RectTransform)LessonMember.Get(map, "_bottomNav");
+                    var panel = (RectTransform)LessonMember.Get(map, "_aiPanel");
+                    var navTop = nav.TransformPoint(nav.rect.max).y;
+                    Assert.That(navTop, Is.InRange(40f, 100f), "Bottom navigation must stay at the bottom");
+                    Assert.That(panel.TransformPoint(panel.rect.min).y, Is.GreaterThanOrEqualTo(navTop));
+                }
                 WriteCapture(camera, $"map-{width}-ai");
             }
             finally
