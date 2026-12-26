@@ -20,8 +20,6 @@ namespace AlgoVenture.Infrastructure.Authentication
 #if UNITY_EDITOR || UNITY_STANDALONE
             var status = await SendAsync<GoogleOptions>("GET", GooglePath, null, null, cancellation);
             return !string.IsNullOrWhiteSpace(status.ClientId);
-#elif UNITY_WEBGL
-            return SupportsWebGoogle(await GetWebGoogleOptionsAsync(cancellation));
 #elif UNITY_ANDROID
             return SupportsAndroidGoogle(await GetAndroidGoogleOptionsAsync(cancellation));
 #else
@@ -74,8 +72,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException("Không mở được kết nối đăng nhập Google trên máy này.");
             }
             finally { listener.Stop(); }
-#elif UNITY_WEBGL
-            return await LoginWithWebGoogleAsync(cancellation);
 #elif UNITY_ANDROID
             return await LoginWithAndroidGoogleAsync(cancellation);
 #else

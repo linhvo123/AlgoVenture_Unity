@@ -186,6 +186,9 @@ namespace AlgoVenture.Core
         public bool HasEarnedTopicAccess(string topicId) => topicId != null && _earnedTopicIds.Contains(topicId);
         public bool HasServerMapProgress => _mapUnlockedLessons != null;
         public bool HasPassedMapEasy(string lessonId) => _mapEasyPassed.Contains(lessonId);
+
+        public bool HasVerifiedMapDifficulty(string lessonId, int level) =>
+            level == 0 && HasPassedMapEasy(lessonId) || _verifiedMapDifficulties.Contains((lessonId, level));
         public bool HasMapLessonAccess(string lessonId) => _mapUnlockedLessons?.Contains(lessonId) == true;
         public IReadOnlyCollection<string> UnlockedMapLessons => (IReadOnlyCollection<string>)_mapUnlockedLessons ?? Array.Empty<string>();
         public IReadOnlyCollection<string> UnlockedMapTopics => _earnedTopicIds;
@@ -354,8 +357,8 @@ namespace AlgoVenture.Core
             return true;
         }
 
-        private bool DifficultyCleared(string lessonId, int level) => level == 0 && HasPassedMapEasy(lessonId) ||
-            _verifiedMapDifficulties.Contains((lessonId, level)) || (lessonId switch
+        private bool DifficultyCleared(string lessonId, int level) =>
+            HasVerifiedMapDifficulty(lessonId, level) || (lessonId switch
         {
             "bubble" => IsBubbleLevelCompleted(level),
             "selection" => IsSelectionLevelCompleted(level),

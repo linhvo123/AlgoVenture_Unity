@@ -72,12 +72,8 @@ namespace AlgoVenture.Features.WorldMap
         private string _nextPlayResultKey;
         private string _gameNotificationOwner;
         private bool _gameNotificationsUnavailable;
-        private int _gameNotificationRequest;
         private bool _syncWasPending;
-        private float _nextNotificationRefresh, _nextPlayExpires;
-        private int _notificationRevision, _nextPlayRevision;
-        private int NotificationRevision => (_services.Account as IAccountRevisions)?.NotificationRevision ?? 0;
-        private bool _notificationPolling;
+        private readonly MapNotificationLoader _notificationLoader = new(() => Time.unscaledTime);
 
         // Khởi tạo màn hình bản đồ bằng các dịch vụ dùng chung, gắn sự kiện cho nút và hiển thị trạng thái ban đầu.
         // AppBootstrap.OnSceneLoaded gọi hàm này khi scene được nạp vì WorldMapFlow triển khai ISceneEntryPoint.
@@ -389,9 +385,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_services == null || !_mapStage) return;
 
-            if (!_notificationPolling && _services.Account?.IsSignedIn == true && !_services.MaintenanceActive &&
-                (_services.Account as IAccountRevisions)?.InForeground != false &&
-                (_notificationRevision != NotificationRevision || Time.unscaledTime >= _nextNotificationRefresh))
+            if (_notificationLoader.RefreshDue(_services))
                 _ = PollNotificationsAsync();
             UpdateBottomNavigation();
             UpdateTabFade();
@@ -553,105 +547,32 @@ namespace AlgoVenture.Features.WorldMap
             OpenClassroom();
         }
 
-        // Đồng bộ tài khoản, lấy thông báo và gợi ý lượt chơi nếu cần, rồi gọi RefreshNotifications để cập nhật giao diện.
-        // Initialize, OpenNotifications và OpenAiRecommendation gọi khi mở màn hình tương ứng. PollNotificationsAsync gọi theo chu kỳ.
-        // OnAccountSyncChanged gọi khi đồng bộ kết thúc, còn CloseClassroom gọi khi người chơi quay về bản đồ.
-        private async Task ReloadGameNotificationsAsync(bool refreshProgress = false)
+        private MapNotificationLoader.Result CurrentNotifications =>
+            new(_gameNotificationOwner, _gameNotifications, _nextPlayResultKey, _nextPlaySuggestion);
+
+        private bool RecommendationPanelOpen() => _nextActions || _aiPanel?.gameObject.activeSelf == true;
+
+        private Task PollNotificationsAsync() =>
+            _notificationLoader.PollAsync(_services, CurrentNotifications, RecommendationPanelOpen, ApplyNotifications,
+                destroyCancellationToken);
+
+        private Task ReloadGameNotificationsAsync(bool refreshProgress = false) =>
+            _notificationLoader.LoadAsync(_services, CurrentNotifications, RecommendationPanelOpen, ApplyNotifications,
+                destroyCancellationToken, refreshProgress);
+
+        // Nếu tải lỗi, giữ danh sách của phiên hiện tại và hiển thị trạng thái mất kết nối.
+        private void ApplyNotifications(MapNotificationLoader.Result result)
         {
-            int revision = NotificationRevision;
-            var account = _services.Account;
-            if (account?.IsSignedIn != true) return;
-
-            int request = ++_gameNotificationRequest;
-            var owner = account.AccountId;
-            var progress = _services.Progress;
-            var notifications = Array.Empty<GameNotification>();
-            bool unavailable = false;
-
-            // Sau mỗi await, kiểm tra yêu cầu còn mới nhất và tiến độ vẫn thuộc phiên đang hiển thị.
-            // Hàm cục bộ của ReloadGameNotificationsAsync. Kiểm tra bản đồ còn tồn tại và yêu cầu còn khớp tài khoản, tiến độ hiện tại.
-            // ReloadGameNotificationsAsync gọi sau các bước await và khi xử lý lỗi tải.
-            bool Current() => this &&
-                request == _gameNotificationRequest &&
-                account.IsSignedIn &&
-                account.AccountId == owner &&
-                ReferenceEquals(progress, _services.Progress);
-
-            try
+            if (!this) return;
+            if (!result.Unavailable)
             {
-                await account.SyncAsync(refresh: refreshProgress);
-                if (!Current()) return;
-                notifications = account is IChallengeFeedbackAccount feedback
-                    ? await feedback.LoadGameNotificationsAsync(destroyCancellationToken) : Array.Empty<GameNotification>();
-                if (!Current()) return;
+                _gameNotificationOwner = result.Owner;
+                _gameNotifications = result.Feed;
+                _nextPlaySuggestion = result.Suggestion;
+                _nextPlayResultKey = result.ResultKey;
             }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (GameServiceException)
-            {
-                if (!Current()) return;
-                unavailable = true;
-            }
-
-            // Dùng lại gợi ý lượt chơi nếu tài khoản và kết quả trên bản đồ vẫn giống lần tải trước.
-            var latestMapResult = Array.Find(notifications, item => item.IsMap);
-            string resultKey = latestMapResult == null ? null : NotificationInbox.Key(latestMapResult);
-            bool sameResult = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey;
-            var nextPlay = sameResult ? _nextPlaySuggestion : null;
-            if (!sameResult && !unavailable) _nextPlayExpires = 0;
-            // A successful 204 is a cacheable answer too. A failed request can be tried again.
-            bool cached = sameResult && _nextPlayRevision == revision && Time.unscaledTime < _nextPlayExpires;
-            if (!unavailable && !cached && (_nextActions || _aiPanel?.gameObject.activeSelf == true || resultKey != null) &&
-                account is INextPlayAccount nextPlayAccount)
-            {
-                try
-                {
-                    nextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken);
-                    if (!Current()) return;
-                    _nextPlayRevision = revision;
-                    _nextPlayExpires = Time.unscaledTime + 120f;
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-                catch (GameServiceException) { if (Current()) _nextPlayExpires = 0; }
-                if (!Current()) return;
-            }
-
-            // Nếu tải lỗi, giữ danh sách đã tải trước đó và báo trạng thái qua cờ unavailable.
-            if (!unavailable)
-            {
-                _gameNotificationOwner = owner;
-                _gameNotifications = notifications;
-                _nextPlaySuggestion = nextPlay;
-                _nextPlayResultKey = resultKey;
-            }
-            _gameNotificationsUnavailable = unavailable;
+            _gameNotificationsUnavailable = result.Unavailable;
             RefreshNotifications();
-        }
-
-        // Bọc ReloadGameNotificationsAsync bằng cờ _notificationPolling để các lượt tải định kỳ không chạy chồng lên nhau.
-        // LateUpdate bắt đầu lượt tải này khi đến kỳ. Khối finally đặt lại cờ ngay cả khi lượt tải gặp lỗi.
-        private async Task PollNotificationsAsync()
-        {
-            if (_notificationPolling || _services.MaintenanceActive ||
-                (_services.Account as IAccountRevisions)?.InForeground == false) return;
-            _notificationPolling = true;
-            int revision = NotificationRevision;
-            try
-            {
-                await ReloadGameNotificationsAsync();
-                if (!this) return;
-                _notificationRevision = revision;
-                // Classroom notices can expire without a database write. Map-only results do not.
-                _nextNotificationRefresh = _gameNotificationsUnavailable ? Time.unscaledTime + 60f :
-                    Array.Exists(_gameNotifications, item => item.AssignmentId != null) ? Time.unscaledTime + 300f :
-                    float.PositiveInfinity;
-            }
-            finally { _notificationPolling = false; }
         }
 
         // Ẩn và hủy bảng thông báo đang mở, phát tiếng đóng rồi xóa tham chiếu để có thể tạo bảng mới ở lần mở tiếp theo.
@@ -704,8 +625,10 @@ namespace AlgoVenture.Features.WorldMap
             }
             if (_gameNotificationOwner != owner || owner == null)
             {
+                if (_gameNotificationOwner != null || owner == null) _notificationLoader.Clear();
                 _gameNotifications = Array.Empty<GameNotification>();
                 _nextPlaySuggestion = null;
+                _nextPlayResultKey = null;
                 _gameNotificationOwner = null;
                 if (owner == null)
                     _gameNotificationsUnavailable = false;
@@ -718,48 +641,10 @@ namespace AlgoVenture.Features.WorldMap
             }
 
             var progress = _services.Progress;
-            var bubble = FindLesson("bubble");
-            var latestResult = Array.Find(_gameNotifications, item => item.IsMap);
-            var nextPlay = NextPlayLaunch(progress, latestResult);
-            bool journeyComplete = nextPlay == null && catalog.IsComplete(progress);
-            var advice = nextPlay == null && !journeyComplete && bubble != null && catalog.CanPlayLesson(progress, bubble) &&
-                (latestResult == null || (latestResult.LessonId == "bubble" && string.Equals(latestResult.AttemptId,
-                    progress.BubbleNextAction?.attemptId, StringComparison.OrdinalIgnoreCase)))
-                ? progress.BubbleNextAction : null;
-            if (advice?.replay?.IsPlayable == true &&
-                (account?.FeatureEnabled("adaptive") != true || account.FeatureEnabled("practice") != true))
-                advice = null;
-            var continuation = journeyComplete ? null : nextPlay ?? RecommendMapLesson(progress, latestResult);
-
-            // Hiện đề luyện cá nhân hóa ở bảng AI, còn các bước tiếp theo khác ở hộp thông báo.
-            string bubbleTitle = progress.LessonName("bubble", "Bubble Sort");
-            var suggestion = _nextPlaySuggestion;
-            if (nextPlay != null && !string.IsNullOrEmpty(suggestion?.ModelVersion) && !string.IsNullOrEmpty(suggestion.ExerciseId))
-            {
-                SetAiRecommendation(owner, nextPlay.RecommendationId ?? $"{suggestion.LessonId}:{suggestion.ExerciseId}:{_nextPlayResultKey}",
-                    nextPlay, suggestion.BubbleReplay);
-                continuation = null;
-            }
-            else if (advice?.replay is { IsPlayable: true } replay)
-            {
-                SetAiRecommendation(owner, replay.recommendationId, replay.ToLaunch(bubbleTitle), replay);
-                advice = null;
-                continuation = null;
-            }
-            else
-                SetAiRecommendation(owner, null, null, null);
-
-            // Dùng khóa của từng mục để đối chiếu với danh sách đã đọc và tính số thông báo chưa đọc.
-            var visibleFeed = GameNotification.ForBell(_gameNotifications, advice);
-            var keys = new List<string>(visibleFeed.Length + 1);
-            foreach (var item in visibleFeed)
-                keys.Add(NotificationInbox.Key(item));
-            if (advice?.IsActionable == true)
-                keys.Add(NotificationInbox.AttemptKey(advice.attemptId));
-            else if (continuation != null && latestResult == null &&
-                (progress.IsCompleted("bubble") || progress.HasPassedMapEasy("bubble")))
-                keys.Add(NotificationInbox.JourneyKey(continuation));
-            var (count, playSound, seenChanged) = inbox.Update(keys, _nextActions,
+            var state = MapNotificationResolver.Resolve(catalog, progress, _gameNotifications, _nextPlaySuggestion,
+                _nextPlayResultKey, account.FeatureEnabled("adaptive") && account.FeatureEnabled("practice"));
+            SetAiRecommendation(owner, state.AiId, state.AiLesson, state.AiReplay);
+            var (count, playSound, seenChanged) = inbox.Update(state.Keys, _nextActions,
                 !account.CanJoinClassrooms || _gameNotificationOwner == owner);
             if (seenChanged)
             {
@@ -772,80 +657,9 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.Play(AudioCue.Notification);
             RefreshNotificationLabel();
             if (_nextActions)
-                _nextActions.Show(continuation, advice, bubbleTitle, journeyComplete,
-                    visibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id), NextLessonAfterNotice,
-                    _gameNotificationsUnavailable);
-        }
-
-        // Chuyển gợi ý lượt chơi đã tải thành LessonLaunch nếu bài, cấp độ và tính năng cần dùng vẫn hợp lệ.
-        // RefreshNotifications gọi để quyết định có thể hiện gợi ý chơi tiếp hay cần tìm một bước khác.
-        private LessonLaunch NextPlayLaunch(ProgressService progress, GameNotification latestResult)
-        {
-            // Kiểm tra lại bài và cấp độ theo tiến độ hiện tại trước khi biến gợi ý đã tải thành lượt chơi.
-            var suggestion = _nextPlaySuggestion;
-            if (suggestion == null || FindLesson(suggestion.LessonId) is not { } lesson || !catalog.CanPlayLesson(progress, lesson))
-                return null;
-            string title = progress.LessonName(lesson.id, lesson.title);
-            if (!string.IsNullOrEmpty(suggestion.ExerciseId))
-            {
-                if (!_services.Account.FeatureEnabled("practice") || !_services.Account.FeatureEnabled("adaptive"))
-                    return null;
-                if (lesson.id == "bubble" && suggestion.BubbleReplay is { IsPlayable: true } replay &&
-                    replay.exerciseId == suggestion.ExerciseId)
-                {
-                    var launch = replay.ToLaunch(title);
-                    return new LessonLaunch(lesson.id, title, LearningMode.Challenge, practiceExercise: launch.PracticeExercise,
-                        recommendationId: launch.RecommendationId, nextPlayReasonCode: suggestion.ReasonCode);
-                }
-                return lesson.id != "bubble" && progress.CanStartMapRound(lesson.id, suggestion.Level)
-                    ? new LessonLaunch(lesson.id, title, LearningMode.Challenge, bubbleLevel: suggestion.Level,
-                        mapExerciseId: suggestion.ExerciseId, nextPlayReasonCode: suggestion.ReasonCode)
-                    : null;
-            }
-            int level = suggestion.Level;
-            if (!progress.CanStartMapRound(lesson.id, level)) return null;
-            if (suggestion.ReasonCode is not ("review_history" or "route" or "queue_ready" or "continue_stage" or "increase_difficulty"))
-                return null;
-            if (suggestion.ReasonCode != "review_history" && progress.IsMapRoundCleared(lesson.id, level))
-                return null;
-            bool intro = suggestion.ReasonCode == "route" && latestResult?.IsCompleted == true &&
-                NextLessonAfterNotice(latestResult) is { ProgressionDemo: true } next && next.LessonId == lesson.id;
-            return new LessonLaunch(lesson.id, title, intro ? LearningMode.Demo : LearningMode.Challenge,
-                bubbleLevel: level, progressionDemo: intro, nextPlayReasonCode: suggestion.ReasonCode);
-        }
-
-        // Tự chọn lượt chơi tiếp theo từ kết quả gần nhất hoặc từ tiến độ chung khi thiếu gợi ý lượt chơi hợp lệ.
-        // RefreshNotifications gọi khi hành trình chưa hoàn thành và NextPlayLaunch không trả về lượt chơi.
-        private LessonLaunch RecommendMapLesson(ProgressService progress, GameNotification latestResult)
-        {
-            if (latestResult != null && FindLesson(latestResult.LessonId) is { } lesson && catalog.CanPlayLesson(progress, lesson))
-            {
-                if (latestResult.IsCompleted && NextLessonAfterNotice(latestResult) is { } next &&
-                    !progress.IsCompleted(next.LessonId) && !progress.HasPassedMapEasy(next.LessonId))
-                    return next;
-
-                if (latestResult.Level is int played)
-                {
-                    int target = latestResult.IsCompleted ? played + 1 : played;
-                    if (progress.CanStartMapRound(lesson.id, target) && !progress.IsMapRoundCleared(lesson.id, target))
-                        return new LessonLaunch(lesson.id, progress.LessonName(lesson.id, lesson.title),
-                            LearningMode.Challenge, bubbleLevel: target);
-                }
-            }
-            // Nếu kết quả gần nhất không cho ra bước tiếp theo, thử tiếp tục hành trình từ tiến độ hiện tại.
-            return catalog.Resume(progress) ?? catalog.NextJourneyDemo(progress);
-        }
-
-        // Tìm bài có thể chơi sau kết quả trong thông báo. Ưu tiên bản minh họa của bài vừa được mở khóa nếu tìm được.
-        // NextPlayLaunch và RecommendMapLesson gọi trực tiếp. RefreshNotifications cũng truyền hàm này cho NextActionsScreen.Show.
-        private LessonLaunch NextLessonAfterNotice(GameNotification item)
-        {
-            // Ưu tiên bản minh họa của bài được mở khóa bởi chính lượt chơi trong thông báo.
-            var progress = _services.Progress;
-            if (Guid.TryParse(item.AttemptId, out var attempt) && progress.UnlockedLessonForAttempt(attempt) is { } unlocked)
-                return catalog.MapDemoForLesson(progress, unlocked)?.Demo;
-            return item.Level is int level && ChallengeProgression.CanOpenNextLesson(progress, item.LessonId, level)
-                ? catalog.NextPlayableLesson(progress, item.LessonId) : null;
+                _nextActions.Show(state.Continuation, state.Advice, state.BubbleTitle, state.JourneyComplete,
+                    state.VisibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id),
+                    new MapRecommendationResolver(catalog, progress).NextLessonAfterNotice, _gameNotificationsUnavailable);
         }
 
         // Tạo hoặc mở màn hình hồ sơ rồi ẩn phần bản đồ. Từ hồ sơ, người chơi có thể tiếp tục một bài hoặc mở trang tài khoản.
@@ -1155,16 +969,7 @@ namespace AlgoVenture.Features.WorldMap
             lessonButtons = buttons.ToArray();
         }
 
-        // Tra định nghĩa bài trong catalog theo ID. Trả về null nếu không tìm thấy.
-        // Được gọi bởi RefreshNotifications, NextPlayLaunch, RecommendMapLesson và OpenNotificationLesson khi xử lý gợi ý.
-        // RefreshProgress, AddCollectionRoutes và ShowLesson cũng dùng để tra dữ liệu cho giao diện bản đồ.
-        private LessonDefinition FindLesson(string id)
-        {
-            foreach (TopicDefinition topic in catalog.topics)
-                foreach (LessonDefinition lesson in topic.lessons)
-                    if (lesson.id == id) return lesson;
-            return null;
-        }
+        private LessonDefinition FindLesson(string id) => catalog.FindLesson(id);
 
         // Tạo bộ ba gồm tên bài, lời giải thích trạng thái và cờ cho biết người chơi có thể bắt đầu hay không.
         // ShowLesson gọi khi mở hộp thông tin. RefreshProgress gọi để cập nhật hộp thông tin đang mở khi tiến độ thay đổi.
@@ -1274,7 +1079,17 @@ namespace AlgoVenture.Features.WorldMap
             bool needsDifficulty = mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue &&
                 exercise == null && progress.OffersDifficultyChoice(lesson.id);
 
-            // Tải lại quy tắc bài học trước khi kiểm tra bài còn chơi được và xử lý kết quả thắng đang chờ.
+            // Chốt kết quả trước khi tạo danh sách độ khó để chặng vừa mở có thể được chọn ngay.
+            async Task ResolvePendingWin(CancellationToken cancellation)
+            {
+                if (account is not IMapLessonResume resume || !resume.HasPendingMapWin(lesson.id)) return;
+                if (!loading) StartLoading();
+                await resume.ResolvePendingMapWinsAsync(lesson.id, cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                CheckContext();
+            }
+
+            // Tải lại quy tắc bài học trước khi kiểm tra bài còn chơi được.
             // Hàm cục bộ của OpenLesson, được gọi sau StartLoading và trước khi ghi yêu cầu mở lượt chơi.
             async Task PrepareLesson(CancellationToken cancellation)
             {
@@ -1293,13 +1108,8 @@ namespace AlgoVenture.Features.WorldMap
                     throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                 if (!catalog.CanPlayLesson(progress, lesson))
                     throw new GameServiceException("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
-                if (mode == LearningMode.Challenge && (needsDifficulty || !bubbleLevel.HasValue) && exercise == null &&
-                    account is IMapLessonResume resume && resume.HasPendingMapWin(lesson.id))
-                {
-                    await resume.ResolvePendingMapWinsAsync(lesson.id, cancellation);
-                    cancellation.ThrowIfCancellationRequested();
-                    CheckContext();
-                }
+                if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null)
+                    await ResolvePendingWin(cancellation);
             }
 
             // Trong lúc chờ, bản đồ có thể đã bị đóng hoặc người chơi đã đổi hồ sơ.
@@ -1312,7 +1122,7 @@ namespace AlgoVenture.Features.WorldMap
             }
 
             // Tạo màn hình tải nếu cần, hiển thị thông báo tải bài và ghi nhận rằng quá trình tải đã bắt đầu.
-            // OpenLesson gọi hàm cục bộ này sau bước chọn độ khó nếu có, ngay trước PrepareLesson.
+            // Hiển thị khi cần chờ xác nhận kết quả hoặc chuẩn bị mở bài.
             void StartLoading()
             {
                 _lessonLoading ??= new FoxLoadingScreen.LessonLoading(transform, startTransition: true);
@@ -1325,6 +1135,12 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.PlayTap();
                 if (needsDifficulty)
                 {
+                    await ResolvePendingWin(destroyCancellationToken);
+                    if (loading)
+                    {
+                        _lessonLoading.Hide();
+                        loading = false;
+                    }
                     bool restorePopup = lessonPopup && lessonPopup.IsShowingLesson;
                     if (restorePopup)
                         lessonPopup.Hide();

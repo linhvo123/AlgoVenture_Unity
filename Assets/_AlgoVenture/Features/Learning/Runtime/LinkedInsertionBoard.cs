@@ -171,7 +171,7 @@ namespace AlgoVenture.Features.Learning
                 : _portrait ? (_demo ? 155 : supply ? 220 : 155) : _demo ? 145 : 138;
             top = Mathf.Max(top, CaptionBottom + 4);
             float bottom = IsDeletion ? BinBottom - BinSize - 16
-                : _demo ? -_footer.anchoredPosition.y - 6 : _height - 18;
+                : _demo ? _controls.Top - 6 : _height - 18;
             float reserve = supply && SideSupply && !_portrait ? 96 : 0;
             float fit = Mathf.Min(_portrait ? .61f : .975f, Mathf.Min((_width - (_portrait ? 12 : 64) - reserve) / _boardWidth,
                 (bottom - top) / _boardHeight));

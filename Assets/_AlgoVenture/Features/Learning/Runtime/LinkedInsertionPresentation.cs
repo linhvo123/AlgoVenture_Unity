@@ -40,13 +40,14 @@ namespace AlgoVenture.Features.Learning
         private readonly Sprite[,] _skins = new Sprite[2, 3];
         private readonly Sprite[] _nullSkins = new Sprite[3];
         private Sprite _socket, _gap, _openHand, _closedHand;
-        private RectTransform _board, _cards, _ports, _footer, _settings;
-        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
+        private DemoControlsView _controls;
+        private RectTransform _board, _cards, _ports, _settings;
+        private Button _back, _replay, _gear;
         private Button _head, _headInput, _null;
-        private Image _nullArt, _hand, _track, _fill;
+        private Image _nullArt, _hand;
         private Card _ghost;
         private LinkedConstructionWire _links, _heldWire;
-        private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _headLabel, _tailLabel, _newLabel;
+        private TextMeshProUGUI _title, _clock, _caption, _headLabel, _tailLabel, _newLabel;
         private Canvas _canvas;
         private Vector2 _size, _boardOrigin;
         private float _canvasScale, _width, _height, _boardScale, _boardWidth, _boardHeight;
@@ -182,20 +183,12 @@ namespace AlgoVenture.Features.Learning
             _hand = Picture(_board, "Tay demo", _openHand);
             if (IsDeletion) BuildDeletion();
 
-            _footer = Rect(stage, "Điều khiển demo");
-            _operations = Text(_footer, "Tổng số bước", "", 14);
-            _operations.alignment = TextAlignmentOptions.MidlineLeft;
-            _complexity = Text(_footer, "Độ phức tạp", IsReversal ? "Độ phức tạp: <b>O(n)</b>" : "Độ phức tạp: <b>O(1)</b>", 14);
-            _complexity.alignment = TextAlignmentOptions.MidlineRight;
-            _position = Text(_footer, "Khung demo", "", 14, true);
-            _position.alignment = TextAlignmentOptions.MidlineLeft;
-            _prev = _ui.Action(_footer, "Bước trước", null, "icon-previous", () => Step(-1));
-            _play = _ui.Action(_footer, "Phát demo", "Bắt đầu", "icon-play", TogglePlayback);
-            _next = _ui.Action(_footer, "Bước tiếp", null, "icon-next", () => { if (DemoDone) Begin(Stage, true); else if (_step < DemoCount - 1) Step(1); });
-            _speedButton = _ui.Action(_footer, "Tốc độ", "1x", null, () => { _speed = (_speed + 1) % Speeds.Length; Render(); });
-            Label(_speedButton).textWrappingMode = TextWrappingModes.NoWrap;
-            _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);
-            _fill = _ui.Art(_footer, "Đã xem", "fill", true);
+            _controls = DemoControlsView.Linked(_ui, () => Step(-1), TogglePlayback, () =>
+            {
+                if (DemoDone) Begin(Stage, true);
+                else if (_step < DemoCount - 1) Step(1);
+            }, () => { _speed = (_speed + 1) % Speeds.Length; Render(); },
+                IsReversal ? "Độ phức tạp: <b>O(n)</b>" : "Độ phức tạp: <b>O(1)</b>");
 
             _settings = _ui.CreateSettings(services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => Begin(Stage), NextStage, back, "Màn tăng độ khó");
@@ -266,7 +259,7 @@ namespace AlgoVenture.Features.Learning
             _ui.LayoutLessonCopy(_caption, 12, captionTop,
                 _width - 24, _demo ? (_portrait ? 65 : 56) : _portrait ? 32 : 42);
             if (_demo)
-                _ui.LayoutDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
+                _controls.Layout();
             else if (touch)
                 _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
             _result.Layout();
@@ -280,7 +273,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
-            _footer.gameObject.SetActive(_demo);
+            _controls.SetVisible(_demo);
             _headerProgress.Render(_demo, Stage - 1,
                 _assignment != null && !_demo ? Stage - (StageAccepted ? 0 : 1) : 0);
             _caption.text = _demo ? (DemoDone ? DemoComplexity.Text(_lessonId) : IsReversal ? ReversalDemoCaption() : Frame.Note)
@@ -289,16 +282,11 @@ namespace AlgoVenture.Features.Learning
 
             if (_demo)
             {
-                _operations.text = $"Tổng số bước: <b>{(IsReversal ? ShownReversalFrame.Steps : Frame.Operations)} bước</b>";
-                _position.text = $"{_step + 1} / {DemoCount}";
-                _prev.interactable = _step > 0;
-                Label(_play).text = DemoDone ? _ui.DemoChallengeLabel("Tự mình thử") : _playing ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
-                var icon = _play.transform.Find("Icon").GetComponent<Image>();
-                icon.sprite = _ui.Sprite(_playing ? "icon-pause" : "icon-play");
-                CenterButtonContent(_play, icon, DemoPlayIconSize);
-                _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
-                Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
-                RenderDemoProgress(_track, _fill, (float)_step / (DemoCount - 1));
+                _controls.Operations.text = $"Tổng số bước: <b>{(IsReversal ? ShownReversalFrame.Steps : Frame.Operations)} bước</b>";
+                _controls.SetProgress($"{_step + 1} / {DemoCount}", (float)_step / (DemoCount - 1));
+                _controls.Previous.interactable = _step > 0;
+                _controls.SetPlayback(_step == 0, _playing, DemoDone, "Tự mình thử");
+                _controls.SetSpeed(Speeds[_speed]);
             }
             else RenderClock();
             RenderBoard(0);

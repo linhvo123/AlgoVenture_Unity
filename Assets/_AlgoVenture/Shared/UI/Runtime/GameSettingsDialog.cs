@@ -91,12 +91,10 @@ namespace AlgoVenture.UI
             _volume = SettingsVolumeSlider.Add(panel, heading, body, _services.Audio);
 
             _language = SettingsLanguageButtons.Add(panel, heading);
-#if !UNITY_WEBGL || UNITY_EDITOR
             _settingsContent = panel.gameObject.AddComponent<CanvasGroup>();
             _quitButton = LabelButton(panel, heading, "Quit game", "Quit game", new Color32(255, 226, 232, 255),
                 OpenQuitConfirmation);
             BuildQuitConfirmation(stage, heading, body);
-#endif
             if (logOut != null)
             {
                 _logoutButton = LabelButton(panel, heading, "Log out", "Đăng xuất", Gold, () => _ = LogOutAsync(logOut));

@@ -738,6 +738,48 @@ namespace AlgoVenture.Tests
             Assert.That(navigation.LastScene, Is.EqualTo(AppScene.Entry));
         }
 
+        private sealed class RecoveringGuestProgress : IProgressStore
+        {
+            public bool Fail;
+            public ProgressSnapshot Saved;
+            public ProgressSnapshot Load() => new();
+            public void Save(ProgressSnapshot snapshot)
+            {
+                if (Fail) throw new System.IO.IOException("Guest retry QA");
+                Saved = snapshot;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SwitchingToDemoRetriesGuestBubbleWinWithoutDuplicatingTheLog()
+        {
+            _listener = new GameObject("Guest retry audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var store = new RecoveringGuestProgress();
+            var progress = new ProgressService(store);
+            var account = new TestAccount { IsSignedIn = false };
+            var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+            services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(c => c.GetType().Name == "BubbleLesson");
+            controller.enabled = false;
+            AllLessonsServerTests.Solve(controller, "bubble");
+            var round = (BubbleLessonRound)Field(controller, "_round");
+            store.Fail = true;
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("IOException: Guest retry QA"));
+            Call(controller, "Finish");
+            Assert.That(round.NeedsSaveRetry, Is.True);
+            store.Fail = false;
+            Call(controller, "StartDemo", 0, null);
+            Assert.That(Field(controller, "_demo"), Is.True);
+            Assert.That(round.NeedsSaveRetry, Is.False);
+            Assert.That(store.Saved.bubbleLevels, Is.EqualTo(1));
+            var log = account.GuestBubbleAttempts.Values.Single().Log;
+            Assert.That(log.Events.Count(item => item.Kind == "completed"), Is.EqualTo(1));
+        }
+
         [UnityTest]
         public IEnumerator GuestCanFinishAllThreeBubbleLevelsAndThenSignIn()
         {
@@ -1264,39 +1306,42 @@ namespace AlgoVenture.Tests
                 var controller = entry.GetComponentsInChildren<MonoBehaviour>()
                     .Single(component => component.GetType().Name == "CollectionMixedLesson");
                 Set(controller, "_focused", true);
-                var buttons = (Button[])Field(controller, "_demoActions");
+                var controls = controller.GetComponentsInChildren<Button>();
+                var previous = controls.Single(button => button.name == "Previous step");
+                var play = controls.Single(button => button.name == "Play demo");
+                var next = controls.Single(button => button.name == "Next step");
                 var numbers = (TMP_Text[])Field(controller, "_numbers");
                 var board = (CollectionMixedExercise)Field(controller, "_board");
                 var narration = (TMP_Text)Field(controller, "_goal");
                 int firstMove = CollectionLessonView.DemoIntroCount + 1;
                 Assert.That(numbers.Take(board.Capacity).Select(number => number.text), Is.All.EqualTo("?"));
                 Assert.That(narration.text, Does.Contain(board.Queue ? "Front" : "Top"));
-                for (int step = 0; step < firstMove - 1; step++) buttons[2].onClick.Invoke();
+                for (int step = 0; step < firstMove - 1; step++) next.onClick.Invoke();
                 Assert.That(numbers[0].text, Is.EqualTo("?"));
-                buttons[2].onClick.Invoke();
+                next.onClick.Invoke();
                 Assert.That(Field(controller, "_demoStep"), Is.EqualTo(firstMove));
                 Assert.That(numbers[0].text, Is.EqualTo(board.Values[board.EndIndex].ToString()));
                 Assert.That(numbers.Skip(1).Take(board.Capacity - 1).Select(number => number.text), Is.All.EqualTo("?"));
-                buttons[0].onClick.Invoke();
+                previous.onClick.Invoke();
                 Assert.That(Field(controller, "_demoStep"), Is.EqualTo(firstMove - 1));
                 Assert.That(((CollectionMixedExercise)Field(controller, "_board")).Tray, Is.Empty);
                 Assert.That(numbers[0].text, Is.EqualTo("?"));
-                buttons[1].onClick.Invoke();
+                play.onClick.Invoke();
                 Set(controller, "_demoDelay", 0f);
                 Call(controller, "Update");
                 Assert.That(Field(controller, "_demoStep"), Is.EqualTo(firstMove));
-                buttons[1].onClick.Invoke();
+                play.onClick.Invoke();
                 Assert.That(Field(controller, "_demoPlaying"), Is.False);
-                for (int step = 0; step < CollectionMixedDemo.Moves(board.Queue).Count; step++) buttons[2].onClick.Invoke();
+                for (int step = 0; step < CollectionMixedDemo.Moves(board.Queue).Count; step++) next.onClick.Invoke();
                 Assert.That(((CollectionMixedExercise)Field(controller, "_board")).Finished, Is.True);
                 Assert.That(account.Attempts, Is.Empty);
                 Assert.That(((Button)Field(Field(controller, "_result"), "_next")).gameObject.activeInHierarchy, Is.False);
-                Assert.That(GameLanguage.Text(buttons[1].GetComponentInChildren<TMP_Text>().text),
+                Assert.That(GameLanguage.Text(play.GetComponentInChildren<TMP_Text>().text),
                     Is.EqualTo(GameLanguage.Text("Tự mình thử")));
-                buttons[0].onClick.Invoke();
-                Assert.That(buttons[0].interactable, Is.True);
-                buttons[2].onClick.Invoke();
-                buttons[2].onClick.Invoke();
+                previous.onClick.Invoke();
+                Assert.That(previous.interactable, Is.True);
+                next.onClick.Invoke();
+                next.onClick.Invoke();
                 Assert.That(Field(controller, "_demoStep"), Is.Zero);
             }
         }

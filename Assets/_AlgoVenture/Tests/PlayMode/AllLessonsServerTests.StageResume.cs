@@ -50,6 +50,7 @@ namespace AlgoVenture.Tests
                     yield return audit.Run(id, stage, "restart-setup", audit.PrepareRestart(id, stage, tickets, key));
                 }
             }
+            audit.AssertNoFailures();
         }
 
         [UnityTest, Timeout(600_000), Explicit("Run in a fresh Unity process after PrepareStageResumeAudit.")]
@@ -66,6 +67,7 @@ namespace AlgoVenture.Tests
                 if (stage >= 2 || CollectionExercise.OperationFor(id).HasValue)
                     yield return audit.Run(id, stage, "finish-after-restart", audit.FinishAfterRestart(id, row[2], stage));
             }
+            audit.AssertNoFailures();
         }
 
         [UnityTest, Explicit("Requires a loopback QA network fixture.")]
@@ -143,6 +145,31 @@ namespace AlgoVenture.Tests
             return Directory.CreateDirectory(directory).FullName;
         }
 
+        internal static void SeedPrerequisites(string id, string accountId, LessonDefinition[] catalogLessons = null)
+        {
+            catalogLessons ??= LoadTestCatalog().topics.SelectMany(topic => topic.lessons)
+                .Where(lesson => lesson.hasPlayableContent).ToArray();
+            Assert.That(catalogLessons.Any(lesson => lesson.id == id), Is.True, id);
+            var prior = catalogLessons.TakeWhile(lesson => lesson.id != id)
+                .Where(lesson => !CollectionMixedExercise.Supports(lesson.id)).Select(lesson => lesson.id).ToArray();
+            if (prior.Length == 0) return;
+            Assert.That(Guid.TryParse(accountId, out _), Is.True);
+            string psql = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PSQL");
+            string seed = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_SEED");
+            Assert.That(File.Exists(psql) && File.Exists(seed), Is.True, "Missing stage audit seed tools.");
+            string pgPort = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGPORT") ?? "55475";
+            string pgDatabase = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGDATABASE") ?? "postgres";
+            string pgUser = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGUSER") ?? "postgres";
+            using var process = Process.Start(new ProcessStartInfo(psql,
+                $"-X -q -h 127.0.0.1 -p {pgPort} -U {pgUser} -d {pgDatabase} -v ON_ERROR_STOP=1 " +
+                $"-v qa_user={accountId} -v qa_target={id} -v qa_prerequisites={string.Join(",", prior)} -f \"{seed}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            Assert.That(process.WaitForExit(5000) && process.ExitCode == 0, Is.True, "Could not seed QA prerequisites.");
+        }
+
         private sealed class StageAudit : IDisposable, ISceneNavigator
         {
             private readonly string _directory, _report, _api;
@@ -177,6 +204,15 @@ namespace AlgoVenture.Tests
                 Application.runInBackground = true;
                 _canvas = new GameObject("Stage resume audit", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(AudioListener));
                 _canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            }
+
+            // Chạy hết các bài để lưu đủ bằng chứng rồi mới báo lỗi cho Unity Test Runner.
+            public void AssertNoFailures()
+            {
+                var rows = File.ReadAllLines(_report).Skip(1).Select(line => line.Split('\t')).ToArray();
+                Assert.That(rows, Is.Not.Empty, _report);
+                Assert.That(rows.Where(row => row[3] is "FAIL" or "BLOCKED")
+                    .Select(row => string.Join(" ", row.Take(4))), Is.Empty, _report);
             }
 
             public bool SignedIn => _services?.IsSignedIn == true;
@@ -257,34 +293,12 @@ namespace AlgoVenture.Tests
                     var registration = _account.RegisterAsync("Stage resume QA", email, password, CancellationToken.None);
                     yield return Wait(() => registration.IsCompleted, "Register QA account");
                     registration.GetAwaiter().GetResult();
-                    SeedPrerequisites(id, registration.Result.UserId);
+                    SeedPrerequisites(id, registration.Result.UserId, _catalogLessons);
                 }
                 var login = LogIn(_services, _account, email, password);
                 yield return Wait(() => login.IsCompleted, "Open QA account");
                 login.GetAwaiter().GetResult();
                 _services.Progress.SetSoundEnabled(false);
-            }
-
-            private void SeedPrerequisites(string id, string accountId)
-            {
-                var prior = _catalogLessons.TakeWhile(lesson => lesson.id != id)
-                    .Where(lesson => !CollectionMixedExercise.Supports(lesson.id)).Select(lesson => lesson.id).ToArray();
-                if (prior.Length == 0) return;
-                Assert.That(Guid.TryParse(accountId, out _), Is.True);
-                string psql = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PSQL");
-                string seed = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_SEED");
-                Assert.That(File.Exists(psql) && File.Exists(seed), Is.True, "Missing stage audit seed tools.");
-                string pgPort = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGPORT") ?? "55475";
-                string pgDatabase = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGDATABASE") ?? "postgres";
-                string pgUser = Environment.GetEnvironmentVariable("ALGOVENTURE_STAGE_PGUSER") ?? "postgres";
-                using var process = Process.Start(new ProcessStartInfo(psql,
-                    $"-X -q -h 127.0.0.1 -p {pgPort} -U {pgUser} -d {pgDatabase} -v ON_ERROR_STOP=1 " +
-                    $"-v qa_user={accountId} -v qa_target={id} -v qa_prerequisites={string.Join(",", prior)} -f \"{seed}\"")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                });
-                Assert.That(process.WaitForExit(5000) && process.ExitCode == 0, Is.True, "Could not seed QA prerequisites.");
             }
 
             public IEnumerator AfterWin(string id, int stage)
@@ -896,9 +910,11 @@ namespace AlgoVenture.Tests
 
             private IEnumerator AdvanceAfterWin(string id, int stage)
             {
-                if (id == "bubble")
+                // Bảng kết quả có thể ưu tiên demo bài mới. Chọn lại chặng đã mở từ bản đồ.
+                if (id == "bubble" || (_services.Progress.OffersDifficultyChoice(id) &&
+                    !ResultButton("_next").gameObject.activeInHierarchy))
                 {
-                    yield return Wait(() => _services.Progress.NextBubbleLevel >= stage, id + " saved difficulty", _account);
+                    yield return Wait(() => _services.Progress.CanSelectDifficulty(id, stage), id + " saved difficulty", _account);
                     yield return Open(id);
                 }
                 else

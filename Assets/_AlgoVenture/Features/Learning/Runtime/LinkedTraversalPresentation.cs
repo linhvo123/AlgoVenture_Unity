@@ -26,13 +26,14 @@ namespace AlgoVenture.Features.Learning
         private LessonProgressMarks _headerProgress;
         private readonly Sprite[] _bases = new Sprite[3];
         private readonly Sprite[,] _faces = new Sprite[2, 3];
-        private RectTransform _board, _footer, _settings, _cursor;
+        private DemoControlsView _controls;
+        private RectTransform _board, _settings, _cursor;
         private LinkedConstructionWire _links;
-        private Image _null, _hand, _ripple, _magnifier, _clickRing, _clickRays, _pulse, _track, _fill;
+        private Image _null, _hand, _ripple, _magnifier, _clickRing, _clickRays, _pulse;
         private LinkedSearchPointer _searchPointer;
         private Sprite _nullIdle, _nullLit;
-        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
-        private TextMeshProUGUI _title, _clock, _caption, _operations, _complexity, _position, _head, _tail, _nullLabel;
+        private Button _back, _replay, _gear;
+        private TextMeshProUGUI _title, _clock, _caption, _head, _tail, _nullLabel;
         private TextMeshProUGUI _demoTarget;
         private float _demoTargetTop;
         private Canvas _canvas;
@@ -140,25 +141,13 @@ namespace AlgoVenture.Features.Learning
                 _hand = ImageAt(_board, "Tay minh họa", Resources.Load<Sprite>("Search/tap-hand"));
             }
 
-            _footer = Rect(stage, "Điều khiển demo");
-            _operations = Text(_footer, "Tổng số bước", "", 14);
-            _operations.alignment = TextAlignmentOptions.MidlineLeft;
-            _complexity = Text(_footer, "Độ phức tạp", "Độ phức tạp: <b>O(n)</b>", 14);
-            _complexity.alignment = TextAlignmentOptions.MidlineRight;
-            _position = Text(_footer, "Khung demo", "", 14, true);
-            _position.alignment = TextAlignmentOptions.MidlineLeft;
-            _prev = _ui.Action(_footer, "Bước trước", null, "icon-previous", () => Step(-1));
-            _play = _ui.Action(_footer, "Phát demo", "Bắt đầu", "icon-play", TogglePlayback);
-            _next = _ui.Action(_footer, "Bước tiếp", null, "icon-next", () =>
+            _controls = DemoControlsView.Linked(_ui, () => Step(-1), TogglePlayback, () =>
             {
                 if (!DemoDone) { Step(1); return; }
                 Replay();
                 Sound(_reset);
-            });
-            _speedButton = _ui.Action(_footer, "Tốc độ", "1x", null, () => { _speed = (_speed + 1) % Speeds.Length; Render(); });
-            Label(_speedButton).textWrappingMode = TextWrappingModes.NoWrap;
-            _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);
-            _fill = _ui.Art(_footer, "Đã xem", "fill", true);
+            }, () => { _speed = (_speed + 1) % Speeds.Length; Render(); },
+                "Độ phức tạp: <b>O(n)</b>");
 
             _settings = _ui.CreateSettings(services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, Replay, NextStage, back, "Màn tăng độ khó");
@@ -194,7 +183,7 @@ namespace AlgoVenture.Features.Learning
 
             float touchHeader = 0;
             if (_demo)
-                _ui.LayoutDemoFooter(_footer, _operations, _complexity, _position, _track, _prev, _play, _next, _speedButton);
+                _controls.Layout();
             else if (touch)
                 touchHeader = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
 
@@ -202,7 +191,7 @@ namespace AlgoVenture.Features.Learning
             float boardWidth = _portrait ? 360 : 240 + count * 210;
             float boardHeight = _portrait ? 174 + count * 154 : 330;
             float boardTop = Mathf.Max(captionBottom + 4, _demo ? (_portrait ? 148 : 140) : 132);
-            float boardBottom = _demo ? -_footer.anchoredPosition.y - 6 : _height - (_portrait ? 24 : 20);
+            float boardBottom = _demo ? _controls.Top - 6 : _height - (_portrait ? 24 : 20);
             if (touch)
             {
                 boardTop = _demo ? captionBottom + 4 : touchHeader + 4;
@@ -232,25 +221,20 @@ namespace AlgoVenture.Features.Learning
                 : "Duyệt từng nút từ HEAD đến hết danh sách.";
             _caption.gameObject.SetActive(_demo || !_timedOut);
             if (IsSearch) _searchPointer.SetAvailable(CanVisit);
-            _footer.gameObject.SetActive(_demo);
+            _controls.SetVisible(_demo);
             _headerProgress.Render(_demo, _round.Stage - 1,
                 _assignmentId != null && !_demo ? _round.Stage - (StageAccepted ? 0 : 1) : 0);
 
 
             if (_demo)
             {
-                _operations.text = IsSearch
+                _controls.Operations.text = IsSearch
                     ? $"Đã so sánh: <b>{Frame.Operations / 2} nút</b>"
                     : $"Tổng số bước: <b>{Frame.Operations} bước</b>";
-                _position.text = $"{_step + 1} / {_frames.Count}";
-                _prev.interactable = _step > 0;
-                Label(_play).text = DemoDone ? _ui.DemoChallengeLabel("Tự mình thử") : _playing ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
-                var icon = _play.transform.Find("Icon").GetComponent<Image>();
-                icon.sprite = _ui.Sprite(_playing ? "icon-pause" : "icon-play");
-                CenterButtonContent(_play, icon, DemoPlayIconSize);
-                _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
-                Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
-                RenderDemoProgress(_track, _fill, (float)_step / (_frames.Count - 1));
+                _controls.SetProgress($"{_step + 1} / {_frames.Count}", (float)_step / (_frames.Count - 1));
+                _controls.Previous.interactable = _step > 0;
+                _controls.SetPlayback(_step == 0, _playing, DemoDone, "Tự mình thử");
+                _controls.SetSpeed(Speeds[_speed]);
             }
             else RenderClock();
             RenderBoard();

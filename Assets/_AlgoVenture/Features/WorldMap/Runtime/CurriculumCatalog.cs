@@ -33,6 +33,14 @@ namespace AlgoVenture.Features.WorldMap
         private IEnumerable<LessonDefinition> PlayableLessons =>
             topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent);
 
+        internal LessonDefinition FindLesson(string id)
+        {
+            foreach (TopicDefinition topic in topics)
+                foreach (LessonDefinition lesson in topic.lessons)
+                    if (lesson.id == id) return lesson;
+            return null;
+        }
+
         public bool CanPlayLesson(ProgressService progress, LessonDefinition lesson)
         {
             if (!lesson.hasPlayableContent || !progress.LessonPublished(lesson.id)) return false;
