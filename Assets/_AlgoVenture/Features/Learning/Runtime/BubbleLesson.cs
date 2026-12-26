@@ -43,13 +43,14 @@ namespace AlgoVenture.Features.Learning
         private BubbleLessonView _view;
         private AudioSource _audio;
         private Canvas _canvas;
-        private RectTransform _host, _board, _guide, _footer, _settings;
+        private DemoControlsView _controls;
+        private RectTransform _host, _board, _guide, _settings;
         private LessonResultView _result;
-        private Button _back, _restart, _gear, _previous, _play, _next, _speed;
-        private TextMeshProUGUI _title, _narration, _clock, _stats, _complexity, _steps, _relation, _ghostNumber;
+        private Button _back, _restart, _gear;
+        private TextMeshProUGUI _title, _narration, _clock, _relation, _ghostNumber;
         private TextMeshProUGUI _instruction;
         private FoxLoadingScreen.LessonLoading _loadingScreen;
-        private Image _badge, _compareArrow, _swapUp, _swapDown, _track, _fill, _ghost, _playIcon;
+        private Image _badge, _compareArrow, _swapUp, _swapDown, _ghost;
         private Image _focusCorners, _dropOutline;
         private BubbleLessonRound _round;
         private BubbleSort _model => _round?.Model;
@@ -165,25 +166,14 @@ namespace AlgoVenture.Features.Learning
             Stretch(_ghostNumber.rectTransform);
             _ghost.gameObject.SetActive(false);
 
-            _footer = Rect(stage, "Demo controls");
-            _stats = _view.Text(_footer, "Step count", "", 14);
-            _stats.alignment = TextAlignmentOptions.Left;
-            _complexity = _view.Text(_footer, "Complexity", "Độ phức tạp: <b>O(n²)</b>", 14);
-            _complexity.alignment = TextAlignmentOptions.Right;
-            _previous = _view.Action(_footer, "Previous step", null, "icon-previous", () => Step(-1));
-            _play = _view.Action(_footer, "Play demo", "Bắt đầu", null, TogglePlayback);
-            _playIcon = _view.Art(_play.transform, "Playback icon", "icon-play");
-            _next = _view.Action(_footer, "Next step", null, "icon-next", () => Step(1));
-            _steps = _view.Text(_footer, "Demo progress count", "", 14, true);
-            _steps.alignment = TextAlignmentOptions.Left;
-            _track = _view.Art(_footer, "Progress track", "track", true);
-            _fill = _view.Art(_footer, "Progress fill", "fill", true);
-            _speed = _view.Action(_footer, "Demo speed", "1x", null, () =>
+            _controls = new DemoControlsView(_view, () => Step(-1), TogglePlayback, () => Step(1), () =>
             {
                 _speedIndex = (_speedIndex + 1) % Speeds.Length;
-                Label(_speed).text = Speeds[_speedIndex].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x";
+                _controls.SetSpeed(Speeds[_speedIndex]);
                 Sound("tap");
-            });
+            }, "Độ phức tạp: <b>O(n²)</b>",
+                DemoControlsView.PlayIcon.SeparateImage);
+            _controls.Position.name = "Demo progress count";
 
             _settings = _view.CreateSettings(_services, HideSettings);
 
@@ -379,7 +369,7 @@ namespace AlgoVenture.Features.Learning
             if (!_demo) RenderClock();
             RenderLevelMarks();
 
-            if (_demo) _view.LayoutDemoFooter(_footer, _stats, _complexity, _steps, _track, _previous, _play, _next, _speed);
+            if (_demo) _controls.Layout();
             int count = _items.Count;
             _singleRowFlightHeight = 0;
             _wrappedBoard = false;
@@ -406,7 +396,7 @@ namespace AlgoVenture.Features.Learning
                 float above = tileHeight / 2 + arc + (compact ? 34 : 46) + 15;
                 float below = tileHeight / 2 + arc + 6;
                 float ceiling = Mathf.Max(narrationBottom + 2, top + button + (compact ? 83 : 66));
-                float floor = -_footer.anchoredPosition.y - 4;
+                float floor = _controls.Top - 4;
                 if (DeviceApplication.isMobilePlatform)
                 {
                     ceiling = Mathf.Max(ceiling, -_narration.rectTransform.anchoredPosition.y + _narration.rectTransform.rect.height + 8);
@@ -419,7 +409,7 @@ namespace AlgoVenture.Features.Learning
             _board.localScale = Vector3.one * boardScale;
             LayoutSlotLabels();
             CancelDrag();
-            _footer.gameObject.SetActive(_demo);
+            _controls.SetVisible(_demo);
             _result.Layout();
             RenderTiles();
             if (_demo) RenderDemo();
@@ -553,15 +543,8 @@ namespace AlgoVenture.Features.Learning
         {
             var frame = DemoFrame;
             _narration.text = _demoSequence.Caption(_cursor);
-            _stats.text = "Tổng số bước: <b>" + (frame.Comparisons + frame.Swaps) + "</b> bước";
-            _steps.text = (_cursor + 1) + " / " + (LastDemoStep + 1);
-            RenderDemoProgress(_track, _fill, _cursor / (float)LastDemoStep);
-            _previous.interactable = _cursor > 0;
-            Label(_play).text = _cursor == LastDemoStep ? _view.DemoChallengeLabel("Thử ngay") :
-                _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
-            _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
-            _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(_cursor == LastDemoStep ? "icon-replay" : "icon-next");
+            _controls.RenderSteps(_cursor, LastDemoStep, frame.Comparisons + frame.Swaps,
+                _playing, _cursor == LastDemoStep, challengeLabel: "Thử ngay");
             _guide.gameObject.SetActive(frame.Pair >= 0);
             if (frame.Pair < 0) return;
             bool swap = frame.Kind != BubbleStepKind.Compare && frame.Left > frame.Right;

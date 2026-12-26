@@ -25,12 +25,12 @@ namespace AlgoVenture.Features.Learning
         private readonly Rect[] _laneBounds = new Rect[LaneCount], _laneOrigins = new Rect[LaneCount];
         private readonly bool[] _settled = new bool[MaxTiles];
         private BubbleLessonView _view;
-        private RectTransform _board, _footer, _settings;
+        private DemoControlsView _controls;
+        private RectTransform _board, _settings;
         private LessonResultView _result;
-        private Button _back, _gear, _restart, _previous, _play, _next, _speedButton;
-        private TextMeshProUGUI _title, _clock, _narration, _stats, _complexity,
-            _position, _relation;
-        private Image _track, _fill, _playIcon, _nextIcon, _badge, _corners, _pivotCorners;
+        private Button _back, _gear, _restart;
+        private TextMeshProUGUI _title, _clock, _narration, _relation;
+        private Image _badge, _corners, _pivotCorners;
         private Sprite _happy, _encouraging, _plain, _active, _green;
         private SortGuideArrow _arrow;
         private Vector2 _lastSize;
@@ -113,25 +113,19 @@ namespace AlgoVenture.Features.Learning
 
         private void BuildFooter()
         {
-            _footer = Rect(_view.Stage, "Demo controls");
-            _stats = _view.Text(_footer, "Step count", "", 14);
-            _stats.alignment = TextAlignmentOptions.Left;
-            _complexity = _view.Text(_footer, "Complexity", "Độ phức tạp: <b>O(n log n)</b> (TB)", 14);
-            _complexity.alignment = TextAlignmentOptions.Right;
-            _position = _view.Text(_footer, "Playback position", "", 14, true);
-            _track = _view.Art(_footer, "Progress track", "track", true);
-            _fill = _view.Art(_footer, "Progress fill", "fill", true);
-            _previous = _view.Action(_footer, "Previous step", null, "icon-previous", () => Step(-1));
-            _play = _view.Action(_footer, "Demo primary action", "Bắt đầu", "icon-play", ActivateDemoMain);
-            _play.image.sprite = _view.Sprite("button-primary");
-            _playIcon = _play.transform.Find("Icon").GetComponent<Image>();
-            _next = _view.Action(_footer, "Next or replay demo", null, "icon-next", () => Step(DemoDone ? -_cursor : 1));
-            _nextIcon = _next.transform.Find("Icon").GetComponent<Image>();
-            _speedButton = _view.Action(_footer, "Playback speed", "1x", null, () =>
+            _controls = new DemoControlsView(_view, () => Step(-1), ActivateDemoMain,
+                () => Step(DemoDone ? -_cursor : 1), () =>
             {
                 _speed = (_speed + 1) % Speeds.Length;
                 RenderDemoControls();
-            });
+            }, "Độ phức tạp: <b>O(n log n)</b> (TB)",
+                DemoControlsView.PlayIcon.PlayPause);
+            _controls.Play.image.sprite = _view.Sprite("button-primary");
+            _controls.Position.name = "Playback position";
+            _controls.Position.alignment = TextAlignmentOptions.Center;
+            _controls.Play.name = "Demo primary action";
+            _controls.Next.name = "Next or replay demo";
+            _controls.Speed.name = "Playback speed";
         }
 
         private void BuildModals(Action back)
@@ -160,14 +154,14 @@ namespace AlgoVenture.Features.Learning
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 10, 44, 12);
             if (!_demo) _narration.text = "Chọn chốt, rồi xếp các số vào nhóm nhỏ hơn, bằng hoặc lớn hơn chốt.";
-            _footer.gameObject.SetActive(_demo);
+            _controls.SetVisible(_demo);
             _clock.gameObject.SetActive(!_demo);
             _sourceTop = narrationBottom + 10;
             _sourceBottom = _height - 22;
             if (_demo)
             {
-                _view.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
-                _sourceBottom = -_footer.anchoredPosition.y - 10;
+                _controls.Layout();
+                _sourceBottom = _controls.Top - 10;
             }
             CancelPointer();
             Array.Clear(_hits, 1, LaneCount - 1);
@@ -479,17 +473,12 @@ namespace AlgoVenture.Features.Learning
         private void RenderDemoControls()
         {
             _narration.text = DemoDone ? DemoComplexity.Text("quick") : Frame.Text;
-            _stats.text = $"Tổng số bước: <b>{Frame.Steps}</b> bước";
-            _position.text = $"{_cursor + 1} / {_frames.Count}";
-            Label(_speedButton).text = Speeds[_speed].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x";
-            Label(_play).text = DemoDone ? _view.DemoChallengeLabel("Thử ngay") : _playing ? "Tạm dừng" : _cursor == 0 ? "Bắt đầu" : "Tiếp tục";
-            _playIcon.sprite = _view.Sprite(_playing ? "icon-pause" : "icon-play");
-            _nextIcon.sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
-            CenterButtonContent(_play, _playIcon, DemoPlayIconSize);
+            _controls.RenderSteps(_cursor, _frames.Count - 1, Frame.Steps,
+                _playing, DemoDone, challengeLabel: "Thử ngay");
+            _controls.SetSpeed(Speeds[_speed]);
             bool ready = !DemoDone || _phase == Phase.Result;
-            _play.interactable = _next.interactable = ready;
-            _previous.interactable = ready && _cursor > 0;
-            RenderDemoProgress(_track, _fill, (float)_cursor / (_frames.Count - 1));
+            _controls.Play.interactable = _controls.Next.interactable = ready;
+            _controls.Previous.interactable = ready && _cursor > 0;
         }
 
         private void RenderClock()

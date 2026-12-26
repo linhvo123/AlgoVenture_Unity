@@ -9,7 +9,11 @@ namespace AlgoVenture.Features.Learning
     // Mỗi màn tạo một bộ điều khiển. Bài học quyết định khi nào được chuyển bước hoặc vào thử thách.
     internal sealed class DemoControlsView
     {
+        internal enum PlayIcon { NextOnFinish, PlayPause, SeparateImage }
+
         private readonly BubbleLessonView _ui;
+        private readonly Image _playIcon;
+        private readonly PlayIcon _iconStyle;
         private readonly Image _track, _fill, _nextIcon;
         internal RectTransform Root { get; }
         internal TextMeshProUGUI Operations { get; }
@@ -21,23 +25,29 @@ namespace AlgoVenture.Features.Learning
         internal Button Speed { get; }
         internal float Top => -Root.anchoredPosition.y;
 
-        internal DemoControlsView(BubbleLessonView ui, Action previous, Action play, Action next, Action cycleSpeed)
+        internal DemoControlsView(BubbleLessonView ui, Action previous, Action play, Action next, Action cycleSpeed,
+            string complexity = "", PlayIcon icon = PlayIcon.NextOnFinish, bool vietnameseNames = false)
         {
             _ui = ui;
-            Root = Rect(ui.Stage, "Demo controls");
-            Operations = ui.Text(Root, "Step count", "", 14);
+            _iconStyle = icon;
+            Root = Rect(ui.Stage, vietnameseNames ? "Điều khiển demo" : "Demo controls");
+            Operations = ui.Text(Root, vietnameseNames ? "Tổng số bước" : "Step count", "", 14);
             Operations.alignment = TextAlignmentOptions.Left;
-            Complexity = ui.Text(Root, "Complexity", "", 14);
+            Complexity = ui.Text(Root, vietnameseNames ? "Độ phức tạp" : "Complexity", complexity, 14);
             Complexity.alignment = TextAlignmentOptions.Right;
-            Position = ui.Text(Root, "Demo position", "", 14, true);
+            Position = ui.Text(Root, vietnameseNames ? "Khung demo" : "Demo position", "", 14, true);
             Position.alignment = TextAlignmentOptions.Left;
-            Previous = ui.Action(Root, "Previous step", null, "icon-previous", previous);
-            Play = ui.Action(Root, "Play demo", "Bắt đầu", "icon-play", play);
-            Next = ui.Action(Root, "Next step", null, "icon-next", next);
+            Previous = ui.Action(Root, vietnameseNames ? "Bước trước" : "Previous step", null, "icon-previous", previous);
+            Play = ui.Action(Root, vietnameseNames ? "Phát demo" : "Play demo", "Bắt đầu",
+                icon == PlayIcon.SeparateImage ? null : "icon-play", play);
+            _playIcon = icon == PlayIcon.SeparateImage
+                ? ui.Art(Play.transform, "Playback icon", "icon-play")
+                : Play.transform.Find("Icon").GetComponent<Image>();
+            Next = ui.Action(Root, vietnameseNames ? "Bước tiếp" : "Next step", null, "icon-next", next);
             _nextIcon = Next.transform.Find("Icon").GetComponent<Image>();
-            Speed = ui.Action(Root, "Demo speed", "1x", null, cycleSpeed);
-            _track = ui.Art(Root, "Progress track", "track", true);
-            _fill = ui.Art(Root, "Progress fill", "fill", true);
+            Speed = ui.Action(Root, vietnameseNames ? "Tốc độ" : "Demo speed", "1x", null, cycleSpeed);
+            _track = ui.Art(Root, vietnameseNames ? "Thanh tiến trình" : "Progress track", "track", true);
+            _fill = ui.Art(Root, vietnameseNames ? "Đã xem" : "Progress fill", "fill", true);
         }
 
         internal void SetVisible(bool visible) => Root.gameObject.SetActive(visible);
@@ -52,19 +62,29 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void SetSpeed(string label) => Label(Speed).text = label;
+        internal void SetSpeed(float speed) => SetSpeed(speed.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "x");
+
+        internal void SetPlayback(bool atStart, bool playing, bool finished, string challengeLabel)
+        {
+            Label(Play).text = finished ? _ui.DemoChallengeLabel(challengeLabel) :
+                playing ? "Tạm dừng" : atStart ? "Bắt đầu" : "Tiếp tục";
+            _playIcon.sprite = _ui.Sprite(finished && _iconStyle == PlayIcon.NextOnFinish ? "icon-next" :
+                playing ? "icon-pause" : "icon-play");
+            CenterButtonContent(Play, _playIcon, DemoPlayIconSize);
+            SetReplay(finished);
+        }
 
         internal void SetReplay(bool replay) => _nextIcon.sprite = _ui.Sprite(replay ? "icon-replay" : "icon-next");
 
         // Lấy chỉ số cuối từ bài học vì một số demo có thêm một bước tổng kết.
-        internal void RenderSteps(int step, int lastStep, int operations, bool playing, bool finished, string speed)
+        internal void RenderSteps(int step, int lastStep, int operations, bool playing, bool finished,
+            string speed = null, string challengeLabel = TryLessonLabel)
         {
             Operations.text = DemoStepTotal(operations);
             SetProgress($"{step + 1} / {lastStep + 1}", (float)step / Mathf.Max(1, lastStep));
-            _ui.WebDemoPlay(Play, finished ? _ui.DemoChallengeLabel(TryLessonLabel) :
-                playing ? "Tạm dừng" : step == 0 ? "Bắt đầu" : "Tiếp tục", playing, finished);
+            SetPlayback(step == 0, playing, finished, challengeLabel);
             Previous.interactable = step > 0;
-            SetReplay(finished);
-            SetSpeed(speed);
+            if (speed != null) SetSpeed(speed);
         }
     }
 }
