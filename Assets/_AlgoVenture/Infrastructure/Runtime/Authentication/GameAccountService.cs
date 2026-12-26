@@ -131,6 +131,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (!TryNormalizeUserId(session.UserId, out string userId))
                 throw new GameServiceException("Mã tài khoản không hợp lệ.");
+            // Sample before the snapshot so a concurrent edit is detected by the next check.
+            var versions = await OpeningVersionsAsync(session, cancellation);
             var state = await SendAsync<GameState>("GET", "/me/state", session, null, cancellation);
             using var hash = SHA256.Create();
             string server = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(_apiBase))).Replace("-", "");
@@ -143,8 +145,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             _progress = progress;
             _prioritizedMapWins.Clear();
             RegisteredGuestTrialId = state.GuestBubbleTrialId;
-            StopAccountStream();
             _session = session;
+            OpenRevisions(versions, state.LessonRules != null);
             _acceptedAssignmentAttempts.Clear();
             ResetResults(state.Achievements);
             if (recent != null && Guid.TryParse(recent.ClientAttemptId, out var resultId))
@@ -177,8 +179,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task CloseAsync()
         {
             var session = _session;
-            StopAccountStream();
             _session = null;
+            OpenRevisions(null, false);
             _prioritizedMapWins.Clear();
             RegisteredGuestTrialId = null;
             ResetResults();
@@ -333,8 +335,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             await SyncAsync();
             cancellation.ThrowIfCancellationRequested();
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (Directory.Exists(_directory) && (Directory.GetFiles(_directory, "*.pending.json").Length != 0 ||
-                Directory.GetFiles(_directory, "*.rejected").Length != 0))
+            // Các bản bị từ chối đã được tách khỏi hàng đợi và không thể đồng bộ lại.
+            if (HasPendingPracticeEvidence())
                 throw new GameServiceException("Cần đồng bộ nhật ký học tập trước khi nhận đề xuất.");
             var response = await SendAsync<PracticeRecommendation>("POST", "/me/practice/recommendations", session,
                 new { clientRequestId = clientRequestId.ToString("D"), assignmentId, lessonId = lessonId ?? "bubble" }, cancellation);
@@ -555,6 +557,14 @@ namespace AlgoVenture.Infrastructure.Authentication
         private static bool ValidRanking(LeaderboardEntry entry) => entry != null && entry.Rank > 0 && entry.Score >= 0 &&
             !string.IsNullOrWhiteSpace(entry.Id) && !string.IsNullOrWhiteSpace(entry.Name);
 
+        private const string SaveFailed = "Chưa lưu được tiến độ trên thiết bị. Game đang thử lại. Hãy kiểm tra dung lượng trống.";
+        private readonly Dictionary<string, byte[]> _deferredWrites = new();
+        private long _requestedVersion;
+
+        private bool HasPendingPracticeEvidence() =>
+            SessionPendingFiles(_directory).Concat(DeferredPaths(_directory))
+                .Any(path => !path.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal));
+
         public void Queue(BubbleAttempt attempt)
         {
             if (!Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty)
@@ -596,29 +606,60 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private void WriteSnapshot(string filename, object attempt, string directory = null)
         {
-            directory ??= _directory;
-            Directory.CreateDirectory(directory);
-            string path = Path.Combine(directory, filename);
+            string path = Path.Combine(directory ?? _directory, filename);
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(attempt, Json));
+            _pendingVersion++;
+            try { PersistSnapshot(path, bytes); }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                // Chỉ giữ bản mới nhất của từng tệp, kể cả khi màn chơi đã bị đóng.
+                _deferredWrites[path] = bytes;
+                SetStatus(SaveFailed);
+                throw;
+            }
+        }
+
+        private void PersistSnapshot(string path, byte[] bytes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temporary = path + ".tmp";
             try
             {
                 // Thay thế dữ liệu theo cách nguyên tử sau mỗi thao tác thực tế để nếu ứng dụng gặp sự cố, bản chụp trước đó không bị cắt dở.
                 using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(attempt, Json));
                     stream.Write(bytes, 0, bytes.Length);
                     stream.Flush(true);
                 }
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
-                _pendingVersion++;
-            }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-            {
-                SetStatus("Chưa lưu được nhật ký trên thiết bị. Game đang thử lại; hãy kiểm tra dung lượng trống.");
-                throw;
+                _deferredWrites.Remove(path);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+
+        private IEnumerable<string> DeferredPaths(string directory)
+        {
+            if (_deferredWrites.Count == 0) return Array.Empty<string>();
+            string account = Path.GetFullPath(directory);
+            var guest = RegisteredGuestTrialId is Guid trialId ? Path.GetFullPath(GuestDirectory(trialId)) : null;
+            return _deferredWrites.Keys.Where(path =>
+            {
+                string parent = Path.GetDirectoryName(Path.GetFullPath(path));
+                return parent == account || guest != null && parent == guest;
+            });
+        }
+
+        private void RetryDeferredWrites(string directory)
+        {
+            foreach (var path in DeferredPaths(directory).ToArray())
+            {
+                try { PersistSnapshot(path, _deferredWrites[path]); }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    SetStatus(SaveFailed);
+                }
+            }
         }
 
         public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
@@ -652,20 +693,9 @@ namespace AlgoVenture.Infrastructure.Authentication
         private void WritePending(string filename, object payload)
         {
             if (!IsSignedIn) throw new GameServiceException("Phiên tài khoản đã kết thúc.");
-            string path = Path.Combine(_directory, filename);
-            Directory.CreateDirectory(_directory);
-            if (File.Exists(path)) return;
-            string temporary = path + ".tmp";
-            try
-            {
-                File.WriteAllText(temporary, JsonConvert.SerializeObject(payload, Json));
-                File.Move(temporary, path);
-                _pendingVersion++;
-            }
-            finally
-            {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
+            if (File.Exists(Path.Combine(_directory, filename))) return;
+            WriteSnapshot(filename, payload);
+            _requestedVersion = _pendingVersion;
             if (!_reauthenticate) SetStatus("Đang chờ đồng bộ…");
         }
 
@@ -673,6 +703,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (!IsSignedIn || RequiresSignIn()) return Task.CompletedTask;
             _refreshRequested |= refresh;
+            _requestedVersion = _pendingVersion;
             if (ReferenceEquals(_session, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
             _syncSession = _session;
             return _sync = SynchronizeQueuedAsync(_session, _directory);
@@ -682,20 +713,37 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             while (ReferenceEquals(_session, session) && !RequiresSignIn())
             {
-                long version = _pendingVersion;
+                long version = _requestedVersion;
                 long priorityVersion = _mapWinPriorityVersion;
                 bool refresh = _refreshRequested;
                 _refreshRequested = false;
                 await SynchronizeAsync(session, directory, refresh, priorityVersion);
-                // Kết quả thắng có thể đã được đưa vào hàng đợi trong khi bản chụp trước còn đang tải lên.
-                if (version == _pendingVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
+                // Chỉ chạy thêm khi có yêu cầu mới hoặc kết quả cần gửi. Ghi thao tác cục bộ không tạo vòng lặp HTTP.
+                if (version == _requestedVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
             }
+        }
+
+        private static bool FinishUpload(string file, string sent, bool accepted)
+        {
+            // Phản hồi của bản trước không được xóa hoặc cách ly bản có thêm thao tác.
+            if (!File.Exists(file) || File.ReadAllText(file) != sent) return false;
+            if (!accepted) Reject(file);
+            else
+            {
+                // Bản đầy đủ đã được chấp nhận nên lỗi của bản cũ không còn chặn xác nhận hoàn thành.
+                if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
+                    foreach (string old in Directory.GetFiles(Path.GetDirectoryName(file), Path.GetFileName(file) + ".*.rejected"))
+                        File.Move(old, old + ".superseded");
+                File.Delete(file);
+            }
+            return true;
         }
 
         private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh, long priorityVersion)
         {
             try
             {
+                RetryDeferredWrites(directory);
                 var files = SessionPendingFiles(directory)
                     .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
                     .ThenBy(file => file.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal) ? 2 :
@@ -713,6 +761,9 @@ namespace AlgoVenture.Infrastructure.Authentication
                         return;
                     }
                     var attemptId = PendingAttemptId(file);
+                    // Không gửi bản cũ hay xác nhận hoàn thành khi bản mới nhất vẫn chỉ còn trong RAM.
+                    if (_deferredWrites.Count != 0 && DeferredPaths(directory).Any(path => PendingAttemptId(path) == attemptId))
+                        continue;
                     if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     {
                         string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
@@ -723,9 +774,9 @@ namespace AlgoVenture.Infrastructure.Authentication
                         if (pendingLog || rejectedLog)
                         {
                             rejection = "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
-                            if (!pendingLog && _prioritizedMapWins.ContainsKey(attemptId))
+                            if (!pendingLog)
                             {
-                                _prioritizedMapWins[attemptId] ??= rejection;
+                                if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] ??= rejection;
                                 Reject(file);
                             }
                             continue;
@@ -737,22 +788,21 @@ namespace AlgoVenture.Infrastructure.Authentication
                     try
                     {
                         uploadedSnapshot = File.ReadAllText(file);
-                        await UploadPendingAsync(session, file, uploadedSnapshot);
+                        await UploadWithRetryAsync(session, file, uploadedSnapshot);
                         if (!ReferenceEquals(_session, session)) return;
-                        // Gameplay có thể ghi thêm thao tác trong lúc yêu cầu HTTP đang chạy. Giữ bản chụp mới hơn.
-                        if (File.Exists(file) && File.ReadAllText(file) == uploadedSnapshot) File.Delete(file);
+                        FinishUpload(file, uploadedSnapshot, accepted: true);
                     }
                     catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
                     {
                         if (!ReferenceEquals(_session, session)) return;
+                        if (!FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
                         if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = error.Message;
-                        if (File.Exists(file) && File.ReadAllText(file) == uploadedSnapshot) Reject(file);
                         rejection = error.Message;
                     }
                     catch (JsonException)
                     {
                         if (!ReferenceEquals(_session, session)) return;
-                        Reject(file);
+                        if (!FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
                         rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
                         if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = rejection;
                     }
@@ -772,7 +822,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
                 if (ReferenceEquals(_session, session))
-                    SetStatus(rejection ?? (SessionPendingFiles(directory).Any()
+                    SetStatus(DeferredPaths(directory).Any() ? SaveFailed : rejection ?? (SessionPendingFiles(directory).Any()
                         ? "Đang chờ đồng bộ…" : null));
             }
             catch (GameServiceException error)
@@ -864,7 +914,8 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private static bool ReadableDuringMaintenance(string method, string path, string prefix) =>
             prefix == "/api/game" && (path.StartsWith("/auth/", StringComparison.Ordinal) || method == "GET" &&
-                (path == "/settings" || path == "/features" || path == "/lesson-rules" || path == "/curriculum")) ||
+                (path == "/settings" || path == "/features" || path == "/lesson-rules" || path == "/curriculum" ||
+                 path == "/sync-status" || path == "/me/sync-status")) ||
             prefix == "/api/learner" && method == "GET" && path == "/game-notifications";
 
         // Những yêu cầu này đều dùng UnityWebRequest trên luồng chính. Tiếp tục các yêu cầu đang chờ
@@ -1017,6 +1068,48 @@ namespace AlgoVenture.Infrastructure.Authentication
             return result;
         }
 
+        private const string PendingConnectionError = "PENDING_CONNECTION_ERROR";
+        private readonly System.Random _uploadSchedule = new(Guid.NewGuid().GetHashCode());
+
+        private static bool RetryableUpload(string method, string path, bool connectionError, long responseCode) =>
+            connectionError && responseCode <= 0 &&
+            (method == "PUT" && path.StartsWith("/me/learning-attempts/", StringComparison.Ordinal) ||
+             method == "POST" && path == "/me/completions");
+
+        private bool RetryStillCurrent(AuthSession session, int backgroundVersion, string file, string payload)
+        {
+            if (!ReferenceEquals(session, _session) || !InForeground || backgroundVersion != _backgroundVersion ||
+                Settings.Maintenance || RequiresSignIn() || _deferredWrites.ContainsKey(file) ||
+                !File.Exists(file) || File.ReadAllText(file) != payload) return false;
+            if (!file.EndsWith(".completion.pending.json", StringComparison.Ordinal)) return true;
+            // A later log for this attempt must be acknowledged before retrying the completion.
+            var id = PendingAttemptId(file);
+            return !DeferredPaths(_directory).Any(path => PendingAttemptId(path) == id) &&
+                !File.Exists(Path.Combine(_directory, id + ".pending.json")) &&
+                !File.Exists(Path.Combine(_directory, id + ".gameplay.pending.json"));
+        }
+
+        private async Task UploadWithRetryAsync(AuthSession session, string file, string payload)
+        {
+            int foreground = _backgroundVersion;
+            try { await UploadPendingAsync(session, file, payload); }
+            catch (GameServiceException error) when (error.StatusCode <= 0 && error.Code == PendingConnectionError)
+            {
+                // Stay in the serial queue. Reuse the same attempt ID once, never replay
+                // a superseded checkpoint or an unrelated POST such as a recommendation.
+                if (!RetryStillCurrent(session, foreground, file, payload)) throw;
+                double retryAt = Time.realtimeSinceStartupAsDouble +
+                    AccountRefreshPolicy.RetryInterval((float)_uploadSchedule.NextDouble(), 1, 0);
+                while (Time.realtimeSinceStartupAsDouble < retryAt)
+                {
+                    await Awaitable.NextFrameAsync();
+                    if (!ReferenceEquals(session, _session) || !InForeground || foreground != _backgroundVersion) throw;
+                }
+                if (!RetryStillCurrent(session, foreground, file, payload)) throw;
+                await UploadPendingAsync(session, file, payload);
+            }
+        }
+
         private async Task UploadPendingAsync(AuthSession session, string file, string payload)
         {
             if (file.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal))
@@ -1136,13 +1229,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         private void InvalidateSession(AuthSession session, string message)
         {
             if (!ReferenceEquals(_session, session) || _reauthenticate) return;
-            StopAccountStream();
             _reauthenticate = true;
             SetStatus(message);
             SessionInvalidated?.Invoke(message);
         }
 
-        private static void ApplyState(ProgressService progress, GameState state)
+        private void ApplyState(ProgressService progress, GameState state)
         {
             if (state.Completed == null || state.Profile == null || string.IsNullOrWhiteSpace(state.Profile.Name))
                 throw new GameServiceException("Máy chủ trả về hồ sơ không hợp lệ.");
@@ -1168,6 +1260,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (state.SelectionStarted) progress.MarkSelectionStarted();
             }
             progress.ApplyLessonRules(state.LessonRules);
+            if (state.LessonRules != null) WriteCache("lessons", state.LessonRules);
         }
 
         private async Task<GameState> UpdateStateAsync(AuthSession session, string method, string path, object body = null,
@@ -1244,6 +1337,10 @@ namespace AlgoVenture.Infrastructure.Authentication
             cancellation.ThrowIfCancellationRequested();
             if (request.result != UnityWebRequest.Result.Success)
             {
+                if (apiPrefix == "/api/game" && RetryableUpload(method, path,
+                    request.result == UnityWebRequest.Result.ConnectionError, request.responseCode))
+                    throw new GameServiceException("Không kết nối được máy chủ. Hãy kiểm tra kết nối và thử lại.",
+                        request.responseCode, PendingConnectionError);
                 ApiError error = null;
                 try { error = JsonConvert.DeserializeObject<ApiError>(request.downloadHandler.text, Json); }
                 catch (JsonException) { }

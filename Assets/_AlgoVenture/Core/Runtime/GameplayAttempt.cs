@@ -60,6 +60,8 @@ namespace AlgoVenture.Core
         private bool _paused, _ended, _dirty;
         public GameplayAttempt Attempt { get; }
         public bool Ended => _ended;
+        public bool Paused => _paused;
+        public bool NeedsFlush => _dirty;
 
         public GameplayAttemptRecorder(string owner, string lesson, int difficulty, int stage, string assignment,
             Guid? challenge, object input, Action<GameplayAttempt> persist, Func<int> elapsed,

@@ -167,7 +167,7 @@ namespace AlgoVenture.Features.WorldMap
                 PlayerPrefs.Save();
                 if (_aiBadge) _aiBadge.gameObject.SetActive(false);
             }
-            _ = ReloadGameNotificationsAsync();
+            _ = PollNotificationsAsync();
         }
 
         private void CloseAiRecommendation()

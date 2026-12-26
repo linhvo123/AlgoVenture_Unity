@@ -38,8 +38,8 @@ namespace AlgoVenture.Features.WorldMap
         private bool _quizzes, _busy, _quizBlocked, _error;
         private bool _pollingAvailability;
         private float _nextAvailabilityRefresh;
-        private int _availabilityRevision;
-        private bool _availabilityStreaming;
+        private int _classroomRevision;
+        private int Revision => (Account as IAccountRevisions)?.ClassroomRevision ?? 0;
         private string _code = "", _notice;
         private TMP_InputField _inviteField;
         private IInstructorPreview _previewApi;
@@ -77,18 +77,10 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Update()
         {
-            var stream = Account as IAccountStream;
-            bool healthy = stream?.StreamHealthy == true;
-            if (!healthy && _availabilityStreaming) _nextAvailabilityRefresh = 0;
-            _availabilityStreaming = healthy;
-            bool changed = _availabilityRevision != (stream?.DataRevision ?? 0);
-            if (!_busy && !_pollingAvailability && Account?.IsSignedIn == true && (Time.unscaledTime >= _nextAvailabilityRefresh || changed))
-            {
-                _availabilityRevision = stream?.DataRevision ?? 0;
-                _nextAvailabilityRefresh = Time.unscaledTime + (healthy
-                    ? AccountRefreshPolicy.ReconcileSeconds : AccountRefreshPolicy.FallbackSeconds);
+            if (!_busy && !_pollingAvailability && Account?.IsSignedIn == true && !_services.MaintenanceActive &&
+                (Account as IAccountRevisions)?.InForeground != false && _screen != Screen.Join &&
+                (_classroomRevision != Revision || Time.unscaledTime >= _nextAvailabilityRefresh))
                 _ = PollAvailabilityAsync();
-            }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && _inviteField?.isFocused != true)
                 Back();
         }
@@ -96,34 +88,52 @@ namespace AlgoVenture.Features.WorldMap
         private async Task PollAvailabilityAsync()
         {
             _pollingAvailability = true;
+            int revision = Revision;
+            var progress = _services.Progress;
+            var screen = _screen;
+            var room = _classroom;
+            bool Current() => this && !_busy && screen == _screen && Account?.IsSignedIn == true &&
+                ReferenceEquals(room, _classroom) && ReferenceEquals(progress, _services.Progress);
             try
             {
                 var classes = await FetchClassesAsync();
-                if (!this || _busy || Account?.IsSignedIn != true) return;
-                bool changed = _classes == null || !classes.Select(item => (item.Id, item.ArchivedAt))
-                    .SequenceEqual(_classes.Select(item => (item.Id, item.ArchivedAt)));
-                _classes = classes;
-                var current = _classroom == null ? null : classes.FirstOrDefault(item => item.Id == _classroom.Id);
-                if (current != null && current.ArchivedAt != _classroom.ArchivedAt)
+                if (!Current()) return;
+                var current = room == null ? null : classes.FirstOrDefault(item => item.Id == room.Id);
+                if (room != null && screen != Screen.Classes && current == null)
+                {
+                    _notice = "Bạn không còn trong lớp này.";
+                    if (screen == Screen.Attempt) _quizBlocked = true; // Keep the draft until the learner exits.
+                    else Switch(Screen.Classes, keepNotice: true);
+                }
+                else if (current != null && screen != Screen.Classes)
                 {
                     var assignments = IsPreview
                         ? await _previewApi.LoadPreviewAssignmentsAsync(current.Id, destroyCancellationToken)
                         : await Account.LoadClassroomAssignmentsAsync(current.Id, destroyCancellationToken);
-                    if (!this || _busy || _classroom?.Id != current.Id) return;
+                    if (!Current()) return;
                     _classroom = current;
-                    _assignments = assignments;
-                    if (_assignment != null) _assignment = assignments.FirstOrDefault(item => item.Id == _assignment.Id) ?? _assignment;
-                    _notice = current.ArchivedAt == null ? "Lớp học đã được khôi phục."
-                        : "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên; không thể bắt đầu hoặc nộp bài mới.";
-                    changed = true;
+                    _assignments = assignments.Where(item => item != null && item.ClassroomId == current.Id).ToArray();
+                    if (_assignment != null && screen is Screen.Quiz or Screen.Challenge or Screen.Attempt)
+                    {
+                        var updated = _assignments.FirstOrDefault(item => item.Id == _assignment.Id);
+                        if (updated != null) _assignment = updated;
+                        else if (screen == Screen.Attempt) _quizBlocked = true;
+                        else Switch(Screen.Classroom, keepNotice: true);
+                    }
+                    if (room.ArchivedAt != current.ArchivedAt)
+                        _notice = current.ArchivedAt == null ? "Lớp học đã được khôi phục."
+                            : "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên.";
                 }
-                if (changed) Render(_view.ScrollPosition);
+                _classes = classes;
+                _classroomRevision = revision;
+                _nextAvailabilityRefresh = float.PositiveInfinity;
+                Render(_view.ScrollPosition);
             }
             catch (OperationCanceledException) { }
             catch (GameServiceException)
             {
-                // Thử lại sau khoảng chờ dự phòng và giữ nguyên bản nháp bài kiểm tra.
-                _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
+                _classroomRevision = revision;
+                _nextAvailabilityRefresh = Time.unscaledTime + 60f;
             }
             finally { _pollingAvailability = false; }
         }
@@ -590,19 +600,13 @@ namespace AlgoVenture.Features.WorldMap
         private async Task LoadClassesAsync((string ClassroomId, string AssignmentId) resume = default)
         {
             _screen = Screen.Classes;
-            // The initial fetch is already a snapshot. Preserve any later revision during the await.
-            var stream = Account as IAccountStream;
-            _availabilityRevision = stream?.DataRevision ?? 0;
-            _availabilityStreaming = stream?.StreamHealthy == true;
-            _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
+            _classroomRevision = Revision;
             await RunAsync("Đang tải lớp học…", async () =>
             {
                 if (!IsPreview && resume.AssignmentId != null) await Account.SyncAsync();
                 if (!this) return;
                 var classes = await FetchClassesAsync();
                 if (!this) return;
-                if (_availabilityStreaming)
-                    _nextAvailabilityRefresh = Time.unscaledTime + AccountRefreshPolicy.ReconcileSeconds;
                 _classes = classes;
                 if (resume.ClassroomId != null)
                 {
@@ -611,6 +615,7 @@ namespace AlgoVenture.Features.WorldMap
                     else _notice = "Bạn không còn trong lớp này.";
                 }
             });
+            _nextAvailabilityRefresh = _error ? Time.unscaledTime + 60f : float.PositiveInfinity;
         }
 
         private Task OpenClassroomAsync(LearnerClassroom classroom) =>

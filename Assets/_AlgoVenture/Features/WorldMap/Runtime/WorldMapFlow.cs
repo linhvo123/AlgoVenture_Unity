@@ -74,9 +74,9 @@ namespace AlgoVenture.Features.WorldMap
         private bool _gameNotificationsUnavailable;
         private int _gameNotificationRequest;
         private bool _syncWasPending;
-        private float _nextNotificationRefresh;
-        private int _notificationRevision;
-        private bool _notificationStreaming;
+        private float _nextNotificationRefresh, _nextPlayExpires;
+        private int _notificationRevision, _nextPlayRevision;
+        private int NotificationRevision => (_services.Account as IAccountRevisions)?.NotificationRevision ?? 0;
         private bool _notificationPolling;
 
         // Khởi tạo màn hình bản đồ bằng các dịch vụ dùng chung, gắn sự kiện cho nút và hiển thị trạng thái ban đầu.
@@ -268,8 +268,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             if (_services.Account?.IsSignedIn == true)
             {
-                ScheduleNotifications(_services.Account as IAccountStream);
-                _ = PollNotificationsAsync(refreshProgress: true);
+                _ = PollNotificationsAsync();
             }
         }
 
@@ -390,20 +389,10 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_services == null || !_mapStage) return;
 
-            // Cập nhật khi dữ liệu thay đổi hoặc đến kỳ kiểm tra lại.
-            var stream = _services.Account as IAccountStream;
-            if (stream?.HasReactivationNotice == true && lessonPopup && home && !lessonPopup.gameObject.activeSelf)
-            {
-                lessonPopup.ShowInformation("Thông báo", "Tài khoản của bạn đã được kích hoạt lại. Bạn có thể tiếp tục học với tiến độ đã lưu.", (RectTransform)home.transform);
-                stream.AcknowledgeReactivation();
-            }
-            if (_notificationStreaming && stream?.StreamHealthy != true) _nextNotificationRefresh = 0;
-            bool changed = _notificationRevision != (stream?.DataRevision ?? 0);
-            if (!_notificationPolling && (Time.unscaledTime >= _nextNotificationRefresh || changed) && _services.Account?.IsSignedIn == true)
-            {
-                ScheduleNotifications(stream);
+            if (!_notificationPolling && _services.Account?.IsSignedIn == true && !_services.MaintenanceActive &&
+                (_services.Account as IAccountRevisions)?.InForeground != false &&
+                (_notificationRevision != NotificationRevision || Time.unscaledTime >= _nextNotificationRefresh))
                 _ = PollNotificationsAsync();
-            }
             UpdateBottomNavigation();
             UpdateTabFade();
             if (!DeviceApplication.isMobilePlatform)
@@ -547,7 +536,7 @@ namespace AlgoVenture.Features.WorldMap
             _nextActions = NextActionsScreen.Create(NavigationPageParent(), HeadingFont, profile.font, CloseNotifications,
                 launch => _ = OpenNotificationLesson(launch), OpenNotificationAssignment);
             RefreshNotifications();
-            _ = ReloadGameNotificationsAsync();
+            _ = PollNotificationsAsync();
         }
 
         // Mở đúng lớp và bài tập ghi trong thông báo sau khi kiểm tra quyền vào lớp và tài khoản sở hữu dữ liệu.
@@ -569,6 +558,7 @@ namespace AlgoVenture.Features.WorldMap
         // OnAccountSyncChanged gọi khi đồng bộ kết thúc, còn CloseClassroom gọi khi người chơi quay về bản đồ.
         private async Task ReloadGameNotificationsAsync(bool refreshProgress = false)
         {
+            int revision = NotificationRevision;
             var account = _services.Account;
             if (account?.IsSignedIn != true) return;
 
@@ -608,19 +598,26 @@ namespace AlgoVenture.Features.WorldMap
             // Dùng lại gợi ý lượt chơi nếu tài khoản và kết quả trên bản đồ vẫn giống lần tải trước.
             var latestMapResult = Array.Find(notifications, item => item.IsMap);
             string resultKey = latestMapResult == null ? null : NotificationInbox.Key(latestMapResult);
-            var nextPlay = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey ? _nextPlaySuggestion : null;
-            if (!unavailable && (_nextActions || _aiPanel?.gameObject.activeSelf == true || resultKey != null && nextPlay == null) &&
+            bool sameResult = _gameNotificationOwner == owner && _nextPlayResultKey == resultKey;
+            var nextPlay = sameResult ? _nextPlaySuggestion : null;
+            if (!sameResult && !unavailable) _nextPlayExpires = 0;
+            // A successful 204 is a cacheable answer too. A failed request can be tried again.
+            bool cached = sameResult && _nextPlayRevision == revision && Time.unscaledTime < _nextPlayExpires;
+            if (!unavailable && !cached && (_nextActions || _aiPanel?.gameObject.activeSelf == true || resultKey != null) &&
                 account is INextPlayAccount nextPlayAccount)
             {
                 try
                 {
                     nextPlay = await nextPlayAccount.LoadNextPlayAsync(destroyCancellationToken);
+                    if (!Current()) return;
+                    _nextPlayRevision = revision;
+                    _nextPlayExpires = Time.unscaledTime + 120f;
                 }
                 catch (OperationCanceledException)
                 {
                     return;
                 }
-                catch (GameServiceException) { }
+                catch (GameServiceException) { if (Current()) _nextPlayExpires = 0; }
                 if (!Current()) return;
             }
 
@@ -636,24 +633,23 @@ namespace AlgoVenture.Features.WorldMap
             RefreshNotifications();
         }
 
-        private void ScheduleNotifications(IAccountStream stream)
-        {
-            _notificationRevision = stream?.DataRevision ?? 0;
-            _notificationStreaming = stream?.StreamHealthy == true;
-            _nextNotificationRefresh = Time.unscaledTime + (_notificationStreaming
-                ? AccountRefreshPolicy.ReconcileSeconds : AccountRefreshPolicy.FallbackSeconds);
-        }
-
         // Bọc ReloadGameNotificationsAsync bằng cờ _notificationPolling để các lượt tải định kỳ không chạy chồng lên nhau.
         // LateUpdate bắt đầu lượt tải này khi đến kỳ. Khối finally đặt lại cờ ngay cả khi lượt tải gặp lỗi.
-        private async Task PollNotificationsAsync(bool refreshProgress = false)
+        private async Task PollNotificationsAsync()
         {
+            if (_notificationPolling || _services.MaintenanceActive ||
+                (_services.Account as IAccountRevisions)?.InForeground == false) return;
             _notificationPolling = true;
+            int revision = NotificationRevision;
             try
             {
-                await ReloadGameNotificationsAsync(refreshProgress);
-                if (_gameNotificationsUnavailable)
-                    _nextNotificationRefresh = Time.unscaledTime + AccountRefreshPolicy.FallbackSeconds;
+                await ReloadGameNotificationsAsync();
+                if (!this) return;
+                _notificationRevision = revision;
+                // Classroom notices can expire without a database write. Map-only results do not.
+                _nextNotificationRefresh = _gameNotificationsUnavailable ? Time.unscaledTime + 60f :
+                    Array.Exists(_gameNotifications, item => item.AssignmentId != null) ? Time.unscaledTime + 300f :
+                    float.PositiveInfinity;
             }
             finally { _notificationPolling = false; }
         }
@@ -925,7 +921,7 @@ namespace AlgoVenture.Features.WorldMap
             _services.Audio.Play(AudioCue.UiClose);
             Destroy(_classroom.gameObject);
             _classroom = null;
-            _ = ReloadGameNotificationsAsync();
+            _ = PollNotificationsAsync();
         }
 
         // Hiện lại bản đồ và phát âm thanh khi người chơi quay về từ hồ sơ.
@@ -992,7 +988,7 @@ namespace AlgoVenture.Features.WorldMap
             _syncWasPending = pending;
             Refresh();
             if (finished)
-                _ = ReloadGameNotificationsAsync();
+                _ = PollNotificationsAsync();
         }
 
         // Cập nhật đầu trang, bộ đếm số bài, thanh tiến độ và trạng thái các nút bài học từ dữ liệu hiện tại.
