@@ -59,18 +59,19 @@ namespace AlgoVenture.Features.Learning
         internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly TreeLesson _lesson;
-        private readonly RectTransform _board, _wires, _nodes, _footer, _settings;
+        private readonly DemoControlsView _controls;
+        private readonly RectTransform _board, _wires, _nodes, _settings;
         private readonly LessonResultView _result;
         private readonly CanvasGroup _stageInput;
-        private readonly TextMeshProUGUI _title, _notice, _clock, _stats, _complexity, _position;
+        private readonly TextMeshProUGUI _title, _notice, _clock;
         private readonly TextMeshProUGUI _pendingName, _outputName, _ghostText, _comparison;
         private readonly TextMeshProUGUI _pendingEnd;
         private readonly TextMeshProUGUI _insertDockLabel;
         private readonly RectTransform _comparisonCard;
         private readonly RectTransform _insertDock;
         private const float ComparisonHeight = 33;
-        private readonly UnityEngine.UI.Button _back, _gear, _restart, _previous, _play, _next, _speed, _tray;
-        private readonly UnityEngine.UI.Image _track, _fill, _nextIcon, _pendingLine, _outputLine;
+        private readonly UnityEngine.UI.Button _back, _gear, _restart, _tray;
+        private readonly UnityEngine.UI.Image _pendingLine, _outputLine;
         private readonly UnityEngine.UI.Image _supplyLine, _hand;
         private readonly UnityEngine.UI.Image _ghostBadge;
         private readonly UnityEngine.UI.Image[] _levels;
@@ -207,20 +208,8 @@ namespace AlgoVenture.Features.Learning
             _comparison.textWrappingMode = TextWrappingModes.NoWrap;
             Stretch(_comparison.rectTransform);
             _comparison.rectTransform.anchoredPosition = Vector2.up * 2;
-            _footer = Rect(stage, "Demo controls");
-            _stats = _ui.Text(_footer, "Step count", "", 14);
-            _stats.alignment = TextAlignmentOptions.Left;
-            _complexity = _ui.Text(_footer, "Complexity", "", 14);
-            _complexity.alignment = TextAlignmentOptions.Right;
-            _position = _ui.Text(_footer, "Demo position", "", 14, true);
-            _position.alignment = TextAlignmentOptions.Left;
-            _previous = _ui.Action(_footer, "Previous step", null, "icon-previous", () => _lesson.Step(-1));
-            _play = _ui.Action(_footer, "Play demo", "Bắt đầu", "icon-play", _lesson.Play);
-            _next = _ui.Action(_footer, "Next step", null, "icon-next", () => _lesson.Step(1));
-            _nextIcon = _next.transform.Find("Icon").GetComponent<UnityEngine.UI.Image>();
-            _speed = _ui.Action(_footer, "Demo speed", "1x", null, _lesson.CycleSpeed);
-            _track = _ui.Art(_footer, "Progress track", "track", true);
-            _fill = _ui.Art(_footer, "Progress fill", "fill", true);
+            _controls = new DemoControlsView(_ui, () => _lesson.Step(-1), _lesson.Play,
+                () => _lesson.Step(1), _lesson.CycleSpeed);
 
             _settings = _ui.CreateSettings(services, () => Settings(false));
 
@@ -278,12 +267,12 @@ namespace AlgoVenture.Features.Learning
                     _gear, _levels, _clock, _notice, emphasizeInstruction: emphasizeRule, touchControls: true);
             }
             _clock.gameObject.SetActive(!demo);
-            _footer.gameObject.SetActive(demo);
+            _controls.SetVisible(demo);
             if (demo)
             {
-                _ui.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+                _controls.Layout();
             }
-            _footerTop = demo ? -_footer.anchoredPosition.y : _height;
+            _footerTop = demo ? _controls.Top : _height;
             _railStep = _shortScreen ? 44 : _narrow ? 61 : 86;
             _railY = _lesson.Traversal && !demo ? _height - (_shortScreen ? 28 : _narrow ? 36 : 51)
                 : demo ? _footerTop - (_shortScreen ? 38 : 58)
@@ -1688,15 +1677,8 @@ namespace AlgoVenture.Features.Learning
 
         internal void Demo(int step, int count, int operations, bool playing, bool finished, string speed, string complexity)
         {
-            _stats.text = DemoStepTotal(operations);
-            _complexity.text = $"Độ phức tạp: <b>{complexity}</b>";
-            _position.text = $"{step + 1} / {count + 1}";
-            RenderDemoProgress(_track, _fill, (float)step / Mathf.Max(1, count));
-            _ui.WebDemoPlay(_play, finished ? _ui.DemoChallengeLabel(TryLessonLabel) :
-                playing ? "Tạm dừng" : step == 0 ? "Bắt đầu" : "Tiếp tục", playing, finished);
-            _previous.interactable = step > 0;
-            _nextIcon.sprite = _ui.Sprite(finished ? "icon-replay" : "icon-next");
-            Label(_speed).text = speed;
+            _controls.Complexity.text = $"Độ phức tạp: <b>{complexity}</b>";
+            _controls.RenderSteps(step, count, operations, playing, finished, speed);
         }
 
         internal void ShowResult(string title, float elapsed, int mistakes, int stars, bool next, int round)

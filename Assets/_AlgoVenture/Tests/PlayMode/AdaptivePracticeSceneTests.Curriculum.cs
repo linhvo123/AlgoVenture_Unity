@@ -161,7 +161,7 @@ namespace AlgoVenture.Tests
             var playback = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name ==
                 (nextLevel == 0 ? "SearchLesson" : "BubbleLesson"));
             DemoComplexitySceneTests.SeekPenultimate(playback)();
-            var play = (Button)LessonMember.Get(playback, "_play");
+            var play = playback.GetComponentsInChildren<Button>().Single(b => b.name is "Play demo" or "Phát demo");
             float deadline = Time.realtimeSinceStartup + 10;
             while (!play.IsInteractable() || !VisibleLabel(play).Contains(GameLanguage.Text(levelLabel)))
             {
@@ -586,7 +586,7 @@ namespace AlgoVenture.Tests
             Assert.That(account.Attempts.Values.Any(a => a.Log.LessonId == "quick" && a.Log.Mode == "play"), Is.False);
             DemoComplexitySceneTests.SeekPenultimate(quick)();
             float deadline = Time.realtimeSinceStartup + 8f;
-            var play = (Button)LessonMember.Get(quick, "_play");
+            var play = quick.GetComponentsInChildren<Button>().Single(b => b.name == "Demo primary action");
             while (!play.IsInteractable() || LessonMember.Get(quick, "_phase").ToString() != "Result")
             {
                 Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline), "Quick demo did not finish its final frame.");

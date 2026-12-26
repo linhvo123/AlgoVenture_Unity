@@ -168,7 +168,7 @@ namespace AlgoVenture.Tests
                             "Bubble Medium demo after the last Easy win", account);
                         var bubble = MapLessonController(entry);
                         DemoComplexitySceneTests.SeekPenultimate(bubble)();
-                        var playMedium = Get<Button>(bubble, "_play");
+                        var playMedium = bubble.GetComponentsInChildren<Button>().Single(b => b.name == "Play demo");
                         yield return Wait(() => playMedium.IsInteractable() && GameLanguage.Text(playMedium.GetComponentInChildren<TMP_Text>().text)
                             .Contains(GameLanguage.Text("Thường")), "Bubble Medium demo play button", account);
                         playMedium.onClick.Invoke();
@@ -248,14 +248,14 @@ namespace AlgoVenture.Tests
                     Debug.Log("[Medium map] Merge Medium -> Quick demo with Play another round and Hard available");
 
                     Assert.That(lesson.GetType().Name, Is.EqualTo("QuickLesson"));
-                    var advance = Get<Button>(lesson, "_next");
+                    var advance = lesson.GetComponentsInChildren<Button>().Single(b => b.name == "Next or replay demo");
                     int frames = Get<ICollection>(lesson, "_frames").Count;
                     for (int frame = 1; frame < frames; frame++)
                     {
                         Assert.That(advance.IsInteractable(), Is.True, "Quick demo frame " + frame);
                         advance.onClick.Invoke();
                     }
-                    var play = Get<Button>(lesson, "_play");
+                    var play = lesson.GetComponentsInChildren<Button>().Single(b => b.name == "Demo primary action");
                     yield return Wait(() => Get<bool>(lesson, "DemoDone") && play.IsInteractable(), "Quick demo finished");
                     string caption = play.GetComponentInChildren<TMP_Text>().text;
                     Assert.That(GameLanguage.Text(caption), Does.Contain(GameLanguage.Text("Quick Sort")));

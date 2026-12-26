@@ -36,11 +36,11 @@ namespace AlgoVenture.Features.Learning
         private readonly Target[] _markers = new Target[3];
         private Sprite _pair, _verticalPair, _tag;
         private Material _correctHighlight;
-        private Button _back, _replay, _gear, _prev, _play, _next, _speedButton;
+        private DemoControlsView _controls;
+        private Button _back, _replay, _gear;
         private TMP_Text _title, _clock, _caption, _dragText, _demoRemovalLabel;
-        private TextMeshProUGUI _position;
-        private RectTransform _board, _footer, _settings;
-        private Image _dragBadge, _hand, _track, _fill;
+        private RectTransform _board, _settings;
+        private Image _dragBadge, _hand;
         private LinkedConstructionWire _wires;
         private Vector2 _size, _nullPosition, _headPosition;
         private float _width, _height, _nodeWidth, _nodeHeight;
@@ -154,14 +154,12 @@ namespace AlgoVenture.Features.Learning
             _dragBadge = ImageFor(stage, "Thẻ đang kéo", _tag);
             _dragText = _ui.Text(_dragBadge.transform, "Label", "", 14, true);
             Stretch(_dragText.rectTransform);
-            _footer = Rect(stage, "Điều khiển demo");
-            _position = _ui.Text(_footer, "Tiến trình", "", 14, true);
-            _prev = _ui.Action(_footer, "Bước trước", null, "icon-previous", () => Step(-1));
-            _play = _ui.Action(_footer, "Phát demo", "", "icon-play", TogglePlayback);
-            _next = _ui.Action(_footer, "Bước tiếp", null, "icon-next", () => { if (DemoDone) Begin(1, true); else Step(1); });
-            _speedButton = _ui.Action(_footer, "Tốc độ", "", null, () => { _speed = (_speed + 1) % Speeds.Length; Render(); });
-            _track = _ui.Art(_footer, "Thanh tiến trình", "track", true);
-            _fill = _ui.Art(_footer, "Đã xem", "fill", true);
+            _controls = new DemoControlsView(_ui, () => Step(-1), TogglePlayback,
+                () => { if (DemoDone) Begin(1, true); else Step(1); },
+                () => { _speed = (_speed + 1) % Speeds.Length; Render(); },
+                complexity: null, icon: DemoControlsView.PlayIcon.PlayPause, vietnameseNames: true, showOperations: false);
+            _controls.Position.name = "Tiến trình";
+            _controls.Position.alignment = TextAlignmentOptions.Center;
 
             _settings = _ui.CreateSettings(_services, () => Settings(false));
             _result = new LessonResultView(_ui, happy, encouraging, () => Begin(_round.Stage), NextStage, back, "Tăng độ khó");
@@ -194,7 +192,7 @@ namespace AlgoVenture.Features.Learning
                 Box(RectOf(_tags[i]), (_width - 5 * tagWidth - 48) / 2 + i * (tagWidth + 12),
                     Mathf.Max(levelTop + 87, captionBottom + 4), tagWidth, tagWidth * 1.2f);
             if (_demo)
-                _ui.LayoutDemoFooter(_footer, null, null, _position, _track, _prev, _play, _next, _speedButton);
+                _controls.Layout();
             else if (touch)
             {
                 float bottom = _ui.LayoutTouchChallengeHeader(_title, _back, _replay, _gear, _levels, _clock, _caption);
@@ -210,7 +208,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_width <= 0) return;
             _clock.gameObject.SetActive(!_demo);
-            _footer.gameObject.SetActive(_demo);
+            _controls.SetVisible(_demo);
             _headerProgress.Render(_demo, _round.Stage - 1,
                 _assignmentId != null && !_demo ? _round.Stage - (StageAccepted ? 0 : 1) : 0);
             _caption.text = _loadingChallenge ? "Đang tải lượt chơi…" : _demo ? DemoFrames[_step].Caption : _round.Explore
@@ -220,14 +218,10 @@ namespace AlgoVenture.Features.Learning
 
             if (_demo)
             {
-                _position.text = $"{_step + 1}/{DemoFrames.Count}";
-                _prev.interactable = _step > 0;
-                Label(_play).text = DemoDone ? _ui.DemoChallengeLabel(TryLessonLabel) : _auto ? "Tạm dừng" : _step == 0 ? "Bắt đầu" : "Tiếp tục";
-                _play.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(_auto ? "icon-pause" : "icon-play");
-                CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
-                _next.transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(DemoDone ? "icon-replay" : "icon-next");
-                Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
-                RenderDemoProgress(_track, _fill, (float)_step / (DemoFrames.Count - 1));
+                _controls.SetProgress($"{_step + 1}/{DemoFrames.Count}", (float)_step / (DemoFrames.Count - 1));
+                _controls.Previous.interactable = _step > 0;
+                _controls.SetPlayback(_step == 0, _auto, DemoDone, TryLessonLabel);
+                _controls.SetSpeed(Speeds[_speed]);
             }
             else RenderClock();
 

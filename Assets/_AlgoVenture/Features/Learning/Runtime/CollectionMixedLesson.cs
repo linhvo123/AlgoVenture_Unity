@@ -339,9 +339,8 @@ namespace AlgoVenture.Features.Learning
             {
                 float noticeWidth = Mathf.Min(size.x - 24, 680);
                 top = _ui.LayoutLessonCopy(_goal, (size.x - noticeWidth) / 2, top, noticeWidth, size.x <= 440 ? 58 : 44) + 2;
-                _ui.LayoutDemoFooter(_footer, _demoOperations, _complexity, _demoPosition, _demoTrack,
-                    _demoActions[0], _demoActions[1], _demoActions[2], _demoSpeedButton);
-                bottom = -_footer.anchoredPosition.y - 8;
+                _demoControls.Layout();
+                bottom = _demoControls.Top - 8;
             }
             else
             {

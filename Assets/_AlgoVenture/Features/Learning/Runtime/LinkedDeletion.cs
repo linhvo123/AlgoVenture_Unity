@@ -23,7 +23,7 @@ namespace AlgoVenture.Features.Learning
         private bool CompactDeletionDemo => IsDeletion && _demo && !_portrait && _height <= 550;
         private float BinSize => _portrait ? 72 : CompactDeletionDemo ? 64 : 96;
         private Vector2 BinHitSize => Vector2.one * BinSize + (_portrait ? new Vector2(64, 46) : new Vector2(72, 52));
-        private float BinBottom => _demo ? -_footer.anchoredPosition.y - 12 : _height - (_portrait ? 24 : 66);
+        private float BinBottom => _demo ? _controls.Top - 12 : _height - (_portrait ? 24 : 66);
         private float DeletionBoardTop => _demo ? (_portrait ? 140 : CompactDeletionDemo ? 119 : 136) : _portrait ? 172 : 167;
         private Vector2 BinCenter => new Vector2(_width / 2, BinBottom - BinSize / 2);
         private Vector2 BinPoint => (BinCenter - _boardOrigin) / _boardScale;

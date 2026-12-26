@@ -13,12 +13,12 @@ namespace AlgoVenture.Features.Learning
         internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
-        private readonly RectTransform _footer, _settings;
+        private readonly DemoControlsView _controls;
+        private readonly RectTransform _settings;
         private readonly LessonResultView _result;
         private readonly DijkstraNumberLine _numberLine;
-        private readonly TextMeshProUGUI _title, _notice, _clock, _stats, _complexity, _position;
-        private readonly UnityEngine.UI.Button _back, _restart, _gear, _previous, _play, _next, _speed, _dfsAction;
-        private readonly UnityEngine.UI.Image _track, _fill, _nextIcon;
+        private readonly TextMeshProUGUI _title, _notice, _clock;
+        private readonly UnityEngine.UI.Button _back, _restart, _gear, _dfsAction;
         private readonly UnityEngine.UI.Image[] _levels;
         private readonly LessonProgressMarks _headerProgress;
         private float _width, _height;
@@ -57,20 +57,8 @@ namespace AlgoVenture.Features.Learning
                 _dfsAction.gameObject.SetActive(false);
             }
 
-            _footer = Rect(stage, "Demo controls");
-            _stats = _ui.Text(_footer, "Step count", "", 14);
-            _stats.alignment = TextAlignmentOptions.Left;
-            _complexity = _ui.Text(_footer, "Complexity", "", 14);
-            _complexity.alignment = TextAlignmentOptions.Right;
-            _position = _ui.Text(_footer, "Demo position", "", 14, true);
-            _position.alignment = TextAlignmentOptions.Left;
-            _previous = _ui.Action(_footer, "Previous step", null, "icon-previous", () => _lesson.Step(-1));
-            _play = _ui.Action(_footer, "Play demo", "Bắt đầu", "icon-play", _lesson.Play);
-            _next = _ui.Action(_footer, "Next step", null, "icon-next", () => _lesson.Step(1));
-            _nextIcon = _next.transform.Find("Icon").GetComponent<UnityEngine.UI.Image>();
-            _speed = _ui.Action(_footer, "Demo speed", "1x", null, _lesson.CycleSpeed);
-            _track = _ui.Art(_footer, "Progress track", "track", true);
-            _fill = _ui.Art(_footer, "Progress fill", "fill", true);
+            _controls = new DemoControlsView(_ui, () => _lesson.Step(-1), _lesson.Play,
+                () => _lesson.Step(1), _lesson.CycleSpeed);
 
             _settings = _ui.CreateSettings(services, () => Settings(false));
 
@@ -91,14 +79,14 @@ namespace AlgoVenture.Features.Learning
             _headerProgress.Render(demo, level);
             _clock.gameObject.SetActive(!demo);
             if (_lesson.IsDijkstra) _clock.textWrappingMode = TextWrappingModes.Normal;
-            _footer.gameObject.SetActive(demo);
+            _controls.SetVisible(demo);
             if (demo)
             {
                 header = _ui.LayoutLessonHeader(_title, _back, _restart, _gear);
                 float captionWidth = Mathf.Min(900, _width - 28);
                 captionBottom = _ui.LayoutLessonCopy(_notice, (_width - captionWidth) / 2, header + 5, captionWidth,
                     shortScreen ? 40 : narrow ? 62 : 56);
-                _ui.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speed);
+                _controls.Layout();
             }
             else
             {
@@ -135,15 +123,9 @@ namespace AlgoVenture.Features.Learning
 
         internal void Demo(int step, int count, int operations, bool playing, bool finished, string speed)
         {
-            _stats.text = DemoStepTotal(operations);
-            _complexity.text = _lesson.IsDijkstra ? "Độ phức tạp: <b>O(V²)</b>" : "Độ phức tạp: <b>O(V + E)</b>";
-            _position.text = $"{step + 1} / {count}";
-            RenderDemoProgress(_track, _fill, (float)step / (count - 1));
-            _ui.WebDemoPlay(_play, finished ? _ui.DemoChallengeLabel(TryLessonLabel) : playing ? "Tạm dừng" : step == 0 ? "Bắt đầu" : "Tiếp tục", playing, finished);
-            _play.image.sprite = _ui.Sprite(finished ? "button-primary" : "button");
-            _previous.interactable = step > 0;
-            _nextIcon.sprite = _ui.Sprite(finished ? "icon-replay" : "icon-next");
-            Label(_speed).text = speed;
+            _controls.Complexity.text = _lesson.IsDijkstra ? "Độ phức tạp: <b>O(V²)</b>" : "Độ phức tạp: <b>O(V + E)</b>";
+            _controls.RenderSteps(step, count - 1, operations, playing, finished, speed);
+            _controls.Play.image.sprite = _ui.Sprite(finished ? "button-primary" : "button");
         }
 
         internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);

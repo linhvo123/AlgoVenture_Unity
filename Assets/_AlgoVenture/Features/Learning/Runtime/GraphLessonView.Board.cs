@@ -134,7 +134,7 @@ namespace AlgoVenture.Features.Learning
             else if (demo)
             {
                 float availableTop = Mathf.Max(captionBottom + 2, shortScreen ? header + 46 : header + (narrow ? 74 : 78));
-                float availableBottom = -_footer.anchoredPosition.y - (shortScreen ? 8 : 18);
+                float availableBottom = _controls.Top - (shortScreen ? 8 : 18);
                 float widthLimit = Mathf.Min(_width - 32, _lesson.IsDijkstra ? 800 : 920);
                 float heightLimit = _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform
                     ? (shortScreen ? 210 : 360) : widthLimit / (_lesson.IsDijkstra ? 1.3f : 1.5f);
@@ -159,7 +159,7 @@ namespace AlgoVenture.Features.Learning
         {
             int slots = _lesson.TraversalCapacity;
             float availableTop = (demo ? captionBottom : header) + 6;
-            float availableBottom = demo ? -_footer.anchoredPosition.y - 6 :
+            float availableBottom = demo ? _controls.Top - 6 :
                 _lesson.DepthFirst ? -RectOf(_dfsAction).anchoredPosition.y - 6 : _height - 12;
             float availableHeight = availableBottom - availableTop;
             float availableWidth = _width - (narrow ? 20 : 36);

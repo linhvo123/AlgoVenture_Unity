@@ -11,11 +11,8 @@ namespace AlgoVenture.Features.Learning
     {
         private static readonly float[] DemoSpeeds = { 1, 1.5f, 2 };
         private static readonly string[] DemoSpeedLabels = { "1x", "1.5x", "2x" };
-        private readonly Button[] _demoActions = new Button[3];
-        private RectTransform _footer;
-        private TextMeshProUGUI _demoOperations, _demoPosition, _complexity;
-        private Image _demoTrack, _demoFill, _demoHand;
-        private Button _demoSpeedButton;
+        private DemoControlsView _demoControls;
+        private Image _demoHand;
         private int _demoStep, _demoSpeed;
         private float _demoDelay;
         private bool _demoPlaying;
@@ -25,23 +22,17 @@ namespace AlgoVenture.Features.Learning
 
         private void BuildDemoControls(Transform stage)
         {
-            _footer = Rect(stage, "Demo controls");
-            _demoOperations = _ui.Text(_footer, "Total steps", "", 14);
-            _demoOperations.alignment = TextAlignmentOptions.MidlineLeft;
-            _complexity = _ui.Text(_footer, "Complexity", "Độ phức tạp: <b>O(1)</b> mỗi thao tác", 17);
-            _complexity.alignment = TextAlignmentOptions.MidlineRight;
-            _demoPosition = _ui.Text(_footer, "Demo position", "", 14, true);
-            _demoActions[0] = _ui.Action(_footer, "Previous step", null, "icon-previous", () => StepDemo(-1));
-            _demoActions[1] = _ui.Action(_footer, "Play demo", "", "icon-play", ToggleDemoPlayback);
-            _demoActions[2] = _ui.Action(_footer, "Next step", null, "icon-next", () => StepDemo(1));
-            _demoSpeedButton = _ui.Action(_footer, "Demo speed", "", null, () =>
+            _demoControls = new DemoControlsView(_ui, () => StepDemo(-1), ToggleDemoPlayback, () => StepDemo(1), () =>
             {
                 if (Paused) return;
                 _demoSpeed = (_demoSpeed + 1) % DemoSpeeds.Length;
                 RenderDemoControls();
-            });
-            _demoTrack = _ui.Art(_footer, "Progress track", "track", true);
-            _demoFill = _ui.Art(_footer, "Progress fill", "fill", true);
+            }, "Độ phức tạp: <b>O(1)</b> mỗi thao tác");
+            _demoControls.Operations.name = "Total steps";
+            _demoControls.Operations.alignment = TextAlignmentOptions.MidlineLeft;
+            _demoControls.Complexity.fontSize = 17;
+            _demoControls.Complexity.alignment = TextAlignmentOptions.MidlineRight;
+            _demoControls.Position.alignment = TextAlignmentOptions.Center;
             _demoHand = CollectionLessonView.Block(stage, "Tay demo", Color.white);
             _demoHand.sprite = Resources.Load<Sprite>("Search/tap-hand");
             _demoHand.preserveAspect = true;
@@ -56,7 +47,7 @@ namespace AlgoVenture.Features.Learning
                 colors.disabledColor = _demo ? Color.white : ColorBlock.defaultColorBlock.disabledColor;
                 button.colors = colors;
             }
-            _footer.gameObject.SetActive(_demo);
+            _demoControls.SetVisible(_demo);
             _status.gameObject.SetActive(!_demo);
             _demoHand.gameObject.SetActive(false);
         }
@@ -129,14 +120,11 @@ namespace AlgoVenture.Features.Learning
         private void RenderDemoControls()
         {
             bool finished = _demoStep == LastDemoStep;
-            _demoOperations.text = DemoStepTotal(_board.Steps);
-            _demoPosition.text = $"{_demoStep + 1}/{LastDemoStep + 1}";
-            Label(_demoSpeedButton).text = DemoSpeedLabels[_demoSpeed];
-            _demoActions[0].interactable = _demoStep > 0;
-            _demoActions[2].transform.Find("Icon").GetComponent<Image>().sprite = _ui.Sprite(finished ? "icon-replay" : "icon-next");
-            _ui.WebDemoPlay(_demoActions[1], finished ? _ui.DemoChallengeLabel("Tự mình thử")
-                : _demoPlaying ? "Tạm dừng" : _demoStep == 0 ? "Bắt đầu" : "Tiếp tục", _demoPlaying, finished);
-            RenderDemoProgress(_demoTrack, _demoFill, (float)_demoStep / LastDemoStep);
+            _demoControls.Operations.text = DemoStepTotal(_board.Steps);
+            _demoControls.SetProgress($"{_demoStep + 1}/{LastDemoStep + 1}", (float)_demoStep / LastDemoStep);
+            _demoControls.SetSpeed(DemoSpeedLabels[_demoSpeed]);
+            _demoControls.Previous.interactable = _demoStep > 0;
+            _demoControls.SetPlayback(_demoStep == 0, _demoPlaying, finished, "Tự mình thử");
         }
 
         private void LayoutDemoHand()
@@ -152,7 +140,7 @@ namespace AlgoVenture.Features.Learning
             else
                 target = RectOf(_actions[DemoActionIndex(DemoMoves[_demoStep - FirstMove].Operation)]);
             var point = CardBounds(target).center;
-            float footerTop = -_footer.anchoredPosition.y;
+            float footerTop = _demoControls.Top;
             const float width = 32, height = 38;
             Box(_demoHand.rectTransform, Mathf.Clamp(point.x + 4, 0, _ui.Stage.rect.width - width),
                 Mathf.Min(point.y, footerTop - height - 2), width, height);

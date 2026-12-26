@@ -14,12 +14,12 @@ namespace AlgoVenture.Features.Learning
         private const int MaxCards = 11;
         private BubbleLessonView _view;
         private Sprite _happy, _encouraging, _covered, _face, _found, _missed, _badge, _badgeWrong;
-        private RectTransform _board, _footer, _settings;
+        private DemoControlsView _controls;
+        private RectTransform _board, _settings;
         private LessonResultView _result;
-        private Button _mapBack, _gear, _restart, _previous, _play, _next, _speedButton;
+        private Button _mapBack, _gear, _restart;
         private TextMeshProUGUI _title, _clock, _objective, _narration, _middle, _relation;
-        private TextMeshProUGUI _stats, _complexity, _position;
-        private Image _hand, _guide, _track, _fill, _ghost, _rememberBadge;
+        private Image _hand, _guide, _ghost, _rememberBadge;
         private TMP_Text _rememberLabel;
         private TextMeshProUGUI _ghostLabel;
         private Image[] _levels;
@@ -145,23 +145,18 @@ namespace AlgoVenture.Features.Learning
 
         private void BuildDemo()
         {
-            _footer = Rect(_view.Stage, "Điều khiển demo");
-            _stats = Text(_footer, "Tổng số bước");
-            _stats.alignment = TextAlignmentOptions.MidlineLeft;
-            _complexity = Text(_footer, "Độ phức tạp", Linear ? "Độ phức tạp: <b>O(n)</b>" : "Độ phức tạp: <b>O(log n)</b>");
-            _complexity.alignment = TextAlignmentOptions.MidlineRight;
-            _position = Text(_footer, "Tiến trình demo", size: 14, bold: true);
-            _position.alignment = TextAlignmentOptions.MidlineLeft;
-            _track = _view.Art(_footer, "Thanh tiến trình", "track", true);
-            _fill = _view.Art(_footer, "Đã xem", "fill", true);
-            _previous = _view.Action(_footer, "Bước trước", null, "icon-previous", () => StepDemo(-1));
-            _play = _view.Action(_footer, "Phát demo", "", "icon-play", ToggleDemo);
-            _next = _view.Action(_footer, "Bước tiếp", null, "icon-next", () => StepDemo(1));
-            _speedButton = _view.Action(_footer, "Tốc độ demo", "", null, () =>
+            _controls = new DemoControlsView(_view, () => StepDemo(-1), ToggleDemo, () => StepDemo(1), () =>
             {
                 _speed = (_speed + 1) % Speeds.Length;
                 RenderDemo();
-            });
+            }, Linear ? "Độ phức tạp: <b>O(n)</b>" : "Độ phức tạp: <b>O(log n)</b>",
+                DemoControlsView.PlayIcon.PlayPause, vietnameseNames: true);
+            _controls.Position.name = "Tiến trình demo";
+            _controls.Speed.name = "Tốc độ demo";
+            _controls.Operations.fontSize = _controls.Complexity.fontSize = 16;
+            _controls.Operations.color = _controls.Complexity.color = _controls.Position.color = Ink;
+            _controls.Operations.alignment = _controls.Position.alignment = TextAlignmentOptions.MidlineLeft;
+            _controls.Complexity.alignment = TextAlignmentOptions.MidlineRight;
         }
 
         private void BuildModals()
@@ -198,7 +193,7 @@ namespace AlgoVenture.Features.Learning
                 _view.LayoutLessonCopy(_narration, margin, header + 4, _width - 2 * margin, _compact ? 55 : 66);
             }
             if (_demo)
-                _view.LayoutDemoFooter(_footer, _stats, _complexity, _position, _track, _previous, _play, _next, _speedButton);
+                _controls.Layout();
             LayoutCards();
             _result.Layout();
         }
@@ -221,7 +216,7 @@ namespace AlgoVenture.Features.Learning
             var copy = (_demo ? _narration : _objective).rectTransform;
             float top = Mathf.Max(_demo ? 151 : Linear ? 128 : 174,
                 -copy.anchoredPosition.y + copy.rect.height + (Linear ? 6 : 50));
-            float bottom = _demo ? -_footer.anchoredPosition.y - 8 : _height - 26;
+            float bottom = _demo ? _controls.Top - 8 : _height - 26;
             _cardWidth = Mathf.Min(maxCard, (boardLimit - gap * (columns - 1)) / columns,
                 Mathf.Max(12, bottom - top - (rows - 1) * rowGap) / (1.4f * rows));
             _cardHeight = _cardWidth * 1.4f;
@@ -251,7 +246,7 @@ namespace AlgoVenture.Features.Learning
         {
             _restart.interactable = (!_round.Finished || _resultShown);
             _clock.gameObject.SetActive(!_demo);
-            _footer.gameObject.SetActive(_demo);
+            _controls.SetVisible(_demo);
             _narration.gameObject.SetActive(_demo);
             _objective.gameObject.SetActive(!_demo && !_round.Finished);
             _objective.text = Linear ? "Mở từng thẻ từ trái sang phải để tìm số cần tìm."
@@ -278,17 +273,12 @@ namespace AlgoVenture.Features.Learning
         {
             _narration.text = DemoDone ? DemoComplexity.Text(Linear ? "linear" : "binary") :
                 $"Số cần tìm: <b>{_round.Target}</b>\n{Frame.Narration}";
-            _stats.text = $"Tổng số bước: <b>{Frame.Operations}</b> bước";
-            _position.text = $"{_frame + 1} / {_frames.Count}";
-            _previous.interactable = _frame > 0 || _demoMotion > 0;
-            _next.interactable = _demoMotion <= 0;
-            Label(_play).text = DemoDone ? _view.DemoChallengeLabel("Tự mình thử") : _auto ? "Tạm dừng" : _frame == 0 && _demoMotion <= 0 ? "Bắt đầu" : "Tiếp tục";
-            var icon = _play.transform.Find("Icon").GetComponent<Image>();
-            icon.sprite = _view.Sprite(_auto ? "icon-pause" : "icon-play");
-            CenterButtonContent(_play, icon, DemoPlayIconSize);
-            _next.transform.Find("Icon").GetComponent<Image>().sprite = _view.Sprite(DemoDone ? "icon-replay" : "icon-next");
-            Label(_speedButton).text = _speed == 1 ? "1.5x" : Speeds[_speed] + "x";
-            RenderDemoProgress(_track, _fill, (float)_frame / (_frames.Count - 1));
+            _controls.Operations.text = DemoStepTotal(Frame.Operations);
+            _controls.SetProgress($"{_frame + 1} / {_frames.Count}", (float)_frame / (_frames.Count - 1));
+            _controls.Previous.interactable = _frame > 0 || _demoMotion > 0;
+            _controls.Next.interactable = _demoMotion <= 0;
+            _controls.SetPlayback(_frame == 0 && _demoMotion <= 0, _auto, DemoDone, "Tự mình thử");
+            _controls.SetSpeed(Speeds[_speed]);
         }
 
 
