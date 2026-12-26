@@ -582,7 +582,7 @@ namespace AlgoVenture.Tests
         }
 #endif
 
-        private static string LessonType(string id) => id switch
+        internal static string LessonType(string id) => id switch
         {
             "bubble" => "BubbleLesson",
             "selection" => "SelectionLesson",
@@ -600,8 +600,11 @@ namespace AlgoVenture.Tests
             _ => "TreeLesson"
         };
 
-        internal static Action SeekPenultimate(Object demo)
+        internal static Action SeekPenultimate(Object demo) => SeekDemoFrame(demo, halfway: false);
+
+        internal static Action SeekDemoFrame(Object demo, bool halfway)
         {
+            int Target(int last) => halfway ? last / 2 : last - 1;
             var type = demo.GetType();
             object Get(string name) => LessonMember.Get(demo, name);
             int Count(string name) => ((ICollection)Get(name)).Count;
@@ -612,38 +615,38 @@ namespace AlgoVenture.Tests
             switch (type.Name)
             {
                 case "BubbleLesson":
-                    Call("ShowFrame", (int)Property("LastDemoStep") - 1, false);
+                    Call("ShowFrame", Target((int)Property("LastDemoStep")), false);
                     break;
                 case "SelectionLesson":
                 case "InsertionLesson":
-                    Call("ShowFrame", Count("_frames") - 2, false);
+                    Call("ShowFrame", Target(Count("_frames") - 1), false);
                     break;
                 case "MergeLesson":
                 case "QuickLesson":
-                    Call("ShowFrame", Count("_frames") - 2);
+                    Call("ShowFrame", Target(Count("_frames") - 1));
                     break;
                 case "SearchLesson":
-                    Set("_frame", Count("_frames") - 3);
+                    Set("_frame", Target(Count("_frames") - 1) - 1);
                     Call("AdvanceDemo");
                     return () => Call("StepDemo", 1);
                 case "MatrixLesson":
-                    Call("SeekDemo", Count("_demoFrames") - 2);
+                    Call("SeekDemo", Target(Count("_demoFrames") - 1));
                     return () => Call("StepDemo", 1);
                 case "GraphLesson":
-                    Call("ShowFrame", Count("_demoFrames") - 2);
+                    Call("ShowFrame", Target(Count("_demoFrames") - 1));
                     break;
                 case "LinkedConstructionLesson":
                     int frames = ((ICollection)type.GetField("DemoFrames", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).Count;
-                    Call("Step", frames - 2, false);
+                    Call("Step", Target(frames - 1) - (int)Get("_step"), false);
                     return () => Call("Step", 1, false);
                 case "LinkedTraversalLesson":
-                    Call("Step", Count("_frames") - 2, false);
+                    Call("Step", Target(Count("_frames") - 1) - (int)Get("_step"), false);
                     return () => Call("Step", 1, false);
                 case "LinkedInsertionLesson":
-                    Call("Step", (int)Property("DemoCount") - 2, false);
+                    Call("Step", Target((int)Property("DemoCount") - 1) - (int)Get("_step"), false);
                     return () => Call("Step", 1, false);
                 case "CollectionLesson":
-                    int steps = (int)Property("LastDemoStep") - 1;
+                    int steps = Target((int)Property("LastDemoStep"));
                     Call("RestoreDemo", steps);
                     Set("_cursor", steps);
                     Set("_wave", Property("WaveDuration"));
@@ -651,10 +654,10 @@ namespace AlgoVenture.Tests
                     break;
                 case "CollectionMixedLesson":
                     Set("_focused", true);
-                    Call("StepDemo", (int)Property("LastDemoStep") - 1);
+                    Call("StepDemo", Target((int)Property("LastDemoStep")) - (int)Get("_demoStep"));
                     return () => Call("StepDemo", 1);
                 case "TreeLesson":
-                    int moves = Count("_demoSteps");
+                    int moves = Target(Count("_demoSteps") + 1);
                     Call("RestoreDemo", moves);
                     Set("_demoPosition", moves);
                     Call("Render");
