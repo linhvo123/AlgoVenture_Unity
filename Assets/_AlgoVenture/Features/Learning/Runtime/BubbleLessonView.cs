@@ -368,14 +368,6 @@ namespace AlgoVenture.Features.Learning
             Box(complexity.rectTransform, split, 0, width - split, height);
         }
 
-        internal void WebDemoPlay(Button button, string label, bool playing, bool finished)
-        {
-            Label(button).text = label;
-            var icon = button.transform.Find("Icon").GetComponent<Image>();
-            icon.sprite = Sprite(finished ? "icon-next" : playing ? "icon-pause" : "icon-play");
-            CenterButtonContent(button, icon, DemoPlayIconSize);
-        }
-
         internal Sprite Sprite(string name)
         {
             if (!_sprites.TryGetValue(name, out var sprite))

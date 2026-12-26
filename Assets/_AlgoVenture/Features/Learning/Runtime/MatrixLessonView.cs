@@ -17,8 +17,9 @@ namespace AlgoVenture.Features.Learning
         internal int? VisibleTimeScore => _ui.VisibleTimeScore;
         private readonly Canvas _canvas;
         private readonly CanvasGroup _input;
-        private readonly Button _back, _restart, _gear, _previous, _play, _next, _challenge, _speed;
-        private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle, _demoPosition, _complexity;
+        private readonly DemoControlsView _controls;
+        private readonly Button _back, _restart, _gear, _challenge;
+        private readonly TextMeshProUGUI _title, _prompt, _clock, _rowTitle, _columnTitle;
         private readonly Image[] _marks, _outlines = new Image[16], _pathLines = new Image[32];
         private readonly LessonProgressMarks _headerProgress;
         private readonly Button[] _cells = new Button[16], _cards = new Button[16];
@@ -30,8 +31,8 @@ namespace AlgoVenture.Features.Learning
         private readonly RectTransform _boardViewport, _board;
         private readonly ScrollRect _boardScroll;
         private readonly Image _startIcon, _goalIcon, _demoHand;
-        private readonly RectTransform _settings, _demoControls;
-        private readonly Image _ghost, _focus, _conceptFocus, _destinationConceptFocus, _track, _fill;
+        private readonly RectTransform _settings;
+        private readonly Image _ghost, _focus, _conceptFocus, _destinationConceptFocus;
         private readonly TextMeshProUGUI _ghostValue;
         private readonly Sprite _slot;
         private readonly LessonResultView _result;
@@ -125,18 +126,14 @@ namespace AlgoVenture.Features.Learning
             _demoHand.preserveAspect = true;
             _demoHand.gameObject.SetActive(false);
 
-            _demoControls = Rect(stage, "Demo controls");
-            _complexity = _ui.Text(_demoControls, "Complexity", "", 17);
-            _previous = _ui.Action(_demoControls, "Previous demo step", null, "icon-previous", () => lesson.StepDemo(-1));
-            _play = _ui.Action(_demoControls, "Play demo", "Bắt đầu", "icon-play", lesson.PlayDemo);
-            _play.image.sprite = _ui.Sprite("button-primary");
-            _next = _ui.Action(_demoControls, "Next demo step", null, "icon-next", () => lesson.StepDemo(1));
-            _demoPosition = _ui.Text(_demoControls, "Demo position", "", 14, true);
-            _demoPosition.alignment = TextAlignmentOptions.Left;
-            _track = _ui.Art(_demoControls, "Progress track", "track", true);
-            _fill = _ui.Art(_demoControls, "Progress fill", "fill", true);
-            _speed = _ui.Action(_demoControls, "Demo speed", "1x", null, lesson.CycleSpeed);
-            _challenge = _ui.Action(_demoControls, "Start challenge", _ui.DemoChallengeLabel("Thử thách"), "icon-next", lesson.Challenge);
+            _controls = new DemoControlsView(_ui, () => lesson.StepDemo(-1), lesson.PlayDemo,
+                () => lesson.StepDemo(1), lesson.CycleSpeed, showOperations: false);
+            _controls.Previous.name = "Previous demo step";
+            _controls.Next.name = "Next demo step";
+            _controls.Play.image.sprite = _ui.Sprite("button-primary");
+            _controls.Complexity.fontSize = 17;
+            _controls.Complexity.alignment = TextAlignmentOptions.Center;
+            _challenge = _ui.Action(_controls.Root, "Start challenge", _ui.DemoChallengeLabel("Thử thách"), "icon-next", lesson.Challenge);
             _challenge.image.sprite = _ui.Sprite("button-primary");
 
             _ghost = _ui.Art(stage, "Dragged value", "tile");
@@ -195,7 +192,7 @@ namespace AlgoVenture.Features.Learning
             _ui.Stage.localScale = Vector3.one * scale;
             _result.Layout();
             _clock.gameObject.SetActive(!demo);
-            _demoControls.gameObject.SetActive(demo);
+            _controls.SetVisible(demo);
             _title.enableAutoSizing = _clock.enableAutoSizing = mobile;
             if (mobile)
             {
@@ -214,12 +211,12 @@ namespace AlgoVenture.Features.Learning
                 demoHeader = header;
                 _prompt.fontWeight = FontWeight.Regular;
                 header = _ui.LayoutLessonCopy(_prompt, 16, header + 5, width - 32, narrationHeight);
-                _complexity.text = round.IsWalk ? "Độ phức tạp: <b>O(V + E)</b>" : "Độ phức tạp: <b>O(hàng × cột)</b>";
-                _ui.LayoutDemoFooter(_demoControls, null, _complexity, _demoPosition, _track, _previous, _play, _next, _speed);
+                _controls.Complexity.text = round.IsWalk ? "Độ phức tạp: <b>O(V + E)</b>" : "Độ phức tạp: <b>O(hàng × cột)</b>";
+                _controls.Layout();
                 if (compactDemo && !mobile)
                     _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width * .42f - 32, 96);
 
-                CopyRect(RectOf(_play), RectOf(_challenge));
+                CopyRect(RectOf(_controls.Play), RectOf(_challenge));
                 FitDemoLabel(Label(_challenge), 16, 12);
                 CenterButtonContent(_challenge, _challenge.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
             }
@@ -248,7 +245,7 @@ namespace AlgoVenture.Features.Learning
                 // khi viewport dọc thấp không đủ chỗ cho hai lưới chuyển vị dễ đọc.
                 if (compactDemo)
                     _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width - 32, narrationHeight);
-                float bottom = demo ? -_demoControls.anchoredPosition.y - 8 : height - 26;
+                float bottom = demo ? _controls.Top - 8 : height - 26;
                 LayoutAlgorithm(round, width, header + 8, Mathf.Max(130, bottom - header - 8), portrait, demo, mobile);
                 SizeNumber(_ghostValue);
                 return;
@@ -260,7 +257,7 @@ namespace AlgoVenture.Features.Learning
             float gap = portrait ? 12 : height < 500 ? 14 : 24;
             float axisSpace = demo && !compactPortraitDemo ? 54 : 34;
             float topBound = header + axisSpace + 14;
-            float bottomBound = demo ? -_demoControls.anchoredPosition.y - 12 : height - 32;
+            float bottomBound = demo ? _controls.Top - 12 : height - 32;
             if (compactDemo) topBound = demoHeader + 42;
             if (mobile && demo)
             {
@@ -584,15 +581,13 @@ namespace AlgoVenture.Features.Learning
                 RefreshClock();
             }
             bool demoFinished = demo && cursor == demoSteps && round.Finished && !animating;
-            _play.gameObject.SetActive(!demoFinished);
+            _controls.Play.gameObject.SetActive(!demoFinished);
             _challenge.gameObject.SetActive(demo && demoFinished);
-            _previous.interactable = cursor > 0;
-            _next.interactable = !animating && cursor < demoSteps;
-            _demoPosition.text = $"{cursor + 1} / {demoSteps + 1}";
-            Label(_speed).text = speed;
-            RenderDemoProgress(_track, _fill, cursor / (float)Mathf.Max(1, demoSteps));
-            _ui.WebDemoPlay(_play, playing ? "Tạm dừng" : cursor == 0 ? "Bắt đầu" : "Tiếp tục", playing, false);
-            CenterButtonContent(_play, _play.transform.Find("Icon").GetComponent<Image>(), DemoPlayIconSize);
+            _controls.Previous.interactable = cursor > 0;
+            _controls.Next.interactable = !animating && cursor < demoSteps;
+            _controls.SetProgress($"{cursor + 1} / {demoSteps + 1}", cursor / (float)Mathf.Max(1, demoSteps));
+            _controls.SetSpeed(speed);
+            _controls.SetPlayback(cursor == 0, playing, false, TryLessonLabel);
         }
 
         internal void SetRemainingTime(float remaining, float limit)

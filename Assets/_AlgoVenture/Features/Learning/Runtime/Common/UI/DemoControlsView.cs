@@ -9,7 +9,7 @@ namespace AlgoVenture.Features.Learning
     // Mỗi màn tạo một bộ điều khiển. Bài học quyết định khi nào được chuyển bước hoặc vào thử thách.
     internal sealed class DemoControlsView
     {
-        internal enum PlayIcon { NextOnFinish, PlayPause, SeparateImage }
+        internal enum PlayIcon { NextOnFinish, PlayPause, SeparateImage, None }
 
         private readonly BubbleLessonView _ui;
         private readonly Image _playIcon;
@@ -26,28 +26,50 @@ namespace AlgoVenture.Features.Learning
         internal float Top => -Root.anchoredPosition.y;
 
         internal DemoControlsView(BubbleLessonView ui, Action previous, Action play, Action next, Action cycleSpeed,
-            string complexity = "", PlayIcon icon = PlayIcon.NextOnFinish, bool vietnameseNames = false)
+            string complexity = "", PlayIcon icon = PlayIcon.NextOnFinish, bool vietnameseNames = false,
+            bool showOperations = true)
         {
             _ui = ui;
             _iconStyle = icon;
             Root = Rect(ui.Stage, vietnameseNames ? "Điều khiển demo" : "Demo controls");
-            Operations = ui.Text(Root, vietnameseNames ? "Tổng số bước" : "Step count", "", 14);
-            Operations.alignment = TextAlignmentOptions.Left;
-            Complexity = ui.Text(Root, vietnameseNames ? "Độ phức tạp" : "Complexity", complexity, 14);
-            Complexity.alignment = TextAlignmentOptions.Right;
+            if (showOperations)
+            {
+                Operations = ui.Text(Root, vietnameseNames ? "Tổng số bước" : "Step count", "", 14);
+                Operations.alignment = TextAlignmentOptions.Left;
+            }
+            if (complexity != null)
+            {
+                Complexity = ui.Text(Root, vietnameseNames ? "Độ phức tạp" : "Complexity", complexity, 14);
+                Complexity.alignment = TextAlignmentOptions.Right;
+            }
             Position = ui.Text(Root, vietnameseNames ? "Khung demo" : "Demo position", "", 14, true);
             Position.alignment = TextAlignmentOptions.Left;
             Previous = ui.Action(Root, vietnameseNames ? "Bước trước" : "Previous step", null, "icon-previous", previous);
             Play = ui.Action(Root, vietnameseNames ? "Phát demo" : "Play demo", "Bắt đầu",
-                icon == PlayIcon.SeparateImage ? null : "icon-play", play);
-            _playIcon = icon == PlayIcon.SeparateImage
-                ? ui.Art(Play.transform, "Playback icon", "icon-play")
-                : Play.transform.Find("Icon").GetComponent<Image>();
+                icon is PlayIcon.SeparateImage or PlayIcon.None ? null : "icon-play", play);
+            _playIcon = icon switch
+            {
+                PlayIcon.None => null,
+                PlayIcon.SeparateImage => ui.Art(Play.transform, "Playback icon", "icon-play"),
+                _ => Play.transform.Find("Icon").GetComponent<Image>()
+            };
             Next = ui.Action(Root, vietnameseNames ? "Bước tiếp" : "Next step", null, "icon-next", next);
             _nextIcon = Next.transform.Find("Icon").GetComponent<Image>();
             Speed = ui.Action(Root, vietnameseNames ? "Tốc độ" : "Demo speed", "1x", null, cycleSpeed);
             _track = ui.Art(Root, vietnameseNames ? "Thanh tiến trình" : "Progress track", "track", true);
             _fill = ui.Art(Root, vietnameseNames ? "Đã xem" : "Progress fill", "fill", true);
+        }
+
+        internal static DemoControlsView Linked(BubbleLessonView ui, Action previous, Action play, Action next,
+            Action cycleSpeed, string complexity)
+        {
+            var controls = new DemoControlsView(ui, previous, play, next, cycleSpeed,
+                complexity, PlayIcon.PlayPause, vietnameseNames: true);
+            controls.Operations.color = controls.Complexity.color = controls.Position.color = Color.black;
+            controls.Operations.alignment = controls.Position.alignment = TextAlignmentOptions.MidlineLeft;
+            controls.Complexity.alignment = TextAlignmentOptions.MidlineRight;
+            Label(controls.Speed).textWrappingMode = TextWrappingModes.NoWrap;
+            return controls;
         }
 
         internal void SetVisible(bool visible) => Root.gameObject.SetActive(visible);
@@ -68,9 +90,12 @@ namespace AlgoVenture.Features.Learning
         {
             Label(Play).text = finished ? _ui.DemoChallengeLabel(challengeLabel) :
                 playing ? "Tạm dừng" : atStart ? "Bắt đầu" : "Tiếp tục";
-            _playIcon.sprite = _ui.Sprite(finished && _iconStyle == PlayIcon.NextOnFinish ? "icon-next" :
-                playing ? "icon-pause" : "icon-play");
-            CenterButtonContent(Play, _playIcon, DemoPlayIconSize);
+            if (_playIcon)
+            {
+                _playIcon.sprite = _ui.Sprite(finished && _iconStyle == PlayIcon.NextOnFinish ? "icon-next" :
+                    playing ? "icon-pause" : "icon-play");
+                CenterButtonContent(Play, _playIcon, DemoPlayIconSize);
+            }
             SetReplay(finished);
         }
 

@@ -27,7 +27,7 @@ namespace AlgoVenture.Features.Learning
             bool scattered = _demo ? DemoStep == ConstructionDemoStep.Storage && (_portrait || _height > 550) : _round.Stage == 3;
             float top = _demo ? 153 : _round.Explore ? 186 : (_portrait ? 241 : 273);
             top = Mathf.Max(top, -_caption.rectTransform.anchoredPosition.y + _caption.rectTransform.rect.height + 4);
-            float bottom = _demo ? -_footer.anchoredPosition.y - 6 : _height - 22;
+            float bottom = _demo ? _controls.Top - 6 : _height - 22;
             bool touch = UnityEngine.Device.Application.isMobilePlatform;
             float room = Mathf.Max(130, bottom - top);
             float gap = _portrait ? (!_demo && _round.Explore ? 30 : 22) : _width >= 1150 ? 48 : 26;

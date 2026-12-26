@@ -18,19 +18,19 @@ namespace AlgoVenture.Features.Learning
         private readonly Canvas _canvas;
         private readonly CollectionOperation _lesson;
         private readonly bool _queue;
-        private readonly RectTransform _backdrop, _footer, _settings;
+        private readonly DemoControlsView _controls;
+        private readonly RectTransform _backdrop, _settings;
         private readonly LessonResultView _result;
         private readonly CanvasGroup _stageInput;
         internal void SetTitle(string title) => _title.text = title;
 
         private readonly TextMeshProUGUI _title, _notice, _clock, _top, _bottom, _callout;
-        private readonly TextMeshProUGUI _steps, _complexity, _position;
-        private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction, _previous, _play, _next, _speed;
+        private readonly UnityEngine.UI.Button _back, _restart, _gear, _mainAction;
         private readonly UnityEngine.UI.Button _remove;
         private readonly UnityEngine.UI.Button[] _queueChoices;
         private readonly UnityEngine.UI.Image _rail;
         private readonly StackTube _stackTube;
-        private readonly UnityEngine.UI.Image _track, _fill, _ghost, _nextIcon;
+        private readonly UnityEngine.UI.Image _ghost;
         private readonly UnityEngine.UI.Image _demoHand, _demoRipple;
         private readonly UnityEngine.UI.Image[] _levelMarks;
         private readonly LessonProgressMarks _headerProgress;
@@ -125,21 +125,9 @@ namespace AlgoVenture.Features.Learning
             _demoHand.preserveAspect = true;
             HideDemoHand();
 
-            _footer = Rect(stage, "Demo controls");
-            _steps = _ui.Text(_footer, "Step count", "", 14);
-            _steps.alignment = TextAlignmentOptions.Left;
-            _complexity = _ui.Text(_footer, "Complexity", "Độ phức tạp: <b>O(1)</b>", 14);
-            _complexity.alignment = TextAlignmentOptions.Right;
-            _previous = _ui.Action(_footer, "Previous step", null, "icon-previous", () => step(-1));
-            _play = _ui.Action(_footer, "Play demo", "Bắt đầu", null, playback);
-            _play.image.sprite = _ui.Sprite("button-primary");
-            _next = _ui.Action(_footer, "Next step", null, "icon-next", () => step(1));
-            _nextIcon = _next.transform.Find("Icon").GetComponent<UnityEngine.UI.Image>();
-            _position = _ui.Text(_footer, "Demo position", "", 14, true);
-            _position.alignment = TextAlignmentOptions.Left;
-            _track = _ui.Art(_footer, "Progress track", "track", true);
-            _fill = _ui.Art(_footer, "Progress fill", "fill", true);
-            _speed = _ui.Action(_footer, "Demo speed", "1x", null, speed);
+            _controls = new DemoControlsView(_ui, () => step(-1), playback, () => step(1), speed,
+                "Độ phức tạp: <b>O(1)</b>", DemoControlsView.PlayIcon.None);
+            _controls.Play.image.sprite = _ui.Sprite("button-primary");
 
             _settings = _ui.CreateSettings(services, () => ShowSettings(false));
 
@@ -215,7 +203,7 @@ namespace AlgoVenture.Features.Learning
             bool compact = narrow || shortScreen;
             _headerProgress.Render(demo, 0);
             _clock.gameObject.SetActive(!demo);
-            _footer.gameObject.SetActive(demo);
+            _controls.SetVisible(demo);
             if (_remove)
             {
                 var colors = _mainAction.colors;
@@ -231,8 +219,8 @@ namespace AlgoVenture.Features.Learning
                 float noticeWidth = Mathf.Min(_width - 24, 680);
                 float noticeHeight = _width <= 440 ? 58 : 44;
                 boardTop = _ui.LayoutLessonCopy(_notice, (_width - noticeWidth) / 2, noticeY, noticeWidth, noticeHeight) + 2;
-                _ui.LayoutDemoFooter(_footer, _steps, _complexity, _position, _track, _previous, _play, _next, _speed);
-                boardBottom = -_footer.anchoredPosition.y - 8;
+                _controls.Layout();
+                boardBottom = _controls.Top - 8;
             }
             else
             {
@@ -319,14 +307,14 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutActions(float center, float y, float singleWidth, float pairWidth, float height, bool compact)
         {
-            bool mobileDemo = UnityEngine.Device.Application.isMobilePlatform && _footer.gameObject.activeSelf;
+            bool mobileDemo = UnityEngine.Device.Application.isMobilePlatform && _controls.Root.gameObject.activeSelf;
             if (mobileDemo) height = Mathf.Max(48, height);
             float gap = 12 * _boardScale;
             float availableWidth = 2 * (Mathf.Min(center, _width - center) - 8);
             float totalWidth = Mathf.Min(_remove ? pairWidth : singleWidth, availableWidth);
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
             Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
-            float labelScale = _queue && _footer.gameObject.activeSelf ? 1 : _boardScale;
+            float labelScale = _queue && _controls.Root.gameObject.activeSelf ? 1 : _boardScale;
             Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * labelScale;
             if (mobileDemo || _remove)
             {
@@ -504,7 +492,7 @@ namespace AlgoVenture.Features.Learning
             var bounds = _queue
                 ? new Rect(_tubeX - _queueTubeWidth / 2, _queueCenterY - tubeHeight / 2, _queueTubeWidth, tubeHeight)
                 : new Rect(_tubeX, _tubeY, 0, 0);
-            bool feedbackAbove = _queue && UsesQueueFeedbackRow(_width, _footer.gameObject.activeSelf);
+            bool feedbackAbove = _queue && UsesQueueFeedbackRow(_width, _controls.Root.gameObject.activeSelf);
             PlaceOperationCallout(_callout, bounds, _width, _queue, rear, progress, feedbackAbove);
         }
 
@@ -527,7 +515,7 @@ namespace AlgoVenture.Features.Learning
         internal void DemoHand(CollectionOperation action, CollectionOperation? previous, float approach, float tapTime)
         {
             Vector2 target = ActionPoint(action);
-            float room = -_footer.anchoredPosition.y - target.y - 3;
+            float room = _controls.Top - target.y - 3;
             if (_queue && _remove && _height < 450 && UnityEngine.Device.Application.isMobilePlatform &&
                 ActionControl(action) != _remove)
                 room = Mathf.Min(room, -RectOf(_remove).anchoredPosition.y - target.y - 3);
@@ -632,14 +620,13 @@ namespace AlgoVenture.Features.Learning
         }
         internal void DemoControls(int cursor, int total, int operations, bool playing, bool finished, bool waveDone, string speed)
         {
-            _steps.text = DemoStepTotal(operations);
-            _position.text = $"{cursor}/{total}";
-            RenderDemoProgress(_track, _fill, (float)cursor / total);
-            Label(_play).text = finished && waveDone ? _ui.DemoChallengeLabel(TryLessonLabel) : playing ? "Tạm dừng" : cursor == 0 ? "Bắt đầu" : "Tiếp tục";
-            _play.interactable = !finished || waveDone;
-            _previous.interactable = cursor > 0;
-            _nextIcon.sprite = _ui.Sprite(cursor == total ? "icon-replay" : "icon-next");
-            Label(_speed).text = speed;
+            _controls.Operations.text = DemoStepTotal(operations);
+            _controls.SetProgress($"{cursor}/{total}", (float)cursor / total);
+            _controls.SetPlayback(cursor == 0, playing, finished && waveDone, TryLessonLabel);
+            _controls.Play.interactable = !finished || waveDone;
+            _controls.Previous.interactable = cursor > 0;
+            _controls.SetReplay(cursor == total);
+            _controls.SetSpeed(speed);
         }
 
         internal void ShowResult(CollectionExercise state, float elapsed, int stars, bool harder)
