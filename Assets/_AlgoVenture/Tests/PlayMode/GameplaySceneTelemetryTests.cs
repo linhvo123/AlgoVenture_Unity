@@ -738,6 +738,48 @@ namespace AlgoVenture.Tests
             Assert.That(navigation.LastScene, Is.EqualTo(AppScene.Entry));
         }
 
+        private sealed class RecoveringGuestProgress : IProgressStore
+        {
+            public bool Fail;
+            public ProgressSnapshot Saved;
+            public ProgressSnapshot Load() => new();
+            public void Save(ProgressSnapshot snapshot)
+            {
+                if (Fail) throw new System.IO.IOException("Guest retry QA");
+                Saved = snapshot;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SwitchingToDemoRetriesGuestBubbleWinWithoutDuplicatingTheLog()
+        {
+            _listener = new GameObject("Guest retry audio listener", typeof(AudioListener));
+            Object.DontDestroyOnLoad(_listener);
+            yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
+            var store = new RecoveringGuestProgress();
+            var progress = new ProgressService(store);
+            var account = new TestAccount { IsSignedIn = false };
+            var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
+            services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            var controller = entry.GetComponentsInChildren<MonoBehaviour>(true).Single(c => c.GetType().Name == "BubbleLesson");
+            controller.enabled = false;
+            AllLessonsServerTests.Solve(controller, "bubble");
+            var round = (BubbleLessonRound)Field(controller, "_round");
+            store.Fail = true;
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("IOException: Guest retry QA"));
+            Call(controller, "Finish");
+            Assert.That(round.NeedsSaveRetry, Is.True);
+            store.Fail = false;
+            Call(controller, "StartDemo", 0, null);
+            Assert.That(Field(controller, "_demo"), Is.True);
+            Assert.That(round.NeedsSaveRetry, Is.False);
+            Assert.That(store.Saved.bubbleLevels, Is.EqualTo(1));
+            var log = account.GuestBubbleAttempts.Values.Single().Log;
+            Assert.That(log.Events.Count(item => item.Kind == "completed"), Is.EqualTo(1));
+        }
+
         [UnityTest]
         public IEnumerator GuestCanFinishAllThreeBubbleLevelsAndThenSignIn()
         {
