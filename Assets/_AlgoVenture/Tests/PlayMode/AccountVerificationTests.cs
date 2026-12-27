@@ -476,7 +476,8 @@ namespace AlgoVenture.Tests
                 Field<TMP_InputField>(registration, "_email").text = newEmail;
                 Field<Button>(registration, "_submit").onClick.Invoke();
                 var readOtp = ReadOtpAsync(mailbox, newEmail, token);
-                while (!readOtp.IsCompleted || Field<bool>(registration, "_busy"))
+                while (!readOtp.IsCompleted || Field<bool>(registration, "_busy") ||
+                       Field<float>(registration, "_stepStart") >= 0)
                 {
                     token.ThrowIfCancellationRequested();
                     yield return null;
@@ -489,7 +490,11 @@ namespace AlgoVenture.Tests
                 Field<TMP_InputField>(registration, "_password").text = password;
                 Field<TMP_InputField>(registration, "_confirmation").text = password;
                 Field<Button>(registration, "_submit").onClick.Invoke();
-                while (Field<bool>(registration, "_busy")) yield return null;
+                while (Field<bool>(registration, "_busy"))
+                {
+                    token.ThrowIfCancellationRequested();
+                    yield return null;
+                }
                 Assert.That(notice, Does.Contain("Đã xác thực"), Field<TMP_Text>(registration, "_notice").text);
 
                 var newLogin = SignInFixture(account, services, newEmail, password, token);
@@ -688,8 +693,15 @@ namespace AlgoVenture.Tests
                 cancellation.ThrowIfCancellationRequested();
                 if (File.Exists(path))
                 {
-                    string code = File.ReadAllText(path).Trim();
-                    if (AccountValidator.ValidateOtp(code) == null) return code;
+                    try
+                    {
+                        string code = File.ReadAllText(path).Trim();
+                        if (AccountValidator.ValidateOtp(code) == null) return code;
+                    }
+                    catch (IOException error) when (error is FileNotFoundException || (error.HResult & 0xffff) == 32)
+                    {
+                        // The local mail fixture may still be replacing the OTP file on Windows.
+                    }
                 }
                 await Awaitable.NextFrameAsync(cancellation);
             }

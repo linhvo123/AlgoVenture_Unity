@@ -2077,7 +2077,7 @@ namespace AlgoVenture.Tests
             }
         }
 
-        internal class TestAccount : IAccountGame, IKnowledgeState, IGuestBubbleTransfers
+        internal class TestAccount : IAccountGame, IGuestBubbleTransfers
         {
             public int[] LinkedSearchInput { get; set; }
             public int LinkedSearchTarget { get; set; }
@@ -2104,10 +2104,6 @@ namespace AlgoVenture.Tests
             public BubbleAttempt Bubble { get; private set; }
             public bool IsSignedIn { get; set; } = true;
             public string AccountId { get; set; } = "synthetic-controller-test";
-            public PracticeExercise[] PracticeExercises { get; set; } = Array.Empty<PracticeExercise>();
-            public Func<Guid, Task<PracticeRecommendation>> PracticeReply { get; set; }
-            public KnowledgeState Knowledge { get; set; }
-            public List<Guid> PracticeRequests { get; } = new();
             public bool CanJoinClassrooms => true;
             public bool LeaderboardEnabled => true;
             public GameSettings Settings { get; } = new();
@@ -2272,10 +2268,9 @@ namespace AlgoVenture.Tests
             public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) => throw new NotSupportedException();
             public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
-            public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => Task.FromResult(PracticeExercises);
+            public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => throw new NotSupportedException();
             public Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble")
-            { PracticeRequests.Add(clientRequestId); return PracticeReply(clientRequestId); }
-            public Task<KnowledgeState> LoadKnowledgeStateAsync(CancellationToken cancellation, string lessonId = "bubble") => Task.FromResult(Knowledge);
+                => throw new NotSupportedException();
         }
     }
 }
