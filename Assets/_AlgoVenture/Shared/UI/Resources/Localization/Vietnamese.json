@@ -368,8 +368,6 @@
     {"source":"Chọn {0} vì nó đứng ở đầu Queue; các đỉnh phía sau chưa đến lượt.","text":"Chọn {0} vì nó đứng ở đầu hàng. Các đỉnh phía sau chưa đến lượt."},
     {"source":"Tự đoán: Gặp một đỉnh đã phát hiện qua cạnh khác, có cần đưa vào Queue lần nữa không?","text":"Tự đoán: Gặp một đỉnh đã phát hiện qua cạnh khác, có cần đưa vào hàng đợi lần nữa không?"},
     {"source":"Bỏ qua đỉnh đã phát hiện: mỗi đỉnh chỉ vào Queue một lần.","text":"Bỏ qua đỉnh đã phát hiện. Mỗi đỉnh chỉ vào hàng đợi một lần."},
-    {"source":"Quick Sort · Nhỏ đến lớn","text":"Sắp xếp nhanh · Nhỏ đến lớn"},
-    {"source":"Quick Sort · Lớn đến nhỏ","text":"Sắp xếp nhanh · Lớn đến nhỏ"},
     {"source":"Preorder: thăm gốc trước. Stack giữ các nút chờ; vào sau thì ra trước.","text":"Duyệt tiền thứ tự: thăm gốc trước. Ngăn xếp giữ các nút chờ. Nút vào sau ra trước."},
     {"source":"Nút gốc ở tầng 0. Queue giữ các nút chờ theo thứ tự vào trước, ra trước.","text":"Nút gốc ở tầng 0. Hàng đợi giữ các nút chờ theo thứ tự vào trước, ra trước."},
     {"source":"Đưa 60 vào Stack trước để giữ chỗ cho nhánh phải.","text":"Đưa 60 vào ngăn xếp trước để giữ chỗ cho nhánh phải."},
