@@ -69,8 +69,10 @@ namespace AlgoVenture.Tests
                 }
                 Assert.That(authenticated, Is.True);
                 if (replacement != null) LessonMember.Set(account, "_session", replacement);
-                string response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n" +
-                    $"Content-Length: {Encoding.UTF8.GetByteCount(json)}\r\n\r\n{json}";
+                string response = json == null
+                    ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
+                    : "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n" +
+                      $"Content-Length: {Encoding.UTF8.GetByteCount(json)}\r\n\r\n{json}";
                 var bytes = Encoding.UTF8.GetBytes(response);
                 stream.Write(bytes, 0, bytes.Length);
                 while (!result.IsCompleted && !timeout.IsCancellationRequested) yield return null;
@@ -94,6 +96,15 @@ namespace AlgoVenture.Tests
                 task => Assert.That(task.GetAwaiter().GetResult().Entries[0].Score, Is.Zero));
             foreach (string id in new[] { "me", "other" })
                 yield return Request(LeaderboardPeriod.Weekly, empty, task => Assert.That(task.IsCanceled, Is.True), Session(id));
+        }
+
+        [UnityTest]
+        public IEnumerator LeaderboardRejectsNoContentUnlessTheSessionWasReplaced()
+        {
+            yield return Request(LeaderboardPeriod.Weekly, null, task =>
+                Assert.That(task.Exception?.GetBaseException(), Is.TypeOf<GameServiceException>()));
+            yield return Request(LeaderboardPeriod.AllTime, null, task =>
+                Assert.That(task.IsCanceled, Is.True), Session());
         }
 
         [UnityTest]

@@ -549,7 +549,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             };
             var result = await SendAsync<LeaderboardResult>("GET", "/leaderboard?period=" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if ((result.Player != null && !ValidRanking(result.Player)) || result.Entries == null || result.Entries.Any(entry => !ValidRanking(entry)))
+            if (result?.Entries == null || result.Entries.Any(entry => !ValidRanking(entry)) ||
+                (result.Player != null && !ValidRanking(result.Player)))
                 throw new GameServiceException("Máy chủ trả về bảng xếp hạng không hợp lệ.");
             return result;
         }
