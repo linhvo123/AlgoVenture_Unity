@@ -87,6 +87,8 @@ namespace AlgoVenture.Features.Learning
         private readonly List<TextMeshProUGUI> _teachingGuide = new();
         private readonly TextMeshProUGUI _dfsGuide;
         private readonly Dictionary<int, Vector2> _points = new();
+        private readonly Dictionary<int, string> _concepts = new();
+        private readonly Dictionary<int, float> _conceptHeights = new();
         private readonly Dictionary<int, (Vector2 Point, CanvasGroup Art)> _supplyItems = new();
         private CanvasGroup _movingSource;
         private bool _restoreRing;
@@ -119,9 +121,8 @@ namespace AlgoVenture.Features.Learning
         private const float RailBaselineGap = 3;
         private const float TraversalRailGroupGap = 16;
         private const float BfsLevelLabelGap = 8;
-        private const float BfsLevelGuideOffset = 4;
-        private const float BfsLevelGuideHeight = 2;
-        private const float BfsDemoRowGap = BfsLevelGuideOffset + BfsLevelGuideHeight + 2;
+        private const float BfsLevelGuideOffset = TreeBoardLayout.BfsLevelGuideOffset;
+        private const float BfsLevelGuideHeight = TreeBoardLayout.BfsLevelGuideHeight;
         private float _bfsLevelLabelWidth;
         private float _pendingDemoLabelWidth, _resultDemoLabelWidth;
         private float _traversalDemoNodeSize;
@@ -336,8 +337,15 @@ namespace AlgoVenture.Features.Learning
             {
                 _boardBottom = Mathf.Min(_boardBottom, TraversalRailTop(_railY, _railStep, _pendingSize, _railSize));
             }
-            var concepts = _visibleSlots.ToDictionary(slot => slot, slot => round.LabelAt(slot).Replace(" · ", "\n"));
-            BuildPoints(round.LayoutSlots, concepts);
+            _concepts.Clear();
+            _conceptHeights.Clear();
+            foreach (int slot in _visibleSlots)
+            {
+                string text = round.LabelAt(slot).Replace(" · ", "\n");
+                _concepts[slot] = text;
+                if (text.Length > 0) _conceptHeights[slot] = ConceptHeight(text);
+            }
+            _nodeSize = TreeBoardLayout.PlaceNodes(MeasureBoard(), round.LayoutSlots, _conceptHeights, _points) ?? _nodeSize;
             if (deletion && _demo) binPoint.y = _points[0].y;
             int drawnEdges = 0;
             for (int i = 0; i < _visibleSlots.Length; i++)
@@ -362,7 +370,7 @@ namespace AlgoVenture.Features.Learning
                 node.Number.fontSize = _nodeSize * (_demo && _lesson.Traversal ? .42f : .46f);
                 bool role = DfsDemo && !CompactTraversalDemo && slot < 3;
                 bool emptyRoot = _lesson.IsBasics && slot == 0 && !exists && !_demo;
-                DrawNodeLabel(node, concepts[slot], role ? (slot == 0 ? "Gốc" : slot == 1 ? "Trái" : "Right") : emptyRoot ? "Gốc" : "", emptyRoot);
+                DrawNodeLabel(node, _concepts[slot], role ? (slot == 0 ? "Gốc" : slot == 1 ? "Trái" : "Right") : emptyRoot ? "Gốc" : "", emptyRoot);
                 if (slot != 0 && (round.Nodes.ContainsKey(BinaryTreeSlots.Parent(slot)) || open.Contains(BinaryTreeSlots.Parent(slot))))
                     DrawWire(drawnEdges++, _points[BinaryTreeSlots.Parent(slot)], _points[slot], recorded, exists);
             }
@@ -436,7 +444,7 @@ namespace AlgoVenture.Features.Learning
             float bfsHeight = TraversalRailTop(bfs.ResultY, bfs.RowStep, bfs.PendingSize, bfs.ResultSize) - _hudBottom;
             float bfsWidthLimit = BfsDemoSpan * .94f / 4;
             float levelGuideSpace = BfsLevelGuideOffset + BfsLevelGuideHeight;
-            float bfsSize = TreeBoardLayout.FitNodeDiameter(depth, bfsWidthLimit, bfsHeight, 4, .50f, BfsDemoRowGap, levelGuideSpace);
+            float bfsSize = TreeBoardLayout.FitNodeDiameter(depth, bfsWidthLimit, bfsHeight, 4, .50f, TreeBoardLayout.BfsDemoRowGap, levelGuideSpace);
             _traversalDemoNodeSize = Mathf.Max(16, Mathf.Min(dfsSize, bfsSize));
         }
 
@@ -495,181 +503,63 @@ namespace AlgoVenture.Features.Learning
         private static float DemoLabelWidth(TMP_Text label, string text) =>
             Mathf.Ceil(label.GetPreferredValues(AlgoVenture.UI.GameLanguage.Text(text)).x) + 8;
 
-        private void BuildPoints(IEnumerable<int> layout, IReadOnlyDictionary<int, string> concepts)
+        private TreeBoardLayout.Area MeasureBoard()
         {
-            _points.Clear();
-            var slots = new HashSet<int>(layout);
-            if (slots.Count == 0) return;
-            bool touchPortrait = !_demo && _width < 540 && _height > _width && UnityEngine.Device.Application.isMobilePlatform;
-            var weights = TreeBoardLayout.MeasureBranches(slots, !_lesson.IsBasics && !touchPortrait);
-            float leaves = weights[0];
-            int depth = slots.Max(BinaryTreeSlots.Depth);
-            bool insertion = _lesson.Kind == TreeLessonKind.Insert;
-            bool deletion = _lesson.Kind == TreeLessonKind.Delete;
-            bool balancedBst = _lesson.Kind == TreeLessonKind.Search || insertion || deletion;
-            float leftLeaves = weights.GetValueOrDefault(BinaryTreeSlots.Left(0));
-            float rightLeaves = weights.GetValueOrDefault(BinaryTreeSlots.Right(0));
-            bool splitRoot = (insertion || deletion) && leftLeaves > 0 && rightLeaves > 0;
-            float span = Mathf.Min(_lesson.IsBasics ? 936 : 840, _width * .90f);
-            float centerX = _width / 2;
-            float top, bottom;
-            float diameter = DefaultNodeDiameter(_narrow, _shortScreen) * 1.20f;
-            int layers = depth;
-            if (_demo)
+            var area = new TreeBoardLayout.Area
+            {
+                Kind = _lesson.Kind,
+                Demo = _demo,
+                TouchPortrait = !_demo && _width < 540 && _height > _width && UnityEngine.Device.Application.isMobilePlatform,
+                ShortScreen = _shortScreen,
+                CenterX = _width / 2,
+                Span = Mathf.Min(_lesson.IsBasics ? 936 : 840, _width * .90f),
+                Diameter = DefaultNodeDiameter(_narrow, _shortScreen) * 1.20f,
+                SafeTop = _hudBottom,
+                SafeBottom = _boardBottom,
+                ConceptWidth = ConceptWidthLimit,
+                DemoDiameter = DemoNodeDiameter
+            };
+            if (area.Bst)
+            {
+                area.Span = Mathf.Min(_width * .96f, _width - 2 * BstSideSpace);
+                if (SideInsertionSupply)
+                    area.Span = Mathf.Min(720, 2 * (_insertDockBounds.xMin - InsertionDockGap - area.CenterX));
+                if (_demo) area.SafeTop += DemoTextHeight + 10;
+                area.Diameter = _demo ? (_shortScreen ? 84 : _narrow ? 98 : 124) : (_shortScreen ? 92 : _narrow ? 108 : 140);
+                // Các hàng BST được căn giữa hai biên an toàn sau khi đã biết đường kính nút.
+            }
+            else if (_demo)
             {
                 float middle = (_headerBottom + _footerTop) / 2;
-                top = middle - (_shortScreen ? 43 : _narrow ? 96 : 88);
-                bottom = middle + (_shortScreen ? 71 : _narrow ? 115 : 95);
+                area.Top = middle - (_shortScreen ? 43 : _narrow ? 96 : 88);
+                area.Bottom = middle + (_shortScreen ? 71 : _narrow ? 115 : 95);
                 if (DfsDemo)
                 {
-                    span = DfsDemoSpan;
+                    area.Span = DfsDemoSpan;
+                    area.SafeTop += DfsGuideHeight;
+                    area.DfsRoleHeight = CompactTraversalDemo ? 0 : DemoTextHeight + 4;
                 }
                 else if (BfsDemo)
                 {
-                    bottom = middle + (_shortScreen ? 91 : _narrow ? 173 : 156);
-                    span = BfsDemoSpan;
-                    centerX = Mathf.Max(centerX, 12 + BfsLevelGutter + span / 2);
-                }
-                else if (_lesson.IsBasics)
-                {
-                    top = Mathf.Max(top, _shortScreen ? 133 : 165);
-                    bottom = _railY - (_shortScreen ? 38 : 65);
-                    diameter = DemoNodeDiameter * 1.25f;
-                    if (depth == 0) bottom = top;
+                    area.Bottom = middle + (_shortScreen ? 91 : _narrow ? 173 : 156);
+                    area.Span = BfsDemoSpan;
+                    area.CenterX = Mathf.Max(area.CenterX, 12 + BfsLevelGutter + area.Span / 2);
                 }
                 else
                 {
-                    diameter = _shortScreen ? 57 : _narrow ? 66 : 86;
-                    span = Mathf.Min(696, _width * .88f);
+                    area.Top = Mathf.Max(area.Top, _shortScreen ? 133 : 165);
+                    area.Bottom = _railY - (_shortScreen ? 38 : 65);
                 }
+                area.Diameter = TraversalDemo ? _traversalDemoNodeSize : DemoNodeDiameter * 1.25f;
             }
             else if (_lesson.Traversal)
             {
-                diameter = _shortScreen ? 84 : _narrow ? 100 : 132;
-                span = Mathf.Min(900, _width * (touchPortrait ? .97f : .94f));
-                top = _shortScreen ? 126 : _narrow ? 193 : 186;
-                bottom = _railY - _railStep - (_shortScreen ? 48 : _narrow ? 115 : 119);
-                bottom = Mathf.Min(bottom, top + 450);
+                area.Diameter = _shortScreen ? 84 : _narrow ? 100 : 132;
+                area.Span = Mathf.Min(900, _width * (area.TouchPortrait ? .97f : .94f));
+                area.Top = _shortScreen ? 126 : _narrow ? 193 : 186;
+                area.Bottom = Mathf.Min(area.Top + 450, _railY - _railStep - (_shortScreen ? 48 : _narrow ? 115 : 119));
             }
-            else
-            {
-                top = _shortScreen ? 158 : _narrow ? 235 : 217;
-                bottom = _height - (_shortScreen ? 106 : _narrow ? 172 : 164);
-                if (insertion) layers = Mathf.Max(2, depth);
-            }
-
-            if (balancedBst)
-            {
-                float boardWidth = _demo ? 880 : Mathf.Lerp(928, 1080, Mathf.InverseLerp(2, 4, depth));
-                span = Mathf.Min(boardWidth, _width * .96f, _width - 2 * BstSideSpace);
-                diameter = _demo ? (_shortScreen ? 84 : _narrow ? 98 : 124) : (_shortScreen ? 92 : _narrow ? 108 : 140);
-            }
-            if (SideInsertionSupply)
-                span = Mathf.Min(720, 2 * (_insertDockBounds.xMin - InsertionDockGap - centerX));
-
-            var columns = touchPortrait ? TreeBoardLayout.CompactTreeColumns(slots) : null;
-            float firstColumn = touchPortrait ? columns.Values.Min() : 0;
-            float lastColumn = touchPortrait ? columns.Values.Max() : 0;
-            float columnPitch = touchPortrait ? span / (lastColumn - firstColumn + 1.12f) : 0;
-            bool demoBst = _demo && balancedBst;
-            float safeTop = _hudBottom + (demoBst ? DemoTextHeight + 10 : DfsDemo ? DfsGuideHeight : 0);
-            var labelSpace = new float[layers + 1];
-            if (DfsDemo && !CompactTraversalDemo)
-                for (int row = 0; row <= Mathf.Min(1, layers); row++) labelSpace[row] = DemoTextHeight + 4;
-            if (BfsDemo)
-                labelSpace[layers] = BfsLevelGuideOffset + BfsLevelGuideHeight;
-            // Trên bàn Tree Basics hoàn chỉnh, các hàng kề nhau lệch ít nhất nửa khoảng dành cho một nút lá.
-            float diameterBetweenLabels = (touchPortrait ? columnPitch : span / leaves) - ConceptWidthLimit - 8;
-            bool cardsFitBetweenNodes = _lesson.IsBasics && diameterBetweenLabels >= (_demo ? DemoNodeDiameter : diameter);
-            if (cardsFitBetweenNodes) diameter = Mathf.Min(diameter, diameterBetweenLabels);
-            foreach (var (slot, concept) in concepts)
-            {
-                if (concept.Length == 0) continue;
-                int row = BinaryTreeSlots.Depth(slot);
-                float room = ConceptHeight(concept) + 9;
-                if (cardsFitBetweenNodes)
-                    labelSpace[layers] = Mathf.Max(labelSpace[layers], room - (layers - row) * 16);
-                else labelSpace[row] = Mathf.Max(labelSpace[row], room);
-            }
-            float gapSpace = labelSpace.Take(layers).Sum();
-            float edgePadding = BfsDemo ? 4 : balancedBst ? (_demo ? 5 : 8) : 11;
-            // Dành thêm chỗ cho nhánh có nhiều nút hơn và vẫn giữ chỗ cho nhánh còn lại.
-            float leftShare = splitRoot && insertion && !_demo
-                ? Mathf.Clamp(leftLeaves / leaves, .28f, .72f) : .5f;
-            float leftSpan = span * leftShare;
-            float leftLane = splitRoot ? leftSpan / leftLeaves : 0;
-            float rightLane = splitRoot ? (span - leftSpan) / rightLeaves : 0;
-            float lane = touchPortrait ? columnPitch : InsertionDemo ? span / 4 : splitRoot ? Mathf.Min(leftLane, rightLane) : span / leaves;
-            float rowGap = BfsDemo ? BfsDemoRowGap : 4;
-            float radiusScale = BfsDemo ? .50f : .55f;
-            float nodeLaneShare = touchPortrait ? .96f : balancedBst ? .92f : .87f;
-            _nodeSize = TraversalDemo ? _traversalDemoNodeSize : Mathf.Max(16, Mathf.Min(diameter,
-                TreeBoardLayout.FitNodeDiameter(layers, lane * nodeLaneShare, _boardBottom - safeTop, edgePadding, radiusScale,
-                    rowGap, labelSpace[layers] + gapSpace)));
-            float radius = _nodeSize * radiusScale + edgePadding;
-            float firstY = safeTop + radius;
-            float lastY = Mathf.Max(firstY, _boardBottom - radius - labelSpace[layers]);
-            if (DfsDemo)
-            {
-                // Giữ hàng cuối cùng phía trên stack và dùng khoảng trống phía trên để dàn cây rộng hơn.
-                bottom = lastY;
-                top = Mathf.Max(firstY, bottom - layers * _nodeSize * 1.35f - gapSpace);
-            }
-            else if (balancedBst)
-            {
-                float middle = Mathf.Lerp(firstY, lastY, _demo ? .5f : .42f);
-                float preferredPitch = InsertionDemo ? _nodeSize * 1.45f + 10 :
-                    Mathf.Max(_nodeSize + 14, Mathf.Min(_demo ? 140 : 175, lane * .72f + 16));
-                float height = Mathf.Min(lastY - firstY, layers * preferredPitch);
-                top = Mathf.Clamp(middle - height / 2, firstY, lastY - height);
-                bottom = top + height;
-            }
-            else if (_lesson.IsBasics && !_demo)
-            {
-                float middle = (firstY + lastY) / 2;
-                float halfTree = Mathf.Min((_shortScreen ? 82 : 115) * Mathf.Max(1, layers) / 2f, (lastY - firstY) / 2);
-                top = middle - halfTree;
-                bottom = layers == 0 ? top : middle + halfTree;
-            }
-            float pitch = layers == 0 ? 0 : Mathf.Max(0, Mathf.Min((lastY - firstY - gapSpace) / layers,
-                Mathf.Max(_nodeSize + rowGap, (bottom - top - gapSpace) / layers)));
-            var rowY = new float[layers + 1];
-            rowY[0] = layers == 0 ? Mathf.Clamp((top + bottom) / 2, firstY, lastY)
-                : Mathf.Clamp(top, firstY, Mathf.Max(firstY, lastY - layers * pitch - gapSpace));
-            for (int row = 1; row <= layers; row++) rowY[row] = rowY[row - 1] + pitch + labelSpace[row - 1];
-            void Assign(int slot, float startX, float laneWidth)
-            {
-                if (!weights.TryGetValue(slot, out float length)) return;
-                int left = BinaryTreeSlots.Left(slot);
-                _points[slot] = new Vector2(startX + length * laneWidth / 2, rowY[BinaryTreeSlots.Depth(slot)]);
-                Assign(left, startX, laneWidth);
-                Assign(BinaryTreeSlots.Right(slot), startX + weights.GetValueOrDefault(left, TreeBoardLayout.EmptyBranchWidth) * laneWidth, laneWidth);
-            }
-            if (touchPortrait)
-            {
-                float step = Mathf.Min(columnPitch, _nodeSize * 1.65f);
-                float origin = centerX - (firstColumn + lastColumn) / 2 * step;
-                foreach (var (slot, column) in columns)
-                    _points[slot] = new Vector2(origin + column * step, rowY[BinaryTreeSlots.Depth(slot)]);
-            }
-            else if (InsertionDemo)
-            {
-                // Chừa chỗ cho hàng cuối ngay từ đầu để việc hiện hoặc lấp vị trí này không làm cây dịch chuyển.
-                foreach (int slot in slots)
-                {
-                    int row = BinaryTreeSlots.Depth(slot), count = 1 << row;
-                    float x = centerX + span * ((slot - count + 1.5f) / count - .5f);
-                    _points[slot] = new Vector2(x, rowY[row]);
-                }
-            }
-            else if (splitRoot)
-            {
-                float leftEdge = centerX - span / 2;
-                _points[0] = new Vector2(centerX, rowY[0]);
-                Assign(BinaryTreeSlots.Left(0), leftEdge, leftLane);
-                Assign(BinaryTreeSlots.Right(0), leftEdge + leftSpan, rightLane);
-            }
-            else Assign(0, centerX - span / 2, lane);
+            return area;
         }
 
         private NodeControl GetNode(int i)
