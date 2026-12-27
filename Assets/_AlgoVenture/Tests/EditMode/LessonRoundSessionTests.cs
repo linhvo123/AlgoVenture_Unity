@@ -15,6 +15,8 @@ namespace AlgoVenture.Tests
         {
             const float limit = 100;
             var session = new LessonRoundSession(limit, () => false, () => mistakes) { Elapsed = elapsed };
+            Assert.That(LessonTiming.GetElapsedWithPenalty(elapsed, limit, mistakes), Is.EqualTo(charged));
+            Assert.That(LessonTiming.GetCappedElapsedWithPenalty(elapsed, limit, mistakes), Is.EqualTo(used));
             Assert.That(LessonTiming.Charged(elapsed, limit, mistakes), Is.EqualTo(charged));
             Assert.That(LessonTiming.Used(elapsed, limit, mistakes), Is.EqualTo(used));
             Assert.That(LessonTiming.Expired(elapsed, limit, mistakes), Is.EqualTo(charged >= limit));
