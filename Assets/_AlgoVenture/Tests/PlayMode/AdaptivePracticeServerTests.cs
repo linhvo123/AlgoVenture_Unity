@@ -250,17 +250,13 @@ namespace AlgoVenture.Tests
             var login = SignIn(services, account);
             yield return Until(() => login.IsCompleted, "test learner sign-in"); login.GetAwaiter().GetResult();
             services.Progress.SetSoundEnabled(false);
-            CreateScreen(services);
-            yield return Until(() => Button("Request AI practice").interactable, "practice catalog and adaptive feature flag");
-            Button("Request AI practice").onClick.Invoke();
-            var coldPanel = _canvas.GetComponentsInChildren<MonoBehaviour>().Single(row => row.GetType().Name == "AdaptivePracticeScreen");
-            yield return Until(() => !Field<bool>(coldPanel, "_busy"), "cold-start recommendation");
-            Assert.That(Field<PracticeRecommendation>(coldPanel, "_recommendation")?.Status, Is.EqualTo("insufficient_history"),
-                Field<TMP_Text>(coldPanel, "_status").text);
-            Assert.That(Button("Play AI recommendation").gameObject.activeSelf, Is.False);
-            Button("Play Bubble minigame").onClick.Invoke();
-            yield return Until(() => services.PendingLesson != null, "minigame launch");
+            var coldStart = account.RecommendPracticeAsync(Guid.NewGuid(), null, CancellationToken.None);
+            yield return Until(() => coldStart.IsCompleted, "cold-start recommendation");
+            Assert.That(coldStart.GetAwaiter().GetResult().Status, Is.EqualTo("insufficient_history"));
+            services.SelectAdaptiveBubbleWarmup("Bubble Sort");
+            Assert.That(services.PendingLesson.AdaptiveBubbleWarmup, Is.True);
             Assert.That(services.PendingLesson.PracticeExercise, Is.Null);
+            Assert.That(services.PendingLesson.RecommendationId, Is.Null);
 
             ReplaceCanvas();
             var lesson = AllLessonsServerTests.Open(Child("Minigame"), "bubble", services, services.PendingLesson);
@@ -276,13 +272,16 @@ namespace AlgoVenture.Tests
             var sync = account.SyncAsync(); yield return Until(() => sync.IsCompleted, "server grading"); sync.GetAwaiter().GetResult();
             Assert.That(string.IsNullOrEmpty(account.SyncStatus), Is.True, account.SyncStatus);
 
-            ReplaceCanvas(); CreateScreen(services, createCanvas: false);
-            yield return Until(() => Button("Request AI practice").interactable, "recommendation catalog");
-            Button("Request AI practice").onClick.Invoke();
-            var panel = _canvas.GetComponentsInChildren<MonoBehaviour>().Single(row => row.GetType().Name == "AdaptivePracticeScreen");
-            yield return Until(() => !Field<bool>(panel, "_busy"), "simpleKT recommendation");
-            Assert.That(Button("Play AI recommendation").gameObject.activeSelf, Is.True, Field<TMP_Text>(panel, "_status").text);
-            var recommendation = Field<PracticeRecommendation>(panel, "_recommendation");
+            var requestId = Guid.NewGuid();
+            var request = account.RecommendPracticeAsync(requestId, null, CancellationToken.None);
+            yield return Until(() => request.IsCompleted, "simpleKT recommendation");
+            var recommendation = request.GetAwaiter().GetResult();
+            Assert.That(recommendation.Status, Is.EqualTo("ready"));
+            var retry = account.RecommendPracticeAsync(requestId, null, CancellationToken.None);
+            yield return Until(() => retry.IsCompleted, "repeat the same recommendation request");
+            var repeated = retry.GetAwaiter().GetResult();
+            Assert.That(repeated.Id, Is.EqualTo(recommendation.Id));
+            Assert.That(repeated.ExerciseId, Is.EqualTo(recommendation.ExerciseId));
             Assert.That(recommendation.ModelArchitecture, Is.EqualTo("simplekt"));
             Assert.That(recommendation.PolicyVersion, Is.EqualTo(AdaptivePractice.Policy));
             Assert.That(recommendation.PredictionTarget, Is.EqualTo(AdaptivePractice.Target));
@@ -293,8 +292,12 @@ namespace AlgoVenture.Tests
             Assert.That(state.ModelObservationCount, Is.GreaterThan(0));
             Assert.That(state.HistoryScope, Is.EqualTo("minigame"));
 
-            Button("Play AI recommendation").onClick.Invoke();
-            yield return Until(() => services.PendingLesson?.RecommendationId == recommendation.Id, "selected exercise launch");
+            var catalog = account.LoadPracticeExercisesAsync(null, CancellationToken.None);
+            yield return Until(() => catalog.IsCompleted, "practice catalog");
+            var exercise = AdaptivePractice.Resolve(recommendation, catalog.GetAwaiter().GetResult());
+            Assert.That(exercise, Is.Not.Null);
+            services.SelectPracticeLesson(exercise, recommendation.Id);
+            Assert.That(services.PendingLesson.RecommendationId, Is.EqualTo(recommendation.Id));
             var launch = services.PendingLesson;
             Assert.That(launch.PracticeExercise.Id, Is.EqualTo(recommendation.ExerciseId));
             ReplaceCanvas();
@@ -324,8 +327,8 @@ namespace AlgoVenture.Tests
             Assert.That(afterPractice.ObservationCount, Is.EqualTo(state.ObservationCount + moves));
             Assert.That(afterPractice.ModelObservationCount, Is.EqualTo(state.ModelObservationCount));
             File.WriteAllLines(EvidencePath("server-e2e.txt"), new[] {
-                "Passed: real Unity UI -> regular Bubble minigame -> Backend grading -> simpleKT TC70 -> recommended exercise -> Backend telemetry.",
-                "Cold start: insufficient_history; regular minigame launch has no practice exercise or recommendation ID.",
+                "Bubble warmup, grading, repeated simpleKT request, recommended exercise and verified telemetry passed.",
+                "A new account received insufficient_history. The warmup had no exercise or recommendation ID.",
                 "Model: " + recommendation.ModelVersion + " (" + recommendation.ModelArchitecture + ")",
                 "Policy: " + recommendation.PolicyVersion + "; target: " + recommendation.PredictionTarget,
                 "Exercise: " + recommendation.ExerciseId + "; recommendation: " + recommendation.Id,
@@ -338,7 +341,7 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator ResultReplayAndReloadedNotificationOpenTheSameSavedSimpleKtExercise()
+        public IEnumerator ResultReplayMatchesSavedSimpleKtExerciseOnMapWhenNextPlayIsUnavailable()
         {
             if (Environment.GetEnvironmentVariable("ALGOVENTURE_AI_TEST_BACKEND") != "http://127.0.0.1:18081")
                 Assert.Ignore("Requires the isolated Backend on 18081 and real AI.");
@@ -387,7 +390,6 @@ namespace AlgoVenture.Tests
             Assert.That(state.ObservationCount, Is.EqualTo(minigameMoves + replayMoves));
             Assert.That(state.ModelObservationCount, Is.EqualTo(minigameMoves));
 
-            ReplaceCanvas();
             var reloaded = new GameAccountService("http://127.0.0.1:18081", directory);
             var fresh = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), reloaded, new Audio());
             var reopen = fresh.SignInAsync(session, CancellationToken.None);
@@ -398,15 +400,13 @@ namespace AlgoVenture.Tests
             Assert.That(savedAdvice.replay.recommendationId, Is.EqualTo(replay.recommendationId));
             Assert.That(savedAdvice.replay.input, Is.EqualTo(replay.input));
 
-            LessonLaunch selected = null;
-            var screen = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.NextActionsScreen", true);
-            var notifications = screen.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
-                new object[] { _canvas.transform, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset,
-                    (Action)(() => { }), (Action<LessonLaunch>)(launch => selected = launch),
-                    (Action<GameNotification>)(_ => { }) });
-            Call(notifications, "Show", null, savedAdvice, "Bubble Sort", false,
-                Array.Empty<GameNotification>(), (Func<string, string>)(id => id), (Func<GameNotification, LessonLaunch>)(_ => null), false);
-            Button("Chơi lại").onClick.Invoke();
+            // A new next-play suggestion takes precedence. Check the saved replay before it arrives.
+            yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
+            var map = Object.FindAnyObjectByType<WorldMapFlow>();
+            var catalog = Field<CurriculumCatalog>(map, "catalog");
+            var cards = MapNotificationResolver.Resolve(catalog, fresh.Progress, Array.Empty<GameNotification>(),
+                suggestion: null, resultKey: null, canPractice: true);
+            var selected = cards.AiLesson;
             Assert.That(selected?.RecommendationId, Is.EqualTo(replay.recommendationId));
             Assert.That(selected.PracticeExercise.Id, Is.EqualTo(replay.exerciseId));
             Assert.That(selected.PracticeExercise.Input, Is.EqualTo(replay.input));
@@ -416,7 +416,7 @@ namespace AlgoVenture.Tests
                 "Recommendation: " + replay.recommendationId + "; exercise: " + replay.exerciseId,
                 "Model: " + replay.modelVersion + "; policy: " + replay.policyVersion + "; predicted first swap: " + replay.predictedCorrectness,
                 "Completed replay: " + practice.ClientAttemptId + "; verified moves: " + replayMoves,
-                "Reloaded the notification from the Backend and pressed its replay button. The recommendation ID, exercise ID and starting board matched the result button."
+                "The map resolved the saved replay after sign-in with the original recommendation, exercise and board."
             });
         }
 
@@ -626,15 +626,6 @@ namespace AlgoVenture.Tests
             var rect = go.GetComponent<RectTransform>(); rect.SetParent(_canvas.transform, false);
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
             return go;
-        }
-        private void CreateScreen(ApplicationServices services, bool createCanvas = true)
-        {
-            if (createCanvas) ReplaceCanvas();
-            var type = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.AdaptivePracticeScreen", true);
-            Func<PracticeExercise, string, Task> open = (exercise, id) => { services.SelectPracticeLesson(exercise, id); return Task.CompletedTask; };
-            Func<Task> minigame = () => { services.SelectAdaptiveBubbleWarmup("Bubble Sort"); return Task.CompletedTask; };
-            type.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
-                new object[] { _canvas.transform, services, TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset, (Action)(() => { }), open, minigame });
         }
         private Button Button(string name) => _canvas.GetComponentsInChildren<Button>(true).First(row => row.name == name);
         private static T Field<T>(object value, string name) => (T)LessonMember.Get(value, name);

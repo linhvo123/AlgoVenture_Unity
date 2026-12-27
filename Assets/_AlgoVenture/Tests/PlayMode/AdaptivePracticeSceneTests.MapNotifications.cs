@@ -70,9 +70,10 @@ namespace AlgoVenture.Tests
                 { Kind = "map_timed_out", LessonId = "merge", Level = 0, AttemptId = Guid.NewGuid().ToString() } }
         };
 
-        private static WorldMapFlow StartMap(MapAccount account)
+        private static WorldMapFlow StartMap(MapAccount account) => StartMap(Services(account));
+
+        private static WorldMapFlow StartMap(ApplicationServices services)
         {
-            var services = Services(account);
             services.Progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "merge" }, Array.Empty<string>());
             var map = Object.FindAnyObjectByType<WorldMapFlow>();
             map.Initialize(services);
