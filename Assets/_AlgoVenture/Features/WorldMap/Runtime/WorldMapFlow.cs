@@ -642,7 +642,7 @@ namespace AlgoVenture.Features.WorldMap
 
             var progress = _services.Progress;
             var state = MapNotificationResolver.Resolve(catalog, progress, _gameNotifications, _nextPlaySuggestion,
-                _nextPlayResultKey, account.FeatureEnabled("adaptive") && account.FeatureEnabled("practice"));
+                _nextPlayResultKey, CanOpenAiRecommendation);
             SetAiRecommendation(owner, state.AiId, state.AiLesson, state.AiReplay);
             var (count, playSound, seenChanged) = inbox.Update(state.Keys, _nextActions,
                 !account.CanJoinClassrooms || _gameNotificationOwner == owner);
@@ -1178,12 +1178,10 @@ namespace AlgoVenture.Features.WorldMap
                     throw new GameServiceException("Màn này chưa mở. Hãy thử lại.");
 
                 // Lưu yêu cầu mở bài trước khi chuyển màn hình để scene Learning biết cần nạp lượt chơi nào.
+                if ((exercise != null || notification?.MapExerciseId != null) && !CanOpenAiRecommendation)
+                    throw new GameServiceException("Đề luyện AI hiện chưa khả dụng.");
                 if (exercise != null)
-                {
-                    if (account?.IsSignedIn != true || !account.FeatureEnabled("practice") || !account.FeatureEnabled("adaptive"))
-                        throw new GameServiceException("Đề luyện AI hiện chưa khả dụng.");
                     _services.SelectPracticeLesson(exercise, notification.RecommendationId);
-                }
                 else if (notification?.ProgressionDemo == true || notification?.MapExerciseId != null)
                     _services.SelectMapLesson(notification);
                 else

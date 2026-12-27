@@ -205,7 +205,7 @@ namespace AlgoVenture.Core
 
         public bool CanSelectLevelRecommendation(LevelRecommendation recommendation)
         {
-            if (!IsSignedIn || Account.CanJoinClassrooms != true || AccessRevoked || MaintenanceActive || Account.Settings?.Maintenance == true ||
+            if (!IsSignedIn || Account.CanJoinClassrooms != true || !Account.FeatureEnabled("adaptive") || AccessRevoked || MaintenanceActive || Account.Settings?.Maintenance == true ||
                 recommendation?.IsPlayable != true || !Progress.LessonPublished(recommendation.LessonId) ||
                 Progress.HasServerMapProgress && !Progress.HasMapLessonAccess(recommendation.LessonId) ||
                 recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId) return false;

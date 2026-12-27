@@ -13,14 +13,14 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private void QueueLevelRecommendation(Guid attempt, string lesson, string difficulty, string assignment, string outcome)
         {
-            if (CanJoinClassrooms && assignment == null && difficulty == "easy" && outcome == "completed" &&
+            if (CanJoinClassrooms && FeatureEnabled("adaptive") && assignment == null && difficulty == "easy" && outcome == "completed" &&
                 ChallengeProgression.ForLesson(lesson) == ChallengeProgression.Kind.SelectableDifficulties)
                 WritePending(attempt.ToString("D") + LevelAdviceSuffix, lesson);
         }
 
         public async Task<LevelRecommendation> GetLevelRecommendationAsync(Guid easyAttempt, CancellationToken cancellation)
         {
-            if (!CanJoinClassrooms || easyAttempt == Guid.Empty) return null;
+            if (!CanJoinClassrooms || !FeatureEnabled("adaptive") || easyAttempt == Guid.Empty) return null;
             var session = _session;
             if (_lastLevelAdvice != null && _lastLevelAdvice.OwnerAccountId == session.UserId && Guid.TryParse(_lastLevelAdvice.AttemptId, out var saved) &&
                 saved == easyAttempt) return _lastLevelAdvice;
@@ -32,6 +32,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             catch (GameServiceException error) when (error.StatusCode == 404) { return null; }
             if (!ReferenceEquals(session, _session)) throw new OperationCanceledException();
+            if (!FeatureEnabled("adaptive")) return null;
             if (advice?.IsPlayable != true || Guid.Parse(advice.AttemptId) != easyAttempt)
                 throw new GameServiceException("Máy chủ trả về đề xuất độ khó không hợp lệ.");
             advice.OwnerAccountId = session.UserId;
@@ -40,11 +41,12 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public async Task<LevelRecommendation[]> LoadPendingLevelRecommendationsAsync(CancellationToken cancellation)
         {
-            if (!CanJoinClassrooms) return Array.Empty<LevelRecommendation>();
+            if (!CanJoinClassrooms || !FeatureEnabled("adaptive")) return Array.Empty<LevelRecommendation>();
             var session = _session;
             var pending = await SendAsync<LevelRecommendation[]>("GET", "/me/completion-recommendations/pending",
                 session, cancellation: cancellation);
             if (!ReferenceEquals(session, _session)) throw new OperationCanceledException();
+            if (!FeatureEnabled("adaptive")) return Array.Empty<LevelRecommendation>();
             var valid = (pending ?? Array.Empty<LevelRecommendation>()).Where(row => row?.IsPlayable == true).ToArray();
             foreach (var row in valid) row.OwnerAccountId = session.UserId;
             return valid;

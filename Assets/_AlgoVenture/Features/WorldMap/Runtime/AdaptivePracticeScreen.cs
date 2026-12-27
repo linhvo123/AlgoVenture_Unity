@@ -167,7 +167,7 @@ namespace AlgoVenture.Features.WorldMap
             bool signedIn = _owner != null && _services.Account?.AccountId == _owner && _services.Account.IsSignedIn;
             RenderKnowledge();
             RenderExercises();
-            _recommend.interactable = !_busy && signedIn && _exerciseButtons.Count > 0 && _services.Account.FeatureEnabled("adaptive");
+            _recommend.interactable = !_busy && signedIn && _exerciseButtons.Count > 0;
             _refresh.interactable = !_busy;
             _playRecommendation.interactable = !_busy && signedIn;
             _playMinigame.interactable = !_busy && signedIn;
@@ -227,7 +227,7 @@ namespace AlgoVenture.Features.WorldMap
             var account = _services.Account;
             if (account?.IsSignedIn != true)
             { SetStatus(T("Hãy đăng nhập để luyện tập và nhận đề xuất cá nhân.", "Sign in for practice and personal recommendations."), reveal: true); return false; }
-            if (!account.FeatureEnabled("practice") || account.Settings.Maintenance)
+            if (!AdaptivePractice.IsEnabled(account) || account.Settings.Maintenance)
             { SetStatus(T("Bài luyện hiện chưa khả dụng.", "Practice is currently unavailable."), reveal: true); return false; }
             return true;
         }
@@ -265,7 +265,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private async Task RecommendAsync()
         {
-            if (_busy || !Available() || !_services.Account.FeatureEnabled("adaptive")) return;
+            if (_busy || !Available()) return;
             var token = BeginRequest(); _recommendation = null;
             if (_pendingRequestId == Guid.Empty) _pendingRequestId = Guid.NewGuid();
             SetStatus(T("Đang tìm bài phù hợp…", "Finding a suitable exercise…")); Render();

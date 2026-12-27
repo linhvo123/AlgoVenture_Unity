@@ -906,7 +906,11 @@ namespace AlgoVenture.Infrastructure.Authentication
                 .ToDictionary(flag => flag.Id, flag => flag.Enabled, StringComparer.Ordinal);
             if (next.Count != _features.Count || next.Any(flag => !_features.TryGetValue(flag.Key, out bool enabled) || enabled != flag.Value))
             {
+                if (FeatureEnabled("practice") != next.GetValueOrDefault("practice", true) ||
+                    FeatureEnabled("adaptive") != next.GetValueOrDefault("adaptive", true))
+                    NotificationRevision++;
                 _features = next;
+                if (!FeatureEnabled("adaptive")) _lastLevelAdvice = null;
                 WriteCache("settings", new CachedSettings {Features = next, Settings = Settings});
                 SyncChanged?.Invoke();
             }

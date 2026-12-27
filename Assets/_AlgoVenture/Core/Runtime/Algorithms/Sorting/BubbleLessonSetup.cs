@@ -15,7 +15,7 @@ namespace AlgoVenture.Core
         public static bool OffersNextAction(string assignmentId, PracticeExercise practice, PreviewLessonConfiguration preview) =>
             assignmentId == null && practice == null && preview == null;
         public static bool CanUseAdaptiveReplay(IAccountGame account) =>
-            account?.IsSignedIn == true && account.FeatureEnabled("practice") && account.FeatureEnabled("adaptive");
+            AdaptivePractice.IsEnabled(account);
 
         public int Level { get; private set; }
         public int TimeLimit { get; private set; }

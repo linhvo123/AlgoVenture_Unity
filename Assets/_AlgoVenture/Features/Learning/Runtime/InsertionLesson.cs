@@ -31,6 +31,7 @@ namespace AlgoVenture.Features.Learning
         private InsertionFrame Frame => _frames[_cursor];
         private Guid _attempt;
         private int _level, _cursor, _speed, _lastSecond;
+        private bool _showStepHint;
         private int _hover = -1, _drag = -1, _pointerId, _over = InsertionSort.Outside, _wrong = -1;
         private Vector2 _grab, _lastSize;
         private int _mistakes => _state?.Mistakes ?? 0;
@@ -100,6 +101,7 @@ namespace AlgoVenture.Features.Learning
             _level = level;
             _attempt = attempt;
             _errorTime = 0;
+            _showStepHint = false;
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
             _state = new InsertionSort(input, _challenge.SortOrder);
@@ -252,12 +254,14 @@ namespace AlgoVenture.Features.Learning
             ClearDrag();
             if (outcome == InsertionMoveResult.Rejected)
             {
+                SetStepHint(_progress.LessonHintsAllowed("insertion"));
                 _wrong = id;
                 _errorTime = .55f;
                 Sound("retry");
             }
             else if (outcome != InsertionMoveResult.Ignored)
             {
+                SetStepHint(false);
                 _wrong = -1;
                 Sound("bubble-swap");
             }

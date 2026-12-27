@@ -221,6 +221,14 @@ namespace AlgoVenture.Features.Learning
             if (IsOpen) _ui.AnnounceAiRecommendation(_overlay);
         }
 
+        internal void ClearLevelAdvice()
+        {
+            if (!IsOpen || (_levelAdvice == null && !_loadingLevelAdvice)) return;
+            _levelAdvice = null;
+            _loadingLevelAdvice = false;
+            SetRecommendation(null);
+        }
+
         internal void SetLevelAdviceLoading(Guid attempt, bool loading)
         {
             if (!IsOpen || _requestedAdvice != attempt) return;

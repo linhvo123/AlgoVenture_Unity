@@ -95,6 +95,9 @@ namespace AlgoVenture.Core
     {
         public const string Policy = "target-correctness-v1:0.70";
         public const string Target = "first_swap_opportunity";
+        public static bool IsEnabled(IAccountGame account) =>
+            account?.IsSignedIn == true && account.FeatureEnabled("practice");
+
         public static bool IsPlayable(PracticeExercise exercise) => exercise != null &&
             !string.IsNullOrWhiteSpace(exercise.Id) && exercise.LessonId == "bubble" &&
             exercise.CandidateKind == "playable_exercise" && exercise.Version > 0 &&

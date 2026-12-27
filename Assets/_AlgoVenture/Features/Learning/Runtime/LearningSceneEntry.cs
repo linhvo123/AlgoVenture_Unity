@@ -32,6 +32,7 @@ namespace AlgoVenture.Features.Learning
             using var transition = FoxLoadingScreen.JoinLessonTransition();
             _progress = services.Progress;
             _progress.Changed += RefreshResult;
+            if (services.Account != null) services.Account.SyncChanged += CheckLevelAdvice;
             var request = services.PendingLesson;
             if (request != null)
             {
@@ -133,7 +134,7 @@ namespace AlgoVenture.Features.Learning
         {
             var request = _services?.CurrentMapLesson;
             var account = _services?.Account;
-            if (request == null || account?.CanJoinClassrooms != true || account is not ILevelRecommendations api ||
+            if (request == null || account?.CanJoinClassrooms != true || !account.FeatureEnabled("adaptive") || account is not ILevelRecommendations api ||
                 ChallengeProgression.ForLesson(request.LessonId) != ChallengeProgression.Kind.SelectableDifficulties) return;
             var progress = _services.Progress;
             var cancellation = destroyCancellationToken;
@@ -291,6 +292,11 @@ namespace AlgoVenture.Features.Learning
             var demo = _services.FindNextJourneyDemo?.Invoke(_progress);
             return demo != null && (demo.LessonId != _unlockLessonId || demo.DifficultyLevel != playedLevel) &&
                 _services.CanAccessLesson(demo) ? demo : null;
+        }
+
+        private void CheckLevelAdvice()
+        {
+            if (!_services.Account.FeatureEnabled("adaptive")) _result?.ClearLevelAdvice();
         }
 
         private void RefreshResult() => _result?.Layout();
@@ -508,6 +514,7 @@ namespace AlgoVenture.Features.Learning
         {
             _lessonLoading?.Hide();
             if (_progress != null) _progress.Changed -= RefreshResult;
+            if (_services?.Account != null) _services.Account.SyncChanged -= CheckLevelAdvice;
         }
     }
 }

@@ -55,6 +55,13 @@ namespace AlgoVenture.Tests
                 NotifySyncChanged();
             }
             public bool Learner = true;
+            public bool PracticeEnabled = true, AdaptiveEnabled = true;
+            bool IAccountGame.FeatureEnabled(string id) => id switch
+            {
+                "adaptive" => AdaptiveEnabled,
+                "practice" => PracticeEnabled,
+                _ => true
+            };
             public bool SeparateCourseAttempts = true;
             bool IAccountGame.CanJoinClassrooms => Learner;
             public AttemptSyncState SyncStateFor(Guid attemptId) =>
@@ -79,6 +86,22 @@ namespace AlgoVenture.Tests
                 Assert.That(attemptId, Is.EqualTo(Issued));
                 Assert.That(stage, Is.EqualTo(1));
             }
+        }
+
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void PracticeAndNextDifficultyFollowIndependentFlags(bool adaptive, bool practice)
+        {
+            var account = new TopicAccount { AdaptiveEnabled = adaptive, PracticeEnabled = practice };
+            account.Advice.LessonId = "bubble";
+            account.Advice.AttemptId = Guid.NewGuid().ToString();
+            var services = Services(account);
+            services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "easy", "medium" } });
+            Assert.That(services.CanSelectLevelRecommendation(account.Advice), Is.EqualTo(adaptive));
+            Assert.That(AdaptivePractice.IsEnabled(account), Is.EqualTo(practice));
+            Assert.That(BubbleLessonSetup.CanUseAdaptiveReplay(account), Is.EqualTo(practice));
         }
 
         [Test] public void RecommendedBubbleLevelKeepsItsOwnIdSeparateFromSupplementaryReplay()
