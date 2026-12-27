@@ -48,17 +48,4 @@ namespace AlgoVenture.Core
         Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
     }
-
-    public interface INextPlayAccount
-    {
-        Task<NextPlaySuggestion> LoadNextPlayAsync(CancellationToken cancellation);
-        Task<LessonChallenge> IssueRecommendedExerciseAsync(string lessonId, int level, string exerciseId, CancellationToken cancellation);
-    }
-
-    public interface IChallengeFeedbackAccount
-    {
-        Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation);
-        Task<ChallengeSetFeedback> LoadChallengeFeedbackAsync(string assignmentId, CancellationToken cancellation);
-        Task<BubbleReplay> RecommendChallengeReplayAsync(string assignmentId, CancellationToken cancellation);
-    }
 }
