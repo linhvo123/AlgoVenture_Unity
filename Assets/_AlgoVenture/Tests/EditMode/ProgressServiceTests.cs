@@ -196,7 +196,7 @@ namespace AlgoVenture.Tests
         public void BubbleEasyReplayOffersMediumBelowTheMinimumWhenMediumWasAlreadyCleared()
         {
             var progress = new ProgressService(new Store());
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "bubble", Published = true, Difficulty = "Hard" } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = "bubble", Published = true, Difficulty = "Hard" } });
             progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties: new[] { "easy", "hard" });
             Assert.That(ChallengeProgression.NextDifficulty(progress, "bubble", 0, false), Is.EqualTo(2));
 
@@ -261,13 +261,52 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void PrerequisitesAloneDoNotGrantAccessToAnUnpublishedLesson()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = "dfs", Published = false } });
+            Assert.That(progress.CanPlay(Array.Empty<string>()), Is.True);
+            Assert.That(progress.HasCompletedAllPrerequisites(Array.Empty<string>()), Is.True);
+            Assert.Throws<ArgumentNullException>(() => progress.HasCompletedAllPrerequisites(null));
+            Assert.That(progress.CanPlayLesson("dfs", Array.Empty<string>()), Is.False);
+            Assert.Throws<ArgumentNullException>(() => progress.CanPlay(null));
+        }
+
+        [Test]
+        public void DifficultyLimitsNotifyOnlyWhenTheEffectiveOverrideChanges()
+        {
+            var progress = new ProgressService(new Store());
+            int changes = 0;
+            progress.Changed += () => changes++;
+            void Apply(int limit) => progress.ApplyLessonRules(new[] { new LessonRule
+            {
+                Id = "queue-peek", Published = true, TimeLimit = 137,
+                TimeLimitsByDifficulty = new Dictionary<string, int> { ["medium"] = limit }
+            } });
+
+            Apply(9);
+            Apply(86401);
+            Assert.That(changes, Is.EqualTo(1));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(137));
+            Apply(10);
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(10));
+            Apply(86400);
+            Apply(86400);
+            Assert.That(changes, Is.EqualTo(3));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(86400));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 3), Is.EqualTo(137));
+        }
+
+        [Test]
         public void EveryPrerequisiteMustBeCompleted()
         {
             var progress = new ProgressService(new Store());
             progress.CompleteLesson("bubble");
             Assert.That(progress.CanPlay(new[] { "bubble", "selection" }), Is.False);
+            Assert.That(progress.HasCompletedAllPrerequisites(new[] { "bubble", "selection" }), Is.False);
             progress.CompleteLesson("selection");
             Assert.That(progress.CanPlay(new[] { "bubble", "selection" }), Is.True);
+            Assert.That(progress.HasCompletedAllPrerequisites(new[] { "bubble", "selection" }), Is.True);
         }
 
         [Test]
@@ -277,9 +316,9 @@ namespace AlgoVenture.Tests
             Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.True);
             progress.ApplyLessonRules(new[]
             {
-                new SearchLessonRule { Id = "bfs", Published = true, Prerequisites = new[] { "graph-basics" } },
-                new SearchLessonRule { Id = "dfs", Published = false },
-                new SearchLessonRule { Id = "linear", Published = true }
+                new LessonRule { Id = "bfs", Published = true, Prerequisites = new[] { "graph-basics" } },
+                new LessonRule { Id = "dfs", Published = false },
+                new LessonRule { Id = "linear", Published = true }
             });
             Assert.That(progress.CanPlayLesson("bfs", Array.Empty<string>()), Is.False);
             progress.CompleteLesson("graph-basics");
@@ -299,10 +338,10 @@ namespace AlgoVenture.Tests
         {
             var progress = new ProgressService(new Store());
             progress.CompleteLesson(id);
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = false } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = id, Published = false } });
             Assert.That(progress.CanPlayLesson(id, Array.Empty<string>()), Is.False);
             Assert.That(progress.IsCompleted(id), Is.True);
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = id, Published = true } });
             Assert.That(progress.CanPlayLesson(id, Array.Empty<string>()), Is.True);
         }
 
@@ -310,7 +349,7 @@ namespace AlgoVenture.Tests
         public void LessonConfigurationUsesDifficultyOverridesWithTheLessonLimitAsFallback()
         {
             var progress = new ProgressService(new Store());
-            progress.ApplyLessonRules(new[] { new SearchLessonRule {
+            progress.ApplyLessonRules(new[] { new LessonRule {
                 Id = "queue-peek", Name = "Queue Lab", Difficulty = "Medium", Published = true, TimeLimit = 137,
                 StarThresholds = new[] { 110, 220, 330 }, HintsAllowed = false,
                 TimeLimitsByDifficulty = new Dictionary<string, int> { ["medium"] = 211, ["hard"] = 87 }
@@ -332,7 +371,7 @@ namespace AlgoVenture.Tests
         public void SelectionStartsAndContinuesFromTheConfiguredMinimum()
         {
             var progress = new ProgressService(new Store());
-            var rule = new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Hard" };
+            var rule = new LessonRule { Id = "selection", Published = true, Difficulty = "Hard" };
             progress.ApplyLessonRules(new[] { rule });
             Assert.That(progress.LessonStartingDifficulty("selection", progress.NextSelectionLevel), Is.EqualTo(2));
             Assert.That(ChallengeProgression.CanOpenNextLesson(progress, "selection", 2), Is.False);
@@ -341,7 +380,7 @@ namespace AlgoVenture.Tests
             Assert.That(ChallengeProgression.NextDifficulty(progress, "selection", 2, false), Is.Null);
             Assert.That(progress.IsSelectionLevelCompleted(0), Is.False);
 
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Easy" } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = "selection", Published = true, Difficulty = "Easy" } });
             Assert.That(progress.LessonStartingDifficulty("selection", progress.NextSelectionLevel), Is.Zero);
             Assert.That(progress.IsSelectionLevelCompleted(2), Is.True);
 
@@ -372,7 +411,7 @@ namespace AlgoVenture.Tests
             for (int i = 0; i < 3; i++) Assert.That(progress.CanSelectDifficulty("selection", i), Is.True);
 
             var fresh = new ProgressService(new Store());
-            fresh.ApplyLessonRules(new[] { new SearchLessonRule { Id = "selection", Published = true, Difficulty = "Medium" } });
+            fresh.ApplyLessonRules(new[] { new LessonRule { Id = "selection", Published = true, Difficulty = "Medium" } });
             Assert.That(fresh.CanSelectDifficulty("selection", 0), Is.True);
             Assert.That(fresh.CanSelectDifficulty("selection", 1), Is.True);
             Assert.That(fresh.CanSelectDifficulty("selection", 2), Is.False);
@@ -526,7 +565,7 @@ namespace AlgoVenture.Tests
         {
             const string lesson = "stack-mixed";
             var progress = new ProgressService(new Store());
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = minimum } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = lesson, Published = true, Difficulty = minimum } });
             progress.ApplyServerCompletions(new[] { lesson });
             progress.ApplyServerMixedLevels(new Dictionary<string, string[]>
             {
@@ -548,7 +587,7 @@ namespace AlgoVenture.Tests
                 for (int refresh = 0; refresh < 2; refresh++)
                 {
                     var progress = new ProgressService(store);
-                    progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true, Difficulty = configured } });
+                    progress.ApplyLessonRules(new[] { new LessonRule { Id = id, Published = true, Difficulty = configured } });
                     for (int level = 0; level < 3; level++)
                     {
                         Assert.That(progress.CanSelectDifficulty(id, level), Is.EqualTo(level <= maximum), id);

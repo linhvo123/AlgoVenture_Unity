@@ -804,7 +804,7 @@ namespace AlgoVenture.Tests
         public IEnumerator MapDifficultyLoadsTheSelectedStage([Values("tree-basics", "matrix", "linked-list")] string id)
         {
             var progress = new ProgressService(new MemoryProgress(new ProgressSnapshot()));
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = id, Published = true } });
             if (id == "linked-list") progress.ApplyServerCompletions(System.Array.Empty<string>(), new[] { 1 });
             else progress.ApplyServerCourseStages(new Dictionary<string, int> { [id] = 1 });
             var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
@@ -1013,7 +1013,7 @@ namespace AlgoVenture.Tests
                 "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
             var lessons = catalog.topics.SelectMany(topic => topic.lessons).ToArray();
             var progress = new ProgressService(new MemoryProgress());
-            var rules = lessons.Select(lesson => new SearchLessonRule { Id = lesson.id, Published = lesson.id != hiddenId }).ToArray();
+            var rules = lessons.Select(lesson => new LessonRule { Id = lesson.id, Published = lesson.id != hiddenId }).ToArray();
             progress.ApplyLessonRules(rules);
             var previous = lessons.TakeWhile(lesson => lesson.id != hiddenId).ToArray();
             foreach (var lesson in previous) progress.CompleteLesson(lesson.id);
@@ -1025,7 +1025,7 @@ namespace AlgoVenture.Tests
             Assert.That(catalog.NextPlayableLesson(progress, previous.Last().id).LessonId, Is.EqualTo("linear"));
 
             progress.ApplyLessonRules(rules.Select(rule => rule.Id == "linear"
-                ? new SearchLessonRule { Id = "linear", Published = true, Prerequisites = new[] { hiddenId } }
+                ? new LessonRule { Id = "linear", Published = true, Prerequisites = new[] { hiddenId } }
                 : rule).ToArray());
             Assert.That(catalog.CanPlayLesson(progress, linear), Is.False);
         }
@@ -1096,8 +1096,8 @@ namespace AlgoVenture.Tests
 
             mastered.ApplyLessonRules(new[]
             {
-                new SearchLessonRule { Id = "stack-mixed", Published = false },
-                new SearchLessonRule { Id = "queue-enqueue", Published = true }
+                new LessonRule { Id = "stack-mixed", Published = false },
+                new LessonRule { Id = "queue-enqueue", Published = true }
             });
             Assert.That(catalog.NextPlayableLesson(mastered, "stack-peek")?.LessonId, Is.EqualTo("queue-enqueue"));
         }

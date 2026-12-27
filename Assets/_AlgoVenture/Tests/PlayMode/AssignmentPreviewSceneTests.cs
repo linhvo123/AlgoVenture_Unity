@@ -35,7 +35,7 @@ namespace AlgoVenture.Tests
                         Assignment = new ClassroomAssignment { Id = "preview", Kind = "challenge", LessonIds = new[] { id },
                             LessonConfigs = new() { [id] = new PreviewLessonConfiguration {
                                 Input = input, Difficulty = "easy", TimeLimitSeconds = 90, SortOrder = "ascending" } } },
-                        LessonRules = new[] { new SearchLessonRule { Id = id, Published = true, TimeLimit = 300 } }
+                        LessonRules = new[] { new LessonRule { Id = id, Published = true, TimeLimit = 300 } }
                     };
                     var isolated = preview.CreateLessonServices(original, id, id);
                     var screen = new GameObject(id, typeof(RectTransform));

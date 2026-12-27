@@ -212,7 +212,7 @@ namespace AlgoVenture.Tests
             _account = new CountingAccount { IsSignedIn = !guest };
             _store = new MemoryProgress();
             var progress = new ProgressService(_store);
-            if (guest) progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = id, Published = true, SortOrder = "ascending" } });
+            if (guest) progress.ApplyLessonRules(new[] { new LessonRule { Id = id, Published = true, SortOrder = "ascending" } });
             progress.SetSoundEnabled(false);
             var services = new ApplicationServices(progress, new Navigation(), _account, new SilentAudio());
             services.SelectLesson(id, id, mode, guest ? null : Assignment);

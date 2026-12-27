@@ -22,7 +22,7 @@ namespace AlgoVenture.Core
         public bool Failed => _failed?.Invoke() == true;
         public bool Ended => TimedOut || _completed() || Failed;
         public float Remaining => LessonTiming.Remaining(Elapsed, TimeLimit, _mistakes());
-        public float Used => LessonTiming.Used(Elapsed, TimeLimit, _mistakes());
+        public float Used => LessonTiming.GetCappedElapsedWithPenalty(Elapsed, TimeLimit, _mistakes());
         public int TimeScore => LessonTiming.TimeScore((int)Math.Ceiling(Remaining), TimeLimit);
         public int Stars => TimedOut || Failed ? 0 : LessonTiming.Stars(Elapsed, TimeLimit, _mistakes());
 

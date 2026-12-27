@@ -983,7 +983,7 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         private bool HasUsedAttempt(ClassroomAssignment assignment, string lessonId) =>
-            assignment.HasStartedLesson(lessonId) && !(lessonId == "bubble" &&
+            assignment.HasStartedCurrentLessonStage(lessonId) && !(lessonId == "bubble" &&
                 Account is IPendingBubbleChallenge pending && pending.HasPendingBubbleChallenge(assignment.Id));
 
         private bool CanStartQuiz(ClassroomAssignment assignment)

@@ -106,7 +106,7 @@ namespace AlgoVenture.Core
     {
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
-        private Dictionary<string, SearchLessonRule> _lessonRules;
+        private Dictionary<string, LessonRule> _lessonRules;
         private readonly Dictionary<(string Lesson, int Level), int> _mapBestStars = new();
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
@@ -266,7 +266,7 @@ namespace AlgoVenture.Core
             return ChallengeProgression.ForLesson(lessonId) switch
             {
                 ChallengeProgression.Kind.SingleStage => true,
-                ChallengeProgression.Kind.SelectableDifficulties => DifficultyCleared(lessonId, level),
+                ChallengeProgression.Kind.SelectableDifficulties => IsSelectableDifficultyCleared(lessonId, level),
                 ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) ||
                     (lessonId.StartsWith("linked-", StringComparison.Ordinal)
                         ? IsLinkedStageCompleted(lessonId, level + 1)
@@ -278,7 +278,8 @@ namespace AlgoVenture.Core
         public bool HasClearedAllLessonRounds(string lessonId) => ChallengeProgression.ForLesson(lessonId) switch
         {
             ChallengeProgression.Kind.SelectableDifficulties =>
-                DifficultyCleared(lessonId, 0) && DifficultyCleared(lessonId, 1) && DifficultyCleared(lessonId, 2),
+                IsSelectableDifficultyCleared(lessonId, 0) && IsSelectableDifficultyCleared(lessonId, 1) &&
+                IsSelectableDifficultyCleared(lessonId, 2),
             ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) >= 3 ||
                 (lessonId.StartsWith("linked-", StringComparison.Ordinal) && IsLinkedStageCompleted(lessonId, 1) &&
                     IsLinkedStageCompleted(lessonId, 2) && IsLinkedStageCompleted(lessonId, 3)),
@@ -299,7 +300,7 @@ namespace AlgoVenture.Core
             for (int level = minimum; level < 3; level++)
             {
                 if (level == except) continue;
-                if (!DifficultyCleared(lessonId, level)) return level;
+                if (!IsSelectableDifficultyCleared(lessonId, level)) return level;
             }
             return null;
         }
@@ -338,7 +339,7 @@ namespace AlgoVenture.Core
             return ChallengeProgression.ForLesson(lessonId) switch
             {
                 ChallengeProgression.Kind.SingleStage => level == 0 && (HasPassedMapEasy(lessonId) || IsCompleted(lessonId)),
-                ChallengeProgression.Kind.SelectableDifficulties => DifficultyCleared(lessonId, level),
+                ChallengeProgression.Kind.SelectableDifficulties => IsSelectableDifficultyCleared(lessonId, level),
                 ChallengeProgression.Kind.SequentialStages when lessonId.StartsWith("linked-", StringComparison.Ordinal) =>
                     IsLinkedStageCompleted(lessonId, level + 1) || level == 0 && HasPassedMapEasy(lessonId),
                 ChallengeProgression.Kind.SequentialStages =>
@@ -357,7 +358,7 @@ namespace AlgoVenture.Core
             return true;
         }
 
-        private bool DifficultyCleared(string lessonId, int level) =>
+        private bool IsSelectableDifficultyCleared(string lessonId, int level) =>
             HasVerifiedMapDifficulty(lessonId, level) || (lessonId switch
         {
             "bubble" => IsBubbleLevelCompleted(level),
@@ -412,10 +413,10 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        public void ApplyLessonRules(SearchLessonRule[] rules)
+        public void ApplyLessonRules(LessonRule[] rules)
         {
             if (rules == null) return;
-            var next = new Dictionary<string, SearchLessonRule>(StringComparer.Ordinal);
+            var next = new Dictionary<string, LessonRule>(StringComparer.Ordinal);
             foreach (var rule in rules)
                 if (!string.IsNullOrEmpty(rule?.Id)) next[rule.Id] = rule;
 
@@ -425,7 +426,9 @@ namespace AlgoVenture.Core
                 {
                     changed |= !_lessonRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
                         rule.Name != previous.Name || rule.Difficulty != previous.Difficulty ||
-                        rule.TimeLimit != previous.TimeLimit || System.Linq.Enumerable.Any(System.Linq.Enumerable.Range(0, 3), level => TimeOverride(rule, level) != TimeOverride(previous, level)) ||
+                        rule.TimeLimit != previous.TimeLimit ||
+                        System.Linq.Enumerable.Any(System.Linq.Enumerable.Range(0, 3), level =>
+                            GetDifficultyTimeLimitOverride(rule, level) != GetDifficultyTimeLimitOverride(previous, level)) ||
                         rule.HintsAllowed != previous.HintsAllowed ||
                         !System.Linq.Enumerable.SequenceEqual(rule.StarThresholds ?? Array.Empty<int>(),
                             previous.StarThresholds ?? Array.Empty<int>()) ||
@@ -459,11 +462,11 @@ namespace AlgoVenture.Core
         public int LessonTimeLimit(string id, int fallback, int difficulty = -1)
         {
             var rule = _lessonRules?.GetValueOrDefault(id);
-            int? limit = TimeOverride(rule, difficulty) ?? rule?.TimeLimit;
+            int? limit = GetDifficultyTimeLimitOverride(rule, difficulty) ?? rule?.TimeLimit;
             return limit is >= 10 and <= 86400 ? limit.Value : fallback;
         }
 
-        private static int? TimeOverride(SearchLessonRule rule, int difficulty)
+        private static int? GetDifficultyTimeLimitOverride(LessonRule rule, int difficulty)
         {
             string key = difficulty switch { 0 => "easy", 1 => "medium", 2 => "hard", _ => null };
             return key != null && rule?.TimeLimitsByDifficulty?.TryGetValue(key, out int limit) == true &&
@@ -482,9 +485,9 @@ namespace AlgoVenture.Core
 
         public bool CanPlayLesson(string id, IEnumerable<string> prerequisites)
         {
-            if (!LessonPublished(id) || !CanPlay(prerequisites)) return false;
+            if (!LessonPublished(id) || !HasCompletedAllPrerequisites(prerequisites)) return false;
             var serverPrerequisites = _lessonRules?.GetValueOrDefault(id)?.Prerequisites;
-            return serverPrerequisites == null || CanPlay(serverPrerequisites);
+            return serverPrerequisites == null || HasCompletedAllPrerequisites(serverPrerequisites);
         }
 
         public bool IsLinkedConstructionStageCompleted(int stage) => IsLinkedStageCompleted("linked-list", stage);
@@ -662,7 +665,11 @@ namespace AlgoVenture.Core
             return 1 << (((int)lesson - 1) * 2 + level);
         }
 
-        public bool CanPlay(IEnumerable<string> prerequisites)
+        /// <summary>Giữ tương thích với mã gọi cũ. Dùng HasCompletedAllPrerequisites để kiểm tra bài tiên quyết.</summary>
+        public bool CanPlay(IEnumerable<string> prerequisites) => HasCompletedAllPrerequisites(prerequisites);
+
+        /// <summary>Chỉ kiểm tra các bài tiên quyết đã truyền vào. Dùng CanPlayLesson để xét cả quy tắc phát hành.</summary>
+        public bool HasCompletedAllPrerequisites(IEnumerable<string> prerequisites)
         {
             if (prerequisites == null) throw new ArgumentNullException(nameof(prerequisites));
             foreach (string id in prerequisites) if (!IsCompleted(id)) return false;

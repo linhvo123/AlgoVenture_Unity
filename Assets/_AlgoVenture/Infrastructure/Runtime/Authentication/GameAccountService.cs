@@ -840,7 +840,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public void RestoreConfiguration(ProgressService progress)
         {
-            var rules = ReadCache<SearchLessonRule[]>("lessons");
+            var rules = ReadCache<LessonRule[]>("lessons");
             if (rules != null) progress.ApplyLessonRules(rules);
             var cached = ReadCache<CachedSettings>("settings");
             if (cached?.Settings != null && cached.Features != null)
@@ -946,7 +946,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             try
             {
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-                var rules = await SendAsync<SearchLessonRule[]>("GET", "/lesson-rules", session, null, cancellation);
+                var rules = await SendAsync<LessonRule[]>("GET", "/lesson-rules", session, null, cancellation);
                 if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
                 progress.ApplyLessonRules(rules);
                 WriteCache("lessons", rules);
@@ -1409,7 +1409,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             public Guid? GuestBubbleTrialId { get; set; }
             public BubbleNextAction BubbleNextAction { get; set; }
             public bool SelectionStarted { get; set; }
-            public SearchLessonRule[] LessonRules { get; set; }
+            public LessonRule[] LessonRules { get; set; }
             public OfficialAttemptScore AttemptScore { get; set; }
             public EarnedAchievement[] Achievements { get; set; }
             public EarnedAchievement[] NewAchievements { get; set; }

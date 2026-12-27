@@ -1,12 +1,34 @@
+using System.Reflection;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace AlgoVenture.Tests
 {
     public sealed class AssignmentPreviewTests
     {
+        [Test]
+        public void LessonRulesRoundTripBetweenTheApiArrayAndAssignmentPreview()
+        {
+            const string payload = @"[{""id"":""queue-peek"",""published"":true,""name"":""Hàng đợi"",
+                ""difficulty"":""Medium"",""timeLimit"":137,""timeLimitsByDifficulty"":{""medium"":211},
+                ""prerequisites"":[""queue-dequeue""],""starThresholds"":[110,220,330],
+                ""hintsAllowed"":false,""sortOrder"":""ascending""}]";
+            var settings = (JsonSerializerSettings)typeof(GameAccountService)
+                .GetField("Json", BindingFlags.NonPublic | BindingFlags.Static)
+                .GetValue(null);
+            var preview = JsonConvert.DeserializeObject<AssignmentPreview>("{\"lessonRules\":" + payload + "}", settings);
+            var rules = JsonConvert.DeserializeObject<LessonRule[]>(payload, settings);
+            Assert.That(preview.LessonRules[0].TimeLimitsByDifficulty["medium"], Is.EqualTo(211));
+            var expected = JArray.Parse(payload);
+            Assert.That(JToken.DeepEquals(expected, JArray.Parse(JsonConvert.SerializeObject(rules, settings))), Is.True);
+            var saved = JObject.Parse(JsonConvert.SerializeObject(preview, settings));
+            Assert.That(JToken.DeepEquals(expected, saved["lessonRules"]), Is.True);
+        }
+
         [Test]
         public void CompletingPreviewUsesTemporaryProgressAndNoAccountOrAssignmentSubmission()
         {
@@ -61,7 +83,7 @@ namespace AlgoVenture.Tests
             Assignment = new ClassroomAssignment { Id = "assignment", Kind = "challenge", LessonIds = new[] { "bubble" },
                 LessonConfigs = new() { ["bubble"] = new PreviewLessonConfiguration {
                     Difficulty = "easy", TimeLimitSeconds = 90, Input = new[] { 8, 3, -1, 3, 2 } } } },
-            LessonRules = new[] { new SearchLessonRule { Id = "bubble", Published = true, TimeLimit = 300 } }
+            LessonRules = new[] { new LessonRule { Id = "bubble", Published = true, TimeLimit = 300 } }
         };
 
         private sealed class CountingStore : IProgressStore
