@@ -33,11 +33,18 @@ namespace AlgoVenture.Features.WorldMap
         private IEnumerable<LessonDefinition> PlayableLessons =>
             topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent);
 
-        internal LessonDefinition FindLesson(string id)
+        internal LessonDefinition FindLesson(string id) => FindLesson(id, out _);
+
+        internal LessonDefinition FindLesson(string id, out string topicId)
         {
             foreach (TopicDefinition topic in topics)
                 foreach (LessonDefinition lesson in topic.lessons)
-                    if (lesson.id == id) return lesson;
+                    if (lesson.id == id)
+                    {
+                        topicId = topic.id;
+                        return lesson;
+                    }
+            topicId = null;
             return null;
         }
 

@@ -488,11 +488,11 @@ namespace AlgoVenture.Tests
                 GameLanguage.Select(false);
                 Assert.That(title.textPreprocessor.PreprocessText(title.text), Is.EqualTo("Sắp xếp nhanh"));
                 Assert.That(instruction.textPreprocessor.PreprocessText(instruction.text),
-                    Does.Contain(descending ? "từ lớn đến nhỏ" : "từ nhỏ đến lớn"));
+                    Does.StartWith(descending ? "Xếp giảm dần." : "Xếp tăng dần.").And.Contain("ô Chốt"));
                 GameLanguage.Select(true);
                 Assert.That(title.textPreprocessor.PreprocessText(title.text), Is.EqualTo("Quick Sort"));
                 Assert.That(instruction.textPreprocessor.PreprocessText(instruction.text),
-                    Does.Contain(descending ? "descending" : "ascending"));
+                    Does.Contain(descending ? "descending" : "ascending").And.Contain("Pivot slot"));
             }
             finally
             {

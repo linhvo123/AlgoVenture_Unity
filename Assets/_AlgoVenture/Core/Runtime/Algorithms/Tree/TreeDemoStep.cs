@@ -122,7 +122,8 @@ namespace AlgoVenture.Core
                                     "Ví dụ nếu tìm 34, từ 35 sẽ đi trái. Nhánh trái trống nghĩa là không tìm thấy.",
                                     to: slot, card: "34 < 35");
                             string sign = target < value ? "<" : target > value ? ">" : "=";
-                            string decision = target < value ? "Nhỏ hơn nút này nên đi trái." : target > value ? "Lớn hơn nút này nên đi phải." :
+                            string decision = target < value ? $"{target} nhỏ hơn {value} nên ta đi sang trái." :
+                                target > value ? $"{target} lớn hơn {value} nên ta đi sang phải." :
                                 kind == TreeLessonKind.Search ? "Tìm thấy" : "Đúng nút cần xóa";
                             Add(TreeDemoCue.Inspect, decision, to: slot, card: $"{target} {sign} {value}");
                         }

@@ -315,20 +315,16 @@ namespace AlgoVenture.Features.Learning
             float width = _remove ? (totalWidth - gap) / 2 : totalWidth;
             Box(RectOf(_mainAction), center - totalWidth / 2, y, width, height);
             float labelScale = _queue && _controls.Root.gameObject.activeSelf ? 1 : _boardScale;
-            Label(_mainAction).fontSize = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * labelScale;
-            if (mobileDemo || _remove)
-            {
-                Label(_mainAction).enableAutoSizing = true;
-                Label(_mainAction).fontSizeMin = 12;
-                Label(_mainAction).fontSizeMax = Label(_mainAction).fontSize;
-                Label(_mainAction).textWrappingMode = TextWrappingModes.NoWrap;
-            }
+            var caption = Label(_mainAction);
+            caption.enableAutoSizing = true;
+            caption.fontSizeMin = 12;
+            caption.fontSizeMax = UnityEngine.Device.Application.isMobilePlatform ? 17 : (compact ? 15 : 18) * labelScale;
+            caption.textWrappingMode = TextWrappingModes.NoWrap;
             if (!_remove) return;
             Box(RectOf(_remove), center + gap / 2, y, width, height);
-            Label(_remove).fontSize = Label(_mainAction).fontSize;
             Label(_remove).enableAutoSizing = true;
             Label(_remove).fontSizeMin = 12;
-            Label(_remove).fontSizeMax = Label(_mainAction).fontSizeMax;
+            Label(_remove).fontSizeMax = caption.fontSizeMax;
             Label(_remove).textWrappingMode = TextWrappingModes.NoWrap;
         }
 
@@ -595,7 +591,7 @@ namespace AlgoVenture.Features.Learning
         private Vector2 Tube(int index) => _queue ? new Vector2(QueueX(index), _queueCenterY) :
             new Vector2(_tubeX, _tubeBottom - 12 - CardHeight / 2 - index * _pitch);
 
-        private static Vector2 Ease(Vector2 from, Vector2 to, float t) =>
+        internal static Vector2 Ease(Vector2 from, Vector2 to, float t) =>
             Vector2.Lerp(from, to, Mathf.SmoothStep(0, 1, t));
 
         private void PlaceCard(UnityEngine.UI.Image card, TextMeshProUGUI label, Vector2 center, int? value)

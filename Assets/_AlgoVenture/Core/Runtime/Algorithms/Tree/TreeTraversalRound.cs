@@ -94,11 +94,11 @@ namespace AlgoVenture.Core
         public override string PendingName => _bfs ? "Queue · Front" : "Stack · Top";
         public override string Instruction => _order switch
         {
-            "preorder" => "Preorder · Gốc → Trái → Phải",
-            "inorder" => "Inorder · Trái → Gốc → Phải",
-            "postorder" => "Postorder · Trái → Phải → Gốc",
-            "right-first" => "BFS · Đưa con phải vào trước · Lấy nút đầu hàng (FIFO)",
-            _ => "BFS · Đưa con trái vào trước · Lấy nút đầu hàng (FIFO)"
+            "preorder" => "Preorder (gốc, trái, phải)",
+            "inorder" => "Inorder (trái, gốc, phải)",
+            "postorder" => "Postorder (trái, phải, gốc)",
+            "right-first" => "Duyệt từng tầng. Đưa con phải vào hàng đợi trước con trái.",
+            _ => "Duyệt từng tầng. Đưa con trái vào hàng đợi trước con phải."
         };
 
         public override bool ManualTraversal { get; }

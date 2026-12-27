@@ -33,6 +33,7 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _lesson = lesson;
+            _edgeLayout = new GraphEdgeLayout(lesson.Kind, _points);
             _canvas = root.GetComponentInParent<Canvas>().rootCanvas;
             _ui = new BubbleLessonView(root, heading, body, services.Audio, "Graph");
             var stage = _ui.Stage;

@@ -85,7 +85,6 @@ namespace AlgoVenture.Features.Learning
             if (animate && DemoMoves[moveCount - 1].Card is int card)
                 _vacatedTraySlot = FindTraySlot(card);
             _round.SeekMixedDemo(moveCount);
-            _queueLeavingFront = animate && _queue && DemoMoves[moveCount - 1].Operation == _board.Remove;
             Render();
 
             if (!animate) return;

@@ -25,6 +25,44 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AllLessonsServerTests
     {
+        // Lượt thắng được ghi ngay khi đổi chỗ, trước khi hiện kết quả. Nếu chỉ còn một
+        // lượt, dừng sau khi chọn thẻ để lần mở lại vẫn là chặng đang chơi.
+        private static (int source, int? target) SelectionClicksBeforeExit(SelectionSort model)
+        {
+            Assert.That(model.Finished, Is.False);
+            var preview = new SelectionSort(model.Items.Select(item => item.Value).ToArray(), model.Order);
+            int target = model.SettledCount;
+            int best = target;
+            for (int i = target + 1; i < model.Items.Count; i++)
+                if (SortDirection.Compare(model.Items[i].Value, model.Items[best].Value, model.Order) < 0)
+                    best = i;
+            Assert.That(preview.Place(preview.Items[best].Id, target), Is.EqualTo(SelectionPlacement.Correct));
+            return (model.Items[best].Id, preview.Finished ? null : model.Items[target].Id);
+        }
+
+        [Test]
+        public void SelectionRestartStopsBeforeTheWinningSwap()
+        {
+            var model = new SelectionSort(new[] { 5, 6, 14, 2, 1 }, SortDirection.Descending);
+            var clicks = SelectionClicksBeforeExit(model);
+            Assert.That(clicks.source, Is.EqualTo(2));
+            Assert.That(clicks.target, Is.Null);
+            Assert.That(model.Finished, Is.False);
+            model.Place(clicks.source, 0);
+            Assert.That(model.Finished, Is.True);
+        }
+
+        [Test]
+        public void SelectionRestartPlaysASafeSwapAfterTheSettledPrefix()
+        {
+            var model = new SelectionSort(new[] { 1, 5, 2, 4, 3 });
+            var clicks = SelectionClicksBeforeExit(model);
+            Assert.That(clicks.source, Is.EqualTo(2));
+            Assert.That(clicks.target, Is.EqualTo(1));
+            Assert.That(model.Place(clicks.source, model.IndexOf(clicks.target.Value)), Is.EqualTo(SelectionPlacement.Correct));
+            Assert.That(model.Finished, Is.False);
+        }
+
         [UnityTest, Timeout(600_000), Explicit("Run against an isolated backend with ALGOVENTURE_STAGE_QA set.")]
         public IEnumerator PrepareStageResumeAudit()
         {
@@ -1016,8 +1054,10 @@ namespace AlgoVenture.Tests
                         break;
                     case "selection":
                         var selection = Get<SelectionSort>(_lesson, "_model");
-                        int best = selection.Items.OrderBy(item => selection.Order == SortDirection.Descending ? -item.Value : item.Value).First().Id;
-                        Invoke(_lesson, "Attempt", best, 0, false);
+                        var clicks = SelectionClicksBeforeExit(selection);
+                        Invoke(_lesson, "Click", clicks.source);
+                        if (clicks.target.HasValue) Invoke(_lesson, "Click", clicks.target.Value);
+                        Assert.That(selection.Finished, Is.False, "Selection was completed before interruption.");
                         break;
                     case "insertion":
                         Invoke(_lesson, "Act", Get<InsertionSort>(_lesson, "_state").NextItem.Id, null);

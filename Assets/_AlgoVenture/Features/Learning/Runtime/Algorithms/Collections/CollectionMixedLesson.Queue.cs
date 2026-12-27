@@ -64,7 +64,8 @@ namespace AlgoVenture.Features.Learning
             int count = _board.Cards.Count;
             float pitch = _cardTile + _queueGap;
             float center = _queueBounds.center.x;
-            float first = QueueFrontCenter(count).x + (_queueLeavingFront && count > 0 ? pitch / 2 : 0);
+            // Cả Enqueue và Dequeue đều dồn các thẻ còn lại sang trái nửa bước.
+            float first = QueueFrontCenter(count).x + (1 - ContainerShift) * pitch / 2;
             for (int i = 0; i < count; i++)
             {
                 BoxCard(_cards[i], _numbers[i], new Vector2(first + i * pitch, _queueBounds.center.y));

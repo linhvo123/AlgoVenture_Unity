@@ -20,7 +20,10 @@ namespace AlgoVenture.Features.Learning
         private float _departureLift;
         private float _travel, _pressTime, _waveTime;
         private int _waveReached;
-        private bool _addingCard, _queueLeavingFront;
+        private bool _addingCard;
+        private float TravelProgress => Mathf.Clamp01(_travel / CardTravel);
+        private float ContainerShift => _destination
+            ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.25f, .75f, TravelProgress)) : 1;
 
         private void BuildChallengeFeedback(Transform stage)
         {
@@ -116,15 +119,15 @@ namespace AlgoVenture.Features.Learning
         private void LayoutMovingCard()
         {
             if (!_destination) return;
+            LayoutCards();
             int traySlot = _addingCard ? _vacatedTraySlot : _board.Tray.Count - 1;
-            Vector2 tray = TrayCardCenter(traySlot);
+            Vector2 tray = TrayCardCenter(traySlot, _board.Tray.Count + (_addingCard ? 1 : 0));
             float trayRowY = tray.y;
             if (_addingCard) tray.y -= Mathf.Min(_departureLift, _cardTile * .16f);
             else tray = CardBounds(_destination.rectTransform).center;
             Vector2 tube = _addingCard ? CardBounds(_destination.rectTransform).center : _queue
                 ? QueueFrontCenter(_board.Cards.Count + 1) : StackTopCenter(_board.Cards.Count + 1);
-            float progress = Mathf.SmoothStep(0, 1, _travel / CardTravel);
-            float fromTray = _addingCard ? progress : 1 - progress;
+            float fromTray = _addingCard ? TravelProgress : 1 - TravelProgress;
             Vector2 point = _queue ? QueueTravel(tray, tube, fromTray) : StackTravel(tray, trayRowY, tube, fromTray);
             BoxCard(_movingCard, _movingNumber, point);
         }
@@ -137,9 +140,9 @@ namespace AlgoVenture.Features.Learning
             var aboveTray = new Vector2(tray.x, _queuePassageY);
             var belowMouth = new Vector2(mouth, _queuePassageY);
             var besideTube = new Vector2(mouth, tube.y);
-            return leg < 1 ? Vector2.Lerp(tray, aboveTray, leg) :
-                leg < 2 ? Vector2.Lerp(aboveTray, belowMouth, leg - 1) :
-                leg < 3 ? Vector2.Lerp(belowMouth, besideTube, leg - 2) : Vector2.Lerp(besideTube, tube, leg - 3);
+            return leg < 1 ? CollectionLessonView.Ease(tray, aboveTray, leg) :
+                leg < 2 ? CollectionLessonView.Ease(aboveTray, belowMouth, leg - 1) :
+                leg < 3 ? CollectionLessonView.Ease(belowMouth, besideTube, leg - 2) : CollectionLessonView.Ease(besideTube, tube, leg - 3);
         }
 
         private Vector2 StackTravel(Vector2 tray, float trayRowY, Vector2 tube, float progress)
@@ -151,10 +154,10 @@ namespace AlgoVenture.Features.Learning
             var besideTray = new Vector2(_stackPassageX, aboveRow);
             var topOfPassage = new Vector2(_stackPassageX, aboveTube);
             var mouth = new Vector2(tube.x, aboveTube);
-            return leg < 1 ? Vector2.Lerp(tray, aboveTray, leg) :
-                leg < 2 ? Vector2.Lerp(aboveTray, besideTray, leg - 1) :
-                leg < 3 ? Vector2.Lerp(besideTray, topOfPassage, leg - 2) :
-                leg < 4 ? Vector2.Lerp(topOfPassage, mouth, leg - 3) : Vector2.Lerp(mouth, tube, leg - 4);
+            return leg < 1 ? CollectionLessonView.Ease(tray, aboveTray, leg) :
+                leg < 2 ? CollectionLessonView.Ease(aboveTray, besideTray, leg - 1) :
+                leg < 3 ? CollectionLessonView.Ease(besideTray, topOfPassage, leg - 2) :
+                leg < 4 ? CollectionLessonView.Ease(topOfPassage, mouth, leg - 3) : CollectionLessonView.Ease(mouth, tube, leg - 4);
         }
 
         private void LandCard(bool playSound = true)
@@ -165,7 +168,6 @@ namespace AlgoVenture.Features.Learning
             _destinationNumber = null;
             _movingCard.gameObject.SetActive(false);
             _vacatedTraySlot = -1;
-            _queueLeavingFront = false;
             LayoutCards();
             if (playSound) Sound(_landSound);
         }
@@ -179,7 +181,7 @@ namespace AlgoVenture.Features.Learning
                 liftChanged |= lift != _trayLift[i];
                 _trayLift[i] = lift;
             }
-            if (liftChanged) LayoutTrayCards();
+            if (liftChanged && !_destination) LayoutTrayCards();
             if (_pressedAction)
             {
                 _pressTime = Mathf.Min(1, _pressTime + delta / .22f);

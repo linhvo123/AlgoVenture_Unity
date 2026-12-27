@@ -137,7 +137,23 @@ namespace AlgoVenture.Tests
                         source.onClick.Invoke();
                         target.onClick.Invoke();
                     }
-                    CheckAttachedLabel(lesson, source, placement.Text);
+                    var tag = CheckAttachedLabel(lesson, source, placement.Text);
+                    if (placement.Text == "data")
+                    {
+                        var origin = (RectTransform)(drag ? target : source).transform;
+                        Vector3 start = origin.TransformPoint(origin.rect.center);
+                        Assert.That(Vector3.Distance(tag.TransformPoint(tag.rect.center), start), Is.LessThan(.05f));
+                        float width = drag ? 58 : origin.rect.width;
+                        Assert.That(tag.rect.width, Is.EqualTo(width).Within(.01f));
+                        lesson.SendMessage("AdvanceAttachments", .1f);
+                        Vector3 halfway = tag.TransformPoint(tag.rect.center);
+                        Assert.That(tag.rect.width, Is.InRange(34.1f, width - .1f));
+                        lesson.SendMessage("AdvanceAttachments", .1f);
+                        Vector3 end = tag.TransformPoint(tag.rect.center);
+                        Assert.That(Vector3.Distance(end, start), Is.GreaterThan(1));
+                        Assert.That(Vector3.Distance(halfway, (start + end) / 2), Is.LessThan(.05f));
+                        Assert.That(tag.rect.size, Is.EqualTo(new Vector2(34, 42)));
+                    }
                     yield return null;
                     CheckAttachedLabel(lesson, source, placement.Text);
                 }
@@ -160,12 +176,13 @@ namespace AlgoVenture.Tests
             ExecuteEvents.Execute(source.gameObject, pointer, ExecuteEvents.endDragHandler);
         }
 
-        private static void CheckAttachedLabel(LinkedConstructionLesson lesson, Button source, string text)
+        private static RectTransform CheckAttachedLabel(LinkedConstructionLesson lesson, Button source, string text)
         {
             Assert.That(source.gameObject.activeSelf, Is.False, "The placed tag should leave the tray.");
             var labels = lesson.GetComponentsInChildren<TMP_Text>().Where(label => label.text == text).ToArray();
             Assert.That(labels, Has.Length.EqualTo(1), "Only the attached tag should display " + text + ".");
             Assert.That(labels[0].transform.parent.name, Is.EqualTo("Thẻ đã gắn " + text));
+            return (RectTransform)labels[0].transform.parent;
         }
 
         private static void CheckHighlight(Button button, Image art, Image highlight, Image.FillMethod direction, int origin)

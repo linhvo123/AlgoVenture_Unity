@@ -11,6 +11,10 @@ namespace AlgoVenture.Features.Learning
         private const int CoveredFace = 0, OpenFace = 1, FoundFace = 2, WrongFace = 3;
         private SearchBound? _dragBound;
         private int _dropIndex = -1;
+        private const float BoundSlideDuration = .18f;
+        private readonly Vector2[] _boundFrom = new Vector2[2], _boundTo = new Vector2[2];
+        private float _boundSlide;
+        private bool _boundsPlaced;
 
         private void RenderCards()
         {
@@ -116,6 +120,8 @@ namespace AlgoVenture.Features.Learning
 
         private void ResetCardMotion()
         {
+            _boundsPlaced = false;
+            _boundSlide = 0;
             foreach (var card in _cards)
             {
                 card.FaceKey = -1;
@@ -127,6 +133,11 @@ namespace AlgoVenture.Features.Learning
 
         private void AnimateCards(float dt)
         {
+            if (_boundSlide > 0)
+            {
+                _boundSlide = Mathf.Max(0, _boundSlide - dt);
+                PositionBounds();
+            }
             foreach (var card in _cards)
             {
                 if (card.Flip <= 0) continue;
@@ -192,9 +203,17 @@ namespace AlgoVenture.Features.Learning
             return t * t * (3 - 2 * t);
         }
 
+        private void PositionBounds()
+        {
+            float t = Mathf.SmoothStep(0, 1, 1 - _boundSlide / BoundSlideDuration);
+            for (int i = 0; i < _bounds.Length; i++)
+                RectOf(_bounds[i]).anchoredPosition = Vector2.Lerp(_boundFrom[i], _boundTo[i], t);
+        }
+
         private void RenderBounds(int low, int high)
         {
             bool visible = !Intro;
+            bool changed = false;
             for (int i = 0; i < _bounds.Length; i++)
             {
                 var bound = (SearchBound)i;
@@ -209,13 +228,30 @@ namespace AlgoVenture.Features.Learning
                 if (low == high) x += (i == 0 ? -1 : 1) * (_boundWidth / 2 + 2);
                 x = Mathf.Clamp(x, i == 0 && low == high ? 5 : low == high ? _boundWidth + 8 : 5,
                     _width - (i == 0 && low == high ? 2 * _boundWidth + 8 : _boundWidth + 5));
-                Box(RectOf(button), x, pos.y - _boundHeight - 11, _boundWidth, _boundHeight);
+                var destination = new Vector2(x, -pos.y + _boundHeight + 11);
+                changed |= _boundTo[i] != destination;
+                _boundTo[i] = destination;
                 button.interactable = CanMove;
                 button.image.sprite = _wrongBound == bound ? _badgeWrong : _badge;
                 button.image.color = _dragBound == bound ? new Color(1, 1, 1, .4f)
                     : _bound == bound ? new Color32(255, 222, 146, 255) : Color.white;
                 Label(button).fontSize = _compact ? _demo ? 12 : 10 : _boundWidth <= 50 ? 13 : 16;
             }
+
+            // Hai biên cùng dịch khi khoảng tìm kiếm thu hẹp. Giữ vị trí đang vẽ
+            // nếu người chơi đổi biên lần nữa trước khi chuyển động kết thúc.
+            if (visible && (!_boundsPlaced || changed))
+            {
+                _boundSlide = _boundsPlaced && !_demo ? BoundSlideDuration : 0;
+                for (int i = 0; i < _bounds.Length; i++)
+                {
+                    var rect = RectOf(_bounds[i]);
+                    _boundFrom[i] = rect.anchoredPosition;
+                    Box(rect, _boundTo[i].x, -_boundTo[i].y, _boundWidth, _boundHeight);
+                }
+                if (_boundSlide > 0) PositionBounds();
+            }
+            _boundsPlaced = visible;
 
             int mid = _round.Middle;
             if (_demo && Frame.Step is SearchDemoStep.Midpoint or SearchDemoStep.Reveal) mid = Frame.Guide;
@@ -307,9 +343,15 @@ namespace AlgoVenture.Features.Learning
             DragBoundary(pointer);
             var bound = _dragBound.Value;
             int target = _dropIndex;
+            var release = _ghost.rectTransform.anchoredPosition;
             HideGhost();
             if (target >= 0) MoveBoundary(bound, target);
             RenderCards();
+            // Thả ngoài vùng hợp lệ cũng đưa nhãn từ con trỏ về vị trí thật.
+            for (int i = 0; i < _bounds.Length; i++)
+                _boundFrom[i] = i == (int)bound ? release : RectOf(_bounds[i]).anchoredPosition;
+            _boundSlide = BoundSlideDuration;
+            PositionBounds();
         }
 
         private void HideGhost()

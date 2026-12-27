@@ -6,13 +6,13 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static AlgoVenture.Core.LinkedReversal;
+using static AlgoVenture.Features.Learning.LinkedReversalLayout;
 using static AlgoVenture.Features.Learning.BubbleLessonView;
 
 namespace AlgoVenture.Features.Learning
 {
     public sealed partial class LinkedInsertionLesson
     {
-        private const int LeftNull = -1, RightNull = -2;
         private const float ReversalRelease = 1.12f;
         private const float ReversalWaveDelay = .65f, ReversalWaveGap = .40f;
         private static readonly string[] PointerNames = { "prev", "curr", "next" };
@@ -41,7 +41,7 @@ namespace AlgoVenture.Features.Learning
         private LinkedConstructionWire _targetLines, _errorWires;
         private Image _reversePulse;
         private Sprite _greenPulse, _redPulse;
-        private float _reverseCompact;
+        private LinkedReversalLayout _reversalLayout;
 
         private LinkedReversal.Frame ReversalFrame => _reversalFrames[_step];
         private DemoFocus ReversalDemoFocus => _demo && !DemoDone ? ReversalFrame.Focus : DemoFocus.None;
@@ -165,33 +165,18 @@ namespace AlgoVenture.Features.Learning
 
         private void EndReversalDrag()
         {
-            int? target = _pick == Pick.Pointer ? PointerDropAt() : ReversalDropAt(_wireDropBoxes);
+            int? target = _pick == Pick.Pointer ? PointerDropAt() : TargetAt(_dragPoint, _wireDropBoxes);
             if (target is int key) ApplyReversalDrop(key);
             else CancelDrop();
         }
 
         private int? PointerDropAt()
         {
-            int? key = ReversalDropAt(_targetBoxes) ?? ReversalDropAt(_wireDropBoxes);
+            int? key = TargetAt(_dragPoint, _targetBoxes) ?? TargetAt(_dragPoint, _wireDropBoxes);
             return key.HasValue ? PointerTarget(key.Value) : null;
         }
 
         private int PointerTarget(int key) => key == LeftNull ? _reversal.Values[0] : key == RightNull ? _reversal.Values[^1] : key;
-
-        private int? ReversalDropAt(Dictionary<int, Rect> boxes)
-        {
-            int? key = null;
-            float nearest = float.PositiveInfinity;
-            foreach (var entry in boxes)
-            {
-                if (!entry.Value.Contains(_dragPoint)) continue;
-                float distance = (_dragPoint - entry.Value.center).sqrMagnitude;
-                if (distance >= nearest) continue;
-                key = entry.Key;
-                nearest = distance;
-            }
-            return key;
-        }
 
         private void ApplyReversalDrop(int key)
         {
@@ -228,34 +213,11 @@ namespace AlgoVenture.Features.Learning
             _board.localScale = Vector3.one * _boardScale;
         }
 
-        private Vector2 ReversePoint(int key, LinkedReversal shown)
-        {
-            int count = shown.Values.Count;
-            int index = key < 0 ? -1 : Index(shown, key);
-            float x = key == LeftNull ? 70 : key == RightNull ? count * 300 + 250 : 280 + index * 300;
-            var lost = _reversalRejected?.Lost;
-            if (_reverseCompact > 0 && lost != null && lost.Count > 0 && !lost.Contains(key))
-            {
-                int removedBefore = key == RightNull ? lost.Count : lost.Count(value => Index(shown, value) < index);
-                x += (lost.Count * 150 - removedBefore * 300) * _reverseCompact;
-            }
-            var point = _portrait ? new Vector2(190, 85 + (x - 70) * .56f) : new Vector2(x + 35, 280);
-            return point + Vector2.down * ReversalLift(key, shown);
-        }
-
         private float ReversalBob(float delay = 0)
         {
             float phase = Mathf.Max(0, _frameTime - delay) / 1.2f;
             return Mathf.Min(10, 8 / _boardScale) * (.5f - .5f * Mathf.Cos(2 * Mathf.PI * phase));
         }
-
-        private float ReversalLift(int key, LinkedReversal state) => ReversalDemoFocus switch
-        {
-            DemoFocus.Prev when key == LeftNull => ReversalBob(),
-            DemoFocus.Curr when key == state.Current => ReversalBob(),
-            DemoFocus.Next when key == (state.At(Pointer.Next) ?? RightNull) => ReversalBob(),
-            _ => 0
-        };
 
         private float LostSuffixFade => ReversalDemoFocus == DemoFocus.LostSuffix
             ? Mathf.InverseLerp(.65f, 1.2f, _frameTime) : 0;
@@ -263,92 +225,6 @@ namespace AlgoVenture.Features.Learning
         private bool InReversalSuffix(LinkedReversal state, int index)
         {
             return state.At(Pointer.Next) is int next && index >= Index(state, next);
-        }
-
-        private static int Index(LinkedReversal state, int value)
-        {
-            for (int i = 0; i < state.Values.Count; i++)
-                if (state.Values[i] == value) return i;
-            return -1;
-        }
-
-        private static bool Backwards(LinkedReversal state, int value)
-        {
-            int? next = state.Link(value);
-            return next.HasValue ? Index(state, next.Value) < Index(state, value) : state.Values[^1] != value;
-        }
-
-        private Vector2 ReversePort(int value, LinkedReversal state, bool output)
-        {
-            var p = ReversePoint(value, state);
-            int sign = Backwards(state, value) ? -1 : 1;
-            if (_portrait) return p + (output ? new Vector2(0, sign > 0 ? 45 : -43) : new Vector2(0, -62 * sign));
-            return p + new Vector2((output ? 51 : -77) * sign, -2);
-        }
-
-        private Vector2[] ReversePath(LinkedReversal state, int value)
-        {
-            int index = Index(state, value);
-            int? to = state.Link(value);
-            bool backward = Backwards(state, value);
-            bool otherBack = to.HasValue ? Backwards(state, to.Value) : backward;
-            float exit = backward ? -1 : 1, enter = otherBack ? 1 : -1;
-            Vector2 from = ReversePort(value, state, true);
-            Vector2 end;
-            if (to.HasValue) end = ReversePort(to.Value, state, false);
-            else
-            {
-                end = ReversePoint(backward ? LeftNull : RightNull, state);
-                end += _portrait ? new Vector2(0, enter * 31) : new Vector2(enter * 47, -2);
-            }
-            if (to.HasValue) end += _portrait ? new Vector2(0, enter * 12) : new Vector2(enter * 12, 0);
-            int targetIndex = to.HasValue ? Index(state, to.Value) : backward ? -1 : state.Values.Count;
-            if (Mathf.Abs(index - targetIndex) == 1 && backward == otherBack) return new[] { from, end };
-            if (_portrait)
-            {
-                float lane = 92 - index * 7;
-                float startY = from.y + 19 * exit, endY = end.y + 18 * enter;
-                return new[] { from, new Vector2(from.x, startY), new Vector2(lane, startY), new Vector2(lane, endY), new Vector2(end.x, endY), end };
-            }
-            float x0 = from.x + exit * 43, x1 = end.x + enter * 28, y = 388 + index * 15;
-            return new[] { from, new Vector2(x0, from.y), new Vector2(x0, y), new Vector2(x1, y), new Vector2(x1, end.y), end };
-        }
-
-        private Vector2 PointerPoint(LinkedReversal state, int card)
-        {
-            var pointer = (Pointer)card;
-            int key = ReversalDemoFocus switch
-            {
-                DemoFocus.Prev when pointer == Pointer.Prev => LeftNull,
-                DemoFocus.Next when pointer == Pointer.Next && !state.At(pointer).HasValue => RightNull,
-                _ => state.PointerAnchor(pointer)
-            };
-            var p = ReversePoint(key, state);
-            p.y += ReversalLift(key, state);
-            Vector2 anchor = _portrait ? new Vector2(355, p.y + 44) : new Vector2(p.x, 168);
-            if (!state.At(pointer).HasValue && key >= 0)
-            {
-                // Xếp các thẻ ngoài phạm vi sau thẻ ở ranh giới và để lộ nhãn của từng thẻ.
-                int depth = state.Current.HasValue || pointer == Pointer.Curr ? 1 : 2;
-                anchor.y -= depth * (_portrait ? 50 : 42);
-            }
-            return anchor;
-        }
-
-        private Rect PointerSlot(LinkedReversal state, int key)
-        {
-            var p = ReversePoint(key, state);
-            float x = _portrait ? 355 : p.x, minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
-            for (int i = 0; i < PointerNames.Length; i++)
-            {
-                if (state.PointerAnchor((Pointer)i) != key) continue;
-                float y = PointerPoint(state, i).y;
-                minY = Mathf.Min(y, minY);
-                maxY = Mathf.Max(y, maxY);
-            }
-            if (float.IsPositiveInfinity(minY)) minY = maxY = _portrait ? p.y + 44 : 168;
-            float width = _portrait ? 170 : 133, pad = _portrait ? 35 : 30;
-            return new Rect(x - width / 2, minY - pad, width, maxY - minY + 2 * pad + 5);
         }
 
         private void RenderReversalBoard(float dt)
@@ -359,7 +235,7 @@ namespace AlgoVenture.Features.Learning
             var shown = _reversalRejected != null && _lossTime < 2f ? _reversalRejected.State : actual;
             bool consequence = shown != actual;
             bool red = consequence && _lossTime >= .9f;
-            _reverseCompact = consequence ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.45f, 1.05f, _lossTime)) : 0;
+            float compact = consequence ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.45f, 1.05f, _lossTime)) : 0;
             bool done = actual.Finished;
             float wave = (_demo ? _frameTime - ReversalRelease : _waveTime) - ReversalWaveDelay;
             int painted = DemoDone ? shown.Values.Count + 1
@@ -371,6 +247,8 @@ namespace AlgoVenture.Features.Learning
                 : DemoHolding && gesture.HasValue && !gesture.Value.Card.HasValue ? gesture.Value.Source : null;
             bool showSlots = !done && (_pick == Pick.Pointer || DemoHolding && gesture?.Card != null);
             FitReversalBoard(shown.Values.Count);
+            _reversalLayout = new LinkedReversalLayout(_portrait, _reversalRejected?.Lost, compact,
+                ReversalDemoFocus, _demo ? ReversalBob() : 0);
             DrawReversalNodes(shown, consequence, red, painted, heldWire);
             DrawReversalTargets(shown, red, painted, done, showSlots);
             var hand = DrawReversalHand(shown, gesture, heldWire);
@@ -397,7 +275,7 @@ namespace AlgoVenture.Features.Learning
                 node.Wire.gameObject.SetActive(visible && interact);
                 node.Wire.targetGraphic.raycastTarget = !_dragging;
                 if (!visible) continue;
-                var point = ReversePoint(value, shown);
+                var point = _reversalLayout.Point(value, shown);
                 bool backwards = Backwards(shown, value);
                 bool lost = consequence && _reversalRejected.Lost.Contains(value);
                 float alpha = lost ? 1 - Mathf.InverseLerp(0, .45f, _lossTime) : 1;
@@ -423,10 +301,10 @@ namespace AlgoVenture.Features.Learning
                     float height = node.Card.Root.rect.height;
                     Box(label, CardWidth * (_portrait ? .16f : .29f), height * (_portrait ? .32f : .13f), CardWidth * .7f, height * .56f);
                 }
-                PlaceSocket(node.Input, ReversePort(value, shown, false), interact, alpha);
-                PlaceSocket(node.Output, ReversePort(value, shown, true), interact, alpha, _pick == Pick.Link && _selection == value);
+                PlaceSocket(node.Input, _reversalLayout.Port(value, shown, false), interact, alpha);
+                PlaceSocket(node.Output, _reversalLayout.Port(value, shown, true), interact, alpha, _pick == Pick.Link && _selection == value);
                 _wireDropBoxes[value] = new Rect(point.x - CardWidth / 2 - 8, point.y - 70, CardWidth + 16, 141);
-                var path = ReversePath(shown, value);
+                var path = _reversalLayout.Path(shown, value);
                 node.Grip.Path = path;
                 node.Grip.Radius = Mathf.Max(14, 8 / _boardScale);
                 if (heldWire == value || lost && alpha <= 0 || LostSuffixFade > 0 && index == 0) continue;
@@ -446,7 +324,7 @@ namespace AlgoVenture.Features.Learning
                 var button = _reversalNull[i];
                 button.gameObject.SetActive(i == 0 || !done);
                 if (i > 0 && done) continue;
-                var p = ReversePoint(key, shown);
+                var p = _reversalLayout.Point(key, shown);
                 float width = _portrait ? 130 : 104;
                 Box(RectOf(button), p.x - width / 2, p.y - 35, width, 70);
                 button.interactable = CanEdit;
@@ -462,7 +340,7 @@ namespace AlgoVenture.Features.Learning
                 bool visible = showSlots && Index(shown, key) >= 0;
                 entry.Value.gameObject.SetActive(visible);
                 if (!visible) continue;
-                var slot = PointerSlot(shown, key);
+                var slot = _reversalLayout.PointerSlot(shown, key);
                 _targetBoxes[key] = slot;
                 Box(RectOf(entry.Value), slot.x, slot.y, slot.width, slot.height);
                 entry.Value.interactable = CanEdit;
@@ -479,7 +357,7 @@ namespace AlgoVenture.Features.Learning
                 Dash(slot.max, bottomLeft, hover);
                 Dash(bottomLeft, slot.min, hover);
             }
-            if (_dragging && _pick == Pick.Link && ReversalDropAt(_wireDropBoxes) is int hovered)
+            if (_dragging && _pick == Pick.Link && TargetAt(_dragPoint, _wireDropBoxes) is int hovered)
             {
                 var area = _wireDropBoxes[hovered];
                 _targetLines.Add(true, false, area.min, new Vector2(area.xMax, area.yMin), area.max,
@@ -504,9 +382,9 @@ namespace AlgoVenture.Features.Learning
             {
                 var before = _reversalFrames[_step - 1].State;
                 var after = _reversalFrames[_step].State;
-                var from = move.Card is Pointer card ? PointerPoint(before, (int)card) : ReversePath(before, move.Source)[^1];
-                var to = move.Card is Pointer targetCard ? PointerPoint(after, (int)targetCard)
-                    : move.Target.HasValue ? ReversePort(move.Target.Value, before, false) : ReversePoint(LeftNull, before);
+                var from = move.Card is Pointer card ? _reversalLayout.PointerPoint(before, (int)card) : _reversalLayout.Path(before, move.Source)[^1];
+                var to = move.Card is Pointer targetCard ? _reversalLayout.PointerPoint(after, (int)targetCard)
+                    : move.Target.HasValue ? _reversalLayout.Port(move.Target.Value, before, false) : _reversalLayout.Point(LeftNull, before);
                 hand = Vector2.Lerp(from, to, ReversalGestureProgress);
                 _hand.sprite = DemoHolding ? _closedHand : _openHand;
                 float size = Mathf.Clamp(45 / _boardScale, 52, 100);
@@ -515,7 +393,7 @@ namespace AlgoVenture.Features.Learning
             _heldWire.Clear();
             if (heldWire is int source)
             {
-                var start = ReversePort(source, shown, true);
+                var start = _reversalLayout.Port(source, shown, true);
                 DrawHeldWire(start, hand);
             }
             _heldWire.SetVerticesDirty();
@@ -529,10 +407,10 @@ namespace AlgoVenture.Features.Learning
                 var button = _pointerButtons[i];
                 bool hidden = LostSuffixFade > 0 && i == (int)Pointer.Next;
                 button.gameObject.SetActive(!hidden);
-                Vector2 target = PointerPoint(shown, i);
+                Vector2 target = _reversalLayout.PointerPoint(shown, i);
                 if (heldCard.HasValue)
-                    target = _demo ? Vector2.Lerp(PointerPoint(_reversalFrames[_step - 1].State, i),
-                        PointerPoint(_reversalFrames[_step].State, i), ReversalGestureProgress) : hand + _pointerOffsets[i];
+                    target = _demo ? Vector2.Lerp(_reversalLayout.PointerPoint(_reversalFrames[_step - 1].State, i),
+                        _reversalLayout.PointerPoint(_reversalFrames[_step].State, i), ReversalGestureProgress) : hand + _pointerOffsets[i];
                 _pointerDrawn[i] = snap || _demo || heldCard.HasValue ? target : Approach(_pointerDrawn[i], target, dt);
                 var p = _pointerDrawn[i];
                 var focus = ReversalDemoFocus;
@@ -566,7 +444,7 @@ namespace AlgoVenture.Features.Learning
 
         private void DrawEndpoint(TMP_Text label, LinkedReversal shown, int value, int shared)
         {
-            var p = ReversePoint(value, shown);
+            var p = _reversalLayout.Point(value, shown);
             label.fontSize = _portrait ? 33 : 21;
             if (_portrait) Box(label.rectTransform, 7, p.y - 15 + shared * 26, 110, 39);
             else Box(label.rectTransform, p.x - 62, p.y + 124 + shared * 18, 124, 34);
@@ -581,17 +459,8 @@ namespace AlgoVenture.Features.Learning
             if (!looping && !wave) return;
             int source = looping ? _reversalRejected.Cycle[(int)(_lossTime * 2) % _reversalRejected.Cycle.Count] : shown.Values[index];
             float t = looping ? Mathf.Repeat(_lossTime * 2, 1) : Mathf.Repeat(Mathf.Max(0, time) / ReversalWaveGap, 1);
-            var path = ReversePath(shown, source);
-            float distance = 0;
-            for (int i = 1; i < path.Length; i++) distance += Vector2.Distance(path[i - 1], path[i]);
-            float remaining = distance * t;
-            var point = path[^1];
-            for (int i = 1; i < path.Length; i++)
-            {
-                float length = Vector2.Distance(path[i - 1], path[i]);
-                if (remaining <= length && length > 0) { point = Vector2.Lerp(path[i - 1], path[i], remaining / length); break; }
-                remaining -= length;
-            }
+            var path = _reversalLayout.Path(shown, source);
+            var point = LinkedWireGeometry.PointAlong(path, t);
             Box(_reversePulse.rectTransform, point.x - 10, point.y - 10, 20, 20);
             _reversePulse.sprite = looping ? _redPulse : _greenPulse;
         }
@@ -608,13 +477,7 @@ namespace AlgoVenture.Features.Learning
             var rect = (RectTransform)transform;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPoint, camera, out Vector2 local)) return false;
             var point = new Vector2(local.x - rect.rect.xMin, rect.rect.yMax - local.y);
-            for (int i = 1; i < Path.Length; i++)
-            {
-                Vector2 start = Path[i - 1], segment = Path[i] - start;
-                float t = Vector2.Dot(point - start, segment) / Mathf.Max(.01f, segment.sqrMagnitude);
-                if ((point - start - segment * Mathf.Clamp01(t)).sqrMagnitude <= Radius * Radius) return true;
-            }
-            return false;
+            return LinkedWireGeometry.HitTest(Path, point, Radius);
         }
     }
 }

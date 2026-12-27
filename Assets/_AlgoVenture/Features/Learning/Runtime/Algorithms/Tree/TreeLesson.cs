@@ -151,7 +151,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_view == null) return;
             if (_lastSize != ((RectTransform)transform).rect.size || _lastCanvasScale != _view.CanvasScale) Layout();
-            _view.UpdateSupplyLine(Time.unscaledDeltaTime);
+            _view.UpdateSupplyMotion(Time.unscaledDeltaTime);
             if (_view.SettingsOpen && Keyboard.current?.escapeKey.wasPressedThisFrame == true) _view.Settings(false);
             if (Paused)
             {
@@ -277,6 +277,7 @@ namespace AlgoVenture.Features.Learning
             if (!supply && !Traversal && _lesson != TreeLessonKind.Delete && !(IsBasics && _state.Expected.Kind == TreeMoveKind.Place))
                 return false;
             _dragging = true;
+            _view.ClearGhost();
             _dragSupply = supply;
             _dragItem = item;
             _pointer = input.pointerId;
@@ -295,6 +296,12 @@ namespace AlgoVenture.Features.Learning
             if (!_dragging || _pointer != input.pointerId) return;
             var point = _view.Local(input.position, input.pressEventCamera);
             int target = _view.SlotAt(point);
+            if (_dragSupply && IsBasics && target < 0 && CanAct)
+            {
+                _dragging = false;
+                _view.ReturnSupply(_dragItem, point);
+                return;
+            }
             CancelDrag();
             if (!CanAct) return;
             if (_dragSupply && target >= 0) Attempt(Placement(target, _dragItem), point);
@@ -615,14 +622,13 @@ namespace AlgoVenture.Features.Learning
             int? selection = _selectedItem;
             if (_demo && _demoPosition > 0 && !AtComplexity && _demoSteps[_demoPosition - 1] is { Cue: TreeDemoCue.Pick, To: < 0 } cue)
                 selection = cue.Move.Item;
-            string prompt = Traversal || IsBasics ? VisibleState.Instruction : VisibleState.Objective;
-            if (VisibleState.ManualTraversal && !VisibleState.Finished) prompt = _feedback + prompt + " · " + ManualTraversalPrompt();
-            string text = _demo ? DemoNarration() : VisibleState.ManualTraversal ? prompt : _feedback ?? prompt;
-            _view.Notice(text);
+            _view.Notice(_demo ? DemoNarration() : ChallengePrompt());
             int cleared = IsMapCourse ? 0 : _round + (_course.Session.Won &&
                 (!FinalRound || !_services.IsSignedIn) ? 1 : 0);
             _view.RenderProgress(_demo, _round, cleared);
             _view.Render(VisibleState, selection, _selectedNode, CanInteract, removable);
+            if (!_demo && IsBasics && _accepted && _move is { Kind: TreeMoveKind.Label or TreeMoveKind.Place } move)
+                _view.PrepareSupplyMove(_state, move);
             if (_demo)
             {
                 RenderDemoCue();
@@ -630,21 +636,39 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private string ManualTraversalPrompt()
+        private string ChallengePrompt()
         {
+            if (!VisibleState.ManualTraversal || VisibleState.Finished)
+                return _feedback ?? (Traversal || IsBasics ? VisibleState.Instruction : VisibleState.Objective);
+
             var move = VisibleState.Expected;
             if (_lesson == TreeLessonKind.Bfs)
-                return move.Kind == TreeMoveKind.AddChild ? "Bấm từng nút con để thêm vào hàng đợi" : "Bấm nút đầu hàng đợi";
+            {
+                if (move.Kind != TreeMoveKind.AddChild)
+                    return _feedback + "Trên cây, chọn nút ứng với thẻ đầu hàng đợi.";
+                bool right = move.Slot == BinaryTreeSlots.Right(VisibleState.Cursor);
+                if (VisibleState.ChildrenToAdd.Count == 1)
+                    return _feedback + (right
+                        ? "Thêm nút con bên phải vào hàng đợi."
+                        : "Thêm nút con bên trái vào hàng đợi.");
+                return _feedback + (right
+                    ? "Thêm các nút con vào hàng đợi, bắt đầu từ bên phải."
+                    : "Thêm các nút con vào hàng đợi, bắt đầu từ bên trái.");
+            }
 
+            // Thứ tự ghi kết quả khác với thứ tự đẩy các nút vào ngăn xếp.
+            string order = VisibleState.Instruction + "\n";
             if (move.Kind == TreeMoveKind.AddChild)
             {
                 int parent = VisibleState.Cursor;
                 string side = move.Slot == BinaryTreeSlots.Right(parent) ? "phải" : "trái";
-                return $"Bấm con {side} của {VisibleState.Nodes[parent]} trên cây để đưa vào Stack";
+                return order + _feedback + $"Chọn nút con bên {side} của {VisibleState.Nodes[parent]} để thêm vào ngăn xếp.";
             }
 
-            string action = move.Kind == TreeMoveKind.Expand && !VisibleState.IsLeaf(move.Slot) ? "mở nhánh" : "đưa vào kết quả";
-            return $"Bấm thẻ {VisibleState.Nodes[move.Slot]} ngoài cùng bên phải Stack để {action}";
+            int value = VisibleState.Nodes[move.Slot];
+            return order + _feedback + (move.Kind == TreeMoveKind.Expand && !VisibleState.IsLeaf(move.Slot)
+                ? $"Chọn thẻ {value} ở đỉnh ngăn xếp để mở nhánh."
+                : $"Chọn thẻ {value} ở đỉnh ngăn xếp để ghi vào kết quả.");
         }
 
         private bool AtComplexity => _demoPosition > _demoSteps.Count;

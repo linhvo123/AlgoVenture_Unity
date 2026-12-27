@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
@@ -127,10 +126,8 @@ namespace AlgoVenture.Tests
             try
             {
                 var services = new ApplicationServices(progress, new Navigation(), account, new Audio());
-                var screenType = typeof(CurriculumCatalog).Assembly.GetType("AlgoVenture.Features.WorldMap.ClassroomScreen", true);
                 var font = TMP_Settings.defaultFontAsset;
-                var screen = (Component)screenType.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
-                    .Invoke(null, new object[] { canvas.transform, services, catalog, font, font, (Action)(() => { }) });
+                var screen = ClassroomScreen.Create(canvas.transform, services, catalog, font, font, () => { }, false);
                 Button FindButton(string name) => screen.GetComponentsInChildren<Button>()
                     .FirstOrDefault(button => button.name == name && button.interactable);
                 Button Assignment(string title) => screen.GetComponentsInChildren<Button>().FirstOrDefault(button =>

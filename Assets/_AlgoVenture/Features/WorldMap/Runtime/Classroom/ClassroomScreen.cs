@@ -22,6 +22,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private ApplicationServices _services;
         private ClassroomView _view;
+        private ClassroomQuizView _quizView;
         private Action _close;
         private Dictionary<string, LessonDefinition> _lessons;
         private Screen _screen;
@@ -63,6 +64,7 @@ namespace AlgoVenture.Features.WorldMap
                 .Where(lesson => lesson.hasPlayableContent).ToDictionary(lesson => lesson.id);
             screen._close = close;
             screen._view = new ClassroomView(host.rectTransform, heading, body, parentAlreadyInset);
+            screen._quizView = new ClassroomQuizView(screen._view);
             _ = screen.LoadClassesAsync(services.TakeClassroomReturn());
             return screen;
         }
@@ -117,7 +119,11 @@ namespace AlgoVenture.Features.WorldMap
                     {
                         var updated = _assignments.FirstOrDefault(item => item.Id == _assignment.Id);
                         if (updated != null) _assignment = updated;
-                        else if (screen == Screen.Attempt) _quizBlocked = true;
+                        else if (screen == Screen.Attempt)
+                        {
+                            _quizBlocked = true;
+                            _notice = "Bài trắc nghiệm không còn trong lớp này.";
+                        }
                         else Switch(Screen.Classroom, keepNotice: true);
                     }
                     if (room.ArchivedAt != current.ArchivedAt)
@@ -125,6 +131,8 @@ namespace AlgoVenture.Features.WorldMap
                             : "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên.";
                 }
                 _classes = classes;
+                if (screen == Screen.Attempt && _confirmation == Confirmation.Submit && QuizUnavailable)
+                    _confirmation = Confirmation.None;
                 _classroomRevision = revision;
                 _nextAvailabilityRefresh = float.PositiveInfinity;
                 Render(_view.ScrollPosition);
@@ -425,7 +433,9 @@ namespace AlgoVenture.Features.WorldMap
             }
             int best = _history.Max(item => item.ScorePercent);
             _view.IconText(Content, $"Điểm cao nhất: {best}%", ClassroomSymbol.Trophy, Forest, 21);
-            foreach (var result in Page(_history)) DrawScore(result);
+            foreach (var result in Page(_history))
+                _quizView.DrawScore(result, Due(result.SubmittedAt) is DateTimeOffset submitted
+                    ? FormatDate(VietnamTime.FromInstant(submitted)) : null);
         }
 
         private RectTransform DrawAssignmentIntro(ClassroomSymbol icon, string section, ClassroomAssignment assignment)
@@ -456,22 +466,28 @@ namespace AlgoVenture.Features.WorldMap
             return overview;
         }
 
+        // Danh sách bài vừa đồng bộ có thể thay đổi quyền khi bản nháp vẫn giữ đề ban đầu.
+        private bool QuizUnavailable => _quizBlocked || IsArchived(_assignment);
+
+        private void CloseAttempt()
+        {
+            if (_classes != null && !_classes.Any(room => room.Id == _classroom.Id))
+                Switch(Screen.Classes, keepNotice: true);
+            else if (_assignments != null && !_assignments.Any(item => item.Id == _assignment.Id))
+                Switch(Screen.Classroom, keepNotice: true);
+            else
+                Switch(Screen.Quiz);
+        }
+
         private void DrawAttempt()
         {
             var quiz = _attempt.Assignment;
             if (_submitted != null)
             {
-                _view.CenterBody();
-                var summary = Centered(Content, "Quiz result summary", 630);
-                _view.Chapter(summary, "Kết quả trắc nghiệm", IsPreview ? "Kết quả xem thử" : "Đã nộp bài!", null, ClassroomSymbol.Trophy);
-                var score = _view.Panel(summary, "Submitted score", _view.Narrow ? 18 : 24, 4, Honey);
-                _view.Label(score, $"{_submitted.ScorePercent}%", _view.Narrow ? 55 : 62, true, Dark,
-                    localize: false, align: TextAlignmentOptions.Center);
-                _view.Label(score, $"Đúng {_submitted.CorrectCount}/{_submitted.Total} câu", 23, true, Purple,
-                    align: TextAlignmentOptions.Center);
+                var summary = _quizView.DrawResult(_submitted, IsPreview);
                 var actions = ActionRail(summary);
                 var back = ActionButton(actions, "Return to quiz", "Về bài trắc nghiệm", ClassroomSymbol.Back,
-                    () => Switch(Screen.Quiz), Sunshine);
+                    CloseAttempt, Sunshine);
                 if (!_view.Narrow) Width(back.transform, 245);
                 return;
             }
@@ -480,26 +496,20 @@ namespace AlgoVenture.Features.WorldMap
                 DrawQuizConfirmation();
                 return;
             }
+            if (_assignment.ArchivedAt != null)
+                _view.IconText(Content, "Đã lưu trữ", ClassroomSymbol.Lock, Berry);
             if (_attempt.Submission != null)
             {
                 _view.Chapter(Content, "Trắc nghiệm", quiz.Title, null, ClassroomSymbol.Quiz, authoredTitle: true);
                 DrawNotice(Content);
-                if (!_busy && !_quizBlocked && !IsArchived(quiz))
+                if (!_busy && !QuizUnavailable)
                     ActionButton(Content, "Retry quiz submission", IsPreview ? "Chấm thử lại" : "Thử nộp lại", ClassroomSymbol.Send,
                         () => _ = SubmitQuizAsync(), Sunshine);
                 return;
             }
 
             DrawNotice(Content);
-            var header = _view.Panel(Content, "Quiz progress", _view.Narrow ? 14 : 18, 7, Tint);
-            _view.Label(header, quiz.Title, _view.Narrow ? 27 : 32, true, Dark, localize: false);
-            _view.Label(header, $"Đã trả lời {_attempt.AnsweredCount}/{quiz.Questions.Length} câu", 21, false, Purple);
-            Meter(header, (float)_attempt.AnsweredCount / quiz.Questions.Length);
-            var question = quiz.Questions[_question];
-            var card = _view.Panel(Content, "Quiz question", _view.Narrow ? 16 : 22, 7);
-            _view.IconText(card, $"Câu {_question + 1}/{quiz.Questions.Length}", ClassroomSymbol.Quiz, Purple);
-            _view.Label(card, question.Prompt, _view.Narrow ? 25 : 28, true, Dark, localize: false);
-            for (int i = 0; i < question.Options.Length; i++) DrawOption(question.Options[i], i);
+            _quizView.DrawQuestion(_attempt, _question, !_busy && !QuizUnavailable, SelectOption);
 
             bool multipleQuestions = quiz.Questions.Length > 1;
             bool inlineActions = UnityEngine.Device.Application.isMobilePlatform || _view.Narrow || _view.Short;
@@ -513,68 +523,30 @@ namespace AlgoVenture.Features.WorldMap
             }
             var submit = ActionButton(submitParent, "Submit quiz", IsPreview ? "Chấm thử" : "Nộp bài", ClassroomSymbol.Send,
                 () => { _confirmation = Confirmation.Submit; Render(); }, Sunshine);
+            submit.interactable = !_busy && !QuizUnavailable;
             if (!inlineActions) Width(submit.transform, 178);
         }
 
-        private void DrawOption(string option, int index)
+        private void SelectOption(int index)
         {
-            bool selected = _attempt.SelectedIndex(_question) == index;
-            var face = Plate(Content, "Quiz option", selected ? Honey : Paper, selected ? Dark : Edge, 15, raised: true);
-            var row = Horizontal(face.transform, 13, 11);
-            row.childAlignment = TextAnchor.MiddleLeft;
-            var letter = Outline(face, "Option letter", selected ? Sunshine : Tint, Dark, 1.5f, radius: 10);
-            Width(letter.transform, 40);
-            Height(letter.transform, 40);
-            var letterLabel = _view.Label(letter.transform, ((char)('A' + index)).ToString(), 22, true,
-                Dark, false, TextAlignmentOptions.Center);
-            Fill(letterLabel.rectTransform);
-            Flex(_view.Label(face.transform, option, 23, false, Dark, localize: false).transform);
-            if (selected)
-            {
-                var check = ClassroomGlyph.Add(face.transform, ClassroomSymbol.Check, Purple);
-                Width(check, 23);
-                Height(check, 23);
-            }
-            var button = Clickable(face, () =>
-            {
-                if (_busy || _attempt.Submission != null || IsArchived(_attempt.Assignment)) return;
-                Tap();
-                _attempt.Select(_question, index);
-                Render(_view.ScrollPosition);
-            });
-            button.interactable = !_busy && !IsArchived(_attempt.Assignment);
+            if (_busy || _attempt.Submission != null || QuizUnavailable) return;
+            Tap();
+            _attempt.Select(_question, index);
+            Render(_view.ScrollPosition);
         }
 
         private void DrawQuizConfirmation()
         {
             bool submit = _confirmation == Confirmation.Submit;
-            var quiz = _attempt.Assignment;
-            int remaining = quiz.Questions.Length - _attempt.AnsweredCount;
-            string title = submit ? (IsPreview ? "Chấm thử bài trắc nghiệm?" : "Xác nhận nộp bài trắc nghiệm?") : "Rời bài đang làm?";
-            _view.State(Content, submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit,
-                title,
-                submit ? (remaining == 0 ? "Bạn đã trả lời tất cả câu hỏi." :
-                    $"Còn {remaining} câu chưa trả lời. Các câu này sẽ được tính sai.") :
-                    "Các câu trả lời chưa nộp sẽ bị bỏ.");
-            if (submit && !IsPreview)
-                _view.Label(Content, "Bạn chỉ có thể nộp bài này một lần.", 20, false, Muted);
+            _quizView.DrawConfirmation(submit, IsPreview, _attempt.Assignment.Questions.Length - _attempt.AnsweredCount);
             ActionButton(Content, "Confirm quiz action", submit ? (IsPreview ? "Chấm thử" : "Xác nhận nộp") : "Bỏ lượt làm",
                 submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit, () =>
                 {
                     if (submit) _ = SubmitQuizAsync();
-                    else Switch(Screen.Quiz);
+                    else CloseAttempt();
                 }, submit ? Sunshine : Rose, submit ? Dark : Berry);
             ActionButton(Content, "Continue quiz", "Quay lại làm bài", ClassroomSymbol.Back,
                 () => { _confirmation = Confirmation.None; Render(); }, Paper, Purple);
-        }
-
-        private void DrawScore(ClassroomQuizResult result)
-        {
-            var copy = _view.Record(Content, "Quiz score", ClassroomSymbol.Trophy, Leaf, Forest,
-                $"{result.ScorePercent}%", authored: false);
-            _view.Label(copy, $"Đúng {result.CorrectCount}/{result.Total} câu", 22, true, Forest);
-            if (Due(result.SubmittedAt) is DateTimeOffset submitted)
-                _view.IconText(copy, $"Đã nộp: {FormatDate(VietnamTime.FromInstant(submitted))}", ClassroomSymbol.Clock, Muted);
         }
 
         private void DrawLeave()
@@ -771,7 +743,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private Task SubmitQuizAsync()
         {
-            if (_busy || _quizBlocked || _submitted != null || IsArchived(_attempt.Assignment)) return Task.CompletedTask;
+            if (_busy || QuizUnavailable || _submitted != null) return Task.CompletedTask;
             var submission = _attempt.PrepareSubmission();
             _confirmation = Confirmation.None;
             if (IsPreview)
@@ -873,7 +845,7 @@ namespace AlgoVenture.Features.WorldMap
                     Switch(Screen.Classroom);
                     break;
                 case Screen.Attempt:
-                    if (_attempt.Submission != null || _attempt.AnsweredCount == 0) Switch(Screen.Quiz);
+                    if (_attempt.Submission != null || _attempt.AnsweredCount == 0) CloseAttempt();
                     else
                     {
                         _confirmation = _confirmation == Confirmation.None ? Confirmation.Discard : Confirmation.None;

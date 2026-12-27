@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
+using AlgoVenture.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -65,6 +66,7 @@ namespace AlgoVenture.Tests
                     string name = (narrow ? "small-" : "") + row.id + (level == 0 ? "" : "-" + (level + 1));
                     report.Add(name + "\t" + VisibleAssetSizes(content, camera));
                     WriteCapture(camera, name);
+                    if (mixed && narrow && level == 0) CheckMixedActionLabels(content, camera, name);
                     if (matrix && algorithm == MatrixAlgorithm.Transpose)
                         VerifyTranspose(content, camera, level, narrow);
                     if (matrix && algorithm == MatrixAlgorithm.DepthFirst)
@@ -83,11 +85,53 @@ namespace AlgoVenture.Tests
                     content.gameObject.SetActive(false);
                     Object.Destroy(content.gameObject);
                 }
+                if (mixed && narrow)
+                {
+                    var demo = new LessonLaunch(row.id, row.title, LearningMode.Demo);
+                    var content = (RectTransform)open.Invoke(entry, new object[] { Services(new TopicAccount()), demo });
+                    CheckMixedActionLabels(content, camera, $"small-{row.id}-demo");
+                    content.gameObject.SetActive(false);
+                    Object.Destroy(content.gameObject);
+                }
             }
             string path = Environment.GetEnvironmentVariable("ALGOVENTURE_REVIEW_CAPTURES");
             if (!string.IsNullOrEmpty(path))
                 File.WriteAllLines(Path.Combine(path, narrow ? "small-asset-sizes.txt" : "asset-sizes.txt"), report);
             DisposeCapture(camera);
+        }
+
+        private static void CheckMixedActionLabels(RectTransform content, Camera camera, string name)
+        {
+            var lesson = content.GetComponentInChildren<CollectionMixedLesson>();
+            var actions = (Button[])LessonMember.Get(lesson, "_actions");
+            Assert.That(actions, Has.Length.EqualTo(3));
+            bool bilingual = GameLanguage.BilingualEnabled;
+            GameLanguage.SetBilingualEnabled(true);
+            bool previous = GameLanguage.IsEnglish;
+            try
+            {
+                foreach (bool english in new[] { false, true })
+                {
+                    GameLanguage.Select(english);
+                    Canvas.ForceUpdateCanvases();
+                    WriteCapture(camera, name + (english ? "-en" : "-vi"));
+                    foreach (var action in actions)
+                    {
+                        var label = action.GetComponentInChildren<TMP_Text>();
+                        label.ForceMeshUpdate();
+                        string context = name + " / " + GameLanguage.Text(label.text);
+                        Assert.That(label.isTextTruncated, Is.False, context);
+                        Assert.That(label.textInfo.lineCount, Is.InRange(1, 2), context);
+                        Assert.That(label.textBounds.size.x, Is.LessThanOrEqualTo(label.rectTransform.rect.width + 1), context);
+                        Assert.That(label.textBounds.size.y, Is.LessThanOrEqualTo(label.rectTransform.rect.height + 1), context);
+                    }
+                }
+            }
+            finally
+            {
+                GameLanguage.Select(previous);
+                GameLanguage.SetBilingualEnabled(bilingual);
+            }
         }
 
         private static void VerifyTranspose(RectTransform content, Camera camera, int level, bool narrow)

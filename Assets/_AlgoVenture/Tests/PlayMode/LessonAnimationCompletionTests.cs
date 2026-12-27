@@ -26,6 +26,39 @@ namespace AlgoVenture.Tests
         public void Cleanup() => new GameplaySceneTelemetryTests().Cleanup();
 
         [UnityTest]
+        public IEnumerator BinarySearchSlidesTheBoundaryAcrossRenders()
+        {
+            yield return Open("binary", "SearchLesson");
+            Set("_intro", 7f);
+            Call("Render");
+            var round = Read<SearchRound>("_round");
+            int middle = (round.Low + round.High) / 2;
+            Call("TapCard", middle);
+            Call("TapCard", middle);
+            Assert.That(round.HasBoundaryMove, Is.True);
+            var objective = Read<TMPro.TextMeshProUGUI>("_objective");
+            Assert.That(objective.text, Is.EqualTo("Dời mốc Trái hoặc Phải để thu hẹp vùng tìm kiếm."));
+            Call("AnimateCards", .3f);
+            bool left = round.Values[middle] < round.Target;
+            var bound = left ? SearchBound.Left : SearchBound.Right;
+            var tab = (RectTransform)Read<UnityEngine.UI.Button[]>("_bounds")[(int)bound].transform;
+            var from = tab.anchoredPosition;
+            Call("MoveBoundary", bound, left ? middle + 1 : middle - 1);
+            Assert.That(objective.text, Does.Not.Contain("Dời mốc"));
+            Assert.That(tab.anchoredPosition, Is.EqualTo(from));
+            Call("AnimateCards", .09f);
+            var midpoint = tab.anchoredPosition;
+            Call("Render");
+            Assert.That(tab.anchoredPosition, Is.EqualTo(midpoint));
+            Call("AnimateCards", .12f);
+            var to = tab.anchoredPosition;
+            Assert.That(Vector2.Distance(from, to), Is.GreaterThan(1));
+            Assert.That(Vector2.Distance(midpoint, Vector2.Lerp(from, to, .5f)), Is.LessThan(.01f));
+            Object.Destroy(_lesson.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SearchPersistsTheWinBeforeLeavingDuringTheReveal()
         {
             foreach (string id in new[] { "linear", "binary" })

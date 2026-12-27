@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
@@ -491,6 +490,8 @@ namespace AlgoVenture.Features.WorldMap
             _mapSettings.Show();
         }
 
+        private bool CanOpenTab(MapTab tab) => MapTabAccess.CanOpen(_services.Account, tab);
+
         // Kiểm tra quyền mở Sandbox, tạo màn hình Sandbox và ẩn phần bản đồ cho đến khi người dùng đóng nó.
         // Được gọi từ nút Sandbox do Initialize đăng ký hoặc từ SelectBottomTab trên thiết bị di động.
         private void OpenSandbox()
@@ -518,7 +519,7 @@ namespace AlgoVenture.Features.WorldMap
             _sandbox.Show();
         }
 
-        // Tạo bảng thông báo, hiển thị dữ liệu hiện có rồi gọi ReloadGameNotificationsAsync để lấy dữ liệu mới.
+        // Tạo bảng thông báo, hiển thị dữ liệu hiện có rồi gọi PollNotificationsAsync để lấy dữ liệu mới.
         // Được gọi khi bấm nút chuông. Initialize gắn nút trên thanh đầu trang, còn BuildAiHeader gắn nút chuông di động.
         private void OpenNotifications()
         {
@@ -538,7 +539,7 @@ namespace AlgoVenture.Features.WorldMap
         private void OpenNotificationAssignment(GameNotification item)
         {
             if (_services.Navigation.IsLoading || _classroom || !journeyLayout || !journeyLayout.stage ||
-                !(_services.Account?.CanJoinClassrooms == true || _services.Account is IInstructorPreview { CanPreviewAssignments: true }) ||
+                !MapTabAccess.HasClassroomRole(_services.Account) ||
                 _services.Account.AccountId != _gameNotificationOwner)
                 return;
             // Lưu lớp và bài tập cần mở để màn hình lớp học có thể đi thẳng đến nội dung từ thông báo.
@@ -682,9 +683,8 @@ namespace AlgoVenture.Features.WorldMap
         // Được gọi từ nút xếp hạng do Initialize gắn hoặc từ SelectBottomTab khi chọn thẻ Xếp hạng.
         private void OpenLeaderboard()
         {
-            var account = _services.Account;
             if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _leaderboard ||
-                account?.IsSignedIn != true || !account.LeaderboardEnabled)
+                !CanOpenTab(MapTab.Leaderboard))
                 return;
             CloseAiRecommendation();
             if (lessonPopup)
@@ -705,15 +705,12 @@ namespace AlgoVenture.Features.WorldMap
         // Initialize cũng gọi với returningFromLesson khi có thông tin quay về lớp sau một bài.
         private void OpenClassroom(bool returningFromLesson = false)
         {
-            var account = _services.Account;
-            bool preview = (account as IInstructorPreview)?.CanPreviewAssignments == true;
             // Khi quay về từ bài học, scene bản đồ có thể đã sẵn sàng dù bộ điều hướng vẫn đang báo tải.
             if (_classroom ||
                 (!returningFromLesson && _services.Navigation.IsLoading) ||
                 !journeyLayout ||
                 !journeyLayout.stage ||
-                account?.IsSignedIn != true ||
-                (!account.CanJoinClassrooms && !preview))
+                !CanOpenTab(MapTab.Classroom))
                 return;
 
             if (lessonPopup)
@@ -862,27 +859,17 @@ namespace AlgoVenture.Features.WorldMap
                 for (int i = 0; i < branch.lessons.Length; i++)
                 {
                     MapLessonView view = branch.lessons[i];
-                    foreach (TopicDefinition topic in catalog.topics)
-                        foreach (LessonDefinition lesson in topic.lessons)
-                            if (lesson.id == view.lessonId)
-                            {
-                                string name = _services.Progress.LessonName(lesson.id, lesson.title);
-                                const string queuePrefix = "Queue · ";
-                                if (topic.id == "queue" && name.StartsWith(queuePrefix, StringComparison.Ordinal))
-                                    name = name.Substring(queuePrefix.Length);
-                                if (view.label.text != name)
-                                {
-                                    view.label.text = name;
-                                    labelsChanged = true;
-                                }
-                                view.label.richText = false;
-                                bool accessible = _services.CanAccessLesson(lesson.id);
-                                view.SetState(
-                                    accessible && _services.Progress.HasClearedAllLessonRounds(lesson.id),
-                                    accessible && catalog.CanPlayLesson(_services.Progress, lesson),
-                                    i + 1,
-                                    _selectedLesson == lesson.id);
-                            }
+                    var lesson = catalog.FindLesson(view.lessonId, out string topicId);
+                    if (lesson == null) continue;
+                    var state = DescribeLesson(lesson);
+                    string label = state.NodeLabel(topicId);
+                    if (view.label.text != label)
+                    {
+                        view.label.text = label;
+                        labelsChanged = true;
+                    }
+                    view.label.richText = false;
+                    view.SetState(state.ShowCompletionMark, state.CanStart, i + 1, _selectedLesson == lesson.id);
                 }
 
             // Chỉ yêu cầu bố cục cập nhật nhãn khi tên hiển thị của ít nhất một bài thay đổi.
@@ -922,11 +909,8 @@ namespace AlgoVenture.Features.WorldMap
                 .AppendLine();
             foreach (LessonDefinition lesson in topic.lessons)
             {
-                string state = !lesson.hasPlayableContent ? "Sắp ra mắt"
-                    : !_services.CanAccessLesson(lesson.id) ? "Cần đăng nhập"
-                    : _services.Progress.IsCompleted(lesson.id) ? "Đã hoàn thành"
-                    : catalog.CanPlayLesson(_services.Progress, lesson) ? "Có thể chơi" : "Chưa mở khóa";
-                text.Append(_services.Progress.LessonName(lesson.id, lesson.title)).Append("  ·  ").AppendLine(state);
+                var state = DescribeLesson(lesson);
+                text.Append(state.Name).Append("  ·  ").AppendLine(state.TopicStatus);
             }
             details.text = text.ToString();
         }
@@ -971,21 +955,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private LessonDefinition FindLesson(string id) => catalog.FindLesson(id);
 
-        // Tạo bộ ba gồm tên bài, lời giải thích trạng thái và cờ cho biết người chơi có thể bắt đầu hay không.
-        // ShowLesson gọi khi mở hộp thông tin. RefreshProgress gọi để cập nhật hộp thông tin đang mở khi tiến độ thay đổi.
-        private (string Name, string Status, bool CanStart) DescribeLesson(LessonDefinition lesson)
-        {
-            var progress = _services.Progress;
-            string name = progress.LessonName(lesson.id, lesson.title);
-            // Lý do đầu tiên khớp sẽ xuất hiện trong hộp thông tin và quyết định trạng thái nút bắt đầu.
-            if (!lesson.hasPlayableContent) return (name, "Bài học đang được phát triển.", false);
-            if (!_services.CanAccessLesson(lesson.id)) return (name, "Đăng nhập để chơi bài này.", false);
-            if (!progress.LessonPublished(lesson.id))
-                return (name, "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.", false);
-            if (!catalog.CanPlayLesson(progress, lesson))
-                return (name, "Hoàn thành bài tiên quyết để mở khóa bài này.", false);
-            return (name, "", true);
-        }
+        private MapLessonPresentation DescribeLesson(LessonDefinition lesson) => new(_services, catalog, lesson);
 
         // Đánh dấu bài được chọn, cập nhật bản đồ rồi mở hộp thông tin cạnh nút bài học. Hộp thông tin có thể hiện lời mời đăng nhập hoặc lỗi.
         // Được gọi khi bấm nút bài học do Initialize gắn sự kiện. OpenLessonLogin, StartLesson và OpenLesson cũng gọi để mở lại hộp thông tin khi cần.
@@ -1000,7 +970,7 @@ namespace AlgoVenture.Features.WorldMap
             // Hộp thông tin bám theo vị trí nút của bài đang được xem trên bản đồ.
             var anchor = Array.Find(lessonButtons, button => button.name == "Lesson_" + id);
             if (!lessonPopup || !anchor) return;
-            if (lesson.hasPlayableContent && !_services.CanAccessLesson(id))
+            if (state.RequiresLogin)
                 lessonPopup.ShowInformation(
                     state.Name,
                     error ?? state.Status,
@@ -1034,22 +1004,17 @@ namespace AlgoVenture.Features.WorldMap
         private async void StartLesson(LearningMode mode)
         {
             if (_services == null || _services.Navigation.IsLoading) return;
-            foreach (TopicDefinition topic in catalog.topics)
-                foreach (LessonDefinition lesson in topic.lessons)
-                    if (lesson.id == _selectedLesson)
-                    {
-                        try
-                        {
-                            await OpenLesson(lesson, mode);
-                        }
-                        catch (Exception exception)
-                        {
-                            Debug.LogException(exception);
-                            if (this)
-                                ShowLesson(lesson.id);
-                        }
-                        return;
-                    }
+            var lesson = FindLesson(_selectedLesson);
+            if (lesson == null) return;
+            try
+            {
+                await OpenLesson(lesson, mode);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                if (this) ShowLesson(lesson.id);
+            }
         }
 
         // Điều phối việc bắt đầu lượt chơi, từ kiểm tra quyền và chọn độ khó đến chuẩn bị dữ liệu và chuyển sang scene Learning.
@@ -1072,54 +1037,11 @@ namespace AlgoVenture.Features.WorldMap
 
             // Giữ cờ này trong lúc mở bài để các lần bấm liên tiếp không khởi động thêm lượt chơi.
             _openingLesson = true;
-            var progress = _services.Progress;
-            var account = _services.Account;
+            var preparation = new MapLessonPreparation(_services, catalog, lesson, destroyCancellationToken);
+            var progress = preparation.Progress;
             bool loading = false, keepError = false;
-            // Hộp chọn độ khó chỉ dành cho lượt thử thách thông thường chưa có sẵn cấp độ.
             bool needsDifficulty = mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue &&
-                exercise == null && progress.OffersDifficultyChoice(lesson.id);
-
-            // Chốt kết quả trước khi tạo danh sách độ khó để chặng vừa mở có thể được chọn ngay.
-            async Task ResolvePendingWin(CancellationToken cancellation)
-            {
-                if (account is not IMapLessonResume resume || !resume.HasPendingMapWin(lesson.id)) return;
-                if (!loading) StartLoading();
-                await resume.ResolvePendingMapWinsAsync(lesson.id, cancellation);
-                cancellation.ThrowIfCancellationRequested();
-                CheckContext();
-            }
-
-            // Tải lại quy tắc bài học trước khi kiểm tra bài còn chơi được.
-            // Hàm cục bộ của OpenLesson, được gọi sau StartLoading và trước khi ghi yêu cầu mở lượt chơi.
-            async Task PrepareLesson(CancellationToken cancellation)
-            {
-                if (account != null)
-                {
-                    try
-                    {
-                        await account.RefreshLessonRulesAsync(progress, cancellation);
-                    }
-                    // Nếu có chế độ ngoại tuyến, lỗi kết nối ở bước này vẫn cho phép tiếp tục kiểm tra bằng dữ liệu hiện có.
-                    catch (GameServiceException error) when (error.StatusCode == 0 && account.FeatureEnabled("offline")) { }
-                }
-                cancellation.ThrowIfCancellationRequested();
-                CheckContext();
-                if (account?.Settings.Maintenance == true)
-                    throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                if (!catalog.CanPlayLesson(progress, lesson))
-                    throw new GameServiceException("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
-                if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null)
-                    await ResolvePendingWin(cancellation);
-            }
-
-            // Trong lúc chờ, bản đồ có thể đã bị đóng hoặc người chơi đã đổi hồ sơ.
-            // Hủy việc chuẩn bị nếu màn hình đã bị hủy, quyền bị thu hồi, tiến độ đã đổi hoặc trò chơi đang chuyển scene.
-            // PrepareLesson gọi hàm cục bộ này sau bước tải quy tắc và sau khi xử lý kết quả thắng đang chờ.
-            void CheckContext()
-            {
-                if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) || _services.Navigation.IsLoading)
-                    throw new OperationCanceledException();
-            }
+                progress.OffersDifficultyChoice(lesson.id);
 
             // Tạo màn hình tải nếu cần, hiển thị thông báo tải bài và ghi nhận rằng quá trình tải đã bắt đầu.
             // Hiển thị khi cần chờ xác nhận kết quả hoặc chuẩn bị mở bài.
@@ -1135,7 +1057,7 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.PlayTap();
                 if (needsDifficulty)
                 {
-                    await ResolvePendingWin(destroyCancellationToken);
+                    await preparation.ResolvePendingWinAsync(StartLoading);
                     if (loading)
                     {
                         _lessonLoading.Hide();
@@ -1149,7 +1071,7 @@ namespace AlgoVenture.Features.WorldMap
                     // Nếu người chơi hủy chọn độ khó, mở lại hộp thông tin trước đó và đưa tiêu điểm về nút Thử thách.
                     if (!bubbleLevel.HasValue)
                     {
-                        if (this && restorePopup && !_services.AccessRevoked && ReferenceEquals(progress, _services.Progress))
+                        if (this && restorePopup && preparation.IsCurrent)
                         {
                             ShowLesson(lesson.id);
                             if (lessonPopup.challenge.isActiveAndEnabled && lessonPopup.challenge.interactable)
@@ -1157,15 +1079,11 @@ namespace AlgoVenture.Features.WorldMap
                         }
                         return;
                     }
-                    if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
-                        _services.Navigation.IsLoading || !_services.CanAccessLesson(lesson.id) || !catalog.CanPlayLesson(progress, lesson) ||
-                        !progress.CanSelectDifficulty(lesson.id, bubbleLevel.Value))
-                        return;
+                    if (!this || !preparation.CanChooseLevel(bubbleLevel.Value)) return;
                 }
 
-                // Truyền destroyCancellationToken để dừng khâu chuẩn bị nếu Unity hủy WorldMapFlow.
                 StartLoading();
-                await PrepareLesson(destroyCancellationToken);
+                await preparation.PrepareAsync(mode, bubbleLevel, exercise);
 
                 // Gợi ý có thể đã cũ sau khi đồng bộ, nên kiểm tra lại cấp độ trước khi chuyển màn hình.
                 if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&

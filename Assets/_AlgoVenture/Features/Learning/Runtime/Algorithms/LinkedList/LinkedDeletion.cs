@@ -77,7 +77,7 @@ namespace AlgoVenture.Features.Learning
         private bool OverBin(Vector2 point)
         {
             Vector2 half = BinHitSize / (2 * _boardScale);
-            return InBox(point - BinPoint, half.x, half.y);
+            return LinkedInsertionLayout.InBox(point - BinPoint, half.x, half.y);
         }
 
         private void PreviewDeletionLink(Button socket, int source)
