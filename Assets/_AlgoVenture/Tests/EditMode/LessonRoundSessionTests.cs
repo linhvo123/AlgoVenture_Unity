@@ -6,6 +6,23 @@ namespace AlgoVenture.Tests
 {
     public sealed class LessonRoundSessionTests
     {
+        [TestCase(95, 0, 95, 95)]
+        [TestCase(95, 1, 100, 100)]
+        [TestCase(95, 2, 110, 100)]
+        [TestCase(10, 5, 165, 100)]
+        [TestCase(10, 6, 165, 100)]
+        public void PenaltyCanExceedTheLimitButDisplayedTimeCannot(int elapsed, int mistakes, int charged, int used)
+        {
+            const float limit = 100;
+            var session = new LessonRoundSession(limit, () => false, () => mistakes) { Elapsed = elapsed };
+            Assert.That(LessonTiming.Charged(elapsed, limit, mistakes), Is.EqualTo(charged));
+            Assert.That(LessonTiming.Used(elapsed, limit, mistakes), Is.EqualTo(used));
+            Assert.That(LessonTiming.Expired(elapsed, limit, mistakes), Is.EqualTo(charged >= limit));
+            Assert.That(session.Used, Is.EqualTo(used));
+            Assert.That(session.Remaining, Is.EqualTo(limit - used));
+            Assert.That(session.Elapsed, Is.EqualTo(elapsed));
+        }
+
         [Test]
         public void TimedOutRoundRetainsItsOutcomeAndEachNewStageHasItsOwnClock()
         {

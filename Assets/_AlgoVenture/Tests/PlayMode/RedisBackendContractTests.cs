@@ -55,6 +55,17 @@ namespace AlgoVenture.Tests
                 settings.GetAwaiter().GetResult(); rules.GetAwaiter().GetResult();
                 Assert.That(account.LeaderboardEnabled, Is.True);
 
+                var offline = new ProgressService(new MemoryStore());
+                new GameAccountService(api, directory).RestoreConfiguration(offline);
+                foreach (string lessonId in new[] { "bubble", "linear", "queue-peek" })
+                {
+                    Assert.That(offline.LessonName(lessonId, null), Is.Not.Null.And.Not.Empty, lessonId);
+                    Assert.That(offline.LessonName(lessonId, null), Is.EqualTo(services.Progress.LessonName(lessonId, null)), lessonId);
+                    for (int level = 0; level < 3; level++)
+                        Assert.That(offline.LessonTimeLimit(lessonId, 300, level),
+                            Is.EqualTo(services.Progress.LessonTimeLimit(lessonId, 300, level)), lessonId);
+                }
+
                 var before = account.LoadLeaderboardAsync(LeaderboardPeriod.AllTime, CancellationToken.None);
                 yield return Done(before, account);
                 Assert.That(before.GetAwaiter().GetResult().Player.Score, Is.EqualTo(0));

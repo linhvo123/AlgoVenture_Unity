@@ -261,6 +261,41 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void PrerequisitesAloneDoNotGrantAccessToAnUnpublishedLesson()
+        {
+            var progress = new ProgressService(new Store());
+            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "dfs", Published = false } });
+            Assert.That(progress.CanPlay(Array.Empty<string>()), Is.True);
+            Assert.That(progress.CanPlayLesson("dfs", Array.Empty<string>()), Is.False);
+            Assert.Throws<ArgumentNullException>(() => progress.CanPlay(null));
+        }
+
+        [Test]
+        public void DifficultyLimitsNotifyOnlyWhenTheEffectiveOverrideChanges()
+        {
+            var progress = new ProgressService(new Store());
+            int changes = 0;
+            progress.Changed += () => changes++;
+            void Apply(int limit) => progress.ApplyLessonRules(new[] { new SearchLessonRule
+            {
+                Id = "queue-peek", Published = true, TimeLimit = 137,
+                TimeLimitsByDifficulty = new Dictionary<string, int> { ["medium"] = limit }
+            } });
+
+            Apply(9);
+            Apply(86401);
+            Assert.That(changes, Is.EqualTo(1));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(137));
+            Apply(10);
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(10));
+            Apply(86400);
+            Apply(86400);
+            Assert.That(changes, Is.EqualTo(3));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 1), Is.EqualTo(86400));
+            Assert.That(progress.LessonTimeLimit("queue-peek", 300, 3), Is.EqualTo(137));
+        }
+
+        [Test]
         public void EveryPrerequisiteMustBeCompleted()
         {
             var progress = new ProgressService(new Store());

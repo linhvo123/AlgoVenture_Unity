@@ -70,6 +70,21 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void CompletedLinkedAssignmentChecksTheFirstStageAgain()
+        {
+            const string lesson = "linked-traversal";
+            var assignment = new ClassroomAssignment
+            {
+                LinkedLevels = new() { [lesson] = new[] { 1, 2, 3 } },
+                StartedLessonStages = new() { [lesson] = new[] { 2, 3 } }
+            };
+            Assert.That(assignment.NextLinkedStage(lesson), Is.EqualTo(1));
+            Assert.That(assignment.HasStartedLesson(lesson), Is.False);
+            assignment.StartedLessonStages[lesson] = new[] { 1 };
+            Assert.That(assignment.HasStartedLesson(lesson), Is.True);
+        }
+
+        [Test]
         public void ConsumesOnlyTheIssuedLessonOrNextLinkedStage()
         {
             var assignment = new ClassroomAssignment();
