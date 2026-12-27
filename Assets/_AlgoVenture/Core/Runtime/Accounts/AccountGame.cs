@@ -178,26 +178,6 @@ namespace AlgoVenture.Core
         void QueueMapCourseWin(Guid attemptId, string lessonId, int stage);
     }
 
-    public sealed class MaintenanceState
-    {
-        public bool Enabled { get; set; }
-        public string Reason { get; set; }
-        public DateTimeOffset? StartedAt { get; set; }
-        public DateTimeOffset? EstimatedEndAt { get; set; }
-        public DateTimeOffset? UpdatedAt { get; set; }
-    }
-
-    public sealed class GameSettings
-    {
-        public string PlatformName { get; set; } = "AlgoVenture";
-        public bool Maintenance { get; set; }
-        public MaintenanceState MaintenanceState { get; set; }
-        public Dictionary<string, string> TopicNames { get; set; } = new();
-        public Dictionary<string, bool> AchievementAvailability { get; set; } = new();
-        public bool CanEarnAchievement(string id) => AchievementAvailability?.GetValueOrDefault(id) == true;
-        public string TopicName(string id, string fallback) => TopicNames?.GetValueOrDefault(id) ?? fallback;
-    }
-
     public sealed class NextPlaySuggestion
     {
         public string LessonId { get; set; }
@@ -280,20 +260,6 @@ namespace AlgoVenture.Core
         public int[] StarThresholds { get; set; }
         public System.Collections.Generic.Dictionary<string, int> TimeLimitsByDifficulty { get; set; }
         public bool? HintsAllowed { get; set; }
-    }
-
-    public sealed class GameServiceException : Exception
-    {
-        public long StatusCode { get; }
-
-        public string Code { get; }
-        public static bool IsAccountLock(string code) => code is "ACCOUNT_DEACTIVATED" or "ACCOUNT_SUSPENDED";
-
-        public GameServiceException(string message, long statusCode = 0, string code = null) : base(message)
-        {
-            StatusCode = statusCode;
-            Code = code;
-        }
     }
 
     public sealed class BubbleChallenge
