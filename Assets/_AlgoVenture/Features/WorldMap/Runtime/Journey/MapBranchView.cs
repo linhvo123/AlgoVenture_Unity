@@ -12,7 +12,7 @@ namespace AlgoVenture.Features.WorldMap
         public RectTransform title;
         public MapRouteGraphic trunk;
         public MapLessonView[] lessons;
-        internal bool PortraitLeft => upper || sideBranch;
+        internal bool PortraitLeft => MapJourneyGeometry.IsPortraitLeft(upper, sideBranch);
 
         private const float TopicCaptionSpan = 330;
         private const float HeadingSpace = 28;
@@ -38,9 +38,9 @@ namespace AlgoVenture.Features.WorldMap
         [NonSerialized] private Vector2[] _lessonPositions;
         [NonSerialized] private Vector2[] _captionSizes;
 
-        // Hai bài liên tiếp nằm cùng phía cách nhau hai bước.
-        internal static float UpperJoinGap(bool compact) => compact ? 12f : 24f;
+        internal static float UpperJoinGap(bool compact) => MapJourneyGeometry.UpperJoinGap(compact);
 
+        // Hai bài liên tiếp nằm cùng phía cách nhau hai bước.
         internal static float RowStep(float captionHeight, bool portrait, bool compact)
         {
             float tileHeight = DiamondHeight + LabelGap + captionHeight + (compact ? 6 : 2 * TouchPadding + 6);

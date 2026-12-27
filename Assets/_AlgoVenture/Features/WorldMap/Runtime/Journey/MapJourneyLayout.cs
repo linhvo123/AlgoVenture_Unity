@@ -4,6 +4,7 @@ using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using static AlgoVenture.Features.WorldMap.MapJourneyGeometry;
 
 namespace AlgoVenture.Features.WorldMap
 {
@@ -49,16 +50,6 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         internal const float PortraitTopicWidth = 116;
-        private const float TopicHeight = 72;
-        private const float DesktopBranchWidth = 215;
-        private const float DesktopBranchGap = 30;
-        private const float ArraySideOffset = 312;
-        private const float ArraySideDrop = 28;
-        private const float ArrayStartTopOffset = 18;
-        private const float PortraitBranchWidth = 130;
-        private const float PortraitBlockPadding = 34;
-        private const float PortraitSideGap = 42;
-        private const float SideMargin = 8;
         private const float PortraitSpineCenter = 195;
         private const float MobileEdgePadding = 20f;
         private int VisibleTopic => expandedTopic >= 0 ? expandedTopic : _closingTopic;
@@ -234,7 +225,7 @@ namespace AlgoVenture.Features.WorldMap
             float collapsedStep = mobilePortrait
                 ? Mathf.Clamp((viewportHeight - cursor - TopicHeight / 2 - edgePadding) / (topics.Length - .5f), 86, 100)
                 : 100;
-            float groupWidth = portrait ? PortraitBranchWidth : DesktopBranchWidth;
+            float groupWidth = BranchWidth(portrait);
             float maxCaptionHeight = 0;
             for (int i = 0; i < branches.Length; i++)
                 branches[i].SetActive(i == visibleTopic);
@@ -244,8 +235,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     if (group.transform.parent == branches[visibleTopic].transform)
                     {
-                        float left = BranchLeft(visibleTopic, group, portrait);
-                        Vector2 bounds = CaptionBounds(visibleTopic, group, left, portrait);
+                        var bounds = BranchLane(_size.x, portrait, visibleTopic, group.upper, group.sideBranch).CaptionBounds;
                         maxCaptionHeight = Mathf.Max(maxCaptionHeight, group.MeasureCaptionHeight(groupWidth, bounds, portrait));
                     }
                 }
@@ -256,13 +246,13 @@ namespace AlgoVenture.Features.WorldMap
             float landscapeY = 0, landscapeHeight = 0, arrayStartY = 0;
             if (!portrait)
             {
-                (landscapeY, landscapeHeight, arrayStartY) = FitLandscape(visibleTopic, row,
+                (landscapeY, landscapeHeight, arrayStartY) = MeasureLandscape(visibleTopic, row,
                     viewportHeight, header, compact);
                 if (landscapeHeight > viewportHeight + 1f)
                 {
                     compact = true;
                     row = MapBranchView.RowStep(maxCaptionHeight, false, compact);
-                    (landscapeY, landscapeHeight, arrayStartY) = FitLandscape(visibleTopic, row,
+                    (landscapeY, landscapeHeight, arrayStartY) = MeasureLandscape(visibleTopic, row,
                         viewportHeight, header, compact);
                 }
             }
@@ -279,7 +269,7 @@ namespace AlgoVenture.Features.WorldMap
                     foreach (var group in topicGroups)
                     {
                         float groupHeight = group.Height(row, true, false);
-                        if (BelowPortraitPair(i, group)) portraitSideHeight = Mathf.Max(portraitSideHeight, groupHeight);
+                        if (BelowPortraitPair(i, group.upper)) portraitSideHeight = Mathf.Max(portraitSideHeight, groupHeight);
                         else portraitMainHeight = Mathf.Max(portraitMainHeight, groupHeight);
                     }
                     selectedPortraitTop = cursor + PortraitBlockPadding - 10;
@@ -303,7 +293,7 @@ namespace AlgoVenture.Features.WorldMap
                 {
                     leftCount = topicGroups.Where(group => group.PortraitLeft).Sum(group => group.lessons.Length);
                     rightCount = topicGroups.Where(group => !group.PortraitLeft).Sum(group => group.lessons.Length);
-                    topicGroups = topicGroups.OrderBy(group => BelowPortraitPair(i, group)).ToArray();
+                    topicGroups = topicGroups.OrderBy(group => BelowPortraitPair(i, group.upper)).ToArray();
                 }
                 foreach (var group in topicGroups)
                 {
@@ -311,35 +301,29 @@ namespace AlgoVenture.Features.WorldMap
                     if (!open) continue;
 
                     float groupHeight = group.Height(row, portrait, compact);
-                    float x = BranchLeft(i, group, portrait);
+                    var (x, captionBounds) = BranchLane(_size.x, portrait, i, group.upper, group.sideBranch);
                     float y;
                     float portSpacing = 0;
                     Vector2? start;
                     if (portrait)
                     {
-                        y = BelowPortraitPair(i, group) ? cursor + PortraitBlockPadding + portraitMainHeight + PortraitSideGap
-                            : i == 0 ? cursor + PortraitBlockPadding : portraitCenter - groupHeight / 2;
+                        y = PortraitBranchTop(i, group.upper, cursor, portraitMainHeight, portraitCenter, groupHeight);
                         if (mobilePortrait) selectedPortraitTop = Mathf.Min(selectedPortraitTop, y);
                         bool left = group.PortraitLeft;
                         int routesOnSide = left ? leftCount : rightCount;
                         int firstPort = left ? leftPort : rightPort;
                         if (left) leftPort += group.lessons.Length;
                         else rightPort += group.lessons.Length;
-                        // Cấp cho mỗi tuyến một điểm nối riêng dọc mép thẻ theo đúng thứ tự các bài học.
-                        portSpacing = Mathf.Min(10f, (TopicHeight - 28f) / Mathf.Max(1, routesOnSide - 1));
-                        float edge = topicLeft + (left ? 4f : topicWidth - 4f);
-                        start = new Vector2(edge, portraitCenter + (firstPort - (routesOnSide - 1) / 2f) * portSpacing);
+                        (start, portSpacing) = PortraitPorts(topicLeft, topicWidth, portraitCenter, left, routesOnSide, firstPort);
                     }
                     else
                     {
-                        y = group.upper ? topicY - MapBranchView.UpperJoinGap(compact) - groupHeight
-                            : topicY + TopicHeight + LowerBranchGap(compact) + (group.sideBranch ? SideBranchDrop(compact) : 0);
-                        float edge = topicLeft + topicWidth * (group.sideBranch ? .8f : .5f);
-                        start = group.upper ? null : new Vector2(edge, topicY + TopicHeight - 3f);
+                        var topicBounds = new Rect(topicLeft, topicY, topicWidth, TopicHeight);
+                        (y, start) = LandscapeBranch(topicBounds, groupHeight, group.upper, group.sideBranch, compact);
                     }
                     MapBranchView.Box((RectTransform)group.transform, x, y, groupWidth, groupHeight);
                     SetLabelColor(group.title.GetComponentInChildren<TMP_Text>(true), portrait);
-                    group.Layout(portrait, groupWidth, row, groupHeight, CaptionBounds(i, group, x, portrait),
+                    group.Layout(portrait, groupWidth, row, groupHeight, captionBounds,
                         start - new Vector2(x, y), portrait && _mobileHeader > 0, compact, portSpacing);
                 }
                 if (portrait)
@@ -399,7 +383,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             else
             {
-                bool arrayOpen = visibleTopic == 0;
+                bool arrayOpen = visibleTopic == ArrayTopic;
                 MapBranchView.Box(startTent, arrayOpen ? (compact ? 224 : 33) : 96,
                     arrayOpen ? arrayStartY : first - 163, markerWidth, markerHeight);
                 MapBranchView.Box(startLabel, arrayOpen ? (compact ? 303 : 20) : 83,
@@ -416,7 +400,7 @@ namespace AlgoVenture.Features.WorldMap
             Vector2 position=previousScrollTarget;
             position.x=0;
             if (mobilePortrait && changedSelection && visibleTopic >= 0)
-                position.y = visibleTopic == 0 ? 0 : selectedPortraitTop - edgePadding;
+                position.y = visibleTopic == ArrayTopic ? 0 : selectedPortraitTop - edgePadding;
             else if (mobilePortrait && changedSelection && previousTopic >= 0)
                 position.y = Mathf.Clamp(position.y, collapsedTop + TopicHeight + edgePadding - viewportHeight,
                     collapsedTop - 7 - edgePadding);
@@ -512,34 +496,7 @@ namespace AlgoVenture.Features.WorldMap
             if (scroll) scroll.enabled = scroll.vertical;
         }
 
-        private float BranchLeft(int topic, MapBranchView group, bool portrait)
-        {
-            if (portrait) return group.PortraitLeft ? SideMargin : _size.x - PortraitBranchWidth - SideMargin;
-            return 26.5f + 230 * topic + (group.sideBranch ? ArraySideOffset : 0f);
-        }
-
-        // Matrix và Sort có năm bài mỗi chủ đề. Ghép các hàng tương ứng và đặt Search bên dưới.
-        private static bool BelowPortraitPair(int topic, MapBranchView group) => topic == 0 && group.upper;
-
-        private Vector2 CaptionBounds(int topic, MapBranchView group, float left, bool portrait)
-        {
-            float min = SideMargin;
-            float max = _size.x - SideMargin;
-            if (!portrait && topic == 0 && !group.upper)
-            {
-                // Chừa khoảng trống giữa các nhãn của Sort và Matrix đang quay mặt vào nhau.
-                const float divider = 134 + ArraySideOffset / 2;
-                if (group.sideBranch) min = divider + SideMargin;
-                else max = divider - SideMargin;
-            }
-            if (!portrait && topic == 1) min = 195; // Chừa khoảng cách giữa Linked List và điểm Start.
-            return new Vector2(min - left, max - left);
-        }
-
-        private static float LowerBranchGap(bool compact) => compact ? 12f : DesktopBranchGap;
-        private static float SideBranchDrop(bool compact) => compact ? 14f : ArraySideDrop;
-
-        private (float topicY, float contentHeight, float arrayStartY) FitLandscape(int visibleTopic, float row,
+        private (float topicY, float contentHeight, float arrayStartY) MeasureLandscape(int visibleTopic, float row,
             float viewportHeight, float header, bool compact)
         {
             float upperHeight = 0, lowerHeight = 0;
@@ -555,18 +512,7 @@ namespace AlgoVenture.Features.WorldMap
                 }
             }
 
-            float aboveTopic = upperHeight + MapBranchView.UpperJoinGap(compact);
-            float startOffset = compact ? 4f : ArrayStartTopOffset;
-            float topMargin = compact ? 8f : 10f;
-            float minimumY = visibleTopic == 0 ? aboveTopic + startOffset + topMargin : Mathf.Max(140, aboveTopic + topMargin);
-            float belowTopic = 100; // Nhãn Finish kéo xuống dưới trục chính kể cả khi không có nhánh.
-            if (lowerHeight > 0)
-                belowTopic = TopicHeight + LowerBranchGap(compact) + lowerHeight + (compact ? 10 : 18);
-
-            float maximumY = Mathf.Max(minimumY, viewportHeight - belowTopic);
-            float preferredY = _size.y / 2 - header - 36;
-            float topicY = Mathf.Clamp(preferredY, minimumY, maximumY);
-            return (topicY, Mathf.Max(viewportHeight, topicY + belowTopic), topicY - aboveTopic - startOffset);
+            return FitLandscape(visibleTopic, _size.y, viewportHeight, header, compact, upperHeight, lowerHeight);
         }
     }
 }
