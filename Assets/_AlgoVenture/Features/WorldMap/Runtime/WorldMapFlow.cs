@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.UI;
@@ -1038,54 +1037,11 @@ namespace AlgoVenture.Features.WorldMap
 
             // Giữ cờ này trong lúc mở bài để các lần bấm liên tiếp không khởi động thêm lượt chơi.
             _openingLesson = true;
-            var progress = _services.Progress;
-            var account = _services.Account;
+            var preparation = new MapLessonPreparation(_services, catalog, lesson, destroyCancellationToken);
+            var progress = preparation.Progress;
             bool loading = false, keepError = false;
-            // Hộp chọn độ khó chỉ dành cho lượt thử thách thông thường chưa có sẵn cấp độ.
             bool needsDifficulty = mode == LearningMode.Challenge && !fromNotification && !bubbleLevel.HasValue &&
-                exercise == null && progress.OffersDifficultyChoice(lesson.id);
-
-            // Chốt kết quả trước khi tạo danh sách độ khó để chặng vừa mở có thể được chọn ngay.
-            async Task ResolvePendingWin(CancellationToken cancellation)
-            {
-                if (account is not IMapLessonResume resume || !resume.HasPendingMapWin(lesson.id)) return;
-                if (!loading) StartLoading();
-                await resume.ResolvePendingMapWinsAsync(lesson.id, cancellation);
-                cancellation.ThrowIfCancellationRequested();
-                CheckContext();
-            }
-
-            // Tải lại quy tắc bài học trước khi kiểm tra bài còn chơi được.
-            // Hàm cục bộ của OpenLesson, được gọi sau StartLoading và trước khi ghi yêu cầu mở lượt chơi.
-            async Task PrepareLesson(CancellationToken cancellation)
-            {
-                if (account != null)
-                {
-                    try
-                    {
-                        await account.RefreshLessonRulesAsync(progress, cancellation);
-                    }
-                    // Nếu có chế độ ngoại tuyến, lỗi kết nối ở bước này vẫn cho phép tiếp tục kiểm tra bằng dữ liệu hiện có.
-                    catch (GameServiceException error) when (error.StatusCode == 0 && account.FeatureEnabled("offline")) { }
-                }
-                cancellation.ThrowIfCancellationRequested();
-                CheckContext();
-                if (account?.Settings.Maintenance == true)
-                    throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
-                if (!catalog.CanPlayLesson(progress, lesson))
-                    throw new GameServiceException("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
-                if (mode == LearningMode.Challenge && !bubbleLevel.HasValue && exercise == null)
-                    await ResolvePendingWin(cancellation);
-            }
-
-            // Trong lúc chờ, bản đồ có thể đã bị đóng hoặc người chơi đã đổi hồ sơ.
-            // Hủy việc chuẩn bị nếu màn hình đã bị hủy, quyền bị thu hồi, tiến độ đã đổi hoặc trò chơi đang chuyển scene.
-            // PrepareLesson gọi hàm cục bộ này sau bước tải quy tắc và sau khi xử lý kết quả thắng đang chờ.
-            void CheckContext()
-            {
-                if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) || _services.Navigation.IsLoading)
-                    throw new OperationCanceledException();
-            }
+                progress.OffersDifficultyChoice(lesson.id);
 
             // Tạo màn hình tải nếu cần, hiển thị thông báo tải bài và ghi nhận rằng quá trình tải đã bắt đầu.
             // Hiển thị khi cần chờ xác nhận kết quả hoặc chuẩn bị mở bài.
@@ -1101,7 +1057,7 @@ namespace AlgoVenture.Features.WorldMap
                 _services.Audio.PlayTap();
                 if (needsDifficulty)
                 {
-                    await ResolvePendingWin(destroyCancellationToken);
+                    await preparation.ResolvePendingWinAsync(StartLoading);
                     if (loading)
                     {
                         _lessonLoading.Hide();
@@ -1115,7 +1071,7 @@ namespace AlgoVenture.Features.WorldMap
                     // Nếu người chơi hủy chọn độ khó, mở lại hộp thông tin trước đó và đưa tiêu điểm về nút Thử thách.
                     if (!bubbleLevel.HasValue)
                     {
-                        if (this && restorePopup && !_services.AccessRevoked && ReferenceEquals(progress, _services.Progress))
+                        if (this && restorePopup && preparation.IsCurrent)
                         {
                             ShowLesson(lesson.id);
                             if (lessonPopup.challenge.isActiveAndEnabled && lessonPopup.challenge.interactable)
@@ -1123,15 +1079,11 @@ namespace AlgoVenture.Features.WorldMap
                         }
                         return;
                     }
-                    if (!this || _services.AccessRevoked || !ReferenceEquals(progress, _services.Progress) ||
-                        _services.Navigation.IsLoading || !_services.CanAccessLesson(lesson.id) || !catalog.CanPlayLesson(progress, lesson) ||
-                        !progress.CanSelectDifficulty(lesson.id, bubbleLevel.Value))
-                        return;
+                    if (!this || !preparation.CanChooseLevel(bubbleLevel.Value)) return;
                 }
 
-                // Truyền destroyCancellationToken để dừng khâu chuẩn bị nếu Unity hủy WorldMapFlow.
                 StartLoading();
-                await PrepareLesson(destroyCancellationToken);
+                await preparation.PrepareAsync(mode, bubbleLevel, exercise);
 
                 // Gợi ý có thể đã cũ sau khi đồng bộ, nên kiểm tra lại cấp độ trước khi chuyển màn hình.
                 if (fromNotification && exercise == null && bubbleLevel is int plannedLevel &&
