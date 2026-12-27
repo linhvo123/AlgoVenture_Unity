@@ -42,13 +42,11 @@ namespace AlgoVenture.Features.Learning
             : _demo ? Shown.Slots.Count + (Shown.IndexOf(Frame.Value) < 0 ? 1 : 0) : 4 + _round.Stage;
         private const float CardHeightRatio = 104f / 120;
         private bool SideSupply => _demo && (_portrait || _height <= 550);
-        private float CardWidth => _portrait ? 144 : 160;
+        private LinkedInsertionLayout LinkLayout => new(_portrait);
+        private float CardWidth => LinkLayout.CardWidth;
         private float CaptionBottom => -_caption.rectTransform.anchoredPosition.y + _caption.rectTransform.rect.height;
         private float LandscapeBankTop => Mathf.Max(CaptionBottom + 6, Mathf.Max(162, _height * .296f));
         private float PortraitBankTop => Mathf.Max(CaptionBottom + 6, 150);
-        private Vector2 OutputOffset => _portrait ? new Vector2(0, 40) : new Vector2(51, -2);
-        private Vector2 InputOffset => _portrait ? new Vector2(0, -58) : new Vector2(-77, -2);
-        private Vector2 HeadInputOffset => _portrait ? new Vector2(-42, -58) : new Vector2(-23, -64);
         private int? HeadSocketTarget => IsDeletion ? DeletionHeadSocket
             : DisplayHead.HasValue && (_frontPreview || Shown.IndexOf(DisplayHead.Value) > 0) ? DisplayHead : null;
         private bool HasHeadSocket => DisplayHead.HasValue && HeadSocketTarget == DisplayHead;
@@ -82,13 +80,11 @@ namespace AlgoVenture.Features.Learning
 
         private bool FindLinkTarget(Vector2 point, out int? target)
         {
-            if (InBox(point - _nilPoint, 65, 41)) { target = null; return true; }
+            if (LinkedInsertionLayout.HitsNull(point - _nilPoint)) { target = null; return true; }
             foreach (int value in _round.Slots)
             {
                 var center = _drawn[value];
-                if (InBox(point - center, CardWidth / 2 + 9, _portrait ? 63 : 66) ||
-                    InBox(point - center - InputOffset, 32, 31) ||
-                    value == HeadSocketTarget && InBox(point - center - HeadInputOffset, 32, 31))
+                if (LinkLayout.HitsNode(point - center, value == HeadSocketTarget))
                 {
                     target = value;
                     return true;
@@ -97,7 +93,7 @@ namespace AlgoVenture.Features.Learning
             foreach (int source in _round.Slots)
             {
                 if (BypassSocketTarget(source) is int dest &&
-                    InBox(point - _drawn[dest] - BypassOffset(source, dest), 31, 30))
+                    LinkedInsertionLayout.HitsBypass(point - _drawn[dest] - BypassOffset(source, dest)))
                 {
                     target = dest;
                     return true;
@@ -106,8 +102,6 @@ namespace AlgoVenture.Features.Learning
             target = null;
             return false;
         }
-
-        private static bool InBox(Vector2 delta, float x, float y) => Mathf.Abs(delta.x) <= x && Mathf.Abs(delta.y) <= y;
 
         private int? Incoming(int target)
         {
@@ -138,7 +132,7 @@ namespace AlgoVenture.Features.Learning
                 if (prior == source) break;
                 if (Destination(prior) == value && Bypasses(prior, value, out _)) offset++;
             }
-            return _portrait ? new Vector2(72, -26 + offset * 28) : new Vector2(-42 + offset * 28, 64);
+            return LinkLayout.BypassOffset(offset);
         }
 
         private bool Retained(int value) => _rejectedEdit.Retained?.Contains(value) == true;
@@ -284,8 +278,8 @@ namespace AlgoVenture.Features.Learning
                 node.Card.Art.color = IsDeletion && _pick == Pick.Node && value == _selection
                     ? new Color32(255, 239, 187, 255) : Color.white;
                 bool sharesHead = IsDeletion && value == HeadSocketTarget;
-                PlaceSocket(node.Input, point + InputOffset, interact && alpha > 0, alpha, compact: sharesHead);
-                PlaceSocket(node.Output, point + OutputOffset, interact && alpha > 0, alpha, _pick == Pick.Link && _selection == value);
+                PlaceSocket(node.Input, point + LinkLayout.InputOffset, interact && alpha > 0, alpha, compact: sharesHead);
+                PlaceSocket(node.Output, point + LinkLayout.OutputOffset, interact && alpha > 0, alpha, _pick == Pick.Link && _selection == value);
                 if (bypass is int dest)
                     PlaceSocket(node.Bypass, _drawn[dest] + BypassOffset(value, dest), interact, 1,
                         _pick == Pick.Link && _selection == value);
@@ -295,7 +289,7 @@ namespace AlgoVenture.Features.Learning
             int? headSocket = HeadSocketTarget;
             _headInput.gameObject.SetActive(headSocket.HasValue);
             if (headSocket.HasValue)
-                PlaceSocket(_headInput, _drawn[headSocket.Value] + HeadInputOffset, interact, 1, compact: IsDeletion);
+                PlaceSocket(_headInput, _drawn[headSocket.Value] + LinkLayout.HeadInputOffset, interact, 1, compact: IsDeletion);
             float markerSize = Mathf.Max(17, 9 / _boardScale);
             _headLabel.fontSize = _tailLabel.fontSize = markerSize;
             Box(_headLabel.rectTransform, _headPoint.x - 65, _headPoint.y - markerSize - 26, 130, markerSize + 14);
@@ -457,12 +451,12 @@ namespace AlgoVenture.Features.Learning
             Vector2 target = DisplayHead.HasValue ? _drawn[DisplayHead.Value] : _nilPoint;
             if (!HasHeadSocket)
             {
-                Vector2 to = DisplayHead.HasValue ? target + InputOffset : NullInput(target);
+                Vector2 to = DisplayHead.HasValue ? target + LinkLayout.InputOffset : LinkLayout.NullInput(target);
                 DrawDirectLink(green, _headPoint, Trim(_headPoint, to, DisplayHead.HasValue ? 13 : 0));
                 return;
             }
 
-            Vector2 socket = target + HeadInputOffset;
+            Vector2 socket = target + LinkLayout.HeadInputOffset;
             Vector2 exit = _portrait ? new Vector2(80, _headPoint.y) : _headPoint + new Vector2(36, 0);
             float y = _portrait ? socket.y - 35 : Mathf.Min(exit.y, socket.y) - 54;
             _links.Add(green, _headPoint, exit, new Vector2(exit.x, y), new Vector2(socket.x, y), socket - new Vector2(0, 13));
@@ -471,9 +465,9 @@ namespace AlgoVenture.Features.Learning
         private void DrawNext(int source, int index, int? target, bool green)
         {
             Vector2 point = _drawn[source];
-            Vector2 start = point + OutputOffset;
+            Vector2 start = point + LinkLayout.OutputOffset;
             Vector2 dest = target.HasValue ? _drawn[target.Value] : _nilPoint;
-            Vector2 normal = target.HasValue ? dest + InputOffset : NullInput(dest);
+            Vector2 normal = target.HasValue ? dest + LinkLayout.InputOffset : LinkLayout.NullInput(dest);
             if (Bypasses(source, target, out int to) && !LossPreview)
             {
                 var socket = dest + BypassOffset(source, to);
@@ -488,35 +482,12 @@ namespace AlgoVenture.Features.Learning
                 DrawDirectLink(green, start, Trim(start, normal, target.HasValue ? 13 : 0));
         }
 
-        private void DrawDirectLink(bool green, Vector2 start, Vector2 end)
-        {
-            var points = new Vector2[7];
-            var slack = (_portrait ? Vector2.right : Vector2.up) * Mathf.Min(14, Vector2.Distance(start, end) * .075f);
-            for (int i = 0; i < points.Length; i++)
-            {
-                float t = i / (float)(points.Length - 1);
-                points[i] = Vector2.Lerp(start, end, t) + slack * Mathf.Sin(t * Mathf.PI);
-            }
-            _links.Add(green, points);
-        }
+        private void DrawDirectLink(bool green, Vector2 start, Vector2 end) =>
+            _links.Add(green, LinkLayout.DirectLink(start, end));
 
-        private void DrawBypass(int index, Vector2 start, Vector2 socket, float inset, bool green)
-        {
-            if (_portrait)
-            {
-                float lane = Mathf.Min(_boardWidth - 18, 292 + index * 10);
-                var exit = start + new Vector2(0, 48);
-                _links.Add(green, start, exit, new Vector2(lane, exit.y), new Vector2(lane, socket.y), socket + new Vector2(inset, 0));
-            }
-            else
-            {
-                float lane = Mathf.Min(_boardHeight - 10, Mathf.Max(292 + index * 18, start.y + 134));
-                var exit = start + new Vector2(61, 0);
-                _links.Add(green, start, exit, new Vector2(exit.x, lane), new Vector2(socket.x, lane), socket + new Vector2(0, inset));
-            }
-        }
+        private void DrawBypass(int index, Vector2 start, Vector2 socket, float inset, bool green) =>
+            _links.Add(green, LinkLayout.BypassLink(index, start, socket, inset, new Vector2(_boardWidth, _boardHeight)));
 
-        private Vector2 NullInput(Vector2 center) => center - (_portrait ? new Vector2(0, 35) : new Vector2(52, 0));
         private static Vector2 Trim(Vector2 start, Vector2 end, float inset) => end - (end - start).normalized * inset;
 
         private void RenderTool(int? moving)
@@ -593,13 +564,13 @@ namespace AlgoVenture.Features.Learning
             Box(_hand.rectTransform, hand.x - size * .32f, hand.y - size * .12f, size, size);
         }
 
-        private Vector2 SourcePoint(int source) => source == HeadSource ? _headPoint : _drawn[source] + OutputOffset;
+        private Vector2 SourcePoint(int source) => source == HeadSource ? _headPoint : _drawn[source] + LinkLayout.OutputOffset;
 
         private Vector2 InputPoint(int? target, int source)
         {
-            if (!target.HasValue) return NullInput(_nilPoint);
-            if (source == HeadSource && target == HeadSocketTarget) return _drawn[target.Value] + HeadInputOffset;
-            return _drawn[target.Value] + (BypassSocketTarget(source) == target ? BypassOffset(source, target.Value) : InputOffset);
+            if (!target.HasValue) return LinkLayout.NullInput(_nilPoint);
+            if (source == HeadSource && target == HeadSocketTarget) return _drawn[target.Value] + LinkLayout.HeadInputOffset;
+            return _drawn[target.Value] + (BypassSocketTarget(source) == target ? BypassOffset(source, target.Value) : LinkLayout.InputOffset);
         }
 
         private void DrawHeldWire(Vector2 start, Vector2 end)

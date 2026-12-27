@@ -10,12 +10,6 @@ namespace AlgoVenture.Features.Learning
     {
         internal static readonly Color32 IdleCable = new Color32(149, 103, 217, 255);
         internal static readonly Color32 HeldCable = new Color32(175, 130, 245, 255);
-        private static readonly (float Advance, float Width)[] CableHead =
-        {
-            (.08f, .45f), (.14f, .49f), (.20f, .71f), (.27f, .96f), (.33f, 1),
-            (.43f, .93f), (.61f, .70f), (.79f, .45f), (.93f, .26f), (.98f, .14f), (1, 0)
-        };
-
         private readonly List<(Vector2[] Points, bool Highlight, bool Arrow)> _paths = new();
         private readonly List<Vector2> _strokePoints = new();
         internal Color32 StrokeColor = IdleCable;
@@ -28,29 +22,7 @@ namespace AlgoVenture.Features.Learning
 
         internal void Add(bool highlight, bool arrow, params Vector2[] points)
         {
-            if (points.Length <= 2)
-            {
-                _paths.Add((points, highlight, arrow));
-                return;
-            }
-            var path = new List<Vector2>(points.Length * 4) { points[0] };
-            for (int i = 1; i < points.Length - 1; i++)
-            {
-                Vector2 corner = points[i];
-                Vector2 before = points[i - 1] - corner;
-                Vector2 after = points[i + 1] - corner;
-                float radius = Mathf.Min(CableStyle ? 21 * CableScale : 8, Mathf.Min(before.magnitude, after.magnitude) / 3);
-                if (radius < .5f) continue;
-                Vector2 start = corner + before.normalized * radius;
-                Vector2 end = corner + after.normalized * radius;
-                for (int j = 0; j <= 4; j++)
-                {
-                    float t = j / 4f;
-                    path.Add(Vector2.Lerp(Vector2.Lerp(start, corner, t), Vector2.Lerp(corner, end, t), t));
-                }
-            }
-            path.Add(points[points.Length - 1]);
-            _paths.Add((path.ToArray(), highlight, arrow));
+            _paths.Add((LinkedWireGeometry.RoundCorners(points, CableStyle, CableScale), highlight, arrow));
         }
 
         protected override void OnPopulateMesh(VertexHelper mesh)
@@ -102,50 +74,8 @@ namespace AlgoVenture.Features.Learning
         private static void DrawCable(VertexHelper mesh, Vector2 origin, Vector2[] points, Color32 fill, bool arrow, float scale,
             float pixelFeather)
         {
-            float shaftHalf = 6 * scale;
-            var path = new List<(Vector2 Point, float Half)>(points.Length + CableHead.Length);
-            float length = 0;
-            foreach (Vector2 point in points)
-            {
-                Vector2 next = origin + new Vector2(point.x, -point.y);
-                if (path.Count > 0)
-                {
-                    float step = Vector2.Distance(path[^1].Point, next);
-                    if (step < .2f) continue;
-                    length += step;
-                }
-                path.Add((next, shaftHalf));
-            }
+            var path = LinkedWireGeometry.CableProfile(origin, points, arrow, scale);
             if (path.Count < 2) return;
-
-            if (arrow && length >= 6 * scale)
-            {
-                Vector2 tip = path[^1].Point;
-                Vector2 axis = (tip - path[^2].Point).normalized;
-                float run = 0;
-                for (int i = path.Count - 1; i > 0; i--)
-                {
-                    Vector2 segment = path[i].Point - path[i - 1].Point;
-                    if (Vector2.Dot(axis, segment.normalized) < .83f) break;
-                    run += segment.magnitude;
-                }
-                // Giữ đầu mũi tên trên đoạn cuối của khúc cua gấp để nó vẫn hướng vào điểm nối.
-                float arrowLength = Mathf.Min(28 * scale, length * .55f, run);
-                float trim = arrowLength;
-                while (Vector2.Distance(path[^1].Point, path[^2].Point) < trim && path.Count > 2)
-                {
-                    trim -= Vector2.Distance(path[^1].Point, path[^2].Point);
-                    path.RemoveAt(path.Count - 1);
-                }
-                Vector2 head = Vector2.MoveTowards(path[^1].Point, path[^2].Point, trim);
-                path[^1] = (head, shaftHalf);
-                float arrowHalf = Mathf.Clamp(arrowLength * .50f, shaftHalf, 14 * scale);
-                foreach (var sample in CableHead)
-                {
-                    float half = Mathf.Lerp(shaftHalf, arrowHalf * sample.Width, Mathf.InverseLerp(.08f, .33f, sample.Advance));
-                    path.Add((Vector2.Lerp(head, tip, sample.Advance), half));
-                }
-            }
 
             var shadow = new Color32(44, 29, 72, 100);
             var border = new Color32(54, 34, 82, 255);
