@@ -138,7 +138,7 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void BubbleReplayMustMatchTheSelectedExerciseAndFeatureFlags()
+        public void BubbleReplayMustMatchTheSelectedExerciseAndPracticeFlag()
         {
             var replay = new BubbleReplay
             {
@@ -169,7 +169,7 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void MapExerciseNeedsBothFeaturesAndKeepsItsId()
+        public void MapExerciseRequiresPracticeAndKeepsItsId()
         {
             var suggestion = new NextPlaySuggestion { LessonId = "merge", ExerciseId = "abc", Level = 0, ReasonCode = "review_ai" };
             Assert.That(_lessons.NextPlayLaunch(suggestion, null, false), Is.Null);

@@ -26,24 +26,12 @@ namespace AlgoVenture.Tests
         private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
         private const string LearningScene = "Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity";
 
-        private class CompletionAccount : GameplaySceneTelemetryTests.TestAccount, ILevelRecommendations
-        {
-            public readonly LevelRecommendation Advice = new() { Id = Guid.NewGuid().ToString(), LessonId = "selection",
-                Source = "ai", ModelVersion = "research", RecommendedDifficulty = "hard", PredictionTarget = "attempt_pass",
-                TargetCorrectness = .7, MediumProbability = .96, HardProbability = .69 };
-            public TaskCompletionSource<LevelRecommendation> Pending;
+        private static readonly string[] SelectableLessons = {
+            "bubble", "selection", "insertion", "merge", "quick", "linear", "binary", "stack-mixed", "queue-mixed",
+            "graph-basics", "bfs", "dfs", "dijkstra"
+        };
 
-            public Task<LevelRecommendation> GetLevelRecommendationAsync(Guid easyAttempt, CancellationToken cancellation)
-            {
-                Advice.AttemptId = easyAttempt.ToString();
-                Advice.OwnerAccountId = AccountId;
-                return Pending?.Task ?? Task.FromResult(Advice);
-            }
-            public Task<LevelRecommendation[]> LoadPendingLevelRecommendationsAsync(CancellationToken cancellation) =>
-                Task.FromResult(new[] { Advice });
-        }
-
-        private sealed class TopicAccount : CompletionAccount, IMapCourseAccount, IBubbleDifficultyChallenges, IAccountGame
+        private sealed class TopicAccount : GameplaySceneTelemetryTests.TestAccount, IMapCourseAccount, IBubbleDifficultyChallenges, IAccountGame
         {
             public IReadOnlyList<EarnedAchievement> Achievements => Array.Empty<EarnedAchievement>();
             public ServerAttemptResult RecentResult { get; } = new();
@@ -55,6 +43,8 @@ namespace AlgoVenture.Tests
                 NotifySyncChanged();
             }
             public bool Learner = true;
+            public bool PracticeEnabled = true;
+            bool IAccountGame.FeatureEnabled(string id) => id != "practice" || PracticeEnabled;
             public bool SeparateCourseAttempts = true;
             bool IAccountGame.CanJoinClassrooms => Learner;
             public AttemptSyncState SyncStateFor(Guid attemptId) =>
@@ -81,118 +71,23 @@ namespace AlgoVenture.Tests
             }
         }
 
-        [Test] public void RecommendedBubbleLevelKeepsItsOwnIdSeparateFromSupplementaryReplay()
-        {
-            var account = new CompletionAccount();
-            account.Advice.LessonId = "bubble";
-            account.Advice.AttemptId = Guid.NewGuid().ToString();
-            var services = Services(account);
-            services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "easy", "medium" } });
-            Assert.That(services.SelectLevelRecommendation(account.Advice, "Bubble"), Is.True);
-            var setup = new BubbleLessonSetup(2, null, null, null, _ => 300);
-            var issued = new BubbleChallenge { ClientAttemptId = Guid.NewGuid().ToString(), Difficulty = "hard",
-                SortOrder = "ascending", TimeLimitSeconds = 300, Input = new[] { 4, 1, 3, 2, 5, 6, 8, 7 } };
-            setup.Resolve(issued, () => "ascending");
-            var round = new BubbleLessonRound(setup, services);
-            round.StartAttempt(issued, true, null, services.PendingLesson);
-            Assert.That(round.Attempt.Log.DifficultyRecommendationId, Is.EqualTo(account.Advice.Id));
-            Assert.That(round.Attempt.Log.RecommendationId, Is.Null);
-            Assert.That(round.Attempt.Log.Activity, Is.Null);
-        }
-
-        [UnityTest] public IEnumerator EasyResultOpensRecommendedHardAndLinksOnlyTheChosenAttempt() =>
-            OpenRecommendedLevel(hard: true);
-
-        [TestCase(false)]
         [TestCase(true)]
-        public void BubbleReplayRecommendationBelowMinimumRequiresAClearedLevel(bool mediumCleared)
+        [TestCase(false)]
+        public void PlayOnUsesUnlockedLevelsRegardlessOfPractice(bool practice)
         {
-            var account = new CompletionAccount();
-            var advice = account.Advice;
-            advice.LessonId = "bubble";
-            advice.AttemptId = Guid.NewGuid().ToString();
-            advice.OwnerAccountId = account.AccountId;
-            advice.RecommendedDifficulty = "medium";
-            var services = Services(account);
-            services.Progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "bubble", Published = true, Difficulty = "Hard" } });
-            services.Progress.ApplyServerCompletions(new[] { "bubble" }, bubbleDifficulties:
-                mediumCleared ? new[] { "easy", "medium", "hard" } : new[] { "easy", "hard" });
-            services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge, bubbleLevel: 0);
-
-            Assert.That(services.CanSelectLevelRecommendation(advice), Is.EqualTo(mediumCleared));
-            Assert.That(services.SelectLevelRecommendation(advice, "Bubble Sort"), Is.EqualTo(mediumCleared));
-            Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(mediumCleared ? 1 : 0));
-        }
-
-        [UnityTest] public IEnumerator AiOffersMediumAndLinksItsOwnRecommendedAttempt() =>
-            OpenRecommendedLevel(hard: false);
-
-        [UnityTest] public IEnumerator RulesOfferMediumOnTheResultAndLinkOnlyTheChosenAttempt() =>
-            OpenRecommendedLevel(hard: false, useRules: true);
-
-        private IEnumerator OpenRecommendedLevel(bool hard, bool useRules = false)
-        {
-            var account = new CompletionAccount { Pending = new TaskCompletionSource<LevelRecommendation>() };
-            if (!hard)
+            var account = new TopicAccount { PracticeEnabled = practice };
+            Assert.That(AdaptivePractice.IsEnabled(account), Is.EqualTo(practice));
+            Assert.That(BubbleLessonSetup.CanUseAdaptiveReplay(account), Is.EqualTo(practice));
+            foreach (string id in SelectableLessons)
             {
-                account.Advice.RecommendedDifficulty = "medium";
-                account.Advice.MediumProbability = .69;
-                account.Advice.HardProbability = .45;
+                var services = Services(account);
+                services.Progress.ApplyServerMapProgress(new[] { id }, new[] { id }, Array.Empty<string>());
+                services.SelectLesson(id, id, LearningMode.Challenge, bubbleLevel: 0);
+                Assert.That(services.SuggestedDifficulty(0, false), Is.EqualTo(1), id);
+                services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { [id] = new[] { "medium" } });
+                Assert.That(services.SuggestedDifficulty(0, false), Is.EqualTo(2), id);
+                Assert.That(services.SuggestedDifficulty(1, false), Is.EqualTo(2), id);
             }
-            if (useRules)
-            {
-                account.Advice.Source = "rules";
-                account.Advice.MediumProbability = account.Advice.HardProbability = null;
-            }
-            var services = Services(account);
-            services.SelectLesson("selection", "Selection Sort", LearningMode.Challenge, bubbleLevel: 0);
-            _listener = new GameObject("Completion advice listener", typeof(AudioListener));
-            Object.DontDestroyOnLoad(_listener);
-            yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
-            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
-            entry.Initialize(services);
-            yield return null;
-            var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "SelectionLesson");
-            var telemetry = LessonMember.Get(controller, "_telemetry");
-            var result = LessonMember.Get(controller, "_result");
-            telemetry.GetType().GetMethod("Complete", Hidden).Invoke(telemetry, new object[] { 5f, (int?)100, false });
-            services.Progress.CompleteSelectionLevel(0, false);
-            result.GetType().GetMethod("SetChallenge", Hidden).Invoke(result, new object[] { 0 });
-            result.GetType().GetMethod("Show", Hidden).Invoke(result, new object[] { "Selection", 5f, 3, false, 0, null });
-            yield return null;
-            Assert.That(services.Progress.CanSelectDifficulty("selection", 2), Is.False);
-            var summary = (TMP_Text)LessonMember.Get(result, "_nextActionMessage");
-            Assert.That(summary.gameObject.activeInHierarchy, Is.True);
-            string waiting = summary.text;
-            Assert.That(waiting, Is.Not.Null.And.Not.Empty);
-            Assert.That(waiting, Does.Not.Contain("%"));
-            string label = GameLanguage.Text(hard ? "Thử mức Khó" : "Chơi tiếp mức Thường");
-            Assert.That(entry.GetComponentsInChildren<Button>().Any(b => VisibleLabel(b) == label), Is.False);
-            account.Pending.SetResult(account.Advice);
-            yield return null;
-            Assert.That(summary.text, Is.Not.EqualTo(waiting));
-            Assert.That(summary.text, Does.Not.Contain("%").And.Not.Contain("70"));
-            AssertRecommendationButton(result, hard);
-            if (useRules) Assert.That(summary.text, Does.Not.Contain("AI"));
-            var play = entry.GetComponentsInChildren<Button>().Single(b => VisibleLabel(b) == label);
-            Assert.That(play.IsInteractable(), Is.True);
-            if (hard) AssertLocalizedLabel(play, "Thử mức Khó", "Try Hard");
-            else AssertLocalizedLabel(play, "Tiếp: Thường", "Play Medium");
-            Assert.That(entry.GetComponentsInChildren<Button>().Any(b => VisibleLabel(b) ==
-                (GameLanguage.IsEnglish ? "Watch new topic demo" : "Xem demo chủ đề mới")), Is.False);
-            play.onClick.Invoke();
-            yield return null;
-            int level = hard ? 2 : 1;
-            Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(level));
-            Assert.That(services.Progress.IsSelectionLevelCompleted(1), Is.False);
-            var attempt = account.Attempts.Values.Single(a => a.Log.Difficulty == account.Advice.RecommendedDifficulty);
-            Assert.That(attempt.Log.DifficultyRecommendationId, Is.EqualTo(account.Advice.Id));
-            Assert.That(attempt.Log.ServerChallengeId, Is.Not.Null);
-            var session = new GameplayAttemptSession(account, () => 0f, e => Assert.Fail(e.Message));
-            var retry = session.Begin("selection", level, 1, null, Guid.NewGuid(), new { }, serverIssued: true, launch: services.PendingLesson);
-            Assert.That(account.Attempts[retry.ToString()].Log.DifficultyRecommendationId, Is.Null);
-            account.AccountId = "another-learner";
-            Assert.That(services.SelectLevelRecommendation(account.Advice, "Selection Sort"), Is.False);
         }
 
 #if UNITY_EDITOR
@@ -328,18 +223,6 @@ namespace AlgoVenture.Tests
         private static string[] ResultLabels(object result) =>
             ((RectTransform)LessonMember.Get(result, "_panel")).GetComponentsInChildren<TMP_Text>()
                 .Select(label => GameLanguage.Text(label.text)).ToArray();
-
-        private static void AssertRecommendationButton(object result, bool hard)
-        {
-            Canvas.ForceUpdateCanvases();
-            var fox = (Image)LessonMember.Get(result, "_fox");
-            Assert.That(fox.isActiveAndEnabled && fox.sprite, Is.True);
-            var prompt = (TMP_Text)LessonMember.Get(result, "_nextActionMessage");
-            Assert.That(prompt.isActiveAndEnabled, Is.False);
-            var primary = (Button)LessonMember.Get(result, "_nextActionPrimary");
-            Assert.That(VisibleLabel(primary),
-                Is.EqualTo(GameLanguage.Text(hard ? "Thử mức Khó" : "Chơi tiếp mức Thường")));
-        }
 
         private static void AssertPortraitResultFits(object result, Button demo, Button level)
         {

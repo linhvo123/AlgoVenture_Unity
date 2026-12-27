@@ -463,6 +463,58 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator QuickSortDirectionAppearsInInstructionsOnly(
+            [Values(SortDirection.Ascending, SortDirection.Descending)] string order)
+        {
+            var progress = new ProgressService(new MemoryProgress());
+            progress.SetSoundEnabled(false);
+            var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+            var services = new ApplicationServices(progress, navigation, new QuickSortAccount { Order = order }, new SilentAudio());
+            services.SelectLesson("quick", "Quick Sort", LearningMode.Challenge);
+            yield return SceneManager.LoadSceneAsync(LearningScene, LoadSceneMode.Single);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            entry.Initialize(services);
+            yield return null;
+
+            var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(component => component.GetType().Name == "QuickLesson");
+            var title = (TMP_Text)LessonMember.Get(lesson, "_title");
+            var instruction = (TMP_Text)LessonMember.Get(lesson, "_narration");
+            bool descending = order == SortDirection.Descending;
+            bool bilingual = GameLanguage.BilingualEnabled;
+            GameLanguage.SetBilingualEnabled(true);
+            bool wasEnglish = GameLanguage.IsEnglish;
+            try
+            {
+                GameLanguage.Select(false);
+                Assert.That(title.textPreprocessor.PreprocessText(title.text), Is.EqualTo("Sắp xếp nhanh"));
+                Assert.That(instruction.textPreprocessor.PreprocessText(instruction.text),
+                    Does.Contain(descending ? "từ lớn đến nhỏ" : "từ nhỏ đến lớn"));
+                GameLanguage.Select(true);
+                Assert.That(title.textPreprocessor.PreprocessText(title.text), Is.EqualTo("Quick Sort"));
+                Assert.That(instruction.textPreprocessor.PreprocessText(instruction.text),
+                    Does.Contain(descending ? "descending" : "ascending"));
+            }
+            finally
+            {
+                GameLanguage.Select(wasEnglish);
+                GameLanguage.SetBilingualEnabled(bilingual);
+            }
+        }
+
+        private sealed class QuickSortAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame
+        {
+            public string Order { get; set; }
+
+            async Task<LessonChallenge> IAccountGame.IssueLessonChallengeAsync(string lesson, int level,
+                string assignmentId, CancellationToken cancellation)
+            {
+                var challenge = await base.IssueLessonChallengeAsync(lesson, level, assignmentId, cancellation);
+                challenge.SortOrder = Order;
+                return challenge;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator QuickDemoLiftsThePivotThenThePairBeingCompared()
         {
             yield return OpenSortDemo("quick");

@@ -66,7 +66,7 @@ namespace AlgoVenture.Features.Learning
             _demo = launch.Mode == LearningMode.Demo;
             _minimum = services.Progress.LessonDifficulty(_lesson, 0);
             LessonChallengeLoader.Configure(this, body, back, launch);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(_level), launch);
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(_level));
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, _queue ? "Queue" : "Stack");
             var stage = _ui.Stage;

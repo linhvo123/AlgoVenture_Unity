@@ -254,9 +254,13 @@ namespace AlgoVenture.Tests
             {
                 var service = QueueService(directory, "first");
                 var pending = typeof(GameAccountService).GetMethod("HasPendingPracticeEvidence", BindingFlags.NonPublic | BindingFlags.Instance);
-                File.WriteAllText(Path.Combine(directory, Guid.NewGuid() + ".gameplay.pending.json.old.rejected"), "{}");
+                string rejected = Path.Combine(directory, Guid.NewGuid() + ".gameplay.pending.json.old.rejected");
+                File.WriteAllText(rejected, "{}");
                 File.WriteAllText(Path.Combine(directory, Guid.NewGuid() + ".level-advice.pending.json"), "advice");
                 Assert.That(pending.Invoke(service, null), Is.False);
+                // A retired request can be cleared offline, without discarding unrelated logs.
+                Assert.That(service.SyncAsync().IsCompletedSuccessfully, Is.True);
+                Assert.That(Directory.GetFiles(directory), Is.EquivalentTo(new[] { rejected }));
                 service.QueueCompletion(Guid.NewGuid(), "linear");
                 Assert.That(pending.Invoke(service, null), Is.True);
             }

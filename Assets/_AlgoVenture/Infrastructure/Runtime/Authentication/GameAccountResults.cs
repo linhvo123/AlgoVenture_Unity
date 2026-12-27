@@ -36,7 +36,6 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private void ResetResults(EarnedAchievement[] achievements = null)
         {
-            _lastLevelAdvice = null;
             _attemptResults.Clear();
             RecentResult = null;
             Achievements = AchievementCatalog.FromServer(achievements);

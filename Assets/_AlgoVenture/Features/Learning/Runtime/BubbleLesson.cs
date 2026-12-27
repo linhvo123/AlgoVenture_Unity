@@ -24,7 +24,6 @@ namespace AlgoVenture.Features.Learning
         private PreviewLessonConfiguration _preview;
         private PracticeExercise _practice;
         private string _recommendationId;
-        private LessonLaunch _launch;
         private const float FlightDuration = .5f;
         private const float IncorrectHold = .09f;
         private const float IncorrectReturn = .38f;
@@ -99,7 +98,6 @@ namespace AlgoVenture.Features.Learning
             _preview = request.Preview?.Configuration(request.LessonId);
             _practice = request.PracticeExercise;
             _recommendationId = request.RecommendationId;
-            _launch = request;
             _adaptiveWarmup = request.AdaptiveBubbleWarmup;
             _foxHappy = foxHappy;
             _foxEncouraging = foxEncouraging;
@@ -275,7 +273,7 @@ namespace AlgoVenture.Features.Learning
             if (UsesNextActions && !_adaptiveWarmup)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
-            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, _launch, Time.realtimeSinceStartup); }
+            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, Time.realtimeSinceStartup); }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             {
                 Debug.LogWarning("Could not save guest Bubble trial (" + error.GetType().Name + ").");
@@ -916,12 +914,10 @@ namespace AlgoVenture.Features.Learning
         private void ShowResult()
         {
             int stars = _session.Stars;
-            _result.SetChallenge(_level);
+            _result.SetChallenge(_level, _round.ResultLogId);
             _result.Show(_timedOut ? "Hết thời gian!" : "Mảng đã được sắp xếp!",
                 _session.Used, stars, false, _model.Mistakes, _result.Note);
             if (!_timedOut) _result.WatchOfficialResult(_services.Account, _officialResultAttempt);
-            if (!_timedOut && _level == 0 && UsesNextActions && !_adaptiveWarmup && _services.IsSignedIn)
-                _result.RequestLevelRecommendation(_round.ResultLogId);
             RenderRecommendation();
         }
 

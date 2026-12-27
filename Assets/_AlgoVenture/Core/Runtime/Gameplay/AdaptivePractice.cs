@@ -5,53 +5,6 @@ using System.Threading.Tasks;
 
 namespace AlgoVenture.Core
 {
-    public interface ILevelRecommendations
-    {
-        Task<LevelRecommendation> GetLevelRecommendationAsync(Guid easyAttempt, CancellationToken cancellation);
-        Task<LevelRecommendation[]> LoadPendingLevelRecommendationsAsync(CancellationToken cancellation);
-    }
-
-    public sealed class LevelRecommendation
-    {
-        public string Id { get; set; }
-        public string AttemptId { get; set; }
-        public string LessonId { get; set; }
-        public string AssignmentId { get; set; }
-        public string Source { get; set; }
-        public string ModelVersion { get; set; }
-        public string PredictionTarget { get; set; }
-        public double TargetCorrectness { get; set; }
-        public string RecommendedDifficulty { get; set; }
-        public double? MediumProbability { get; set; }
-        public double? HardProbability { get; set; }
-        public string ReasonCode { get; set; }
-
-        [Newtonsoft.Json.JsonIgnore] public string OwnerAccountId { get; set; }
-        public int Level => RecommendedDifficulty == "hard" ? 2 : 1;
-        public bool IsPlayable => Guid.TryParse(Id, out var id) && id != Guid.Empty &&
-            Guid.TryParse(AttemptId, out var attempt) && attempt != Guid.Empty && AssignmentId == null &&
-            (RecommendedDifficulty is "medium" or "hard") && PredictionTarget == "attempt_pass" && TargetCorrectness == 0.70 &&
-            ChallengeProgression.ForLesson(LessonId) == ChallengeProgression.Kind.SelectableDifficulties &&
-            ((Source == "rules" && RecommendedDifficulty == "medium" && !MediumProbability.HasValue && !HardProbability.HasValue) ||
-             (Source == "ai" && !string.IsNullOrWhiteSpace(ModelVersion) &&
-              MediumProbability.HasValue && AdaptivePractice.Probability(MediumProbability.Value) &&
-              HardProbability.HasValue && AdaptivePractice.Probability(HardProbability.Value)));
-
-        public LessonLaunch ToLaunch(string title) => IsPlayable
-            ? new LessonLaunch(LessonId, title, LearningMode.Challenge, bubbleLevel: Level, levelRecommendation: this) : null;
-
-        public string Description(bool english)
-        {
-            string level = english ? (Level == 2 ? "Hard" : "Medium") : BubbleNextAction.DifficultyName(RecommendedDifficulty);
-            if (Source == "rules")
-                return english ? $"Progression rules suggest {level}. AI pass estimates for Medium and Hard are unavailable."
-                    : $"Quy tắc tiến độ gợi ý mức {level}. Chưa có ước tính AI cho khả năng qua màn Thường và Khó.";
-            string medium = $"{MediumProbability * 100:0.#}%", hard = $"{HardProbability * 100:0.#}%";
-            return english ? $"AI estimates your chance of completing Medium at {medium} and Hard at {hard}. {level} is closest to the 70% target."
-                : $"AI ước tính khả năng qua cả màn Thường là {medium}, Khó là {hard}. Mức {level} gần mục tiêu 70% nhất.";
-        }
-    }
-
     public interface IKnowledgeState
     {
         Task<KnowledgeState> LoadKnowledgeStateAsync(CancellationToken cancellation, string lessonId = "bubble");
@@ -95,6 +48,9 @@ namespace AlgoVenture.Core
     {
         public const string Policy = "target-correctness-v1:0.70";
         public const string Target = "first_swap_opportunity";
+        public static bool IsEnabled(IAccountGame account) =>
+            account?.IsSignedIn == true && account.FeatureEnabled("practice");
+
         public static bool IsPlayable(PracticeExercise exercise) => exercise != null &&
             !string.IsNullOrWhiteSpace(exercise.Id) && exercise.LessonId == "bubble" &&
             exercise.CandidateKind == "playable_exercise" && exercise.Version > 0 &&

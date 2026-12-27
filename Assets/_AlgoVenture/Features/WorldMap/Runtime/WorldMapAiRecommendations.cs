@@ -21,8 +21,7 @@ namespace AlgoVenture.Features.WorldMap
         private BubbleReplay _aiReplay;
         private string _aiOwner, _aiId, _aiRead, _aiAnnounced;
 
-        private bool CanOpenAiRecommendation => _services.IsSignedIn &&
-            _services.Account.FeatureEnabled("adaptive") && _services.Account.FeatureEnabled("practice");
+        private bool CanOpenAiRecommendation => AdaptivePractice.IsEnabled(_services.Account);
 
         private string AiPreference(string name) => "AlgoVenture.AiRecommendation." + name + "." + _aiOwner;
 

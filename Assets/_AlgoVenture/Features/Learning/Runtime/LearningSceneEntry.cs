@@ -129,57 +129,6 @@ namespace AlgoVenture.Features.Learning
 
         internal void TrackResult(LessonResultView result) => _result = result;
 
-        internal async void LoadLevelRecommendation(LessonResultView result, Guid easyAttempt)
-        {
-            var request = _services?.CurrentMapLesson;
-            var account = _services?.Account;
-            if (request == null || account?.CanJoinClassrooms != true || account is not ILevelRecommendations api ||
-                ChallengeProgression.ForLesson(request.LessonId) != ChallengeProgression.Kind.SelectableDifficulties) return;
-            var progress = _services.Progress;
-            var cancellation = destroyCancellationToken;
-            result.SetLevelAdviceLoading(easyAttempt, true);
-            try
-            {
-                await account.SyncAsync();
-                cancellation.ThrowIfCancellationRequested();
-                if (!ReferenceEquals(progress, _services.Progress) || !ReferenceEquals(request, _services.CurrentMapLesson)) return;
-                var recommendation = await api.GetLevelRecommendationAsync(easyAttempt, cancellation);
-                if (this && ReferenceEquals(progress, _services.Progress) && ReferenceEquals(request, _services.CurrentMapLesson) &&
-                    ReferenceEquals(result, _result) && recommendation?.LessonId == request.LessonId &&
-                    _services.CanSelectLevelRecommendation(recommendation))
-                    result.ApplyLevelRecommendation(easyAttempt, recommendation);
-            }
-            catch (OperationCanceledException) { }
-            catch (GameServiceException error)
-            {
-                if (this && ReferenceEquals(result, _result) && result.IsOpen) result.Note = error.Message;
-            }
-            catch (Exception error) { Debug.LogException(error); }
-            finally { if (this && ReferenceEquals(result, _result)) result.SetLevelAdviceLoading(easyAttempt, false); }
-        }
-
-        internal void OpenLevelRecommendation(LessonResultView result, LevelRecommendation recommendation)
-        {
-            var current = _services?.CurrentMapLesson;
-            if (current == null || recommendation == null || _openingNext || !result.IsOpen || !ReferenceEquals(_result, result) || current.LessonId != recommendation.LessonId ||
-                _services.Navigation.IsLoading || !_services.SelectLevelRecommendation(recommendation, current.Title)) return;
-            _services.Audio.PlayTap();
-            var previous = _lessonContent;
-            try
-            {
-                _lessonContent = OpenLesson(_services, _services.PendingLesson);
-                _result = null;
-                previous.gameObject.SetActive(false);
-                Destroy(previous.gameObject);
-            }
-            catch (Exception error)
-            {
-                _services.SelectLesson(current.LessonId, current.Title, current.Mode, bubbleLevel: current.DifficultyLevel);
-                result.Note = "Chưa mở được mức được gợi ý. Hãy thử lại.";
-                Debug.LogException(error);
-            }
-        }
-
         internal static async void StartDemoChallenge(MonoBehaviour lesson, int defaultLevel, Action<int> start)
         {
             var entry = lesson.GetComponentInParent<LearningSceneEntry>();

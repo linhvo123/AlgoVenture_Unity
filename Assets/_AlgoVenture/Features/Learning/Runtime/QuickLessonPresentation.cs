@@ -153,7 +153,10 @@ namespace AlgoVenture.Features.Learning
             Box(_clock.rectTransform, 0, header + 25, _width, 27);
             for (int i = 0; i < _levels.Length; i++)
                 Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 10, 44, 12);
-            if (!_demo) _narration.text = "Chọn chốt, rồi xếp các số vào nhóm nhỏ hơn, bằng hoặc lớn hơn chốt.";
+            if (!_demo)
+                _narration.text = SortDirection.IsDescending(_challenge.SortOrder)
+                    ? "Xếp từ lớn đến nhỏ. Chọn chốt rồi nhóm các số nhỏ hơn, bằng hoặc lớn hơn chốt."
+                    : "Xếp từ nhỏ đến lớn. Chọn chốt rồi nhóm các số nhỏ hơn, bằng hoặc lớn hơn chốt.";
             _controls.SetVisible(_demo);
             _clock.gameObject.SetActive(!_demo);
             _sourceTop = narrationBottom + 10;

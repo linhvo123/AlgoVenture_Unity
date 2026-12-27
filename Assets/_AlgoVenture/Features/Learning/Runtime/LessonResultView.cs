@@ -35,10 +35,7 @@ namespace AlgoVenture.Features.Learning
         private IAttemptResults _officialResults;
         private Guid _officialAttempt;
         private AttemptSyncState? _officialState;
-        private LevelRecommendation _levelAdvice;
-        private Guid _requestedAdvice;
         private Guid _resultLogId;
-        private bool _loadingLevelAdvice;
 
         internal bool IsOpen => _overlay && _overlay.gameObject.activeSelf;
         private bool CanContinue => IsOpen && _completed && (_officialState is null or AttemptSyncState.Confirmed);
@@ -53,7 +50,7 @@ namespace AlgoVenture.Features.Learning
                 if (!IsOpen || !_completed || !_challenge || _officialState == AttemptSyncState.Rejected || !_entry) return null;
                 if (_playedLevel == 0)
                 {
-                    var unlocked = _entry.FindNewTopicDemo(_resultLogId == Guid.Empty ? _requestedAdvice : _resultLogId, _officialAttempt);
+                    var unlocked = _entry.FindNewTopicDemo(_resultLogId, _officialAttempt);
                     if (unlocked.HasValue) return (unlocked.Value.TopicTitle, unlocked.Value.Demo, unlocked.Value.NewTopic, true);
                 }
                 var demo = CanContinue ? _entry.FindNextJourneyDemo(_playedLevel) : null;
@@ -190,42 +187,16 @@ namespace AlgoVenture.Features.Learning
             _nextStage = next;
             _next.interactable = true;
             _completed = completed;
-            _resultLogId = _ui.Stage.GetComponentInParent<GameplayTelemetry>()?.CompletedLogId ?? Guid.Empty;
+            if (_ui.Stage.GetComponentInParent<GameplayTelemetry>() is { } telemetry)
+                _resultLogId = telemetry.CompletedLogId;
             _overlay.gameObject.SetActive(true);
             if (_entry) _entry.TrackResult(this);
             Layout();
-            if (_challenge && _completed && _playedLevel == 0)
-                RequestLevelRecommendation(_resultLogId);
-        }
-
-        internal void RequestLevelRecommendation(Guid attempt)
-        {
-            if (!_entry || !_challenge || !_completed || _playedLevel != 0 || _officialState == AttemptSyncState.Rejected ||
-                attempt == Guid.Empty || attempt == _requestedAdvice) return;
-            _requestedAdvice = attempt;
-            if (_resultLogId != attempt) Layout();
-            _entry.LoadLevelRecommendation(this, attempt);
-        }
-
-        internal void ApplyLevelRecommendation(Guid attempt, LevelRecommendation advice)
-        {
-            if (!IsOpen || attempt != _requestedAdvice || !_completed || _playedLevel != 0 || advice?.IsPlayable != true) return;
-            bool receivedAi = advice.Source == "ai" && _levelAdvice?.Id != advice.Id;
-            _levelAdvice = advice;
-            SetRecommendation(null);
-            if (receivedAi) AnnounceAiRecommendation();
         }
 
         internal void AnnounceAiRecommendation()
         {
             if (IsOpen) _ui.AnnounceAiRecommendation(_overlay);
-        }
-
-        internal void SetLevelAdviceLoading(Guid attempt, bool loading)
-        {
-            if (!IsOpen || _requestedAdvice != attempt) return;
-            _loadingLevelAdvice = loading;
-            SetRecommendation(null);
         }
 
         private void DrawFox(int stars, bool completed)
@@ -270,13 +241,6 @@ namespace AlgoVenture.Features.Learning
                 _stars.Set(score.Stars);
             }
             _officialState = _officialResults.SyncStateFor(_officialAttempt);
-            if (_officialState == AttemptSyncState.Rejected && _requestedAdvice != Guid.Empty)
-            {
-                _requestedAdvice = Guid.Empty;
-                _levelAdvice = null;
-                _loadingLevelAdvice = false;
-                SetRecommendation(null);
-            }
             _sync.text = _officialState switch
             {
                 AttemptSyncState.Confirmed => score != null ? "" : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
@@ -298,13 +262,6 @@ namespace AlgoVenture.Features.Learning
         internal void Hide()
         {
             if (IsOpen && _entry) _entry.FinishTopicUnlockResult(this);
-            if (_levelAdvice != null || _loadingLevelAdvice)
-            {
-                _levelAdvice = null;
-                _loadingLevelAdvice = false;
-                SetRecommendation(null);
-            }
-            _requestedAdvice = Guid.Empty;
             _resultLogId = Guid.Empty;
             if (_telemetry) _telemetry.WatchResult(null);
             _telemetry = null;
@@ -317,8 +274,9 @@ namespace AlgoVenture.Features.Learning
             if (_reveal) Reveal(1);
         }
         internal void SetNextInteractable(bool enabled) => _next.interactable = enabled;
-        internal void SetChallenge(int level = 0)
+        internal void SetChallenge(int level = 0, Guid logId = default)
         {
+            _resultLogId = logId;
             _challenge = true;
             _playedLevel = level;
         }
@@ -329,20 +287,6 @@ namespace AlgoVenture.Features.Learning
         internal void SetRecommendation(string message, string primary = null, Action open = null,
             string secondary = null, Action alternate = null)
         {
-            if (_levelAdvice != null)
-            {
-                bool hard = _levelAdvice.RecommendedDifficulty == "hard";
-                message = null;
-                primary = hard ? "Thử mức Khó" : "Chơi tiếp mức Thường";
-                open = () => _entry.OpenLevelRecommendation(this, _levelAdvice);
-                secondary = null;
-                alternate = null;
-            }
-            else if (_loadingLevelAdvice)
-            {
-                message = AlgoVenture.UI.GameLanguage.IsEnglish ? "Checking the next difficulty…" : "Đang lấy gợi ý cho mức tiếp theo…";
-                open = alternate = null;
-            }
             if (_nextActionMessage == null && string.IsNullOrEmpty(message) && open == null && alternate == null) return;
             if (!_nextActionMessage)
             {
@@ -429,8 +373,8 @@ namespace AlgoVenture.Features.Learning
                 buttonsTop += 63;
             }
             if (_topicDemo) _topicDemo.gameObject.SetActive(topic.HasValue);
-            bool showAlgorithm = !topic.HasValue && _levelAdvice == null && _algorithm && NextAlgorithm != null;
-            var (difficulty, advanceStage) = showAlgorithm || _levelAdvice != null ? default : NextWithinLesson;
+            bool showAlgorithm = !topic.HasValue && _algorithm && NextAlgorithm != null;
+            var (difficulty, advanceStage) = showAlgorithm ? default : NextWithinLesson;
             bool showNext = difficulty.HasValue || advanceStage;
             bool showRecommendation = _nextActionPrimary && _nextActionPrimary.gameObject.activeSelf;
             bool showSecondary = _nextActionSecondary && _nextActionSecondary.gameObject.activeSelf;

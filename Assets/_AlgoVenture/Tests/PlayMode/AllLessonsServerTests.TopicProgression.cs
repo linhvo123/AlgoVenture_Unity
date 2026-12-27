@@ -291,10 +291,6 @@ namespace AlgoVenture.Tests
                 Assert.That(catalog.NextJourneyDemo(freshServices.Progress), Has.Property("LessonId").EqualTo("bubble")
                     .And.Property("DifficultyLevel").EqualTo(1));
 
-                // Kiểm tra nút chuông thật khi tài khoản đã có sẵn các gợi ý được lưu.
-                var pending = account.LoadPendingLevelRecommendationsAsync(CancellationToken.None);
-                yield return Wait(() => pending.IsCompleted, "Load saved recommendations", account);
-                Assert.That(pending.GetAwaiter().GetResult(), Is.Not.Empty);
                 yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
                 var map = UnityEngine.Object.FindAnyObjectByType<WorldMapFlow>();
                 map.Initialize(services);

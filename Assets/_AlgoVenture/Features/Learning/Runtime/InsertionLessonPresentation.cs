@@ -126,15 +126,12 @@ namespace AlgoVenture.Features.Learning
 
         private void Layout()
         {
-            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder);
+            RenderInstruction(false);
             _lastSize = ((RectTransform)transform).rect.size;
             if (_lastSize.x <= 0 || _lastSize.y <= 0) return;
             bool touchChallenge = !_demo && DeviceApplication.isMobilePlatform;
             if (_touchChallenge && !touchChallenge)
-            {
-                _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder);
                 _title.textWrappingMode = TextWrappingModes.Normal;
-            }
             _touchChallenge = touchChallenge;
             if (_touchChallenge)
             {
@@ -238,7 +235,7 @@ namespace AlgoVenture.Features.Learning
             Box(_board, (_width - _boardWidth) / 2, boardTop, _boardWidth, boardHeight);
             _board.localScale = Vector3.one;
             _centerOffset = (_height - arrayHeight) / 2 - boardTop - _arrayOrigin.y;
-            _instruction.text = SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder, wrap);
+            RenderInstruction(wrap);
             ClearDrag();
         }
 
@@ -264,9 +261,33 @@ namespace AlgoVenture.Features.Learning
 
         private void PositionTile(RectTransform rect, Vector2 point) => Box(rect, point.x, point.y, _tile, _tileHeight);
 
+        private void RenderInstruction(bool wrap)
+        {
+            _instruction.text = (_showStepHint && !_demo ? NextStepHint() : null)
+                ?? SortDirection.Instruction(_demo ? SortDirection.Ascending : _challenge.SortOrder, wrap);
+        }
+
+        private void SetStepHint(bool show)
+        {
+            if (_showStepHint == show) return;
+            _showStepHint = show;
+            RenderInstruction(_touchChallenge && _columns < _state.Items.Count);
+        }
+
+        private string NextStepHint()
+        {
+            if (_state.Finished || !_progress.LessonHintsAllowed("insertion")) return null;
+            int value = _state.NextItem.Value;
+            bool english = AlgoVenture.UI.GameLanguage.IsEnglish;
+            if (!_state.Key.HasValue) return english ? $"Move {value} to the temporary slot." : $"Đưa {value} vào ô tạm.";
+            if (_state.NeedsShift) return english ? $"Shift {value} into the empty slot." : $"Dịch {value} sang ô trống.";
+            return english ? $"Insert {value} from the temporary slot." : $"Chèn {value} từ ô tạm vào ô trống.";
+        }
+
         private void RenderBoard()
         {
             if (_tile <= 0) return;
+            bool hint = !_demo && _showStepHint && !_state.Finished && _progress.LessonHintsAllowed("insertion");
             bool holding = _state.Key.HasValue;
             bool showTemp = !_state.Finished && (!_demo || holding || Frame.Guide == InsertionGuide.Lift);
             _temp.gameObject.SetActive(showTemp && !holding);
@@ -298,7 +319,7 @@ namespace AlgoVenture.Features.Learning
                 if (id >= _state.Items.Count) continue;
                 int position = _state.Position(id);
                 var item = position == InsertionSort.Temp ? _state.Key.Value : _state.Items[position].Value;
-                bool active = _demo && IsGuideOperand(position);
+                bool active = _demo ? IsGuideOperand(position) : hint && id == _state.NextItem.Id;
                 string art = id == _wrong ? "tile-retry" : showGreen && _green[id] && _state.IsSettled(position) ? "tile-correct"
                     : active || position == InsertionSort.Temp ? "tile-active" : "tile";
                 tile.sprite = _view.Sprite(art);
@@ -412,6 +433,11 @@ namespace AlgoVenture.Features.Learning
         private void RenderLevels()
         {
             _headerProgress.Render(_demo, _level);
+            if (_showStepHint && !_progress.LessonHintsAllowed("insertion"))
+            {
+                SetStepHint(false);
+                RenderBoard();
+            }
         }
 
         private void RenderSync()
@@ -445,7 +471,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (_timedOut)
             {
-                _result.Show("Hết giờ!", _session.Used, 0, false, _mistakes);
+                _result.Show("Hết giờ!", _session.Used, 0, false, _mistakes, NextStepHint());
                 return;
             }
             if (_reportSync)

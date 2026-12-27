@@ -27,22 +27,15 @@ namespace AlgoVenture.Tests
             "stack-push", "stack-pop", "stack-peek", "stack-mixed", "queue-enqueue", "queue-dequeue", "queue-peek", "queue-mixed",
             "tree-basics", "tree-dfs", "tree-bfs", "bst-search", "bst-insert", "bst-delete", "graph-basics", "bfs", "dfs", "dijkstra"
         };
-        private static readonly string[] LevelAdviceLessons = {
-            "bubble", "selection", "insertion", "merge", "quick", "linear", "binary", "stack-mixed", "queue-mixed",
-            "graph-basics", "bfs", "dfs", "dijkstra"
-        };
 
         [UnityTest] public IEnumerator EasyOpensTheNextLessonOrFinishesTheTopic([ValueSource(nameof(AllMapLessons))] string id) =>
             VerifyFirstStageResult(id);
 
         [UnityTest] public IEnumerator ReplayingEasyOffersNoSecondUnlock([ValueSource(nameof(AllMapLessons))] string id) =>
-            VerifyFirstStageResult(id, replay: true, hard: true);
-
-        [UnityTest] public IEnumerator BubbleEasyReplayHidesLockedHardRecommendation() =>
-            VerifyFirstStageResult("bubble", replay: true, hard: true, bubbleHardLocked: true);
-
-        [UnityTest] public IEnumerator AllSelectableGamesCanPlayTheRecommendedMedium([ValueSource(nameof(LevelAdviceLessons))] string id) =>
             VerifyFirstStageResult(id, replay: true);
+
+        [UnityTest] public IEnumerator ReplayingBubbleEasyAfterMediumOffersHard() =>
+            VerifyFirstStageResult("bubble", replay: true, mediumCleared: true);
 
         [UnityTest]
         public IEnumerator MergeMediumOffersReplayHardAndTheLatestUnlockedDemo([Values("quick", "linear", "")] string destination)
@@ -120,7 +113,7 @@ namespace AlgoVenture.Tests
                 progress.ApplyServerCompletions(nextLevel == 3 ? staged : Array.Empty<string>(),
                     firstTwo, firstTwo, firstTwo, firstTwo, firstTwo, firstTwo);
                 progress.ApplyServerCourseStages(staged.ToDictionary(id => id, _ => 2));
-                progress.ApplyServerMapDifficulties(LevelAdviceLessons.Where(id => nextLevel == 3 || id != source)
+                progress.ApplyServerMapDifficulties(SelectableLessons.Where(id => nextLevel == 3 || id != source)
                     .ToDictionary(id => id, _ => nextLevel == 3 ? new[] { "medium", "hard" } : new[] { "medium" }));
             }
             if (nextLevel == 0) progress.ApplyServerMapDifficulties(new System.Collections.Generic.Dictionary<string, string[]>
@@ -186,7 +179,7 @@ namespace AlgoVenture.Tests
             var catalog = MainCurriculum;
             var progress = Services(new TopicAccount()).Progress;
             progress.ApplyServerMapProgress(AllMapLessons, AllMapLessons, catalog.topics.Select(t => t.id));
-            progress.ApplyServerMapDifficulties(LevelAdviceLessons.ToDictionary(id => id, _ => new[] { "medium", "hard" }));
+            progress.ApplyServerMapDifficulties(SelectableLessons.ToDictionary(id => id, _ => new[] { "medium", "hard" }));
             var stages = Enumerable.Range(1, level).ToArray();
             progress.ApplyServerCompletions(AllMapLessons.Where(id => id != lessonId), linkedConstructionStages: stages);
             progress.ApplyServerCourseStages(new System.Collections.Generic.Dictionary<string, int> { [lessonId] = level });
@@ -221,10 +214,9 @@ namespace AlgoVenture.Tests
         [UnityTest] public IEnumerator BubbleCanOpenSelectionWhileFullCompletionAndAiAreUnavailable() =>
             VerifyFirstStageResult("bubble", learner: false);
 
-        [UnityTest] public IEnumerator PendingLevelAdviceShowsTheFirstRouteSuggestionWithoutAnAiCardOrBadge()
+        [UnityTest] public IEnumerator BellShowsTheFirstRouteSuggestionWithoutAnAiCardOrBadge()
         {
             var account = new TopicAccount();
-            account.Advice.AttemptId = account.Issued.ToString();
             var services = Services(account);
             services.Progress.ApplyServerMapProgress(Array.Empty<string>(), new[] { "bubble" }, Array.Empty<string>());
             yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/WorldMap/Scenes/02_WorldMap.unity");
@@ -409,16 +401,9 @@ namespace AlgoVenture.Tests
             Assert.That(session.CompletedAttempt, Is.EqualTo(Guid.Empty));
         }
 
-        [UnityTest] public IEnumerator RejectedBubbleWinDiscardsALaterAiRecommendation() =>
-            RejectBubbleWin(rejectFirst: true);
-
-        [UnityTest] public IEnumerator RejectedBubbleWinRemovesAnAlreadyVisibleAiRecommendation() =>
-            RejectBubbleWin(rejectFirst: false);
-
-        private IEnumerator RejectBubbleWin(bool rejectFirst)
+        [UnityTest] public IEnumerator RejectedBubbleWinKeepsNextLevelLocked()
         {
-            var account = new TopicAccount { State = AttemptSyncState.Syncing, Pending = new TaskCompletionSource<LevelRecommendation>() };
-            account.Advice.LessonId = "bubble";
+            var account = new TopicAccount { State = AttemptSyncState.Syncing };
             var services = Services(account);
             services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "easy", "medium" } });
             services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge, bubbleLevel: 0);
@@ -429,29 +414,19 @@ namespace AlgoVenture.Tests
             var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "BubbleLesson");
             FinishFirstMapLesson(lesson, "bubble");
             yield return null;
-            Assert.That(account.Advice.AttemptId, Is.EqualTo(account.Issued.ToString()));
             var result = LessonMember.Get(lesson, "_result");
-            Button Advice() => entry.GetComponentsInChildren<Button>().SingleOrDefault(b =>
-                VisibleLabel(b) == GameLanguage.Text("Thử mức Khó") || VisibleLabel(b) == GameLanguage.Text("Chơi tiếp mức Thường"));
-            if (rejectFirst) account.SetState(AttemptSyncState.Rejected);
-            account.Pending.SetResult(account.Advice);
+            var next = (Button)LessonMember.Get(result, "_next");
+            Assert.That(next.gameObject.activeInHierarchy, Is.False);
+            account.SetState(AttemptSyncState.Rejected);
             yield return null;
-            if (!rejectFirst)
-            {
-                var offered = Advice();
-                Assert.That(offered != null && offered.IsInteractable(), Is.True);
-                account.SetState(AttemptSyncState.Rejected);
-                yield return null;
-            }
             Assert.That((AttemptSyncState?)LessonMember.Get(result, "_officialState"), Is.EqualTo(AttemptSyncState.Rejected));
-            Assert.That(Advice(), Is.Null);
+            Assert.That(next.gameObject.activeInHierarchy, Is.False);
             Assert.That(services.PendingLesson.LessonId, Is.EqualTo("bubble"));
             Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(0));
         }
 
-        private IEnumerator VerifyFirstStageResult(string id, bool replay = false, bool hard = false, bool separateCourseAttempts = true,
-            bool lastMissing = false, bool learner = true, bool earlierMissing = false, bool? legacyTopicPreviouslyOpen = null,
-            bool bubbleHardLocked = false)
+        private IEnumerator VerifyFirstStageResult(string id, bool replay = false, bool mediumCleared = false, bool separateCourseAttempts = true,
+            bool lastMissing = false, bool learner = true, bool earlierMissing = false, bool? legacyTopicPreviouslyOpen = null)
         {
             var catalog = MainCurriculum;
             var topics = catalog.topics;
@@ -485,10 +460,6 @@ namespace AlgoVenture.Tests
                 SeparateCourseAttempts = separateCourseAttempts, Learner = learner,
                 State = learner ? AttemptSyncState.Confirmed : AttemptSyncState.Syncing
             };
-            account.Advice.LessonId = id;
-            account.Advice.RecommendedDifficulty = hard ? "hard" : "medium";
-            account.Advice.MediumProbability = hard ? .90 : .70;
-            account.Advice.HardProbability = hard ? .71 : .45;
             var services = Services(account);
             services.FindMapDemoForLesson = catalog.MapDemoForLesson;
             services.FindNextCurriculumLesson = catalog.NextPlayableLesson;
@@ -502,7 +473,7 @@ namespace AlgoVenture.Tests
             services.Progress.ApplyServerMapProgress(passed, open, earnedTopics);
             Assert.That(catalog.CanPlayLesson(services.Progress, source), Is.True, id);
             Assert.That(services.Progress.HasPassedMapEasy(id), Is.EqualTo(replay));
-            if (id == "bubble" && hard && !bubbleHardLocked)
+            if (mediumCleared)
                 services.Progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { [id] = new[] { "medium" } });
             services.SelectLesson(id, source.title, LearningMode.Challenge, bubbleLevel: 0);
             yield return SceneManager.LoadSceneAsync(LearningScene);
@@ -532,21 +503,15 @@ namespace AlgoVenture.Tests
             }
             var fox = (Image)LessonMember.Get(result, "_fox");
             Assert.That(fox.isActiveAndEnabled && fox.sprite, Is.True, id);
-            var buttons = entry.GetComponentsInChildren<Button>();
             var demo = (Button)LessonMember.Get(result, "_topicDemo");
             Assert.That(demo && demo.gameObject.activeInHierarchy, Is.EqualTo(hasInvitation), id);
-            var advice = buttons.SingleOrDefault(b => VisibleLabel(b) == GameLanguage.Text(hard ? "Thử mức Khó" : "Chơi tiếp mức Thường"));
-            bool requested = learner && LevelAdviceLessons.Contains(id);
-            bool selectable = requested && !bubbleHardLocked;
-            Assert.That(advice != null, Is.EqualTo(selectable), id);
-            Assert.That(account.Advice.AttemptId, Is.EqualTo(requested ? receipt : null), id);
+            var next = (Button)LessonMember.Get(result, "_next");
+            bool selectable = learner && SelectableLessons.Contains(id);
             if (selectable)
             {
-                AssertRecommendationButton(result, hard);
-                Assert.That(advice.IsInteractable(), Is.True);
+                Assert.That(next.gameObject.activeInHierarchy && next.IsInteractable(), Is.True, id);
+                Assert.That(VisibleLabel(next), Is.EqualTo(GameLanguage.Text(mediumCleared ? "Chơi mức Khó" : "Chơi mức Thường")), id);
             }
-            if (bubbleHardLocked)
-                Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(0));
             if (hasInvitation)
             {
                 Assert.That(demo.IsInteractable(), Is.True);
@@ -554,14 +519,13 @@ namespace AlgoVenture.Tests
                 if (id == "merge" && !lastMissing)
                 {
                     AssertLocalizedLabel(demo, "Xem minh họa Sắp xếp nhanh", "Watch the Quick Sort demo");
-                    AssertPortraitResultFits(result, demo, advice);
+                    AssertPortraitResultFits(result, demo, next);
                 }
                 Assert.That(catalog.CanPlayLesson(services.Progress, destination), Is.True);
                 demo.onClick.Invoke();
                 yield return null;
                 Assert.That(services.PendingLesson.Mode, Is.EqualTo(LearningMode.Demo));
                 Assert.That(services.PendingLesson.LessonId, Is.EqualTo(destination.id));
-                Assert.That(services.PendingLesson.LevelRecommendation, Is.Null);
                 Assert.That(services.Progress.IsCompleted(destination.id), Is.False);
                 var opened = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name.EndsWith("Lesson", StringComparison.Ordinal));
                 Assert.That((bool)LessonMember.Get(opened, "_demo"), Is.True);
@@ -569,14 +533,13 @@ namespace AlgoVenture.Tests
             }
             else if (selectable)
             {
-                advice.onClick.Invoke();
+                next.onClick.Invoke();
                 yield return null;
-                Assert.That(services.PendingLesson.LessonId, Is.EqualTo(id));
-                Assert.That(services.PendingLesson.DifficultyLevel, Is.EqualTo(hard ? 2 : 1));
-                var reopened = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name.EndsWith("Lesson", StringComparison.Ordinal));
-                string attached = id == "bubble" ? ((BubbleLessonRound)LessonMember.Get(reopened, "_round")).Attempt.Log.DifficultyRecommendationId :
-                    account.Attempts.Values.Single(a => a.Log.Difficulty == account.Advice.RecommendedDifficulty).Log.DifficultyRecommendationId;
-                Assert.That(attached, Is.EqualTo(account.Advice.Id), id);
+                string expected = mediumCleared ? "hard" : "medium";
+                if (id == "bubble")
+                    Assert.That(((BubbleLessonRound)LessonMember.Get(lesson, "_round")).Attempt.Log.Difficulty, Is.EqualTo(expected));
+                else
+                    Assert.That(account.Attempts.Values.Any(a => a.Log.LessonId == id && a.Log.Difficulty == expected), Is.True, id);
             }
         }
 
@@ -604,7 +567,6 @@ namespace AlgoVenture.Tests
             Assert.That((int)LessonMember.Get(game, "_level"), Is.Zero);
             var attempt = account.Attempts.Values.Single(a => a.Log.LessonId == "quick" && a.Log.Mode == "play");
             Assert.That(attempt.Log.Difficulty, Is.EqualTo("easy"));
-            Assert.That(attempt.Log.DifficultyRecommendationId, Is.Null);
             Assert.That(services.Progress.HasPassedMapEasy("quick") || services.Progress.IsCompleted("quick"), Is.False);
         }
     }
