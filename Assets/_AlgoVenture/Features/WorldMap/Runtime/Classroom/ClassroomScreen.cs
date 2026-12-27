@@ -119,7 +119,11 @@ namespace AlgoVenture.Features.WorldMap
                     {
                         var updated = _assignments.FirstOrDefault(item => item.Id == _assignment.Id);
                         if (updated != null) _assignment = updated;
-                        else if (screen == Screen.Attempt) _quizBlocked = true;
+                        else if (screen == Screen.Attempt)
+                        {
+                            _quizBlocked = true;
+                            _notice = "Bài trắc nghiệm không còn trong lớp này.";
+                        }
                         else Switch(Screen.Classroom, keepNotice: true);
                     }
                     if (room.ArchivedAt != current.ArchivedAt)
@@ -127,6 +131,8 @@ namespace AlgoVenture.Features.WorldMap
                             : "Lớp học đã được lưu trữ. Lịch sử và tiến độ vẫn được giữ nguyên.";
                 }
                 _classes = classes;
+                if (screen == Screen.Attempt && _confirmation == Confirmation.Submit && QuizUnavailable)
+                    _confirmation = Confirmation.None;
                 _classroomRevision = revision;
                 _nextAvailabilityRefresh = float.PositiveInfinity;
                 Render(_view.ScrollPosition);
@@ -460,6 +466,19 @@ namespace AlgoVenture.Features.WorldMap
             return overview;
         }
 
+        // Danh sách bài vừa đồng bộ có thể thay đổi quyền khi bản nháp vẫn giữ đề ban đầu.
+        private bool QuizUnavailable => _quizBlocked || IsArchived(_assignment);
+
+        private void CloseAttempt()
+        {
+            if (_classes != null && !_classes.Any(room => room.Id == _classroom.Id))
+                Switch(Screen.Classes, keepNotice: true);
+            else if (_assignments != null && !_assignments.Any(item => item.Id == _assignment.Id))
+                Switch(Screen.Classroom, keepNotice: true);
+            else
+                Switch(Screen.Quiz);
+        }
+
         private void DrawAttempt()
         {
             var quiz = _attempt.Assignment;
@@ -468,7 +487,7 @@ namespace AlgoVenture.Features.WorldMap
                 var summary = _quizView.DrawResult(_submitted, IsPreview);
                 var actions = ActionRail(summary);
                 var back = ActionButton(actions, "Return to quiz", "Về bài trắc nghiệm", ClassroomSymbol.Back,
-                    () => Switch(Screen.Quiz), Sunshine);
+                    CloseAttempt, Sunshine);
                 if (!_view.Narrow) Width(back.transform, 245);
                 return;
             }
@@ -477,18 +496,20 @@ namespace AlgoVenture.Features.WorldMap
                 DrawQuizConfirmation();
                 return;
             }
+            if (_assignment.ArchivedAt != null)
+                _view.IconText(Content, "Đã lưu trữ", ClassroomSymbol.Lock, Berry);
             if (_attempt.Submission != null)
             {
                 _view.Chapter(Content, "Trắc nghiệm", quiz.Title, null, ClassroomSymbol.Quiz, authoredTitle: true);
                 DrawNotice(Content);
-                if (!_busy && !_quizBlocked && !IsArchived(quiz))
+                if (!_busy && !QuizUnavailable)
                     ActionButton(Content, "Retry quiz submission", IsPreview ? "Chấm thử lại" : "Thử nộp lại", ClassroomSymbol.Send,
                         () => _ = SubmitQuizAsync(), Sunshine);
                 return;
             }
 
             DrawNotice(Content);
-            _quizView.DrawQuestion(_attempt, _question, !_busy && !IsArchived(quiz), SelectOption);
+            _quizView.DrawQuestion(_attempt, _question, !_busy && !QuizUnavailable, SelectOption);
 
             bool multipleQuestions = quiz.Questions.Length > 1;
             bool inlineActions = UnityEngine.Device.Application.isMobilePlatform || _view.Narrow || _view.Short;
@@ -502,12 +523,13 @@ namespace AlgoVenture.Features.WorldMap
             }
             var submit = ActionButton(submitParent, "Submit quiz", IsPreview ? "Chấm thử" : "Nộp bài", ClassroomSymbol.Send,
                 () => { _confirmation = Confirmation.Submit; Render(); }, Sunshine);
+            submit.interactable = !_busy && !QuizUnavailable;
             if (!inlineActions) Width(submit.transform, 178);
         }
 
         private void SelectOption(int index)
         {
-            if (_busy || _attempt.Submission != null || IsArchived(_attempt.Assignment)) return;
+            if (_busy || _attempt.Submission != null || QuizUnavailable) return;
             Tap();
             _attempt.Select(_question, index);
             Render(_view.ScrollPosition);
@@ -521,7 +543,7 @@ namespace AlgoVenture.Features.WorldMap
                 submit ? ClassroomSymbol.Send : ClassroomSymbol.Exit, () =>
                 {
                     if (submit) _ = SubmitQuizAsync();
-                    else Switch(Screen.Quiz);
+                    else CloseAttempt();
                 }, submit ? Sunshine : Rose, submit ? Dark : Berry);
             ActionButton(Content, "Continue quiz", "Quay lại làm bài", ClassroomSymbol.Back,
                 () => { _confirmation = Confirmation.None; Render(); }, Paper, Purple);
@@ -721,7 +743,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private Task SubmitQuizAsync()
         {
-            if (_busy || _quizBlocked || _submitted != null || IsArchived(_attempt.Assignment)) return Task.CompletedTask;
+            if (_busy || QuizUnavailable || _submitted != null) return Task.CompletedTask;
             var submission = _attempt.PrepareSubmission();
             _confirmation = Confirmation.None;
             if (IsPreview)
@@ -823,7 +845,7 @@ namespace AlgoVenture.Features.WorldMap
                     Switch(Screen.Classroom);
                     break;
                 case Screen.Attempt:
-                    if (_attempt.Submission != null || _attempt.AnsweredCount == 0) Switch(Screen.Quiz);
+                    if (_attempt.Submission != null || _attempt.AnsweredCount == 0) CloseAttempt();
                     else
                     {
                         _confirmation = _confirmation == Confirmation.None ? Confirmation.Discard : Confirmation.None;
