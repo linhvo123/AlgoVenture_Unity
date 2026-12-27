@@ -51,6 +51,7 @@ namespace AlgoVenture.Features.Learning
         private bool _demo, _playing, _motionPaused, _syncQueued;
         private bool _focused = true, _background;
 
+        internal GraphLessonKind Kind => _lesson;
         internal bool IsBasics => _lesson == GraphLessonKind.Basics;
         internal bool IsDijkstra => _lesson == GraphLessonKind.Dijkstra;
         internal bool ExpandDijkstraResult => IsDijkstra && _level == 2 && _won;
