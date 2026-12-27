@@ -49,6 +49,32 @@ namespace AlgoVenture.Tests
             Assert.That(preview.CreateLessonServices(original, "bubble", "Bubble").Progress.IsCompleted("bubble"), Is.False);
         }
 
+        [TestCase("graph-basics", null, null, 0, 300)]
+        [TestCase("graph-basics", "hard", null, 2, 90)]
+        [TestCase("graph-basics", "medium", 75, 1, 75)]
+        [TestCase("bfs", null, null, 2, 90)]
+        [TestCase("dfs", null, null, 2, 90)]
+        [TestCase("dijkstra", null, null, 2, 90)]
+        [TestCase("linear", null, null, 2, 90)]
+        [TestCase("binary", null, null, 2, 90)]
+        public void SearchAndGraphPreviewUseAssignedDifficultyAndClock(string id, string difficulty, int? time,
+            int expectedLevel, int expectedSeconds)
+        {
+            var original = new ApplicationServices(new ProgressService(new CountingStore()), new Navigation(),
+                new UnavailableAuthenticationService(), new Audio());
+            var preview = Challenge();
+            preview.Assignment.LessonIds = new[] { id };
+            preview.Assignment.LessonConfigs = difficulty == null ? null : new() {
+                [id] = new PreviewLessonConfiguration { Difficulty = difficulty, TimeLimitSeconds = time }
+            };
+            preview.LessonRules[0] = new LessonRule { Id = id, Published = true, TimeLimit = 240,
+                TimeLimitsByDifficulty = new() { ["easy"] = 300, ["medium"] = 150, ["hard"] = 90 } };
+            var progress = preview.CreateLessonServices(original, id, id).Progress;
+            int level = progress.LessonStartingDifficulty(id, 0);
+            Assert.That(level, Is.EqualTo(expectedLevel));
+            Assert.That(progress.LessonTimeLimit(id, 240, level), Is.EqualTo(expectedSeconds));
+        }
+
         [Test]
         public void PreviewRejectsLessonsOutsideTheAssignmentAndUnpublishedLessons()
         {

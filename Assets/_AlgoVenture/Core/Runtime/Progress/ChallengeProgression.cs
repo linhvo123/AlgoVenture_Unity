@@ -10,12 +10,12 @@ namespace AlgoVenture.Core
             level == 2 || assignmentId != null || issuedDifficulty;
 
         public static bool SaveDifficultyWin(int level, string lesson, string assignmentId, Guid attempt, IAccountGame account,
-            Func<GameplayAction[]> actions, Action<int, bool> completeLevel)
+            GameplayAction[] actions, Action<int, bool> completeLevel)
         {
             bool signedIn = account?.IsSignedIn == true;
             if (signedIn && ExpectsOfficialResult(level, assignmentId))
             {
-                account.QueueCompletion(attempt, lesson, assignmentId, actions: actions());
+                account.QueueCompletion(attempt, lesson, assignmentId, actions: actions);
                 return true;
             }
             completeLevel(level, !signedIn);

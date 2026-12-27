@@ -9,7 +9,16 @@ namespace AlgoVenture.Core
     {
         public string OwnerUserId { get; set; }
         public string ClientAttemptId { get; set; }
+        // Local only. A terminal log must survive a crash before the completion file is saved.
+        public GameplayCompletionProof Completion { get; set; }
+        [Newtonsoft.Json.JsonProperty(Order = 100)]
         public GameplayAttemptLog Log { get; set; }
+    }
+
+    public sealed class GameplayCompletionProof
+    {
+        public GameplayAction[] Actions { get; set; }
+        public int MapStage { get; set; }
     }
 
     public sealed class GameplayAttemptLog
@@ -27,6 +36,7 @@ namespace AlgoVenture.Core
         public int Stage { get; set; } = 1;
         public string StartedAt { get; set; }
         public JToken InputSnapshot { get; set; }
+        [Newtonsoft.Json.JsonProperty(Order = 100)]
         public List<GameplayAttemptEvent> Events { get; set; } = new();
     }
 
@@ -49,12 +59,13 @@ namespace AlgoVenture.Core
         public JToken InputSnapshot { get; set; }
     }
 
-    /// <summary>Lịch sử thao tác thực tế chỉ cho phép bổ sung. Mỗi lần thêm sẽ lưu một ảnh chụp đầy đủ và bất biến.</summary>
+    /// <summary>Lịch sử chỉ thêm sự kiện. Sau khi ghi, không sửa các sự kiện cũ.</summary>
     public sealed class GameplayAttemptRecorder
     {
         private readonly Action<GameplayAttempt> _persist;
         private readonly Func<DateTime> _utcNow;
         private readonly Func<int> _elapsed;
+        private readonly int _elapsedSinceIssueMs;
         private bool _paused, _ended, _dirty;
         public GameplayAttempt Attempt { get; }
         public bool Ended => _ended;
@@ -63,12 +74,13 @@ namespace AlgoVenture.Core
 
         public GameplayAttemptRecorder(string owner, string lesson, int difficulty, int stage, string assignment,
             Guid? challenge, object input, Action<GameplayAttempt> persist, Func<int> elapsed,
-            Func<DateTime> utcNow = null, bool persistImmediately = true, Guid? attemptId = null)
+            Func<DateTime> utcNow = null, bool persistImmediately = true, Guid? attemptId = null, int elapsedSinceIssueMs = 0)
         {
             if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(lesson))
                 throw new ArgumentException("An authenticated owner and lesson are required.");
             _persist = persist ?? throw new ArgumentNullException(nameof(persist));
             _elapsed = elapsed ?? throw new ArgumentNullException(nameof(elapsed));
+            _elapsedSinceIssueMs = elapsedSinceIssueMs;
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
             Attempt = new GameplayAttempt
             {
@@ -79,7 +91,7 @@ namespace AlgoVenture.Core
                     LessonId = lesson, AssignmentId = assignment, Source = assignment == null ? "map" : "classroom",
                     ServerChallengeId = challenge.HasValue && challenge.Value != Guid.Empty ? challenge.Value.ToString("D") : null,
                     Difficulty = difficulty <= 0 ? "easy" : difficulty == 1 ? "medium" : "hard",
-                    Stage = Math.Max(1, stage), StartedAt = _utcNow().ToString("O"),
+                    Stage = Math.Max(1, stage), StartedAt = _utcNow().AddMilliseconds(-elapsedSinceIssueMs).ToString("O"),
                     InputSnapshot = Snapshot(input ?? new { })
                 }
             };
@@ -128,7 +140,9 @@ namespace AlgoVenture.Core
             Attempt.Log.Events.Add(new GameplayAttemptEvent
             {
                 EventId = Guid.NewGuid().ToString("D"), Sequence = Attempt.Log.Events.Count + 1,
-                Kind = kind, OccurredAt = _utcNow().ToString("O"), ElapsedMs = Math.Max(previous, _elapsed()),
+                // A restored deck starts at the original issue time. Later actions include the wait for delivery.
+                Kind = kind, OccurredAt = kind == "started" ? Attempt.Log.StartedAt : _utcNow().ToString("O"),
+                ElapsedMs = Math.Max(previous, kind == "started" ? _elapsed() : _elapsed() + _elapsedSinceIssueMs),
                 Action = action, Index = index, Target = target, ClientOutcome = outcome, Reason = reason,
                 ClientTimeScore = clientTimeScore,
                 Details = details == null ? null : Snapshot(details),

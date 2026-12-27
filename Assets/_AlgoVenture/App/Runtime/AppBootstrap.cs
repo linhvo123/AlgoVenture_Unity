@@ -71,7 +71,8 @@ namespace AlgoVenture.App
                     throw new InvalidOperationException("The save filename must not contain a directory.");
                 Application.targetFrameRate = config.targetFrameRate;
                 // Đọc tiến trình của người chơi từ tệp JSON trong thư mục persistentDataPath. Nếu tệp không tồn tại, tiến trình mới sẽ được tạo.
-                var progress = new ProgressService(new JsonProgressStore(Path.Combine(Application.persistentDataPath, config.guestSaveFile)));
+                var guestStore = new JsonProgressStore(Path.Combine(Application.persistentDataPath, config.guestSaveFile), recoverGuest: true);
+                var progress = new ProgressService(guestStore);
                 var scenes = new Dictionary<AppScene, string>
                 {
                     [AppScene.Entry] = config.entryScene,
@@ -91,6 +92,8 @@ namespace AlgoVenture.App
                 account.SessionInvalidated += SessionInvalidated;
                 var navigation = new SceneNavigator(scenes, ShowSceneTransition, HideSceneTransition);
                 _services = new ApplicationServices(progress, navigation, account, audioService);
+                if (guestStore.GuestSaveReset)
+                    _services.RequestLogin("Đã giữ riêng bản lưu khách bị lỗi. Bạn có thể đăng nhập hoặc quay lại để chơi khách từ đầu.");
                 _services.AchievementEarned += QueueAchievement;
                 account.AchievementEarned += QueueAchievement;
                 SceneManager.sceneLoaded += OnSceneLoaded;
@@ -299,7 +302,7 @@ namespace AlgoVenture.App
 
         private float NextAssignmentCheck(LessonLaunch launch)
         {
-            var now = (_services.Account as GameAccountService)?.ServerNow ?? DateTimeOffset.UtcNow;
+            var now = AccountRefreshPolicy.NowFor(_services.Account);
             return Time.unscaledTime + AccountRefreshPolicy.AssignmentInterval(launch.AssignmentDeadline, now, Sample());
         }
 

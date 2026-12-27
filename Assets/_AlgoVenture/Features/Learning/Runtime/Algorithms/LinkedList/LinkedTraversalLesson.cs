@@ -95,9 +95,11 @@ namespace AlgoVenture.Features.Learning
             int limit = LessonChallenge.TimeLimitOr(challenge, () => _progress.LessonTimeLimit(_lessonId, 300, stage - 1));
             _session = LessonRoundSession.ForBoard(limit, () => _round);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+            _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
                 _round.InputSnapshot(),
-                demo, serverIssued: challenge != null);
+                demo, serverIssued: challenge != null,
+                elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
             _playing = _demoMotionPaused = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;

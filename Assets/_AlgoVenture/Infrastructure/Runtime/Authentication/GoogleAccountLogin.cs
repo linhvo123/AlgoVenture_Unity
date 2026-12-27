@@ -85,12 +85,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             ReadSession(await SendAsync<AuthResponse>("POST", GooglePath + "/onboarding", null,
                 new { onboardingToken = grant.Token, profile }, cancellation));
 
-        private static GoogleLoginResult ReadGoogleResult(AuthResponse response)
+        private GoogleLoginResult ReadGoogleResult(AuthResponse response)
         {
             if (string.IsNullOrWhiteSpace(response.OnboardingToken))
                 return new GoogleLoginResult { Session = ReadSession(response) };
             if (string.IsNullOrWhiteSpace(response.Email) || !response.OnboardingExpiresAt.HasValue ||
-                response.OnboardingExpiresAt.Value <= DateTimeOffset.UtcNow)
+                response.OnboardingExpiresAt.Value <= ServerNow)
                 throw new GameServiceException("Phiên thiết lập tài khoản đã hết hạn. Hãy đăng nhập lại bằng Google.");
             return new GoogleLoginResult { Onboarding = new GoogleOnboardingGrant
             {

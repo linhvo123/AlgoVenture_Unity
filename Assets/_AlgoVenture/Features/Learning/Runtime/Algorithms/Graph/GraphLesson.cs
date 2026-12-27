@@ -111,6 +111,7 @@ namespace AlgoVenture.Features.Learning
             _timeoutFeedbackUntil = 0;
             _visitBefore = null;
             _roadEdge = null;
+            if (challenge?.Difficulty != null) level = LessonChallenge.LevelOr(challenge, level);
             _level = level;
             _timeLimit = LessonChallenge.TimeLimitOr(challenge,
                 () => _services.Progress.LessonTimeLimit(GraphLessonData.LessonId(_lesson), 300, level));
@@ -120,8 +121,10 @@ namespace AlgoVenture.Features.Learning
             _dijkstraFeedback = null;
             _round = new GraphChallengeRound(_lesson, level, challenge?.Graph, _timeLimit);
             _round.Moved += _telemetry.Action;
+            _round.Session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _telemetry.Begin(GraphLessonData.LessonId(_lesson), level, 1, _assignmentId, _attempt,
-                _round.InputSnapshot(), serverIssued: challenge != null);
+                _round.InputSnapshot(), serverIssued: challenge != null,
+                elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
             ClearWire();
             _view.Sync("");
             _view.HideResult();
@@ -259,7 +262,7 @@ namespace AlgoVenture.Features.Learning
             if (!accepted) { Reject(); return; }
 
             _visitBefore = before;
-            if (_won) RecordWin();
+            if (_won) SaveWin();
             Animate(Activity.Visit);
             Sound(_moveClip);
         }
@@ -404,14 +407,8 @@ namespace AlgoVenture.Features.Learning
 
         private void StartWin()
         {
-            RecordWin();
-            Celebrate();
-        }
-
-        private void RecordWin()
-        {
-            _telemetry.Complete(_elapsed, _round.Session.TimeScore, ChallengeProgression.ExpectsOfficialResult(_level, _assignmentId));
             SaveWin();
+            Celebrate();
         }
 
         private void Celebrate()
@@ -422,10 +419,13 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            bool official = ChallengeProgression.ExpectsOfficialResult(_level, _assignmentId);
+            var proof = official ? _round.Roads?.CopyActions() ?? _round.Dijkstra?.CopyActions() ?? _round.Traversal.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _round.Session.TimeScore, official, proof);
             string id = GraphLessonData.LessonId(_lesson);
             try
             {
-                _syncQueued = LessonCompletion.SaveGraph(_services, _attempt, _lesson, _level, _assignmentId, _round);
+                _syncQueued = LessonCompletion.SaveGraph(_services, _attempt, _lesson, _level, _assignmentId, proof);
                 if (_syncQueued)
                 {
                     _view.Sync("Đang chờ đồng bộ.");

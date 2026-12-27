@@ -224,6 +224,8 @@ namespace AlgoVenture.Core
         {
             if (Account == null) throw new AuthenticationUnavailableException();
             Progress = await Account.OpenAsync(session, cancellation);
+            if (Progress.LocalSaveReset)
+                MapNotice = "Đã khôi phục tiến độ từ máy chủ. Một số cài đặt trên thiết bị đã được đặt lại.";
             if (Account is IGuestBubbleTransfers transfers)
                 ConfirmGuestBubbleTransfer(transfers.RegisteredGuestTrialId);
             Audio.Enabled = Progress.SoundEnabled;

@@ -22,32 +22,45 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
         private AccountVersions _versions, _configurationVersions;
         private bool _stateDeferred;
-        private DateTimeOffset _probeAfter;
-        private TimeSpan _serverOffset;
-        public DateTimeOffset ServerNow => DateTimeOffset.UtcNow + _serverOffset;
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        private TimeSpan _probeAfter, _sampleTime;
+        private DateTimeOffset _serverAtSample;
+        private bool _hasServerTime;
+        public DateTimeOffset ServerNow => _serverAtSample == default
+            ? DateTimeOffset.UtcNow
+            : _serverAtSample + (_clock.Elapsed - _sampleTime);
+
+        // Advance a server sample independently of edits to the device's wall clock.
+        private void CalibrateClock(DateTimeOffset sample, bool precise)
+        {
+            if (_hasServerTime && !precise) return;
+            _sampleTime = _clock.Elapsed;
+            _serverAtSample = sample;
+            _hasServerTime = precise;
+        }
 
         public bool HasCurrentOpeningCheck(ProgressService progress) =>
             _session != null && ReferenceEquals(progress, _progress) && !Settings.Maintenance &&
             !_stateDeferred && string.IsNullOrEmpty(SyncStatus) &&
-            _session.ExpiresAtUnixMs > DateTimeOffset.UtcNow.AddSeconds(AccountRefreshPolicy.StatusInterval(1f)).ToUnixTimeMilliseconds() &&
+            _session.ExpiresAtUnixMs > ServerNow.AddSeconds(AccountRefreshPolicy.StatusInterval(1f)).ToUnixTimeMilliseconds() &&
             AccountRefreshPolicy.CanReuseOpeningCheck(_configurationVersions, _versions, ServerNow);
 
         private async Task<AccountVersions> ReadVersionsAsync(AuthSession session, CancellationToken cancellation)
         {
-            if (DateTimeOffset.UtcNow < _probeAfter) return null;
+            if (_clock.Elapsed < _probeAfter) return null;
             try
             {
                 var versions = await SendAsync<AccountVersions>("GET", session == null ? "/sync-status" : "/me/sync-status",
                     session, null, cancellation);
                 if (versions.ServerTime == default || session != null && versions.ProgressVersion == 0)
                     throw new GameServiceException("Dữ liệu phiên bản không hợp lệ.");
-                _serverOffset = versions.ServerTime - DateTimeOffset.UtcNow;
+                CalibrateClock(versions.ServerTime, precise: true);
                 return versions;
             }
             catch (GameServiceException error) when (error.StatusCode is 404 or 405)
             {
                 // Keep the previous HTTP API usable during a rolling deployment.
-                _probeAfter = DateTimeOffset.UtcNow.AddMinutes(5);
+                _probeAfter = _clock.Elapsed + TimeSpan.FromMinutes(5);
                 return null;
             }
         }

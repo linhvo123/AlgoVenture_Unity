@@ -119,8 +119,10 @@ namespace AlgoVenture.Features.Learning
             _view.SetRemainingTime(_timeLimit, _timeLimit);
             _demoCursor = 0;
             _speed = 0;
+            _course.Session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _attempt = _telemetry.Begin(_round.Id, 0, _course.Stages.AttemptStage, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
-                _round.InputSnapshot(), demo, serverIssued: challenge != null);
+                _round.InputSnapshot(), demo, serverIssued: challenge != null,
+                elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm, _round.Graph) : Array.Empty<MatrixDemoFrame>();
             if (demo) _demoDelay = ReadingTime;
             _selected = _wrong = _recent = _hover = -1;
@@ -626,11 +628,12 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
             _saved = true;
-            _telemetry.Complete(_session.TotalElapsed, _session.TimeScore);
+            var proof = _mapStage == 0 && _services.IsSignedIn ? _round.CopyActions() : null;
+            _telemetry.Complete(_session.TotalElapsed, _session.TimeScore, actions: proof, mapStage: _mapStage);
             try
             {
                 _queued = LessonCompletion.SaveCourse(_services, _attempt, _round.Id, _assignment,
-                    _mapStage, _courseAccount, _round.CopyActions);
+                    _mapStage, _courseAccount, proof);
                 if (_queued)
                 {
                     RenderSync();

@@ -4,6 +4,7 @@ namespace AlgoVenture.Core
 {
     public sealed class TreeWorkChallenge
     {
+        public int ElapsedSinceIssueMs { get; set; }
         public string ClientAttemptId { get; set; }
         public TreeWorkRound[] Rounds { get; set; }
         public int TimeLimitSeconds { get; set; }

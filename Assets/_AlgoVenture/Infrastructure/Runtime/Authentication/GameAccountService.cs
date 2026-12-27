@@ -17,7 +17,7 @@ using UnityEngine.Networking;
 namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges,
-        IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge, INextPlayAccount
+        IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge, IPendingLessonChallenge, INextPlayAccount
     {
         private const string SignInAgain = "Phiên đăng nhập đã hết hạn hoặc không còn quyền truy cập. Hãy đăng nhập lại.";
         private const string GuestBubbleSuffix = ".guest-bubble.pending.json";
@@ -114,9 +114,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             return ReadSession(response);
         }
 
-        private static AuthSession ReadSession(AuthResponse response)
+        private AuthSession ReadSession(AuthResponse response)
         {
-            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long now = ServerNow.ToUnixTimeMilliseconds();
             if (!TryNormalizeUserId(response.UserId, out string userId) || string.IsNullOrWhiteSpace(response.FullName) ||
                 string.IsNullOrWhiteSpace(response.Token) || response.TokenType != "Bearer" ||
                 response.Role is not ("ADMIN" or "INSTRUCTOR" or "LEARNER") ||
@@ -137,7 +137,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             using var hash = SHA256.Create();
             string server = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(_apiBase))).Replace("-", "");
             string directory = Path.Combine(_saveRoot, "accounts", server, userId);
-            var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json")));
+            var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json"), recoverAccount: true));
             ApplyState(progress, state);
             var recent = await LoadRecentResultAsync(session, directory, cancellation);
             cancellation.ThrowIfCancellationRequested();
@@ -199,13 +199,48 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
             IssueBubbleChallenge(cancellation, assignmentId, null);
 
-        private string BubbleRequestFile(string assignmentId) =>
-            Path.Combine(_directory, "bubble-" + Uri.EscapeDataString(assignmentId) + ".request");
+        private string ChallengeRequestFile(string assignmentId, string lessonId, int stage = 1)
+        {
+            if (string.IsNullOrEmpty(assignmentId)) return null;
+            if (stage < 1 || stage > 3) throw new ArgumentOutOfRangeException(nameof(stage));
+            string key = Uri.EscapeDataString(lessonId) + "-" + Uri.EscapeDataString(assignmentId);
+            if (stage > 1) key += "-" + stage.ToString(CultureInfo.InvariantCulture);
+            return Path.Combine(_directory, key + ".request");
+        }
 
-        public bool HasPendingBubbleChallenge(string assignmentId) =>
-            _directory != null && !string.IsNullOrEmpty(assignmentId) && File.Exists(BubbleRequestFile(assignmentId));
+        public bool HasPendingBubbleChallenge(string assignmentId) => HasPendingLessonChallenge(assignmentId, "bubble");
 
-        private static Guid GetOrCreateBubbleRequest(string path)
+        public bool HasPendingLessonChallenge(string assignmentId, string lessonId, int stage = 1) =>
+            _directory != null && !string.IsNullOrEmpty(lessonId) && File.Exists(ChallengeRequestFile(assignmentId, lessonId, stage));
+
+        // An ambiguous response keeps the request ID on disk. Only retire it after
+        // the complete board validates, or when the server definitively rejects it.
+        private async Task<T> SendChallengeAsync<T>(string url, string pending, AuthSession session, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (pending != null) url += "&clientRequestId=" + GetOrCreateChallengeRequest(pending);
+            try
+            {
+                var challenge = await SendAsync<T>("POST", url, session, null, cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+                return challenge;
+            }
+            catch (GameServiceException error) when (pending != null && RejectedChallengeRequest(error))
+            {
+                File.Delete(pending);
+                throw;
+            }
+        }
+
+        private static void AcceptChallenge(string pending, int elapsedMs, int limitSeconds)
+        {
+            if (elapsedMs < 0 || (elapsedMs > 0 && (pending == null || elapsedMs >= (long)limitSeconds * 1000)))
+                throw new GameServiceException("Thời gian của lượt chơi không hợp lệ.");
+            if (pending != null) File.Delete(pending);
+        }
+
+        private static Guid GetOrCreateChallengeRequest(string path)
         {
             if (!File.Exists(path))
             {
@@ -223,8 +258,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             return Guid.Parse(File.ReadAllText(path));
         }
 
-        private static bool RejectedBubbleRequest(GameServiceException error) =>
-            error.StatusCode is 400 or 403 or 404 or 409 or 410 or 422;
+        private static bool RejectedChallengeRequest(GameServiceException error) =>
+            error.StatusCode == 409 && error.Code == "CHALLENGE_UNAVAILABLE";
+
+        // Older servers do not yet send a code for this reversible conflict.
+        private static bool ClassroomLocked(GameServiceException error) => error.StatusCode == 409 &&
+            (error.Code == "CLASSROOM_LOCKED" || string.IsNullOrEmpty(error.Code) && error.Message == "Lớp học đã lưu trữ.");
 
         public Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false)
         {
@@ -240,17 +279,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             string query = assignmentId == null ? "" : "?assignmentId=" + Uri.EscapeDataString(assignmentId);
             if (level.HasValue) query = "?difficulty=" + BubbleNextAction.DifficultyKey(level.Value);
             if (adaptiveWarmup) query += "&adaptiveWarmup=true";
-            string pending = assignmentId == null ? null : BubbleRequestFile(assignmentId);
-            if (pending != null) query += "&clientRequestId=" + GetOrCreateBubbleRequest(pending);
-            BubbleChallenge challenge;
-            try { challenge = await SendAsync<BubbleChallenge>("POST", "/me/bubble-challenges" + query, session, null, cancellation); }
-            catch (GameServiceException error) when (pending != null && RejectedBubbleRequest(error))
-            {
-                File.Delete(pending);
-                throw;
-            }
-            cancellation.ThrowIfCancellationRequested();
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            string pending = assignmentId == null ? null : ChallengeRequestFile(assignmentId, "bubble");
+            var challenge = await SendChallengeAsync<BubbleChallenge>("/me/bubble-challenges" + query, pending, session, cancellation);
             int size = level == 0 ? 5 : level == 1 ? 7 : 8;
             if (challenge == null || challenge.SortOrder is not (null or "ascending" or "descending") ||
                 (adaptiveWarmup && challenge.SortOrder != SortDirection.Ascending) ||
@@ -281,9 +311,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
             if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             query += "&randomInput=true";
-            var response = await SendAsync<LessonChallenge>("POST", "/me/linked-route-challenges" + query + ExerciseQuery(exerciseId),
-                session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            string pending = ChallengeRequestFile(assignmentId, lessonId, stage);
+            var response = await SendChallengeAsync<LessonChallenge>("/me/linked-route-challenges" + query + ExerciseQuery(exerciseId), pending, session, cancellation);
             if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
                 response.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Máy chủ trả về lượt danh sách liên kết không hợp lệ.");
@@ -300,6 +329,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 response.Input.Concat(supply).Distinct().Count() != required + supply.Length ||
                 (lessonId == LinkedTraversal.SearchLessonId && !response.Input.Contains(response.Target)))
                 throw new GameServiceException("Máy chủ trả về đề danh sách liên kết không hợp lệ.");
+            AcceptChallenge(pending, response.ElapsedSinceIssueMs, response.TimeLimitSeconds);
             return response;
         }
 
@@ -361,21 +391,25 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             bool linear = kind == SearchKind.Linear;
             bool assigned = !string.IsNullOrEmpty(assignmentId);
-            int expectedLevel = assigned ? 2 : level;
-            string expected = BubbleNextAction.DifficultyKey(expectedLevel);
+            string expected = BubbleNextAction.DifficultyKey(level);
             string query = "?lessonId=" + (linear ? "linear" : "binary") + "&difficulty=" + expected;
-            if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<SearchChallenge>("POST", "/me/search-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            int count = SearchRound.CardCount(kind, expectedLevel);
+            if (assigned) query += "&acceptAssignedDifficulty=true&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            string pending = assigned ? ChallengeRequestFile(assignmentId, linear ? "linear" : "binary") : null;
+            var challenge = await SendChallengeAsync<SearchChallenge>("/me/search-challenges" + query + ExerciseQuery(exerciseId), pending, session, cancellation);
+            string issued = challenge?.Difficulty ?? "hard";
+            int count = SearchRound.CardCount(kind, issued == "easy" ? 0 : issued == "medium" ? 1 : 2);
             if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                (challenge.Difficulty ?? "hard") != expected || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                issued is not ("easy" or "medium" or "hard") || (!assigned && issued != expected) ||
+                challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                challenge.ElapsedSinceIssueMs < 0 || challenge.ElapsedSinceIssueMs >= challenge.TimeLimitSeconds * 1000 ||
+                (!assigned && challenge.ElapsedSinceIssueMs != 0) ||
                 challenge.Input == null || challenge.Input.Length != count ||
                 challenge.Input.Any(value => value < 1 || value > 19) ||
                 challenge.Input.Count(value => value == challenge.Target) != 1 ||
                 (!linear && challenge.Input.Where((value, index) => index > 0 && value <= challenge.Input[index - 1]).Any()))
                 throw new GameServiceException("Đề tìm kiếm trả về không hợp lệ.");
-            challenge.Difficulty = expected;
+            challenge.Difficulty = issued;
+            if (pending != null) File.Delete(pending);
             return challenge;
         }
 
@@ -403,8 +437,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (mixed) query += "&ordering=true";
             if (peek) query += "&collectionRulesVersion=" + CollectionExercise.DrainPeekRulesVersion;
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<CollectionChallenge>("POST", "/me/collection-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            string pending = ChallengeRequestFile(assignmentId, lesson);
+            var challenge = await SendChallengeAsync<CollectionChallenge>("/me/collection-challenges" + query + ExerciseQuery(exerciseId), pending, session, cancellation);
             if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
@@ -424,6 +458,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     : CollectionMixedExercise.ValidInput(challenge.Input, 0));
             if (!validInput)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
+            AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 
@@ -439,14 +474,15 @@ namespace AlgoVenture.Infrastructure.Authentication
             string requested = BubbleNextAction.DifficultyKey(level);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
             if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<SortChallenge>("POST", "/me/sort-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            string pending = ChallengeRequestFile(assignmentId, lesson);
+            var challenge = await SendChallengeAsync<SortChallenge>("/me/sort-challenges" + query + ExerciseQuery(exerciseId), pending, session, cancellation);
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
                 (!assigned && challenge.Difficulty != requested) ||
                 challenge.SortOrder is not (null or "ascending" or "descending"))
                 throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
+            AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 
@@ -457,12 +493,14 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson);
             query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<TreeWorkChallenge>("POST", "/me/tree-work-challenges" + query, session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            string pending = ChallengeRequestFile(assignmentId, lesson);
+            var challenge = await SendChallengeAsync<TreeWorkChallenge>("/me/tree-work-challenges" + query, pending, session, cancellation);
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                attempt == Guid.Empty || !ValidStageTimeLimits(challenge.StageTimeLimits) || Array.Exists(challenge.Rounds, round => round?.Nodes == null ||
-                    round.Tasks == null || round.LayoutSlots == null))
+                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits) ||
+                Array.Exists(challenge.Rounds, round => round?.Nodes == null || !round.Nodes.ContainsKey(0) ||
+                    round.Tasks == null || (lesson != "tree-basics" && round.Tasks.Length == 0) || round.LayoutSlots == null))
                 throw new GameServiceException("Đề cây trả về không hợp lệ.");
+            AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 
@@ -476,13 +514,14 @@ namespace AlgoVenture.Infrastructure.Authentication
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true&randomRules=true"
                 + "&treeActionVersion=" + LessonChallenge.ManualTreeActionVersion;
             query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<LessonChallenge>("POST", "/me/tree-traversal-challenges" + query, session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            string pending = ChallengeRequestFile(assignmentId, lesson);
+            var challenge = await SendChallengeAsync<LessonChallenge>("/me/tree-traversal-challenges" + query, pending, session, cancellation);
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
                 attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits) ||
                 (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false) ||
                 !TreeLessonRound.ValidTraversalChallenge(lesson == "tree-bfs", challenge.Rounds))
                 throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
+            AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 
@@ -499,15 +538,23 @@ namespace AlgoVenture.Infrastructure.Authentication
             string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&randomInput=true&level=" + level;
             if (lesson == GraphLessonKind.Dfs) query += "&dfsStack=true&dfsStackVersion=" + IssuedGraphBoard.CurrentDfsStackVersion;
             if (lesson == GraphLessonKind.Dijkstra) query += "&dijkstraNumberLine=true&dijkstraTraceBack=false";
-            if (level > 0 && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
-            if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            var challenge = await SendAsync<LessonChallenge>("POST", "/me/graph-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
+            bool assigned = !string.IsNullOrEmpty(assignmentId);
+            if ((level > 0 || assigned) && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
+            if (assigned) query += "&acceptAssignedDifficulty=true&assignmentId=" + Uri.EscapeDataString(assignmentId);
+            string pending = ChallengeRequestFile(assignmentId, GraphLessonData.LessonId(lesson));
+            var challenge = await SendChallengeAsync<LessonChallenge>("/me/graph-challenges" + query + ExerciseQuery(exerciseId), pending, session, cancellation);
             if (lesson == GraphLessonKind.Dfs && challenge?.Graph != null &&
                 challenge.Graph.DfsStackVersion != IssuedGraphBoard.CurrentDfsStackVersion)
                 throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Graph DFS.");
             if (lesson == GraphLessonKind.Dijkstra && challenge?.Graph != null && challenge.Graph.DijkstraTraceBack != false)
                 throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Dijkstra.");
+            if (challenge?.Difficulty != null)
+            {
+                if (challenge.Difficulty is not ("easy" or "medium" or "hard") ||
+                    (pending == null && challenge.Difficulty != BubbleNextAction.DifficultyKey(level)))
+                    throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
+                level = LessonChallenge.LevelOr(challenge, level);
+            }
             var edges = challenge?.Graph?.Edges;
             bool roads = lesson == GraphLessonKind.Basics;
             int maxWeight = roads ? 99 : lesson == GraphLessonKind.Dijkstra ? 9 : 1;
@@ -519,6 +566,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     edge.Weight < 1 || edge.Weight > maxWeight) ||
                 edges.Select(edge => (edge.From, edge.To)).Distinct().Count() != edges.Length)
                 throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
+            AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 
@@ -563,9 +611,13 @@ namespace AlgoVenture.Infrastructure.Authentication
         private long _requestedVersion;
 
         private const string LegacyAdviceSuffix = ".level-advice.pending.json";
+        private const string WinSuffix = ".gameplay.win";
+
+        private static IEnumerable<string> UnpublishedWins(string directory) =>
+            Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*" + WinSuffix) : Array.Empty<string>();
 
         private bool HasPendingPracticeEvidence() =>
-            SessionPendingFiles(_directory).Concat(DeferredPaths(_directory))
+            UnpublishedWins(_directory).Any() || SessionPendingFiles(_directory).Concat(DeferredPaths(_directory))
                 .Any(path => !path.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal));
 
         public void Queue(BubbleAttempt attempt)
@@ -574,7 +626,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new ArgumentException("Invalid attempt ID.", nameof(attempt));
             if (!IsSignedIn || attempt.OwnerUserId != null && attempt.OwnerUserId != _session.UserId)
                 throw new GameServiceException("The Bubble log belongs to a different account.");
-            WriteSnapshot(id.ToString("D") + ".pending.json", attempt);
+            SaveBubbleSnapshot(id.ToString("D") + ".pending.json", _directory, attempt);
         }
 
         public void SaveGuestBubbleAttempt(BubbleAttempt attempt)
@@ -582,7 +634,15 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (IsSignedIn || attempt?.OwnerUserId != null || attempt?.Log?.GuestTrialId is not Guid trialId ||
                 trialId == Guid.Empty || !Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty)
                 throw new ArgumentException("Invalid guest Bubble attempt.", nameof(attempt));
-            WriteSnapshot(id.ToString("D") + GuestBubbleSuffix, attempt, GuestDirectory(trialId));
+            SaveBubbleSnapshot(id.ToString("D") + GuestBubbleSuffix, GuestDirectory(trialId), attempt);
+        }
+
+        private void SaveBubbleSnapshot(string filename, string directory, BubbleAttempt attempt)
+        {
+            var events = attempt.Log?.Events ?? throw new ArgumentException("Missing Bubble log.", nameof(attempt));
+            var last = events.LastOrDefault();
+            WriteLog(filename, directory, attempt, last?.EventId,
+                events.Count >= 2 && last?.Kind == "move" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
         }
 
         private string GuestDirectory(Guid trialId) => Path.Combine(_saveRoot, "guest-bubble", trialId.ToString("D"));
@@ -598,21 +658,113 @@ namespace AlgoVenture.Infrastructure.Authentication
                 : files;
         }
 
+        // Một lượt đang chơi. Nếu luân phiên nhiều lượt, lượt kế tiếp sẽ ghi lại bản đầy đủ.
+        private (string Path, string EventId, long Length) _gameplayTail;
+        private const char RecordSeparator = '\u001e';
+        private const string EntryBoundary = "\n,";
+        private const string ArrayEnd = "]}}";
+        private const string JournalEnd = "\n" + ArrayEnd;
+
         public void QueueGameplayAttempt(GameplayAttempt attempt)
         {
             if (!IsSignedIn || attempt?.OwnerUserId != _session.UserId)
                 throw new GameServiceException("The gameplay log belongs to a different account.");
             if (!Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty || attempt.Log?.Events == null)
                 throw new ArgumentException("Invalid gameplay attempt.", nameof(attempt));
-            WriteSnapshot(id.ToString("D") + ".gameplay.pending.json", attempt);
+            var events = attempt.Log.Events;
+            var last = events.LastOrDefault();
+            if (attempt.Completion != null)
+            {
+                _gameplayTail = default;
+                ValidateTerminal(id, attempt);
+                WriteSnapshot(id + WinSuffix, attempt);
+                return;
+            }
+            WriteLog(id.ToString("D") + ".gameplay.pending.json", _directory, attempt, last?.EventId,
+                events.Count >= 2 && last?.Kind == "action" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
         }
 
-        private void WriteSnapshot(string filename, object attempt, string directory = null)
+        private void WriteLog(string filename, string directory, object attempt, string eventId, string previousId, object entry)
+        {
+            string path = Path.Combine(directory, filename);
+            var tail = _gameplayTail;
+            _gameplayTail = default;
+            if (tail.Path == path && !string.IsNullOrEmpty(previousId) && previousId == tail.EventId && File.Exists(path))
+            {
+                try
+                {
+                    // Both Log and Events serialize last. Replace only the three closing bytes.
+                    // Older clients can deserialize every committed checkpoint as ordinary JSON.
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    if (stream.Length == tail.Length && stream.Length >= ArrayEnd.Length &&
+                        stream.Seek(-ArrayEnd.Length, SeekOrigin.End) >= 0 &&
+                        stream.ReadByte() == ']' && stream.ReadByte() == '}' && stream.ReadByte() == '}')
+                    {
+                        var bytes = Encoding.UTF8.GetBytes(EntryBoundary + JsonConvert.SerializeObject(entry, Formatting.None, Json) + JournalEnd);
+                        stream.Seek(-ArrayEnd.Length, SeekOrigin.End);
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush(true);
+                        _gameplayTail = (path, eventId, stream.Length);
+                        _pendingVersion++;
+                        return;
+                    }
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    // Ghi lại toàn bộ qua cơ chế thay thế nguyên tử hoặc giữ bản mới nhất trong RAM.
+                }
+            }
+            int length = WriteSnapshot(filename, attempt, directory);
+            _gameplayTail = (path, eventId, length);
+        }
+
+        // Do not change the original string used by FinishUpload to reject stale acknowledgements.
+        // A partial write can replace just the first closing byte or stop anywhere after the comma.
+        private static string RecoverLog(string payload)
+        {
+            if (payload.EndsWith(JournalEnd, StringComparison.Ordinal)) return payload;
+            if (payload.EndsWith("\n}}", StringComparison.Ordinal))
+                return payload.Substring(0, payload.Length - ArrayEnd.Length) + ArrayEnd;
+            int boundary = payload.LastIndexOf(EntryBoundary, StringComparison.Ordinal);
+            return boundary < 0 ? payload : payload.Substring(0, boundary) + ArrayEnd;
+        }
+
+        private static BubbleAttempt ReadBubbleAttempt(string payload) =>
+            JsonConvert.DeserializeObject<BubbleAttempt>(RecoverLog(payload), Json);
+
+        private static GameplayAttempt ReadGameplayAttempt(string payload)
+        {
+            // Retain support for existing record-separated journals.
+            int start = payload.IndexOf(RecordSeparator);
+            if (start < 0) return JsonConvert.DeserializeObject<GameplayAttempt>(RecoverLog(payload), Json);
+            var attempt = JsonConvert.DeserializeObject<GameplayAttempt>(payload.Substring(0, start), Json);
+            var events = attempt?.Log?.Events ?? throw new JsonSerializationException("Missing gameplay snapshot.");
+            while (start < payload.Length)
+            {
+                if (payload[start] != RecordSeparator) throw new JsonSerializationException("Invalid gameplay record.");
+                int end = payload.IndexOf('\n', start + 1);
+                if (end < 0) break; // Mất điện giữa lần ghi cuối. Giữ tất cả sự kiện trước đó.
+                var entry = JsonConvert.DeserializeObject<GameplayAttemptEvent>(payload.Substring(start + 1, end - start - 1), Json);
+                if (entry?.Kind != "action" || entry.Sequence != events.Count + 1 || string.IsNullOrEmpty(entry.EventId))
+                    throw new JsonSerializationException("Invalid gameplay event sequence.");
+                events.Add(entry);
+                start = end + 1;
+            }
+            return attempt;
+        }
+
+        private int WriteSnapshot(string filename, object attempt, string directory = null)
         {
             string path = Path.Combine(directory ?? _directory, filename);
             byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(attempt, Json));
             _pendingVersion++;
-            try { PersistSnapshot(path, bytes); }
+            try
+            {
+                PersistSnapshot(path, bytes);
+                if (path.EndsWith(WinSuffix, StringComparison.Ordinal))
+                    PublishWin(path, (GameplayAttempt)attempt, bytes);
+                return bytes.Length;
+            }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 // Chỉ giữ bản mới nhất của từng tệp, kể cả khi màn chơi đã bị đóng.
@@ -624,11 +776,17 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private void PersistSnapshot(string path, byte[] bytes)
         {
+            // A small claim can fit on disk even if its larger final log did not.
+            // Keep both in the retry queue until the terminal evidence is durable.
+            if (_deferredWrites.Count > 0 && path.EndsWith(".completion.pending.json", StringComparison.Ordinal) &&
+                (_deferredWrites.ContainsKey(Path.Combine(Path.GetDirectoryName(path), PendingAttemptId(path) + ".gameplay.pending.json")) ||
+                 _deferredWrites.ContainsKey(Path.Combine(Path.GetDirectoryName(path), PendingAttemptId(path) + WinSuffix))))
+                throw new IOException("Terminal gameplay log is not saved yet.");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temporary = path + ".tmp";
             try
             {
-                // Thay thế dữ liệu theo cách nguyên tử sau mỗi thao tác thực tế để nếu ứng dụng gặp sự cố, bản chụp trước đó không bị cắt dở.
+                // Thay thế nguyên tử để không làm hỏng bản chụp trước khi ứng dụng bị gián đoạn.
                 using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     stream.Write(bytes, 0, bytes.Length);
@@ -653,13 +811,56 @@ namespace AlgoVenture.Infrastructure.Authentication
             });
         }
 
+        // A legacy client can acknowledge and delete a gameplay log without reading its
+        // embedded proof. Keep the full win outside its *.pending.json scan until both
+        // legacy files exist. Replaying the same attempt and event IDs is idempotent.
+        private void PublishWin(string path, GameplayAttempt attempt, byte[] bytes)
+        {
+            EnsureSnapshot(Path.Combine(_directory, attempt.ClientAttemptId + ".gameplay.pending.json"), bytes);
+            RestoreCompletion(path, attempt);
+            File.Delete(path);
+        }
+
+        private void EnsureSnapshot(string path, byte[] bytes)
+        {
+            // Recovery may have space for just the small claim, not another full log.
+            if (File.Exists(path) && new FileInfo(path).Length == bytes.Length &&
+                File.ReadAllBytes(path).SequenceEqual(bytes))
+                _deferredWrites.Remove(path);
+            else
+                PersistSnapshot(path, bytes);
+        }
+
         private void RetryDeferredWrites(string directory)
         {
-            foreach (var path in DeferredPaths(directory).ToArray())
+            var wins = directory == _directory ? UnpublishedWins(directory) : Array.Empty<string>();
+            foreach (var path in DeferredPaths(directory).Union(wins)
+                .OrderBy(path => path.EndsWith(".completion.pending.json", StringComparison.Ordinal)).ToArray())
             {
-                try { PersistSnapshot(path, _deferredWrites[path]); }
+                byte[] bytesForRetry = null;
+                try
+                {
+                    _deferredWrites.TryGetValue(path, out bytesForRetry);
+                    if (!path.EndsWith(WinSuffix, StringComparison.Ordinal))
+                    {
+                        if (bytesForRetry != null) PersistSnapshot(path, bytesForRetry);
+                        continue;
+                    }
+                    if (bytesForRetry != null) EnsureSnapshot(path, bytesForRetry);
+                    else bytesForRetry = File.ReadAllBytes(path);
+                    var attempt = ReadGameplayAttempt(Encoding.UTF8.GetString(bytesForRetry));
+                    ValidateTerminal(PendingAttemptId(path), attempt);
+                    PublishWin(path, attempt, bytesForRetry);
+                }
+                catch (JsonException)
+                {
+                    Reject(path);
+                    SetStatus("Không đọc được một lượt chơi chờ đồng bộ.");
+                }
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {
+                    if (path.EndsWith(WinSuffix, StringComparison.Ordinal) && bytesForRetry != null)
+                        _deferredWrites[path] = bytesForRetry;
                     SetStatus(SaveFailed);
                 }
             }
@@ -688,6 +889,34 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         public bool IsAssignmentAttemptAccepted(Guid attemptId) => _acceptedAssignmentAttempts.Contains(attemptId);
+
+        private void ValidateTerminal(Guid id, GameplayAttempt attempt)
+        {
+            var proof = attempt?.Completion;
+            var log = attempt?.Log;
+            if (proof == null || log?.Events == null)
+                throw new JsonSerializationException("Missing terminal gameplay proof.");
+            bool course = proof.MapStage != 0;
+            if (id == Guid.Empty || attempt.OwnerUserId != AccountId || attempt.ClientAttemptId != id.ToString("D") ||
+                log.ServerChallengeId != attempt.ClientAttemptId || log.Mode != "play" ||
+                log.Source != (log.AssignmentId == null ? "map" : "classroom") ||
+                log.Events.LastOrDefault()?.Kind != "completed" || string.IsNullOrWhiteSpace(log.LessonId) ||
+                !ValidCompletionStage(log.LessonId, log.Stage, log.AssignmentId, course) ||
+                (course ? proof.MapStage != log.Stage || proof.Actions != null
+                    : proof.Actions == null && !CollectionMixedExercise.Supports(log.LessonId)))
+                throw new JsonSerializationException("Invalid terminal gameplay proof.");
+        }
+
+        // Also recover embedded proofs saved by versions predating the paired files.
+        private void RestoreCompletion(string file, GameplayAttempt attempt)
+        {
+            if (attempt.Completion == null) return;
+            var id = PendingAttemptId(file);
+            ValidateTerminal(id, attempt);
+            var log = attempt.Log;
+            QueueCompletionFile(id, log.LessonId, log.AssignmentId, log.Stage, attempt.Completion.Actions,
+                attempt.Completion.MapStage != 0);
+        }
 
         private static bool ValidCompletionStage(string lessonId, int stage, string assignmentId, bool mapCourse) =>
             mapCourse ? assignmentId == null && SupportsMapCourse(lessonId) && stage is >= 1 and <= 3 :
@@ -764,7 +993,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                     }
                     var attemptId = PendingAttemptId(file);
                     // Không gửi bản cũ hay xác nhận hoàn thành khi bản mới nhất vẫn chỉ còn trong RAM.
-                    if (_deferredWrites.Count != 0 && DeferredPaths(directory).Any(path => PendingAttemptId(path) == attemptId))
+                    if (File.Exists(Path.Combine(directory, attemptId + WinSuffix)) ||
+                        _deferredWrites.Count != 0 && DeferredPaths(directory).Any(path => PendingAttemptId(path) == attemptId))
                         continue;
                     if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     {
@@ -775,7 +1005,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                             Directory.GetFiles(directory, attempt + ".gameplay.pending.json.*.rejected").Length != 0;
                         if (pendingLog || rejectedLog)
                         {
-                            rejection = "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
+                            rejection ??= "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
                             if (!pendingLog)
                             {
                                 if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] ??= rejection;
@@ -793,6 +1023,13 @@ namespace AlgoVenture.Infrastructure.Authentication
                         await UploadWithRetryAsync(session, file, uploadedSnapshot);
                         if (!ReferenceEquals(_session, session)) return;
                         FinishUpload(file, uploadedSnapshot, accepted: true);
+                    }
+                    catch (GameServiceException error) when (ClassroomLocked(error))
+                    {
+                        if (!ReferenceEquals(_session, session)) return;
+                        // Leave this file pending for the next sync, without blocking other classes.
+                        _retryAttempt = attemptId;
+                        rejection = "Lớp đang khóa. Game sẽ gửi lại kết quả khi lớp mở.";
                     }
                     catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
                     {
@@ -824,7 +1061,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
                 if (ReferenceEquals(_session, session))
-                    SetStatus(DeferredPaths(directory).Any() ? SaveFailed : rejection ?? (SessionPendingFiles(directory).Any()
+                    SetStatus(DeferredPaths(directory).Any() || UnpublishedWins(directory).Any() ? SaveFailed : rejection ?? (SessionPendingFiles(directory).Any()
                         ? "Đang chờ đồng bộ…" : null));
             }
             catch (GameServiceException error)
@@ -960,16 +1197,10 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = _session ?? throw new GameServiceException("Hãy đăng nhập để mở bài giao.", 401);
             var query = "?assignmentId=" + Uri.EscapeDataString(launch.AssignmentId) +
                 "&lessonId=" + Uri.EscapeDataString(launch.LessonId) + "&stage=" + launch.AssignmentStage;
-            string pending = starting && launch.LessonId == "bubble" && HasPendingBubbleChallenge(launch.AssignmentId)
-                ? BubbleRequestFile(launch.AssignmentId) : null;
-            // Khi chưa rõ kết quả, lượt cấp bài có thể đã được tính là bắt đầu. Dùng POST mang cùng khóa để kiểm tra có khôi phục được lượt đó không.
-            if (starting && pending == null) query += "&starting=true";
-            try { await SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation); }
-            catch (GameServiceException error) when (pending != null && RejectedBubbleRequest(error))
-            {
-                File.Delete(pending);
-                throw;
-            }
+            // This GET only checks access. Only the POST with the original key can retire it.
+            if (starting && !HasPendingLessonChallenge(launch.AssignmentId, launch.LessonId, launch.AssignmentStage))
+                query += "&starting=true";
+            await SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation);
             if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
         }
 
@@ -1119,10 +1350,11 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (file.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal)) return;
             if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
             {
-                var gameplay = JsonConvert.DeserializeObject<GameplayAttempt>(payload, Json);
+                var gameplay = ReadGameplayAttempt(payload);
                 if (gameplay?.OwnerUserId != session.UserId || gameplay.Log?.Events == null ||
                     !Guid.TryParse(gameplay.ClientAttemptId, out var gameplayId) || gameplayId == Guid.Empty)
                     throw new JsonSerializationException("Invalid gameplay log owner or identity.");
+                RestoreCompletion(file, gameplay);
                 var acknowledgement = await SendAsync<LogAcknowledgement>("PUT",
                     "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
                 var last = gameplay.Log.Events.LastOrDefault();
@@ -1139,7 +1371,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var completion = JsonConvert.DeserializeObject<LessonCompletion>(payload, Json);
                 if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
-                    id == Guid.Empty || (completion.OwnerUserId != null && completion.OwnerUserId != session.UserId) ||
+                    id == Guid.Empty || PendingAttemptId(file) != id ||
+                    (completion.OwnerUserId != null && completion.OwnerUserId != session.UserId) ||
                     string.IsNullOrWhiteSpace(completion.LessonId) ||
                     !ValidCompletionStage(completion.LessonId, completion.Stage, completion.AssignmentId, completion.MapCourse == true))
                     throw new JsonSerializationException("Missing completion data.");
@@ -1155,7 +1388,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 return;
             }
 
-            var attempt = JsonConvert.DeserializeObject<BubbleAttempt>(payload, Json);
+            var attempt = ReadBubbleAttempt(payload);
             bool guestFile = file.EndsWith(GuestBubbleSuffix, StringComparison.Ordinal);
             if (attempt?.Log?.Events == null || attempt.Log.Events.Count == 0 ||
                 attempt.OwnerUserId != null && attempt.OwnerUserId != session.UserId ||
@@ -1218,7 +1451,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private bool RequiresSignIn()
         {
             var session = _session;
-            if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            if (session != null && session.ExpiresAtUnixMs <= ServerNow.ToUnixTimeMilliseconds())
                 InvalidateSession(session, SignInAgain);
             return _reauthenticate;
         }
@@ -1301,7 +1534,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             cancellation.ThrowIfCancellationRequested();
             if (Settings.Maintenance && !ReadableDuringMaintenance(method, path, apiPrefix))
                 throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.", 503, "MAINTENANCE");
-            if (session != null && session.ExpiresAtUnixMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            if (session != null && session.ExpiresAtUnixMs <= ServerNow.ToUnixTimeMilliseconds())
             {
                 InvalidateSession(session, SignInAgain);
                 throw new GameServiceException(SignInAgain, 401);
@@ -1359,6 +1592,11 @@ namespace AlgoVenture.Infrastructure.Authentication
                     ? "Không kết nối được máy chủ. Hãy kiểm tra kết nối và thử lại."
                     : $"Máy chủ từ chối yêu cầu ({request.responseCode})."), request.responseCode, error?.Code);
             }
+            // Registration and reset can run before the first sync-status response.
+            // Use the HTTP clock only until a precise server time is available.
+            if (DateTimeOffset.TryParseExact(request.GetResponseHeader("Date"), "r",
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var responseTime))
+                CalibrateClock(responseTime, precise: false);
             if (request.responseCode == 204) return default;
             try
             {

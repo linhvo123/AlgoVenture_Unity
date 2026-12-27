@@ -137,7 +137,7 @@ namespace AlgoVenture.Features.Entry
                 (!DateTime.TryParseExact(birthday, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out DateTime parsed) || parsed >= DateTime.UtcNow.Date))
                 error = "Ngày sinh phải là ngày quá khứ theo định dạng YYYY-MM-DD.";
-            if (_grant.ExpiresAt <= DateTimeOffset.UtcNow)
+            if (_grant.ExpiresAt <= AccountRefreshPolicy.NowFor(_api))
                 error = "Phiên thiết lập tài khoản đã hết hạn. Hãy đăng nhập lại bằng Google.";
             if (error != null) { SetNotice(error); return; }
             SetBusy(true);

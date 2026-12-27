@@ -107,9 +107,9 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void BeginTelemetry(LinkedConstruction round, bool serverIssued)
+        private void BeginTelemetry(LinkedConstruction round, bool serverIssued, int elapsedSinceIssueMs = 0)
             => _telemetry.Begin("linked-list", round.Stage - 1, round.Stage, _assignmentId, _attempt,
-                round.InputSnapshot(), _demo, serverIssued);
+                round.InputSnapshot(), _demo, serverIssued, elapsedSinceIssueMs);
 
         private LessonLaunch _launch;
 
@@ -124,9 +124,10 @@ namespace AlgoVenture.Features.Learning
                 _round = new LinkedConstruction(round.Stage, challenge.Input);
                 _attempt = challenge.AttemptId;
                 if (challenge.TimeLimitSeconds > 0) _session.StartStage(challenge.TimeLimitSeconds, resetAttempt: true);
+                _session.Elapsed = challenge.ElapsedSinceIssueMs / 1000f;
                 RenderClock();
                 _loadingChallenge = false;
-                BeginTelemetry(_round, serverIssued: true);
+                BeginTelemetry(_round, serverIssued: true, elapsedSinceIssueMs: challenge.ElapsedSinceIssueMs);
                 Render();
                 _loadingScreen.Hide();
             }

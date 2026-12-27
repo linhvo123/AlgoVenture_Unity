@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace AlgoVenture.Core
 {
@@ -69,8 +70,19 @@ namespace AlgoVenture.Core
             completedLessonIds = new List<string>(completedLessonIds ?? new List<string>())
         };
 
+        public void RetireGuestTrial(Guid id)
+        {
+            if (!Guid.TryParse(guestBubbleTrialId, out var active) || active != id) return;
+            guestBubbleTrialId = null;
+            bubbleLevels = 0;
+            guestBubbleBestStars = new int[3];
+            bubbleNextAction = null;
+            completedLessonIds.Remove("bubble");
+        }
+
         public void Validate()
         {
+            if (schemaVersion <= 0) throw new FormatException("Invalid progress schema.");
             if (schemaVersion != CurrentVersion)
                 throw new NotSupportedException($"Unsupported progress schema: {schemaVersion}. Expected {CurrentVersion}.");
             if (guestName == null || guestName.Length > 24 || completedLessonIds == null ||
@@ -102,16 +114,24 @@ namespace AlgoVenture.Core
         void Save(ProgressSnapshot snapshot);
     }
 
+    public interface IRecoverableProgressStore : IProgressStore
+    {
+        bool SaveReset { get; }
+        void RecordRetirement(Guid trial);
+    }
+
     public sealed class ProgressService
     {
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
+        private Guid? _pendingGuestRetirement;
         private Dictionary<string, LessonRule> _lessonRules;
         private readonly Dictionary<(string Lesson, int Level), int> _mapBestStars = new();
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
             _snapshot.guestName, "fox", _snapshot.guestAvatarImage, _snapshot.guestPracticeDays);
         public bool SoundEnabled => _snapshot.soundEnabled;
+        public bool LocalSaveReset => _store is IRecoverableProgressStore { SaveReset: true };
         public long LocalAchievementFlags => _snapshot.guestAchievementFlags;
 
         public long RecordLocalAchievements(long eligible, GameSettings settings)
@@ -733,14 +753,13 @@ namespace AlgoVenture.Core
 
         public void RetireGuestBubbleTrial(Guid id)
         {
-            if (!Guid.TryParse(_snapshot.guestBubbleTrialId, out var active) || active != id) return;
-            var next = _snapshot.Copy();
-            next.guestBubbleTrialId = null;
-            next.bubbleLevels = 0;
-            next.guestBubbleBestStars = new int[3];
-            next.bubbleNextAction = null;
-            next.completedLessonIds.Remove("bubble");
-            Commit(next);
+            if (Guid.TryParse(_snapshot.guestBubbleTrialId, out var active) && active == id)
+            {
+                // The server has already accepted the trial. Never reuse it, even if persistence fails.
+                _snapshot.RetireGuestTrial(id);
+                _pendingGuestRetirement = id;
+            }
+            if (_pendingGuestRetirement.HasValue) Commit(_snapshot);
         }
 
         public void CompleteBubbleLevel(int level, bool recordGuestPractice = true, int stars = 0)
@@ -854,7 +873,21 @@ namespace AlgoVenture.Core
         private void Commit(ProgressSnapshot next, bool notify = true)
         {
             next.Validate();
+            // Retry before any new guest save can rotate the transferred ID into the backup.
+            bool retryReceipt = false;
+            if (_pendingGuestRetirement is Guid retired && _store is IRecoverableProgressStore store)
+            {
+                try { store.RecordRetirement(retired); }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    // The receipt path alone may be blocked. Save the cleaned snapshot first so the
+                    // regular save below rotates it into the backup without reviving the old trial.
+                    _store.Save(_snapshot.Copy());
+                    retryReceipt = true;
+                }
+            }
             _store.Save(next.Copy()); // Lưu xuống đĩa trước để lỗi ghi không làm lượt thắng được ghi nhận chỉ trong bộ nhớ.
+            if (!retryReceipt) _pendingGuestRetirement = null;
             _snapshot = next;
             if (notify) Changed?.Invoke();
         }

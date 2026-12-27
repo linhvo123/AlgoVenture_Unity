@@ -169,14 +169,151 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
-        public IEnumerator AssignedBubbleRecoversTheSameRequestAfterTheClientIsReopened()
+        public IEnumerator AssignedCompletionSurvivesClassroomLocksBeforeAndAfterTheLogAcknowledgement()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            string endpoint = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
+            string directory = Path.Combine(Path.GetTempPath(), "av-claim-" + Guid.NewGuid().ToString("N"));
+            var id = Guid.NewGuid();
+            string assignment = Guid.NewGuid().ToString();
+            var log = Path.Combine(directory, id + ".gameplay.pending.json");
+            var claim = Path.Combine(directory, id + ".completion.pending.json");
+            var requests = new string[5];
+            var server = Task.Run(async () =>
+            {
+                for (int i = 0; i < requests.Length; i++)
+                {
+                    using var socket = await listener.AcceptTcpClientAsync();
+                    using var stream = socket.GetStream();
+                    using var reader = new StreamReader(stream);
+                    requests[i] = await reader.ReadLineAsync();
+                    string header;
+                    int length = 0;
+                    while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync()))
+                        if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                            length = int.Parse(header.Substring("Content-Length:".Length));
+                    if (length > 0) await reader.ReadBlockAsync(new char[length], 0, length);
+                    string status = i is 1 or 3 ? "200 OK" : "409 Conflict";
+                    string json = i switch
+                    {
+                        0 => "{\"code\":\"CLASSROOM_LOCKED\",\"message\":\"Locked\"}",
+                        1 => "{\"acknowledgedSequence\":2}",
+                        2 => "{\"message\":\"Lớp học đã lưu trữ.\"}", // Legacy server
+                        3 => "{\"completed\":{},\"profile\":{\"name\":\"Test\",\"avatar\":\"fox\"}}",
+                        _ => "{\"message\":\"Closed\"}"
+                    };
+                    var bytes = Encoding.UTF8.GetBytes("HTTP/1.1 " + status + "\r\nContent-Type: application/json; charset=utf-8\r\n"
+                        + "Content-Length: " + Encoding.UTF8.GetByteCount(json) + "\r\nConnection: close\r\n\r\n" + json);
+                    await stream.WriteAsync(bytes, 0, bytes.Length);
+                }
+            });
+            GameAccountService Client()
+            {
+                var client = new GameAccountService(endpoint, directory);
+                typeof(GameAccountService).GetField("_session", Fields).SetValue(client, new AuthSession("learner", "Test", "test-token"));
+                typeof(GameAccountService).GetField("_directory", Fields).SetValue(client, directory);
+                typeof(GameAccountService).GetField("_progress", Fields).SetValue(client, new ProgressService(new Memory()));
+                return client;
+            }
+            async Task Exercise()
+            {
+                var first = Client();
+                var recorder = new GameplayAttemptRecorder("learner", "selection", 2, 1, assignment, id,
+                    new { }, first.QueueGameplayAttempt, () => 0, attemptId: id);
+                recorder.End("completed");
+                first.QueueCompletion(id, "selection", assignment);
+                var proof = File.ReadAllText(claim);
+                await first.SyncAsync();
+                Assert.That(File.Exists(log), Is.True);
+                Assert.That(File.ReadAllText(claim), Is.EqualTo(proof));
+                await Client().SyncAsync();
+                Assert.That(File.Exists(log), Is.False);
+                Assert.That(File.ReadAllText(claim), Is.EqualTo(proof));
+                var reopened = Client();
+                await reopened.SyncAsync();
+                Assert.That(reopened.IsAssignmentAttemptAccepted(id), Is.True);
+                Assert.That(Directory.GetFiles(directory, "*.pending.json"), Is.Empty);
+                Assert.That(Directory.GetFiles(directory, "*.rejected"), Is.Empty);
+                reopened.QueueCompletion(Guid.NewGuid(), "selection", assignment);
+                await reopened.SyncAsync();
+                Assert.That(Directory.GetFiles(directory, "*.rejected"), Has.Length.EqualTo(1));
+            }
+            try
+            {
+                var exercise = Exercise();
+                yield return Until(() => exercise.IsCompleted, "defer locked classroom result");
+                exercise.GetAwaiter().GetResult();
+                yield return Until(() => server.IsCompleted, "all retries received");
+                server.GetAwaiter().GetResult();
+                Assert.That(requests[0], Does.StartWith("PUT ").And.Contain(id.ToString()));
+                Assert.That(requests[1], Is.EqualTo(requests[0]));
+                Assert.That(requests[2], Does.StartWith("POST ").And.Contain("/me/completions"));
+                Assert.That(requests[3], Is.EqualTo(requests[2]));
+            }
+            finally
+            {
+                listener.Stop();
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator AssignedBubbleRecoversTheSameRequestAfterTheClientIsReopened() => RecoverAssignedRequest("bubble");
+
+        [UnityTest]
+        public IEnumerator AssignedLinearRecoversTheSameRequestAfterTheClientIsReopened() => RecoverAssignedRequest("linear");
+
+        [UnityTest]
+        public IEnumerator AssignedBinaryRecoversTheSameRequestAfterTheClientIsReopened() => RecoverAssignedRequest("binary");
+
+        [UnityTest] public IEnumerator AssignedSortRetries() => RecoverAssignedRequest("selection");
+        [UnityTest] public IEnumerator AssignedCollectionRetries() => RecoverAssignedRequest("stack-push");
+        [UnityTest] public IEnumerator AssignedGraphRetries() => RecoverAssignedRequest("graph-basics");
+        [UnityTest] public IEnumerator AssignedLinkedStageRetries() => RecoverAssignedRequest("linked-list", 2);
+        [UnityTest] public IEnumerator AssignedMatrixRetries() => RecoverAssignedRequest("matrix-spiral");
+        [UnityTest] public IEnumerator AssignedTreeWorkRetries() => RecoverAssignedRequest("tree-basics");
+        [UnityTest] public IEnumerator AssignedTreeTraversalRetries() => RecoverAssignedRequest("tree-dfs");
+
+        [UnityTest] public IEnumerator AssignedMatrixKeepsRequestAfterInvalidBoard() =>
+            RecoverAssignedRequest("matrix-spiral", malformed: true);
+        [UnityTest] public IEnumerator AssignedTreeKeepsRequestAfterMissingLimit() =>
+            RecoverAssignedRequest("tree-basics", malformed: true);
+
+        private static IEnumerator RecoverAssignedRequest(string lesson, int stage = 1, bool malformed = false)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             string endpoint = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
             string directory = Path.Combine(Path.GetTempPath(), "av-issue-" + Guid.NewGuid().ToString("N"));
             string assignment = Guid.NewGuid().ToString(), id = Guid.NewGuid().ToString();
-            var requests = new string[4];
+            // Exercise the wire decoder, including an assigned level different from the request.
+            object board = lesson switch
+            {
+                "linear" => new { input = new[] { 1, 2, 3, 4, 5 }, target = 4, difficulty = "easy" },
+                "binary" => new { input = Enumerable.Range(1, 9), target = 4, difficulty = "medium" },
+                "graph-basics" => new { graph = new { budget = 6, edges = new[] { new { from = 0, to = 1, weight = 2 } } }, difficulty = "easy" },
+                "matrix-spiral" => new { boards = Enumerable.Repeat(new
+                {
+                    rows = 2, columns = 2, phase = "traverse", values = new[] { 1, 2, 3, 4 },
+                    walls = new bool[4], targets = new[] { 0, 1, 2 }, holes = Array.Empty<int>()
+                }, 3) },
+                "tree-basics" or "tree-dfs" => new { rounds = Enumerable.Range(0, 3).Select(round => new
+                {
+                    nodes = Enumerable.Range(0, 5 + round * 3).ToDictionary(slot => slot, slot => slot + 10),
+                    order = "postorder", tasks = Array.Empty<int>(), layoutSlots = Array.Empty<int>()
+                }) },
+                _ => new { input = new[] { 4, 1, 3, 2, 5 }, difficulty = "easy", sortOrder = "ascending" }
+            };
+            var responseBody = Newtonsoft.Json.Linq.JObject.FromObject(board);
+            responseBody["clientAttemptId"] = id;
+            responseBody["timeLimitSeconds"] = 60;
+            responseBody["elapsedSinceIssueMs"] = 5000;
+            var invalidBody = responseBody.DeepClone();
+            invalidBody["elapsedSinceIssueMs"] = 0;
+            if (lesson == "matrix-spiral") invalidBody["boards"][1] = null;
+            else invalidBody["timeLimitSeconds"] = 0;
+            var requests = new string[6];
             var server = Task.Run(async () =>
             {
                 for (int i = 0; i < requests.Length; i++)
@@ -186,9 +323,10 @@ namespace AlgoVenture.Tests
                     using var reader = new StreamReader(stream);
                     requests[i] = (await reader.ReadLineAsync()).Split(' ')[1];
                     while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
-                    string status = i == 0 ? "503 Service Unavailable" : i == 3 ? "409 Conflict" : "200 OK";
-                    string json = i == 2 ? "{\"clientAttemptId\":\"" + id + "\",\"input\":[4,1,3,2,5],\"difficulty\":\"easy\","
-                        + "\"sortOrder\":\"ascending\",\"timeLimitSeconds\":60,\"elapsedSinceIssueMs\":5000}" : "{}";
+                    string status = i == 0 && !malformed ? "503 Service Unavailable" : i is 1 or 2 or 5 ? "409 Conflict" : "200 OK";
+                    var data = i == 4 ? responseBody : i == 0 && malformed ? invalidBody : null;
+                    string json = i is 1 or 2 ? "{\"code\":\"CLASSROOM_LOCKED\"}" :
+                        i == 5 ? "{\"code\":\"CHALLENGE_UNAVAILABLE\"}" : data?.ToString(Newtonsoft.Json.Formatting.None) ?? "{}";
                     byte[] response = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n"
                         + "Content-Length: " + json.Length + "\r\nConnection: close\r\n\r\n" + json);
                     await stream.WriteAsync(response, 0, response.Length);
@@ -201,35 +339,62 @@ namespace AlgoVenture.Tests
                 typeof(GameAccountService).GetField("_directory", Fields).SetValue(service, accountDirectory);
                 return service;
             }
+            bool Pending(GameAccountService client, string key) => lesson == "bubble"
+                ? client.HasPendingBubbleChallenge(key) : client.HasPendingLessonChallenge(key, lesson, stage);
+            async Task<(string ClientAttemptId, int ElapsedSinceIssueMs)> Issue(GameAccountService client)
+            {
+                if (lesson == "bubble")
+                {
+                    var bubble = await client.IssueBubbleChallengeAsync(CancellationToken.None, assignment);
+                    return (bubble.ClientAttemptId, bubble.ElapsedSinceIssueMs);
+                }
+                var result = await client.IssueLessonChallengeAsync(lesson, 2, assignment, CancellationToken.None);
+                if (lesson is "linear" or "graph-basics") Assert.AreEqual("easy", result.Difficulty);
+                if (lesson == "binary") Assert.AreEqual("medium", result.Difficulty);
+                return (result.ClientAttemptId, result.ElapsedSinceIssueMs);
+            }
             async Task Exercise()
             {
                 var first = Client(directory);
-                try { await first.IssueBubbleChallengeAsync(CancellationToken.None, assignment); Assert.Fail("Expected failed delivery"); }
-                catch (GameServiceException e) { Assert.AreEqual(503, e.StatusCode); }
+                try { await Issue(first); Assert.Fail("Expected failed delivery"); }
+                catch (GameServiceException e) { Assert.AreEqual(malformed ? 0 : 503, e.StatusCode); }
                 var reopened = Client(directory);
-                Assert.IsTrue(reopened.HasPendingBubbleChallenge(assignment));
-                Assert.IsFalse(Client(Path.Combine(directory, "other")).HasPendingBubbleChallenge(assignment));
-                Assert.IsFalse(reopened.HasPendingBubbleChallenge(Guid.NewGuid().ToString()));
-                await reopened.CheckAssignmentLessonAccessAsync(new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, assignment),
-                    CancellationToken.None);
-                var result = await reopened.IssueBubbleChallengeAsync(CancellationToken.None, assignment);
+                Assert.IsTrue(Pending(reopened, assignment));
+                Assert.IsFalse(Pending(Client(Path.Combine(directory, "other")), assignment));
+                Assert.IsFalse(Pending(reopened, Guid.NewGuid().ToString()));
+                Assert.IsFalse(reopened.HasPendingLessonChallenge(assignment, lesson == "linear" ? "binary" : "linear"));
+                if (stage > 1) Assert.IsFalse(reopened.HasPendingLessonChallenge(assignment, lesson, stage - 1));
+                var launch = new LessonLaunch(lesson, lesson, LearningMode.Challenge, assignment, assignmentStage: stage);
+                try { await reopened.CheckAssignmentLessonAccessAsync(launch, CancellationToken.None); Assert.Fail("Expected locked classroom"); }
+                catch (GameServiceException e) { Assert.AreEqual("CLASSROOM_LOCKED", e.Code); }
+                Assert.IsTrue(Pending(reopened, assignment));
+                try { await Issue(reopened); Assert.Fail("Expected locked classroom"); }
+                catch (GameServiceException e) { Assert.AreEqual("CLASSROOM_LOCKED", e.Code); }
+                reopened = Client(directory);
+                Assert.IsTrue(Pending(reopened, assignment));
+                await reopened.CheckAssignmentLessonAccessAsync(launch, CancellationToken.None);
+                var result = await Issue(reopened);
                 Assert.AreEqual(id, result.ClientAttemptId);
                 Assert.AreEqual(5000, result.ElapsedSinceIssueMs);
-                Assert.IsFalse(reopened.HasPendingBubbleChallenge(assignment));
-                try { await reopened.IssueBubbleChallengeAsync(CancellationToken.None, assignment); Assert.Fail("Expected used start"); }
+                Assert.IsFalse(Pending(reopened, assignment));
+                try { await Issue(reopened); Assert.Fail("Expected used start"); }
                 catch (GameServiceException e) { Assert.AreEqual(409, e.StatusCode); }
-                Assert.IsFalse(reopened.HasPendingBubbleChallenge(assignment));
+                Assert.IsFalse(Pending(reopened, assignment));
             }
             try
             {
                 var exercise = Exercise();
-                yield return Until(() => exercise.IsCompleted, "recover assigned Bubble after delivery failed");
+                yield return Until(() => exercise.IsCompleted, "recover assigned " + lesson + " after delivery failed");
                 exercise.GetAwaiter().GetResult();
                 server.GetAwaiter().GetResult();
                 Assert.That(requests[0], Does.Contain("&clientRequestId="));
                 Assert.That(requests[2], Is.EqualTo(requests[0]));
                 Assert.That(requests[1], Does.Not.Contain("starting=true"));
-                Assert.That(requests[3], Is.Not.EqualTo(requests[0]));
+                Assert.That(requests[3], Is.EqualTo(requests[1]));
+                Assert.That(requests[4], Is.EqualTo(requests[0]));
+                Assert.That(requests[5], Is.Not.EqualTo(requests[0]));
+                if (lesson is "linear" or "binary" or "graph-basics")
+                    Assert.That(requests[0], Does.Contain("acceptAssignedDifficulty=true"));
             }
             finally
             {

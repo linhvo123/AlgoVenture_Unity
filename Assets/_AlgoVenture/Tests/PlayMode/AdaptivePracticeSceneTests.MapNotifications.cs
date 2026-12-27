@@ -25,6 +25,7 @@ namespace AlgoVenture.Tests
             internal TaskCompletionSource<NextPlaySuggestion> PendingSuggestion;
             public int NotificationRevision { get; set; }
             public int ClassroomRevision => 0;
+            public DateTimeOffset ServerNow => DateTimeOffset.UtcNow;
             public bool InForeground { get; set; } = true;
 
             Task<ProgressService> IAccountGame.OpenAsync(AuthSession session, CancellationToken cancellation)

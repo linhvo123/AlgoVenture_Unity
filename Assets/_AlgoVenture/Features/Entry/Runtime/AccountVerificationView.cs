@@ -33,7 +33,7 @@ namespace AlgoVenture.Features.Entry
         private Button _submit, _resend, _back;
         private EmailChallenge _challenge;
         private PasswordResetGrant _grant;
-        private DateTimeOffset _resendAt;
+        private double _resendAt;
         private string _address, _instructions;
         private bool _busy, _layoutDirty;
         private bool _closeWithScreen;
@@ -165,13 +165,13 @@ namespace AlgoVenture.Features.Entry
         private void Update()
         {
             if (_closeWithScreen) return;
-            if (_step == Step.NewPassword && !_busy && _grant.ExpiresAt <= DateTimeOffset.UtcNow)
+            if (_step == Step.NewPassword && !_busy && _grant.ExpiresAt <= AccountRefreshPolicy.NowFor(_api))
             {
                 Show(Step.ResetEmail);
                 ShowNotice("Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
             }
             if (_step == Step.RegistrationOtp && !_busy && _submit.interactable &&
-                _challenge.ExpiresAt <= DateTimeOffset.UtcNow) RefreshActions();
+                _challenge.ExpiresAt <= AccountRefreshPolicy.NowFor(_api)) RefreshActions();
             if (_resend.gameObject.activeSelf) RefreshResend();
         }
 
@@ -185,7 +185,7 @@ namespace AlgoVenture.Features.Entry
                 _ => "Lưu mật khẩu mới"
             };
             _submit.interactable = !_busy;
-            if (_step == Step.RegistrationOtp && _challenge.ExpiresAt <= DateTimeOffset.UtcNow)
+            if (_step == Step.RegistrationOtp && _challenge.ExpiresAt <= AccountRefreshPolicy.NowFor(_api))
             {
                 _submit.interactable = false;
                 ShowNotice("Mã hoặc liên kết xác thực đã hết hạn. Vui lòng gửi lại mã.");
@@ -198,10 +198,10 @@ namespace AlgoVenture.Features.Entry
 
         private void RefreshResend()
         {
-            _resend.interactable = !_busy && DateTimeOffset.UtcNow >= _resendAt;
+            _resend.interactable = !_busy && Time.realtimeSinceStartupAsDouble >= _resendAt;
             if (_resend.gameObject.activeSelf)
             {
-                int seconds = Math.Max(0, (int)Math.Ceiling((_resendAt - DateTimeOffset.UtcNow).TotalSeconds));
+                int seconds = Math.Max(0, (int)Math.Ceiling(_resendAt - Time.realtimeSinceStartupAsDouble));
                 _resendText.text = seconds == 0 ? "Gửi lại mã" : $"Gửi lại mã sau {seconds} giây";
             }
 
@@ -227,7 +227,7 @@ namespace AlgoVenture.Features.Entry
                 {
                     case Step.RegistrationEmail:
                         _challenge = await _api.StartRegistrationAsync(_email.text.Trim(), cancellation);
-                        _resendAt = DateTimeOffset.UtcNow.AddSeconds(_challenge.ResendAfterSeconds);
+                        _resendAt = Time.realtimeSinceStartupAsDouble + _challenge.ResendAfterSeconds;
                         Show(Step.RegistrationOtp);
                         break;
                     case Step.RegistrationOtp:
@@ -250,7 +250,7 @@ namespace AlgoVenture.Features.Entry
                         Show(Step.NewPassword);
                         break;
                     case Step.NewPassword:
-                        if (_grant.ExpiresAt <= DateTimeOffset.UtcNow)
+                        if (_grant.ExpiresAt <= AccountRefreshPolicy.NowFor(_api))
                         {
                             Show(Step.ResetEmail);
                             ShowNotice("Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
@@ -265,13 +265,13 @@ namespace AlgoVenture.Features.Entry
 
         private void Resend()
         {
-            if (_busy || DateTimeOffset.UtcNow < _resendAt) return;
+            if (_busy || Time.realtimeSinceStartupAsDouble < _resendAt) return;
             Run(async cancellation =>
             {
                 if (_step == Step.RegistrationOtp)
                 {
                     _challenge = await _api.ResendRegistrationAsync(_challenge.RegistrationId, cancellation);
-                    _resendAt = DateTimeOffset.UtcNow.AddSeconds(_challenge.ResendAfterSeconds);
+                    _resendAt = Time.realtimeSinceStartupAsDouble + _challenge.ResendAfterSeconds;
                     Show(Step.RegistrationOtp);
                 }
                 else await SendResetCode(true, cancellation);
@@ -281,7 +281,7 @@ namespace AlgoVenture.Features.Entry
         private async Task SendResetCode(bool resend, CancellationToken cancellation)
         {
             _instructions = await _api.RequestResetCodeAsync(_address, resend, cancellation);
-            _resendAt = DateTimeOffset.UtcNow.AddSeconds(60);
+            _resendAt = Time.realtimeSinceStartupAsDouble + 60;
             Show(Step.ResetOtp);
         }
 

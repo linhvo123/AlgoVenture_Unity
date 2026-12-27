@@ -8,6 +8,7 @@ namespace AlgoVenture.Core
         public string OwnerUserId { get; set; }
         public string ClientAttemptId { get; set; }
         public bool ServerIssuedDifficulty { get; set; }
+        [Newtonsoft.Json.JsonProperty(Order = 100)]
         public BubbleAttemptLog Log { get; set; }
 
         public static BubbleAttempt Start(string id, int level, int[] input) => new BubbleAttempt
@@ -86,6 +87,7 @@ namespace AlgoVenture.Core
         public int? TimeLimitSeconds { get; set; }
         public int[] Input { get; set; }
         public string StartedAt { get; set; }
+        [Newtonsoft.Json.JsonProperty(Order = 100)]
         public List<BubbleAttemptEvent> Events { get; set; } = new List<BubbleAttemptEvent>();
     }
 

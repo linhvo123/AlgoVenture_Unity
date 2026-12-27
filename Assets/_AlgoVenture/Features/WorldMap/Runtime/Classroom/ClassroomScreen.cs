@@ -79,6 +79,11 @@ namespace AlgoVenture.Features.WorldMap
 
         private void Update()
         {
+            if (_screen == Screen.Attempt && Time.unscaledTime >= _nextDeadlineCheck)
+            {
+                _nextDeadlineCheck = Time.unscaledTime + .5f;
+                RefreshQuizDeadline();
+            }
             if (!_busy && !_pollingAvailability && Account?.IsSignedIn == true && !_services.MaintenanceActive &&
                 (Account as IAccountRevisions)?.InForeground != false && _screen != Screen.Join &&
                 (_classroomRevision != Revision || Time.unscaledTime >= _nextAvailabilityRefresh))
@@ -467,7 +472,19 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         // Danh sách bài vừa đồng bộ có thể thay đổi quyền khi bản nháp vẫn giữ đề ban đầu.
-        private bool QuizUnavailable => _quizBlocked || IsArchived(_assignment);
+        private bool _deadlineShown;
+        private float _nextDeadlineCheck;
+        // The server can return a receipt for a previously accepted submission even after the cutoff.
+        private bool QuizExpired => !IsPreview && _attempt?.Submission == null && IsOverdue(_assignment);
+        private bool QuizUnavailable => _quizBlocked || IsArchived(_assignment) || QuizExpired;
+
+        private void RefreshQuizDeadline()
+        {
+            if (_screen != Screen.Attempt || _submitted != null || _attempt.Submission != null) return;
+            if (QuizExpired != _deadlineShown) Render(_view.ScrollPosition);
+        }
+        private bool NeedsDiscardConfirmation => _submitted == null &&
+            (_attempt.Submission != null || _attempt.AnsweredCount > 0);
 
         private void CloseAttempt()
         {
@@ -475,6 +492,13 @@ namespace AlgoVenture.Features.WorldMap
                 Switch(Screen.Classes, keepNotice: true);
             else if (_assignments != null && !_assignments.Any(item => item.Id == _assignment.Id))
                 Switch(Screen.Classroom, keepNotice: true);
+            else if (!IsPreview && _attempt.Submission != null && _submitted == null)
+            {
+                // Máy chủ có thể đã lưu bài dù thiết bị không nhận được phản hồi.
+                _history = null;
+                Switch(Screen.Quiz);
+                _ = LoadHistoryAsync();
+            }
             else
                 Switch(Screen.Quiz);
         }
@@ -482,6 +506,8 @@ namespace AlgoVenture.Features.WorldMap
         private void DrawAttempt()
         {
             var quiz = _attempt.Assignment;
+            _deadlineShown = QuizExpired;
+            if (_deadlineShown && _confirmation == Confirmation.Submit) _confirmation = Confirmation.None;
             if (_submitted != null)
             {
                 var summary = _quizView.DrawResult(_submitted, IsPreview);
@@ -498,6 +524,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             if (_assignment.ArchivedAt != null)
                 _view.IconText(Content, "Đã lưu trữ", ClassroomSymbol.Lock, Berry);
+            else if (_deadlineShown) _view.IconText(Content, "Đã quá hạn", ClassroomSymbol.Clock, Berry);
             if (_attempt.Submission != null)
             {
                 _view.Chapter(Content, "Trắc nghiệm", quiz.Title, null, ClassroomSymbol.Quiz, authoredTitle: true);
@@ -743,6 +770,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private Task SubmitQuizAsync()
         {
+            RefreshQuizDeadline();
             if (_busy || QuizUnavailable || _submitted != null) return Task.CompletedTask;
             var submission = _attempt.PrepareSubmission();
             _confirmation = Confirmation.None;
@@ -794,8 +822,11 @@ namespace AlgoVenture.Features.WorldMap
                 await Account.RefreshLessonRulesAsync(progress, destroyCancellationToken);
                 if (!this || _services.Navigation.IsLoading || !ReferenceEquals(_services.Progress, progress)) return;
                 if (!progress.LessonPublished(lesson.id)) throw new GameServiceException("Bài học hiện chưa được mở.");
+                int? level = null;
+                if (launch.LessonId is "linear" or "binary" || GraphLessonData.TryGetLesson(launch.LessonId, out _))
+                    level = _assignment.LessonConfigs?.GetValueOrDefault(launch.LessonId)?.Level;
                 _services.SelectLesson(launch.LessonId, launch.Title, launch.Mode, launch.AssignmentId, launch.AssignmentStage,
-                    assignmentDeadline: Due(_assignment.DueAt));
+                    bubbleLevel: level, assignmentDeadline: Due(_assignment.DueAt));
             }
             _services.SetClassroomReturn(_classroom.Id, _assignment.Id);
             try { await _services.Navigation.NavigateAsync(AppScene.Learning); }
@@ -818,7 +849,7 @@ namespace AlgoVenture.Features.WorldMap
         internal bool CanLeaveBottomTab()
         {
             if (_busy || _services.Navigation.IsLoading) return false;
-            if (_screen != Screen.Attempt || _attempt.Submission != null || _attempt.AnsweredCount == 0) return true;
+            if (_screen != Screen.Attempt || !NeedsDiscardConfirmation) return true;
             _confirmation = Confirmation.Discard;
             Render();
             return false;
@@ -845,7 +876,7 @@ namespace AlgoVenture.Features.WorldMap
                     Switch(Screen.Classroom);
                     break;
                 case Screen.Attempt:
-                    if (_attempt.Submission != null || _attempt.AnsweredCount == 0) CloseAttempt();
+                    if (!NeedsDiscardConfirmation) CloseAttempt();
                     else
                     {
                         _confirmation = _confirmation == Confirmation.None ? Confirmation.Discard : Confirmation.None;
@@ -954,9 +985,17 @@ namespace AlgoVenture.Features.WorldMap
             return button;
         }
 
-        private bool HasUsedAttempt(ClassroomAssignment assignment, string lessonId) =>
-            assignment.HasStartedCurrentLessonStage(lessonId) && !(lessonId == "bubble" &&
-                Account is IPendingBubbleChallenge pending && pending.HasPendingBubbleChallenge(assignment.Id));
+        private bool HasUsedAttempt(ClassroomAssignment assignment, string lessonId)
+        {
+            if (!assignment.HasStartedCurrentLessonStage(lessonId)) return false;
+            return lessonId switch
+            {
+                "bubble" when Account is IPendingBubbleChallenge bubble => !bubble.HasPendingBubbleChallenge(assignment.Id),
+                _ when Account is IPendingLessonChallenge pending =>
+                    !pending.HasPendingLessonChallenge(assignment.Id, lessonId, assignment.NextLinkedStage(lessonId)),
+                _ => true
+            };
+        }
 
         private bool CanStartQuiz(ClassroomAssignment assignment)
         {
@@ -966,8 +1005,8 @@ namespace AlgoVenture.Features.WorldMap
         private bool IsArchived(ClassroomAssignment assignment) =>
             _classroom.ArchivedAt != null || assignment.ArchivedAt != null;
         private bool ReadOnly(ClassroomAssignment assignment) => IsArchived(assignment) || (!IsPreview && IsOverdue(assignment));
-        private static bool IsOverdue(ClassroomAssignment assignment) =>
-            Due(assignment.DueAt) is DateTimeOffset due && due <= DateTimeOffset.UtcNow;
+        private bool IsOverdue(ClassroomAssignment assignment) =>
+            Due(assignment.DueAt) is DateTimeOffset due && due <= AccountRefreshPolicy.NowFor(Account);
         private static DateTimeOffset? Due(string value) =>
             DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
         private static string Deadline(ClassroomAssignment assignment) =>

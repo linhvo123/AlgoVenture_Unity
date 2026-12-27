@@ -137,15 +137,20 @@ namespace AlgoVenture.Core
         {
             if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
             if (initialStage is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(initialStage));
-            if (boards?.Length != 3) throw new GameServiceException("Đề Matrix phải có đủ ba chặng.");
-            for (int stage = 0; stage < boards.Length; stage++)
-                if (!ValidBoard(boards[stage], PhaseFor(algorithm, stage, false), algorithm))
-                    throw new GameServiceException("Dữ liệu chặng Matrix không hợp lệ.");
+            ValidateBoards(algorithm, boards);
             Algorithm = algorithm;
             _boards = boards;
             _proof = new List<GameplayAction>();
             Stage = initialStage;
             SetupStage();
+        }
+
+        public static void ValidateBoards(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards)
+        {
+            if (boards?.Length != 3) throw new GameServiceException("Đề Matrix phải có đủ ba chặng.");
+            for (int stage = 0; stage < boards.Length; stage++)
+                if (!ValidBoard(boards[stage], PhaseFor(algorithm, stage, false), algorithm))
+                    throw new GameServiceException("Dữ liệu chặng Matrix không hợp lệ.");
         }
 
         private static bool ValidBoard(MatrixChallengeBoard board, MatrixPhase phase, MatrixAlgorithm algorithm)

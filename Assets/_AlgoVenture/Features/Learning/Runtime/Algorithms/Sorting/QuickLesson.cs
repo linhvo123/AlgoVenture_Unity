@@ -92,11 +92,12 @@ namespace AlgoVenture.Features.Learning
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("quick", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
-                serverIssued: _challenge.ServerIssued);
+                serverIssued: _challenge.ServerIssued, elapsedSinceIssueMs: _challenge.ElapsedSinceIssueMs);
             _level = level;
             _settlingBoard = null;
             _model = new QuickSort(input, _challenge.SortOrder);
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
+            _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
             _attempt = attempt;
             _demo = _playing = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
@@ -408,11 +409,12 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
-            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
+            var proof = expectOfficialResult ? _model.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult, proof);
             try
             {
                 _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "quick", _challenge.AssignmentId, _attempt, _services.Account,
-                    _model.CopyActions, _services.Progress.CompleteQuickLevel);
+                    proof, _services.Progress.CompleteQuickLevel);
                 if (_reportSync)
                 {
                     RenderSync();

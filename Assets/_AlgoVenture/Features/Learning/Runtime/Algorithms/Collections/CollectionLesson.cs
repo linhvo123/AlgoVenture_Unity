@@ -109,8 +109,10 @@ namespace AlgoVenture.Features.Learning
             _attemptId = challenge?.AttemptId ?? Guid.NewGuid();
             _deck = _round.Deck;
             _state = _round.Single;
+            _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1, _assignmentId, _attemptId,
-                _round.InputSnapshot(), serverIssued: challenge != null);
+                _round.InputSnapshot(), serverIssued: challenge != null,
+                elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
             _action = null;
             _view.SelectedCard = null;
             _motionStart = null;
@@ -261,10 +263,12 @@ namespace AlgoVenture.Features.Learning
 
         private void SaveWin()
         {
+            var proof = _services.IsSignedIn ? _state.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _session.TimeScore, actions: proof);
             try
             {
                 _syncQueued = LessonCompletion.SaveCollection(_services, _attemptId, CollectionExercise.LessonId(_lesson),
-                    _assignmentId, 0, _state.CopyActions);
+                    _assignmentId, 0, proof);
                 if (_syncQueued) RenderSync();
             }
             catch (Exception error)
@@ -272,11 +276,7 @@ namespace AlgoVenture.Features.Learning
                 Debug.LogWarning("Could not save " + CollectionExercise.LessonId(_lesson) + " progress (" + error.GetType().Name + ").");
                 _view.Sync("Đã thắng màn. Chưa lưu được tiến độ.");
             }
-            finally
-            {
-                _telemetry.Complete(_elapsed, _session.TimeScore);
-                if (_syncQueued) _ = _services.Account.SyncAsync();
-            }
+            if (_syncQueued) _ = _services.Account.SyncAsync();
         }
 
         private void RenderSync()
