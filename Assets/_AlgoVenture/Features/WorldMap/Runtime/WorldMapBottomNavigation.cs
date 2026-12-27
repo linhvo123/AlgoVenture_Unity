@@ -1,4 +1,3 @@
-using AlgoVenture.Core;
 using AlgoVenture.UI;
 using TMPro;
 using UnityEngine;
@@ -11,8 +10,6 @@ namespace AlgoVenture.Features.WorldMap
 {
     public sealed partial class WorldMapFlow
     {
-        private enum MapTab { Leaderboard, Classroom, Map, Sandbox, Settings, Notifications, Ai }
-
         private sealed class BottomTab
         {
             internal RectTransform Hit, Icon, Lock;
@@ -237,21 +234,6 @@ namespace AlgoVenture.Features.WorldMap
             _incomingElapsed += Time.unscaledDeltaTime;
             _incomingTab.alpha = Mathf.SmoothStep(.4f, 1, _incomingElapsed / TabTransitionDuration);
             if (_incomingElapsed >= TabTransitionDuration) _incomingTab = null;
-        }
-
-        private bool CanOpenTab(MapTab tab)
-        {
-            var account = _services.Account;
-            return tab switch
-            {
-                MapTab.Leaderboard => account?.IsSignedIn == true && account.LeaderboardEnabled,
-                MapTab.Classroom => account?.IsSignedIn == true &&
-                    (account.CanJoinClassrooms || account is IInstructorPreview { CanPreviewAssignments: true }),
-                MapTab.Sandbox => _services.IsSignedIn && account.FeatureEnabled("sandbox") && !account.Settings.Maintenance,
-                MapTab.Notifications => _services.IsSignedIn,
-                MapTab.Ai => CanOpenAiRecommendation,
-                _ => true
-            };
         }
 
         private void RefreshHeaderActionVisibility()

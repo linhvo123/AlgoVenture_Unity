@@ -491,6 +491,8 @@ namespace AlgoVenture.Features.WorldMap
             _mapSettings.Show();
         }
 
+        private bool CanOpenTab(MapTab tab) => MapTabAccess.CanOpen(_services.Account, tab);
+
         // Kiểm tra quyền mở Sandbox, tạo màn hình Sandbox và ẩn phần bản đồ cho đến khi người dùng đóng nó.
         // Được gọi từ nút Sandbox do Initialize đăng ký hoặc từ SelectBottomTab trên thiết bị di động.
         private void OpenSandbox()
@@ -518,7 +520,7 @@ namespace AlgoVenture.Features.WorldMap
             _sandbox.Show();
         }
 
-        // Tạo bảng thông báo, hiển thị dữ liệu hiện có rồi gọi ReloadGameNotificationsAsync để lấy dữ liệu mới.
+        // Tạo bảng thông báo, hiển thị dữ liệu hiện có rồi gọi PollNotificationsAsync để lấy dữ liệu mới.
         // Được gọi khi bấm nút chuông. Initialize gắn nút trên thanh đầu trang, còn BuildAiHeader gắn nút chuông di động.
         private void OpenNotifications()
         {
@@ -538,7 +540,7 @@ namespace AlgoVenture.Features.WorldMap
         private void OpenNotificationAssignment(GameNotification item)
         {
             if (_services.Navigation.IsLoading || _classroom || !journeyLayout || !journeyLayout.stage ||
-                !(_services.Account?.CanJoinClassrooms == true || _services.Account is IInstructorPreview { CanPreviewAssignments: true }) ||
+                !MapTabAccess.HasClassroomRole(_services.Account) ||
                 _services.Account.AccountId != _gameNotificationOwner)
                 return;
             // Lưu lớp và bài tập cần mở để màn hình lớp học có thể đi thẳng đến nội dung từ thông báo.
@@ -682,9 +684,8 @@ namespace AlgoVenture.Features.WorldMap
         // Được gọi từ nút xếp hạng do Initialize gắn hoặc từ SelectBottomTab khi chọn thẻ Xếp hạng.
         private void OpenLeaderboard()
         {
-            var account = _services.Account;
             if (_services.Navigation.IsLoading || !journeyLayout || !journeyLayout.stage || _leaderboard ||
-                account?.IsSignedIn != true || !account.LeaderboardEnabled)
+                !CanOpenTab(MapTab.Leaderboard))
                 return;
             CloseAiRecommendation();
             if (lessonPopup)
@@ -705,15 +706,12 @@ namespace AlgoVenture.Features.WorldMap
         // Initialize cũng gọi với returningFromLesson khi có thông tin quay về lớp sau một bài.
         private void OpenClassroom(bool returningFromLesson = false)
         {
-            var account = _services.Account;
-            bool preview = (account as IInstructorPreview)?.CanPreviewAssignments == true;
             // Khi quay về từ bài học, scene bản đồ có thể đã sẵn sàng dù bộ điều hướng vẫn đang báo tải.
             if (_classroom ||
                 (!returningFromLesson && _services.Navigation.IsLoading) ||
                 !journeyLayout ||
                 !journeyLayout.stage ||
-                account?.IsSignedIn != true ||
-                (!account.CanJoinClassrooms && !preview))
+                !CanOpenTab(MapTab.Classroom))
                 return;
 
             if (lessonPopup)
