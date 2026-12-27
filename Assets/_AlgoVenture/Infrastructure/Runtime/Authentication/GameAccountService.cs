@@ -561,9 +561,11 @@ namespace AlgoVenture.Infrastructure.Authentication
         private readonly Dictionary<string, byte[]> _deferredWrites = new();
         private long _requestedVersion;
 
+        private const string LegacyAdviceSuffix = ".level-advice.pending.json";
+
         private bool HasPendingPracticeEvidence() =>
             SessionPendingFiles(_directory).Concat(DeferredPaths(_directory))
-                .Any(path => !path.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal));
+                .Any(path => !path.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal));
 
         public void Queue(BubbleAttempt attempt)
         {
@@ -746,8 +748,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 RetryDeferredWrites(directory);
                 var files = SessionPendingFiles(directory)
                     .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
-                    .ThenBy(file => file.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal) ? 2 :
-                        file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ? 1 : 0)
+                    .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     .ThenBy(file => file, StringComparer.Ordinal).ToArray();
                 if (!refresh && files.Length == 0) return;
                 string rejection = null;
@@ -906,11 +907,9 @@ namespace AlgoVenture.Infrastructure.Authentication
                 .ToDictionary(flag => flag.Id, flag => flag.Enabled, StringComparer.Ordinal);
             if (next.Count != _features.Count || next.Any(flag => !_features.TryGetValue(flag.Key, out bool enabled) || enabled != flag.Value))
             {
-                if (FeatureEnabled("practice") != next.GetValueOrDefault("practice", true) ||
-                    FeatureEnabled("adaptive") != next.GetValueOrDefault("adaptive", true))
+                if (FeatureEnabled("practice") != next.GetValueOrDefault("practice", true))
                     NotificationRevision++;
                 _features = next;
-                if (!FeatureEnabled("adaptive")) _lastLevelAdvice = null;
                 WriteCache("settings", new CachedSettings {Features = next, Settings = Settings});
                 SyncChanged?.Invoke();
             }
@@ -1115,11 +1114,8 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private async Task UploadPendingAsync(AuthSession session, string file, string payload)
         {
-            if (file.EndsWith(LevelAdviceSuffix, StringComparison.Ordinal))
-            {
-                await GetLevelRecommendationAsync(PendingAttemptId(file), CancellationToken.None);
-                return;
-            }
+            // Let the normal queue cleanup retire obsolete requests saved by older clients.
+            if (file.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal)) return;
             if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
             {
                 var gameplay = JsonConvert.DeserializeObject<GameplayAttempt>(payload, Json);
@@ -1135,8 +1131,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (ReferenceEquals(_session, session) && gameplay.Log.Source == "map" && gameplay.Log.AssignmentId == null)
                 {
                     ApplyMapAcknowledgement(gameplayId, acknowledgement);
-                    QueueLevelRecommendation(gameplayId, gameplay.Log.LessonId, gameplay.Log.Difficulty,
-                        gameplay.Log.AssignmentId, last?.Kind);
                 }
                 return;
             }
@@ -1190,7 +1184,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
             {
-                QueueLevelRecommendation(attemptId, "bubble", attempt.Log.Difficulty, attempt.Log.AssignmentId, outcome);
                 // Các mục cũ trong hàng đợi gửi vẫn có thể tải lên backend cũ.
                 await WaitForStateTurnAsync();
                 try

@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, request);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), request);
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;

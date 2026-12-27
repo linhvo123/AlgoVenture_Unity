@@ -47,7 +47,7 @@ namespace AlgoVenture.Core
         }
 
         public Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input,
-            bool demo = false, bool serverIssued = false, LessonLaunch launch = null)
+            bool demo = false, bool serverIssued = false)
         {
             End("abandoned", "restart");
             CompletedAttempt = Guid.Empty;
@@ -63,8 +63,6 @@ namespace AlgoVenture.Core
                 assignment, serverIssued ? challenge : (Guid?)null, input, _account.QueueGameplayAttempt,
                 () => Math.Max(0, (int)Math.Round((_now() - _started) * 1000)), persistImmediately: false,
                 attemptId: canonical ? challenge : (Guid?)null));
-            if (_recorder != null && serverIssued)
-                _recorder.Attempt.Log.DifficultyRecommendationId = launch?.TakeLevelRecommendation(lesson, difficulty, assignment, _account.AccountId);
             Try(() => _recorder?.Flush());
             if (_recorder == null) return challenge;
             var id = Guid.Parse(_recorder.Attempt.ClientAttemptId);

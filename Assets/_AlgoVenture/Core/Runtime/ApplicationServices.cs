@@ -27,13 +27,11 @@ namespace AlgoVenture.Core
         public string MapExerciseId { get; }
         public string NextPlayReasonCode { get; }
         public bool IsMapLesson => AssignmentId == null && PracticeExercise == null && Preview == null && !AdaptiveBubbleWarmup;
-        public LevelRecommendation LevelRecommendation { get; }
-        private bool _recommendationStarted;
 
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
             AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false,
-            LevelRecommendation levelRecommendation = null, bool progressionDemo = false, string mapExerciseId = null,
+            bool progressionDemo = false, string mapExerciseId = null,
             string nextPlayReasonCode = null, DateTimeOffset? assignmentDeadline = null)
         {
             LessonId = lessonId;
@@ -47,21 +45,9 @@ namespace AlgoVenture.Core
             Preview = preview;
             DifficultyLevel = bubbleLevel;
             AdaptiveBubbleWarmup = adaptiveBubbleWarmup;
-            LevelRecommendation = levelRecommendation;
             ProgressionDemo = progressionDemo;
             MapExerciseId = mapExerciseId;
             NextPlayReasonCode = nextPlayReasonCode;
-        }
-
-        internal string TakeLevelRecommendation(string lesson, int level, string assignment, string owner)
-        {
-            if (_recommendationStarted || LevelRecommendation?.IsPlayable != true || Mode != LearningMode.Challenge ||
-                assignment != null || AssignmentId != null || Preview != null || PracticeExercise != null ||
-                LevelRecommendation.OwnerAccountId != null && LevelRecommendation.OwnerAccountId != owner ||
-                LevelRecommendation.LessonId != lesson || LessonId != lesson || LevelRecommendation.Level != level || DifficultyLevel != level)
-                return null;
-            _recommendationStarted = true;
-            return LevelRecommendation.Id;
         }
     }
 
@@ -166,7 +152,7 @@ namespace AlgoVenture.Core
 
         public bool CanAccessLesson(LessonLaunch lesson) => !MaintenanceActive && Account?.Settings?.Maintenance != true && (IsSignedIn || lesson.LessonId == "bubble" &&
             lesson.AssignmentId == null && lesson.PracticeExercise == null && lesson.RecommendationId == null &&
-            lesson.Preview == null && lesson.LevelRecommendation == null && !lesson.AdaptiveBubbleWarmup);
+            lesson.Preview == null && !lesson.AdaptiveBubbleWarmup);
 
         public async Task OpenLoginAsync(string notice = null)
         {
@@ -201,25 +187,6 @@ namespace AlgoVenture.Core
         {
             RequireAvailable();
             PendingLesson = new LessonLaunch("bubble", title, LearningMode.Challenge, adaptiveBubbleWarmup: true);
-        }
-
-        public bool CanSelectLevelRecommendation(LevelRecommendation recommendation)
-        {
-            if (!IsSignedIn || Account.CanJoinClassrooms != true || !Account.FeatureEnabled("adaptive") || AccessRevoked || MaintenanceActive || Account.Settings?.Maintenance == true ||
-                recommendation?.IsPlayable != true || !Progress.LessonPublished(recommendation.LessonId) ||
-                Progress.HasServerMapProgress && !Progress.HasMapLessonAccess(recommendation.LessonId) ||
-                recommendation.OwnerAccountId != null && recommendation.OwnerAccountId != Account.AccountId) return false;
-            if (recommendation.LessonId == "bubble" && recommendation.Level == 2 &&
-                !Progress.CanSelectDifficulty("bubble", recommendation.Level)) return false;
-            return recommendation.Level >= Progress.LessonDifficulty(recommendation.LessonId, 0) ||
-                Progress.IsDifficultyCleared(recommendation.LessonId, recommendation.Level);
-        }
-
-        public bool SelectLevelRecommendation(LevelRecommendation recommendation, string title)
-        {
-            if (!CanSelectLevelRecommendation(recommendation)) return false;
-            PendingLesson = recommendation.ToLaunch(title);
-            return true;
         }
 
         public void SetClassroomReturn(string classroomId, string assignmentId) => _classroomReturn = (classroomId, assignmentId);

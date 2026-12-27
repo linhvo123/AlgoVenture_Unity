@@ -8,7 +8,6 @@ namespace AlgoVenture.Features.Learning
     internal sealed class GameplayTelemetry : MonoBehaviour
     {
         private IAccountGame _account;
-        private LessonLaunch _launch;
         private Func<bool> _paused;
         private Action _restart;
         private GameplayAttemptSession _attempt;
@@ -20,11 +19,10 @@ namespace AlgoVenture.Features.Learning
         internal Guid CompletedAttempt => _attempt.CompletedAttempt;
         internal Guid CompletedLogId => _attempt.CompletedLogId;
 
-        internal static GameplayTelemetry Attach(GameObject owner, IAccountGame account, Func<bool> paused, Action restart, LessonLaunch launch = null)
+        internal static GameplayTelemetry Attach(GameObject owner, IAccountGame account, Func<bool> paused, Action restart)
         {
             var telemetry = owner.AddComponent<GameplayTelemetry>();
             telemetry._account = account;
-            telemetry._launch = launch;
             telemetry._attempt = new GameplayAttemptSession(account, () => Time.realtimeSinceStartup, error =>
                 Debug.LogWarning("Gameplay log could not be persisted (" + error.GetType().Name + ")."));
             telemetry._paused = paused;
@@ -36,7 +34,7 @@ namespace AlgoVenture.Features.Learning
             bool demo = false, bool serverIssued = false)
         {
             WatchResult(null);
-            return _attempt.Begin(lesson, difficulty, stage, assignment, challenge, input, demo, serverIssued, _launch);
+            return _attempt.Begin(lesson, difficulty, stage, assignment, challenge, input, demo, serverIssued);
         }
 
         internal void Action(LessonMoveEvent move) =>

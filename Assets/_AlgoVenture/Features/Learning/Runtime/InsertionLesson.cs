@@ -53,7 +53,7 @@ namespace AlgoVenture.Features.Learning
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back, request);
             _account = services.Account;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), request);
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;

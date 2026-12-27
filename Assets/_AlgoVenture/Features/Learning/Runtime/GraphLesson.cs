@@ -76,7 +76,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, request);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level), request);
+            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
             _lesson = lesson;
             _timeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;

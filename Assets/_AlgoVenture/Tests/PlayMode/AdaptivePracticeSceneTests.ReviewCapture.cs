@@ -695,7 +695,7 @@ namespace AlgoVenture.Tests
         [UnityTest]
         public IEnumerator ReviewCaptureResultAndAiToast()
         {
-            var account = new TopicAccount { Pending = new System.Threading.Tasks.TaskCompletionSource<LevelRecommendation>() };
+            var account = new TopicAccount();
             var audio = new ReviewAudio();
             var services = new ApplicationServices(new ProgressService(new Memory()), new Navigation(), account, audio);
             services.Progress.ApplyServerMapProgress(new[] { "bubble" }, new[] { "bubble", "selection", "merge" }, Array.Empty<string>());
@@ -709,12 +709,10 @@ namespace AlgoVenture.Tests
             var lesson = entry.GetComponentsInChildren<MonoBehaviour>().Single(item => item is SelectionLesson);
             var result = (LessonResultView)LessonMember.Get(lesson, "_result");
             FinishFirstMapLesson(lesson, "selection");
-            account.Pending.SetResult(null);
             yield return null;
             Assert.That(ResultLabels(result), Does.Contain(GameLanguage.Text("Xem demo Merge Sort")));
             WriteCapture(camera, "07-result");
-            result.ApplyLevelRecommendation(account.Issued, account.Advice);
-            result.ApplyLevelRecommendation(account.Issued, account.Advice);
+            result.AnnounceAiRecommendation();
             yield return new WaitForSecondsRealtime(.32f);
             Assert.That(entry.GetComponentInChildren<AiRecommendationToast>(), Is.Not.Null);
             Assert.That(audio.Notifications, Is.EqualTo(1));
