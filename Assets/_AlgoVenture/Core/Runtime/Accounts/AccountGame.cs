@@ -1,40 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AlgoVenture.Core
 {
-    public interface IGuestBubbleTransfers
-    {
-        Guid? RegisteredGuestTrialId { get; }
-        void SaveGuestBubbleAttempt(BubbleAttempt attempt);
-        Task<AuthSession> RegisterWithGuestTrialAsync(string name, string email, string password,
-            GuestBubbleTrial trial, CancellationToken cancellation);
-    }
-
-    public sealed class GuestBubbleTrial
-    {
-        public Guid Id { get; }
-        public int CompletedLevels { get; }
-
-        public GuestBubbleTrial(Guid id, int completedLevels)
-        {
-            Id = id;
-            CompletedLevels = completedLevels;
-        }
-    }
-
-    public interface IBubbleDifficultyChallenges
-    {
-        Task<BubbleChallenge> IssueMapBubbleChallengeAsync(int level, CancellationToken cancellation, bool adaptiveWarmup = false);
-    }
-
-    public interface IPendingBubbleChallenge
-    {
-        bool HasPendingBubbleChallenge(string assignmentId);
-    }
-
     public interface IAccountGame : IAuthenticationService
     {
         bool IsSignedIn { get; }
@@ -78,20 +47,6 @@ namespace AlgoVenture.Core
         Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission, CancellationToken cancellation);
-    }
-
-    public interface IMapLessonResume
-    {
-        bool HasPendingMapWin(string lessonId);
-        Task ResolvePendingMapWinsAsync(string lessonId, CancellationToken cancellation);
-    }
-
-    public interface IMapCourseAccount : IAttemptResults
-    {
-        bool CanResumeMapCourse(string lessonId);
-        int ClearedMapCourseStages(string lessonId);
-        Task<LessonChallenge> IssueMapCourseChallengeAsync(string lessonId, CancellationToken cancellation, int? stage = null);
-        void QueueMapCourseWin(Guid attemptId, string lessonId, int stage);
     }
 
     public interface INextPlayAccount
