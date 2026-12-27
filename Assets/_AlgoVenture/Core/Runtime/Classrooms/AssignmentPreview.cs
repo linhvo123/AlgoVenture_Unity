@@ -26,7 +26,7 @@ namespace AlgoVenture.Core
     public sealed class AssignmentPreview
     {
         public ClassroomAssignment Assignment { get; set; }
-        public SearchLessonRule[] LessonRules { get; set; }
+        public LessonRule[] LessonRules { get; set; }
 
         public PreviewLessonConfiguration Configuration(string lessonId) =>
             Assignment?.LessonConfigs?.GetValueOrDefault(lessonId);
@@ -40,7 +40,7 @@ namespace AlgoVenture.Core
             if (rule?.Published != true) throw new GameServiceException("Bài học hiện chưa được mở.");
             var config = Configuration(lessonId);
             var progress = new ProgressService(new TemporaryProgress());
-            progress.ApplyLessonRules(new[] { new SearchLessonRule {
+            progress.ApplyLessonRules(new[] { new LessonRule {
                 Id = lessonId, Published = true, Name = rule.Name, Prerequisites = Array.Empty<string>(),
                 Difficulty = config?.Difficulty == "easy" ? "Easy" : config?.Difficulty == "medium" ? "Medium" : "Hard",
                 TimeLimit = config?.TimeLimitSeconds ?? rule.TimeLimit,

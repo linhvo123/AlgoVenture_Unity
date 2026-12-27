@@ -106,7 +106,7 @@ namespace AlgoVenture.Core
     {
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
-        private Dictionary<string, SearchLessonRule> _lessonRules;
+        private Dictionary<string, LessonRule> _lessonRules;
         private readonly Dictionary<(string Lesson, int Level), int> _mapBestStars = new();
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
@@ -413,10 +413,10 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        public void ApplyLessonRules(SearchLessonRule[] rules)
+        public void ApplyLessonRules(LessonRule[] rules)
         {
             if (rules == null) return;
-            var next = new Dictionary<string, SearchLessonRule>(StringComparer.Ordinal);
+            var next = new Dictionary<string, LessonRule>(StringComparer.Ordinal);
             foreach (var rule in rules)
                 if (!string.IsNullOrEmpty(rule?.Id)) next[rule.Id] = rule;
 
@@ -466,7 +466,7 @@ namespace AlgoVenture.Core
             return limit is >= 10 and <= 86400 ? limit.Value : fallback;
         }
 
-        private static int? GetDifficultyTimeLimitOverride(SearchLessonRule rule, int difficulty)
+        private static int? GetDifficultyTimeLimitOverride(LessonRule rule, int difficulty)
         {
             string key = difficulty switch { 0 => "easy", 1 => "medium", 2 => "hard", _ => null };
             return key != null && rule?.TimeLimitsByDifficulty?.TryGetValue(key, out int limit) == true &&

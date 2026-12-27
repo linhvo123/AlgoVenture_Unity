@@ -527,7 +527,7 @@ namespace AlgoVenture.Tests
             yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
             var account = new TestAccount();
             var progress = new ProgressService(new MemoryProgress());
-            progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "stack-push", Published = true, Difficulty = "Easy" } });
+            progress.ApplyLessonRules(new[] { new LessonRule { Id = "stack-push", Published = true, Difficulty = "Easy" } });
             var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
             string assignment = Guid.NewGuid().ToString("D");
             services.SelectLesson("stack-push", "Stack Push", LearningMode.Challenge, assignment);
@@ -555,7 +555,7 @@ namespace AlgoVenture.Tests
                 var lesson = CollectionExercise.LessonId(operation);
                 string assignment = Guid.NewGuid().ToString("D");
                 var progress = new ProgressService(new MemoryProgress());
-                progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, TimeLimit = 120 } });
+                progress.ApplyLessonRules(new[] { new LessonRule { Id = lesson, Published = true, TimeLimit = 120 } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                 services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("queue-enqueue", "Enqueue", LearningMode.Challenge);
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge, assignment);
@@ -634,13 +634,13 @@ namespace AlgoVenture.Tests
                 Assert.That(later.transform.position.y, Is.LessThan(replay.transform.position.y), lesson);
                 if (lesson == "stack-push")
                 {
-                    account.RefreshRules = profile => profile.ApplyLessonRules(new[] { new SearchLessonRule { Id = destination, Published = false } });
+                    account.RefreshRules = profile => profile.ApplyLessonRules(new[] { new LessonRule { Id = destination, Published = false } });
                     next.onClick.Invoke();
                     yield return null;
                     Assert.That(services.PendingLesson.LessonId, Is.EqualTo(lesson));
                     Assert.That(next.gameObject.activeInHierarchy, Is.False);
                     account.RefreshRules = null;
-                    progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = destination, Published = true } });
+                    progress.ApplyLessonRules(new[] { new LessonRule { Id = destination, Published = true } });
                     Assert.That(next.gameObject.activeInHierarchy, Is.True);
                 }
                 next.onClick.Invoke();
@@ -866,7 +866,7 @@ namespace AlgoVenture.Tests
             {
                 yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
                 var progress = new ProgressService(new MemoryProgress());
-                progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Easy" } });
+                progress.ApplyLessonRules(new[] { new LessonRule { Id = lesson, Published = true, Difficulty = "Easy" } });
                 var services = new ApplicationServices(progress, new NoNavigation(), new TestAccount(), new SilentAudio());
                 services.FindNextCurriculumLesson = (_, _) => new LessonLaunch("tree-basics", "Tree Basics", LearningMode.Challenge);
                 services.SelectLesson(lesson, lesson == "queue-mixed" ? "Queue · Tổng hợp" : "Stack · Tổng hợp", LearningMode.Challenge);
@@ -1361,7 +1361,7 @@ namespace AlgoVenture.Tests
                     MixedOrder = order
                 };
                 var progress = new ProgressService(new MemoryProgress());
-                progress.ApplyLessonRules(new[] { new SearchLessonRule
+                progress.ApplyLessonRules(new[] { new LessonRule
                     { Id = lesson, Published = true, Difficulty = level == 2 ? "Hard" : "Easy" } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge);
@@ -1495,7 +1495,7 @@ namespace AlgoVenture.Tests
                     yield return SceneManager.LoadSceneAsync(Scene, LoadSceneMode.Single);
                     var account = new TestAccount();
                     var progress = new ProgressService(new MemoryProgress());
-                    progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = difficulty } });
+                    progress.ApplyLessonRules(new[] { new LessonRule { Id = lesson, Published = true, Difficulty = difficulty } });
                     var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                     services.SelectLesson(lesson, lesson, LearningMode.Challenge);
                     var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
@@ -1868,7 +1868,7 @@ namespace AlgoVenture.Tests
                     IssuedStageTimeLimits = tree || matrix ? new[] { 60, 45, 60 } : null
                 };
                 var progress = new ProgressService(new MemoryProgress());
-                progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Easy", TimeLimit = 60 } });
+                progress.ApplyLessonRules(new[] { new LessonRule { Id = lesson, Published = true, Difficulty = "Easy", TimeLimit = 60 } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
@@ -1939,7 +1939,7 @@ namespace AlgoVenture.Tests
                 var progress = new ProgressService(new MemoryProgress());
                 // Người chơi quay lại có thể bắt đầu ngay ở mức Hard và nhận thử thách do máy chủ cấp.
                 progress.ApplyServerCompletions(new[] { lesson });
-                progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = lesson, Published = true, Difficulty = "Hard" } });
+                progress.ApplyLessonRules(new[] { new LessonRule { Id = lesson, Published = true, Difficulty = "Hard" } });
                 var services = new ApplicationServices(progress, new NoNavigation(), account, new SilentAudio());
                 services.SelectLesson(lesson, lesson, LearningMode.Challenge);
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();

@@ -1,6 +1,6 @@
 namespace AlgoVenture.Core
 {
-    public sealed class SearchLessonRule
+    public sealed class LessonRule
     {
         public string SortOrder { get; set; }
         public string Id { get; set; }
