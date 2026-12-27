@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Features.Learning;
 using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.UI;
@@ -560,13 +561,18 @@ namespace AlgoVenture.Tests
             services.SetSoundEnabled(false);
             services.SelectLesson("bubble", "Bubble Sort", LearningMode.Challenge, fixture.assignmentId);
             ReplaceCanvas();
-            var lesson = AllLessonsServerTests.Open(Child("Assigned Bubble"), "bubble", services, services.PendingLesson);
+            var lesson = (BubbleLesson)AllLessonsServerTests.Open(Child("Assigned Bubble"), "bubble", services, services.PendingLesson);
             yield return Until(() => Field<BubbleAttempt>(lesson, "_attempt") != null, "issued assignment");
             var assigned = Field<BubbleAttempt>(lesson, "_attempt");
             Assert.That(assigned.Log.AssignmentId, Is.EqualTo(fixture.assignmentId));
             Set(lesson, "_focused", true); Set(lesson, "_applicationPaused", false);
             var model = Field<BubbleSort>(lesson, "_model");
-            Call(lesson, "MoveAdjacent", model.Items[2].Id, -1);
+            yield return Until(() => lesson.CanMove, "initial Bubble input");
+            // The first unordered pair varies with the issued input. Choose an adjacent pair other than that one.
+            Assert.That(model.SettledFrom, Is.GreaterThan(2), "The fixture needs at least three active items.");
+            int otherPair = model.Pair == 0 ? 1 : 0;
+            lesson.MoveAdjacent(model.Items[otherPair].Id, 1);
+            Assert.That(model.Mistakes, Is.EqualTo(1));
             yield return Solve(lesson, assigned);
 
             var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
@@ -575,10 +581,8 @@ namespace AlgoVenture.Tests
             } } };
             ReplaceCanvas();
             services.SetClassroomReturn(fixture.classroomId, fixture.assignmentId);
-            var type = typeof(WorldMapFlow).Assembly.GetType("AlgoVenture.Features.WorldMap.ClassroomScreen", true);
-            var screen = (Component)type.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null,
-                new object[] { _canvas.transform, services, catalog, TMP_Settings.defaultFontAsset,
-                    TMP_Settings.defaultFontAsset, (Action)(() => { }) });
+            var screen = ClassroomScreen.Create(_canvas.transform, services, catalog, TMP_Settings.defaultFontAsset,
+                TMP_Settings.defaultFontAsset, () => { }, parentAlreadyInset: false);
             yield return Until(() => Field<ChallengeSetFeedback>(screen, "_challengeFeedback") != null &&
                 !Field<bool>(screen, "_busy"), "returned Challenge Set feedback");
             var feedback = Field<ChallengeSetFeedback>(screen, "_challengeFeedback");

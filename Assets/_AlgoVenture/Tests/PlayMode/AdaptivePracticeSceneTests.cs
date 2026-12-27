@@ -186,19 +186,18 @@ namespace AlgoVenture.Tests
                 var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
                 entry.Initialize(services);
                 yield return null;
-                var controller = entry.GetComponentsInChildren<MonoBehaviour>().Single(c => c.GetType().Name == "SelectionLesson");
-                var result = LessonMember.Get(controller, "_result");
-                result.GetType().GetMethod("SetChallenge", Hidden).Invoke(result, new object[] { 0 });
+                var controller = entry.GetComponentsInChildren<SelectionLesson>().Single();
+                var result = (LessonResultView)LessonMember.Get(controller, "_result");
+                result.SetChallenge(0);
                 if (!replay)
                 {
                     services.Progress.ApplyServerMapProgress(new[] { "bubble", "selection" },
                         new[] { "bubble", "selection", "insertion" }, Array.Empty<string>());
                     services.Progress.ApplyServerMapUnlock(scenario == "other-attempt" ? Guid.NewGuid() : account.Issued, "insertion", null);
                 }
-                result.GetType().GetMethod("WatchOfficialResult", Hidden).Invoke(result, new object[] { account, account.Issued });
+                result.WatchOfficialResult(account, account.Issued);
                 bool timedOut = scenario == "timeout";
-                result.GetType().GetMethod("Show", Hidden).Invoke(result, new object[] {
-                    timedOut ? "Hết giờ" : "Selection Sort", 5f, timedOut ? 0 : 3, false, 0, null });
+                result.Show(timedOut ? "Hết giờ" : "Selection Sort", 5f, timedOut ? 0 : 3, false, 0);
                 yield return null;
                 Assert.That(entry.GetComponentsInChildren<Button>().Any(b => VisibleLabel(b) == GameLanguage.Text("Xem demo chủ đề mới") ||
                     VisibleLabel(b) == GameLanguage.Text("Xem demo Insertion Sort")), Is.False, scenario);
