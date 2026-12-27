@@ -26,21 +26,35 @@ namespace AlgoVenture.Tests
                     .First(f => f.Edges.Length > 0);
                 board.Root.sizeDelta = new Vector2(880, 580);
                 board.Render(frame, info, 0, 100, false, false, 1);
+                var connections = host.GetComponentInChildren<SandboxConnections>();
+                Assert.That(connections.enabled, Is.False);
                 var initial = Endpoints(board.Root, frame);
                 board.Root.sizeDelta = new Vector2(360, 400);
                 board.Render(frame, info, 0, 100, true, true, 2);
                 var moving = host.GetComponentsInChildren<SandboxMotion>();
                 Assert.That(moving.Any(node => node.IsMoving), Is.True);
+                Assert.That(connections.enabled, Is.True);
                 var deadline = Time.realtimeSinceStartup + 5;
                 while (moving.Any(node => node.IsMoving) && Time.realtimeSinceStartup < deadline) yield return null;
                 Assert.That(moving.Any(node => node.IsMoving), Is.False);
                 yield return null; // The final connection update runs in LateUpdate.
+                Assert.That(connections.enabled, Is.False);
                 var settled = Endpoints(board.Root, frame);
                 Assert.That(settled, Is.Not.EqualTo(initial));
                 board.Render(frame, info, 0, 100, true, false, 2);
                 var staticPoints = Endpoints(board.Root, frame);
                 for (int i = 0; i < settled.Length; i++)
                     Assert.That(Vector2.Distance(settled[i], staticPoints[i]), Is.LessThan(.01f), $"{id} endpoint {i}");
+
+                // Let even a one-frame move redraw the connections before their update goes idle.
+                board.Root.sizeDelta = new Vector2(880, 580);
+                board.Render(frame, info, 0, 100, false, true, 1000000);
+                yield return null;
+                yield return null;
+                Assert.That(connections.enabled, Is.False);
+                var returned = Endpoints(board.Root, frame);
+                for (int i = 0; i < returned.Length; i++)
+                    Assert.That(Vector2.Distance(returned[i], initial[i]), Is.LessThan(.01f), $"{id} reset endpoint {i}");
             }
             finally { Object.Destroy(host); }
         }

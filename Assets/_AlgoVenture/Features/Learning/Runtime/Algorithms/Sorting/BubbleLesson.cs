@@ -1090,13 +1090,8 @@ namespace AlgoVenture.Features.Learning
             if (_services.Progress.SoundEnabled && _sounds.TryGetValue(cue, out var clip) && clip) _audio.PlayOneShot(clip);
         }
 
-        private void RenderClock()
-        {
-            int seconds = Mathf.CeilToInt(_session?.Remaining ?? _timeLimit);
-            if (_clockSeconds == seconds) return;
-            _clockSeconds = seconds;
-            _view.UpdateChallengeClock(_clock, seconds, _timeLimit);
-        }
+        private void RenderClock() =>
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? _timeLimit, _timeLimit, ref _clockSeconds);
 
         private void PlaceTile(Image image, float x, float y, float scale = 1)
         {

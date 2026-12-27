@@ -265,18 +265,37 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private static void AssertLocalizedLabel(Button button, string vietnamese, string english)
-        {
-            bool bilingual = GameLanguage.BilingualEnabled;
-            GameLanguage.SetBilingualEnabled(true);
-            bool wasEnglish = GameLanguage.IsEnglish;
-            try
+        [Test]
+        public void LessonLabelsHandleNestedValuesRepeatedIndicesAndLineBreaks() =>
+            WithBilingualLabels(() =>
+            {
+                GameLanguage.Select(true);
+                Assert.That(GameLanguage.Text("Thông báo ()"), Is.EqualTo("Notifications ()"));
+                Assert.That(GameLanguage.Text("Chơi mức Dễ\r\nKhó"), Is.EqualTo("Play on Easy\nHard"));
+                Assert.That(GameLanguage.Text("1 phút 23 giây"), Is.EqualTo("1 min 23 sec"));
+                Assert.That(GameLanguage.Text("A[2][3] thành ô [3][2] của ma trận kết quả."),
+                    Is.EqualTo("A[2][3] moves to cell [3][2] in the result matrix."));
+                Assert.That(GameLanguage.Text("A[2][3] thành ô [1][2] của ma trận kết quả."),
+                    Is.EqualTo("A[2][3] becomes cell [1][2] in the resulting matrix."));
+                GameLanguage.Select(false);
+                Assert.That(GameLanguage.Text("Bubble Sort – Dễ"), Is.EqualTo("Sắp xếp nổi bọt – Dễ"));
+            });
+
+        private static void AssertLocalizedLabel(Button button, string vietnamese, string english) =>
+            WithBilingualLabels(() =>
             {
                 GameLanguage.Select(false);
                 Assert.That(VisibleLabel(button), Is.EqualTo(vietnamese));
                 GameLanguage.Select(true);
                 Assert.That(VisibleLabel(button), Is.EqualTo(english));
-            }
+            });
+
+        private static void WithBilingualLabels(Action check)
+        {
+            bool bilingual = GameLanguage.BilingualEnabled;
+            GameLanguage.SetBilingualEnabled(true);
+            bool wasEnglish = GameLanguage.IsEnglish;
+            try { check(); }
             finally
             {
                 GameLanguage.Select(wasEnglish);

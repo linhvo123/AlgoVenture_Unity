@@ -239,6 +239,16 @@ namespace AlgoVenture.Features.Learning
             return LayoutLessonCopy(instruction, margin, instructionY, width - 2 * margin, shortScreen ? 36 : 42);
         }
 
+        // Chỉ định dạng lại nhãn và tính điểm khi đồng hồ đổi giây hoặc bài học đặt lại bộ đếm.
+        internal bool TickChallengeClock(TMP_Text clock, float remaining, float limit, ref int displayedSeconds)
+        {
+            int seconds = Mathf.CeilToInt(remaining);
+            if (seconds == displayedSeconds) return false;
+            displayedSeconds = seconds;
+            UpdateChallengeClock(clock, seconds, limit);
+            return true;
+        }
+
         internal void UpdateChallengeClock(TMP_Text clock, int seconds, float limit, string prefix = "", string suffix = "")
         {
             _scoredClock = clock;

@@ -59,6 +59,7 @@ namespace AlgoVenture.Features.WorldMap
         private readonly List<Button> _accountActions = new();
         private Button[] _mapHeaderActions;
         private int _mapHeaderVisibility = -1;
+        private (int Visibility, Vector2 StageSize) _desktopHeader;
 
         private bool _mobileMap;
         private Rect _mobileMapArea;
@@ -354,8 +355,18 @@ namespace AlgoVenture.Features.WorldMap
             _mapStage.Refresh(force: true);
         }
 
-        // Căn lại biểu tượng và chữ theo kích thước thực tế của một nút, có cách trình bày riêng cho nút hẹp.
-        // LateUpdate gọi cho từng nút trên thanh đầu trang ở nhánh bố cục dành cho máy tính.
+        // ReferenceStage đặt kích thước các nút theo bố cục và tập nút đang hiện.
+        private void FitDesktopHeader()
+        {
+            var layout = (_mapHeaderVisibility, journeyLayout.stage.rect.size);
+            if (_desktopHeader == layout) return;
+            _desktopHeader = layout;
+            foreach (var button in _mapHeaderActions) FitHeaderAction(button);
+            RefreshNotificationLabel();
+            if (settingsButton)
+                LessonIconButton.FitArtwork(settingsButton, settingsButton.image.rectTransform.rect.width);
+        }
+
         private static void FitHeaderAction(Button button)
         {
             if (!button || !button.gameObject.activeSelf) return;
@@ -398,11 +409,7 @@ namespace AlgoVenture.Features.WorldMap
                     _mapStage.enabled = true;
                     RefreshHeaderActionVisibility();
                 }
-                foreach (var button in _mapHeaderActions)
-                    FitHeaderAction(button);
-                RefreshNotificationLabel();
-                if (settingsButton)
-                    LessonIconButton.FitArtwork(settingsButton, settingsButton.image.rectTransform.rect.width);
+                FitDesktopHeader();
                 UpdateAiRecommendation();
                 return;
             }
@@ -439,6 +446,7 @@ namespace AlgoVenture.Features.WorldMap
             Vector2 right = RectTransformUtility.WorldToScreenPoint(camera, parent.TransformPoint(Vector3.right));
             float parentPixelsPerUnit = Mathf.Max(.01f, Vector2.Distance(origin, right));
             _mobileMap = true;
+            _desktopHeader = default;
             _mobileMapArea = area;
             _mobileMapParentSize = parent.rect.size;
             _mobileMapScale = pixelsPerUnit;
@@ -637,6 +645,7 @@ namespace AlgoVenture.Features.WorldMap
             if (owner == null)
             {
                 _notificationCount = 0;
+                RefreshNotificationLabel();
                 CloseNotifications();
                 return;
             }

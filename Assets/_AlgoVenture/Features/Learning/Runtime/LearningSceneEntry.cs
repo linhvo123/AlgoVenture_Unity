@@ -328,113 +328,59 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private RectTransform CreateLessonScreen(RectTransform content, string name)
-        {
-            if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
-            var screen = BubbleLessonView.Rect(content, name);
-            BubbleLessonView.Stretch(screen);
-            return screen;
-        }
+        private delegate void LessonOpener(ApplicationServices services, LessonLaunch request,
+            TMPro.TMP_FontAsset heading, TMPro.TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back);
 
         private void BuildLesson(ApplicationServices services, LessonLaunch request, RectTransform content)
         {
-            if (MatrixExercise.TryGetAlgorithm(request?.LessonId, out _))
+            T Screen<T>(string name) where T : MonoBehaviour
             {
-                var screen = CreateLessonScreen(content, "Matrix");
-                screen.gameObject.AddComponent<MatrixLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                if (backToMap) backToMap.transform.parent.gameObject.SetActive(false);
+                var screen = BubbleLessonView.Rect(content, name);
+                BubbleLessonView.Stretch(screen);
+                return screen.gameObject.AddComponent<T>();
+            }
+
+            string id = request?.LessonId;
+            LessonOpener open = id switch
+            {
+                _ when MatrixExercise.TryGetAlgorithm(id, out _) => Screen<MatrixLesson>("Matrix").Open,
+                "linked-list" => Screen<LinkedConstructionLesson>("Linked List Construction").Open,
+                LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId =>
+                    Screen<LinkedTraversalLesson>(LinkedTraversalLesson.TitleFor(id)).Open,
+                LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId =>
+                    Screen<LinkedInsertionLesson>(LinkedInsertionLesson.TitleFor(id)).Open,
+                "linear" or "binary" => Screen<SearchLesson>(request.Title).Open,
+                "bubble" => Screen<BubbleLesson>("Bubble Sort").Open,
+                "selection" => Screen<SelectionLesson>("Selection Sort").Open,
+                "insertion" => Screen<InsertionLesson>("Insertion Sort").Open,
+                "merge" => Screen<MergeLesson>("Merge Sort").Open,
+                "quick" => Screen<QuickLesson>("Quick Sort").Open,
+                _ when CollectionMixedExercise.Supports(id) => Screen<CollectionMixedLesson>(id).Open,
+                _ => null
+            };
+            if (open != null)
+            {
+                open(services, request, bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
-            if (request?.LessonId == "linked-list")
+            if (CollectionExercise.OperationFor(id) is CollectionOperation collection)
             {
-                var screen = CreateLessonScreen(content, "Linked List Construction");
-                screen.gameObject.AddComponent<LinkedConstructionLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId is LinkedTraversal.LessonId or LinkedTraversal.SearchLessonId)
-            {
-                var screen = CreateLessonScreen(content, LinkedTraversalLesson.TitleFor(request.LessonId));
-                screen.gameObject.AddComponent<LinkedTraversalLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId is LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId)
-            {
-                var screen = CreateLessonScreen(content, LinkedInsertionLesson.TitleFor(request.LessonId));
-                screen.gameObject.AddComponent<LinkedInsertionLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId is "linear" or "binary")
-            {
-                var screen = CreateLessonScreen(content, request.Title);
-                screen.gameObject.AddComponent<SearchLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId == "bubble")
-            {
-                var screen = CreateLessonScreen(content, "Bubble Sort");
-                screen.gameObject.AddComponent<BubbleLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId == "selection")
-            {
-                var screen = CreateLessonScreen(content, "Selection Sort");
-                screen.gameObject.AddComponent<SelectionLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId == "insertion")
-            {
-                var screen = CreateLessonScreen(content, "Insertion Sort");
-                screen.gameObject.AddComponent<InsertionLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId == "merge")
-            {
-                var screen = CreateLessonScreen(content, "Merge Sort");
-                screen.gameObject.AddComponent<MergeLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (request?.LessonId == "quick")
-            {
-                var screen = CreateLessonScreen(content, "Quick Sort");
-                screen.gameObject.AddComponent<QuickLesson>().Open(services, request, bubbleHeading, bubbleBody,
-                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            if (CollectionMixedExercise.Supports(request?.LessonId))
-            {
-                var screen = CreateLessonScreen(content, request.LessonId);
-                screen.gameObject.AddComponent<CollectionMixedLesson>().Open(services, request,
-                    bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
-                return;
-            }
-            CollectionOperation? collection = CollectionExercise.OperationFor(request?.LessonId);
-            if (collection.HasValue)
-            {
-                string topic = CollectionExercise.IsQueue(collection.Value) ? "Queue" : "Stack";
-                var screen = CreateLessonScreen(content, topic + " " + request.Title);
-                screen.gameObject.AddComponent<CollectionLesson>().Open(services, collection.Value, request.Mode,
+                string topic = CollectionExercise.IsQueue(collection) ? "Queue" : "Stack";
+                Screen<CollectionLesson>(topic + " " + request.Title).Open(services, collection, request.Mode,
                     bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back, request.AssignmentId, request.Title);
                 return;
             }
-            if (TreeLessonRound.TryGetLesson(request?.LessonId, out TreeLessonKind tree))
+            if (TreeLessonRound.TryGetLesson(id, out TreeLessonKind tree))
             {
-                var screen = CreateLessonScreen(content, request.Title);
-                screen.gameObject.AddComponent<TreeLesson>().Open(services, tree, request, bubbleHeading, bubbleBody,
+                Screen<TreeLesson>(request.Title).Open(services, tree, request, bubbleHeading, bubbleBody,
                     bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
-            if (GraphLessonData.TryGetLesson(request?.LessonId, out GraphLessonKind graph))
+            if (GraphLessonData.TryGetLesson(id, out GraphLessonKind graph))
             {
-                var screen = CreateLessonScreen(content, request.Title);
-                screen.gameObject.AddComponent<GraphLesson>().Open(services, graph, request, bubbleHeading, bubbleBody, bubbleFoxHappy, bubbleFoxEncouraging, Back);
+                Screen<GraphLesson>(request.Title).Open(services, graph, request, bubbleHeading, bubbleBody,
+                    bubbleFoxHappy, bubbleFoxEncouraging, Back);
                 return;
             }
             if (request != null)

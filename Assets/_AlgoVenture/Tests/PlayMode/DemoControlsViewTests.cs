@@ -25,6 +25,20 @@ namespace AlgoVenture.Tests
         public void TearDown() => Object.DestroyImmediate(_host);
 
         [Test]
+        public void ChallengeClockRefreshesOnSecondBoundaryAndRestart()
+        {
+            var label = _ui.Text(_ui.Stage, "Time", "", 14);
+            int seconds = -1;
+            Assert.That(_ui.TickChallengeClock(label, 60.1f, 90, ref seconds), Is.True);
+            Assert.That(label.text, Does.Contain("01:01"));
+            Assert.That(_ui.TickChallengeClock(label, 60.01f, 90, ref seconds), Is.False);
+            Assert.That(_ui.TickChallengeClock(label, 60, 90, ref seconds), Is.True);
+            Assert.That(label.text, Does.Contain("01:00"));
+            seconds = -1;
+            Assert.That(_ui.TickChallengeClock(label, 60, 60, ref seconds), Is.True);
+        }
+
+        [Test]
         public void RepeatedLayoutAndVisibilityChangesKeepOneListenerPerButton()
         {
             int back = 0, play = 0, next = 0, speed = 0;

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using UnityEngine;
@@ -14,22 +13,29 @@ namespace AlgoVenture.Features.WorldMap
         private LinkedConstructionWire _cable;
         private SandboxFrame _frame;
         private IReadOnlyDictionary<string, RectTransform> _nodes;
-        private bool _wasMoving;
+        private readonly List<SandboxMotion> _moving = new();
 
         internal void Render(SandboxFrame frame, IReadOnlyDictionary<string, RectTransform> nodes)
         {
             _root = (RectTransform)transform;
             _frame = frame;
             _nodes = nodes;
+            _moving.Clear();
+            if (frame.Edges.Length > 0)
+                foreach (var node in frame.Nodes)
+                {
+                    var motion = nodes[node.Id].GetComponent<SandboxMotion>();
+                    if (motion.IsMoving) _moving.Add(motion);
+                }
+            enabled = _moving.Count > 0;
             Draw();
         }
 
         private void LateUpdate()
         {
-            if (_frame == null || _frame.Edges.Length == 0) return;
-            bool moving = _frame.Nodes.Any(node => _nodes[node.Id].GetComponent<SandboxMotion>().IsMoving);
-            if (moving || _wasMoving) Draw();
-            _wasMoving = moving;
+            // Vẽ cả khung cuối nếu chuyển động đã kết thúc ngay trong Update đầu tiên.
+            Draw();
+            enabled = _moving.Exists(motion => motion.IsMoving);
         }
 
         private void Draw()
@@ -118,15 +124,22 @@ namespace AlgoVenture.Features.WorldMap
             if (frame.EdgeOrigin != null)
                 return edge.From == frame.EdgeOrigin && edge.To == frame.EdgeDestination ||
                     !edge.Directed && edge.To == frame.EdgeOrigin && edge.From == frame.EdgeDestination;
-            return frame.Nodes.Any(node => node.Active && (node.Id == edge.From || node.Id == edge.To));
+            foreach (var node in frame.Nodes)
+                if (node.Active && (node.Id == edge.From || node.Id == edge.To)) return true;
+            return false;
         }
 
         internal static Vector2 GraphControl(SandboxFrame frame, SandboxEdge edge, Vector2 from, Vector2 to)
         {
             Vector2 center = (from + to) / 2;
-            if (!edge.Directed || !frame.Edges.Any(other => other.From == edge.To && other.To == edge.From)) return center;
-            Vector2 direction = (to - from).normalized;
-            return center + new Vector2(direction.y, -direction.x) * 32;
+            if (edge.Directed)
+                foreach (var other in frame.Edges)
+                    if (other.From == edge.To && other.To == edge.From)
+                    {
+                        Vector2 direction = (to - from).normalized;
+                        return center + new Vector2(direction.y, -direction.x) * 32;
+                    }
+            return center;
         }
     }
 }

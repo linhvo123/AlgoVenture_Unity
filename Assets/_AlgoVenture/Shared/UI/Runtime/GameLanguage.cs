@@ -10,6 +10,7 @@ namespace AlgoVenture.UI
 {
     public static class GameLanguage
     {
+        private const int MinLiteralLength = 3;
         private const string Preference = "AlgoVenture.Language";
         private const string PreviousPreference = "algoventure.leaderboard.language";
         private static readonly Regex Placeholder = new Regex(@"\{(\d+)\}", RegexOptions.CultureInvariant);
@@ -76,10 +77,12 @@ namespace AlgoVenture.UI
                 var templates = new List<Template>();
                 foreach (var entry in data.entries)
                 {
-                    if (!Placeholder.IsMatch(entry.source)) _exact[entry.source] = entry.text;
-                    else templates.Add(new Template(entry.source, entry.text));
+                    var hole = Placeholder.Match(entry.source);
+                    if (!hole.Success) _exact[entry.source] = entry.text;
+                    else templates.Add(new Template(entry.source, entry.text, hole));
                 }
-                var ordered = templates.OrderByDescending(template => template.LiteralLength).ToArray();
+                var ordered = templates.Where(template => template.LiteralLength >= MinLiteralLength)
+                    .OrderByDescending(template => template.LiteralLength).ToArray();
                 _byPrefix = ordered.Where(template => template.Prefix.Length > 0)
                     .GroupBy(template => template.Prefix[0]).ToDictionary(group => group.Key, group => group.ToArray());
                 _withLeadingValue = ordered.Where(template => template.Prefix.Length == 0).ToArray();
@@ -88,15 +91,19 @@ namespace AlgoVenture.UI
             internal string Translate(string source, int depth)
             {
                 if (_exact.TryGetValue(source, out string translation)) return translation;
-                if (source.Length == 0 || source.Length > 2048 || depth >= 3) return source;
-                if (_byPrefix.TryGetValue(source[0], out var options))
-                    foreach (var template in options)
+                if (source.Length > 2048 || depth >= 3) return source;
+                if (source.Length >= MinLiteralLength)
+                {
+                    if (_byPrefix.TryGetValue(source[0], out var options))
+                        foreach (var template in options)
+                            if (template.TryApply(source, this, depth, out translation)) return translation;
+                    foreach (var template in _withLeadingValue)
                         if (template.TryApply(source, this, depth, out translation)) return translation;
-                foreach (var template in _withLeadingValue)
-                    if (template.TryApply(source, this, depth, out translation)) return translation;
-                if (source.IndexOf('\n') >= 0)
-                    return string.Join("\n", source.Split('\n').Select(line => Translate(line, depth + 1)));
-                return source;
+                }
+                if (source.IndexOf('\n') < 0) return source;
+                var lines = source.Split('\n');
+                for (int i = 0; i < lines.Length; i++) lines[i] = Translate(lines[i], depth + 1);
+                return string.Join("\n", lines);
             }
         }
 
@@ -104,39 +111,62 @@ namespace AlgoVenture.UI
         {
             internal readonly string Prefix;
             internal readonly int LiteralLength;
-            private readonly string _suffix, _translation;
-            private readonly Regex _match;
+            private readonly string _source, _suffix, _translation, _singleHole;
+            private Regex _match;
 
-            internal Template(string source, string translation)
+            internal Template(string source, string translation, Match first)
             {
+                _source = source;
                 _translation = translation;
-                var placeholders = Placeholder.Matches(source);
-                Prefix = source.Substring(0, placeholders[0].Index);
-                var last = placeholders[placeholders.Count - 1];
+                Prefix = source.Substring(0, first.Index);
+                var last = first;
+                LiteralLength = source.Length - first.Length;
+                for (var next = first.NextMatch(); next.Success; next = next.NextMatch())
+                {
+                    last = next;
+                    LiteralLength -= next.Length;
+                }
                 _suffix = source.Substring(last.Index + last.Length);
+                if (first == last && !Placeholder.IsMatch(translation.Replace(first.Value, "")))
+                    _singleHole = first.Value;
+            }
+
+            // Chỉ tạo biểu thức chính quy khi một chuỗi thực sự khớp cả đầu và cuối mẫu phức tạp.
+            private Regex BuildPattern()
+            {
                 var pattern = new StringBuilder(@"\A");
                 var seen = new HashSet<string>();
                 int start = 0;
-                foreach (Match placeholder in placeholders)
+                foreach (Match placeholder in Placeholder.Matches(_source))
                 {
                     string id = "arg" + placeholder.Groups[1].Value;
-                    pattern.Append(Regex.Escape(source.Substring(start, placeholder.Index - start)));
+                    pattern.Append(Regex.Escape(_source.Substring(start, placeholder.Index - start)));
                     pattern.Append(seen.Add(id) ? "(?<" + id + ">.*?)" : @"\k<" + id + ">");
                     start = placeholder.Index + placeholder.Length;
-                    LiteralLength -= placeholder.Length;
                 }
-                LiteralLength += source.Length;
                 pattern.Append(Regex.Escape(_suffix)).Append(@"\z");
-                _match = new Regex(pattern.ToString(), RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(40));
+                return new Regex(pattern.ToString(), RegexOptions.CultureInvariant | RegexOptions.Singleline, TimeSpan.FromMilliseconds(40));
             }
 
             internal bool TryApply(string source, Catalog catalog, int depth, out string result)
             {
                 result = null;
-                if (LiteralLength < 3 || !source.StartsWith(Prefix, StringComparison.Ordinal) ||
+                if (source.Length < LiteralLength || !source.StartsWith(Prefix, StringComparison.Ordinal) ||
                     !source.EndsWith(_suffix, StringComparison.Ordinal)) return false;
+                if (_singleHole != null)
+                {
+                    var value = source.Substring(Prefix.Length, source.Length - LiteralLength);
+                    result = _translation.Replace(_singleHole, catalog.Translate(value, depth + 1));
+                    return true;
+                }
+                return TryMatch(source, catalog, depth, out result);
+            }
+
+            private bool TryMatch(string source, Catalog catalog, int depth, out string result)
+            {
+                result = null;
                 Match match;
-                try { match = _match.Match(source); }
+                try { match = (_match ??= BuildPattern()).Match(source); }
                 catch (RegexMatchTimeoutException) { return false; }
                 if (!match.Success) return false;
                 result = Placeholder.Replace(_translation, hole => catalog.Translate(match.Groups["arg" + hole.Groups[1].Value].Value, depth + 1));

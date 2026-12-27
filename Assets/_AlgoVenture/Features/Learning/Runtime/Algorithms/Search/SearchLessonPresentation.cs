@@ -264,11 +264,8 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(_session.Remaining);
-            if (seconds == _clockSecond) return;
-            _clockSecond = seconds;
-            _view.UpdateChallengeClock(_clock, seconds, _timeLimit);
-            _clock.color = seconds <= 30 ? Red : Ink;
+            if (_view.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSecond))
+                _clock.color = _clockSecond <= 30 ? Red : Ink;
         }
 
 

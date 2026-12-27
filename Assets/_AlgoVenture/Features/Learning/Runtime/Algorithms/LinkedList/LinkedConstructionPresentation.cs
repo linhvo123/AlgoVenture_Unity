@@ -237,12 +237,7 @@ namespace AlgoVenture.Features.Learning
             PositionBoard();
         }
 
-        private void RenderClock()
-        {
-            int seconds = Mathf.CeilToInt(_session.Remaining);
-            if (_clockSeconds == seconds) return;
-            _clockSeconds = seconds;
-            _ui.UpdateChallengeClock(_clock, seconds, _timeLimit);
-        }
+        private void RenderClock() =>
+            _ui.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSeconds);
     }
 }

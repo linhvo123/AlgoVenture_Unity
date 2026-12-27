@@ -486,11 +486,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            if (_demo) return;
-            int remaining = Mathf.CeilToInt(_session?.Remaining ?? TimeLimit);
-            if (_clockSeconds == remaining) return;
-            _clockSeconds = remaining;
-            _view.UpdateChallengeClock(_clock, remaining, TimeLimit);
+            if (!_demo) _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds);
         }
 
 

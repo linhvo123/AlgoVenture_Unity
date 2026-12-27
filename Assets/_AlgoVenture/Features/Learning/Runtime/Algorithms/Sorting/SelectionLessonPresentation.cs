@@ -406,13 +406,8 @@ namespace AlgoVenture.Features.Learning
         private float GuideBadgeHeight => _touchShortDemo ? 22 : _width <= 390 ? 34 : 46;
         private float SwapGuideHeight => _touchShortDemo ? 22 : Mathf.Clamp(_tile * .55f, 42, 64);
 
-        private void RenderClock()
-        {
-            int seconds = Mathf.CeilToInt(_session?.Remaining ?? TimeLimit);
-            if (_clockSeconds == seconds) return;
-            _clockSeconds = seconds;
-            _view.UpdateChallengeClock(_clock, seconds, TimeLimit);
-        }
+        private void RenderClock() =>
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds);
 
         private void RenderLevelMarks()
         {

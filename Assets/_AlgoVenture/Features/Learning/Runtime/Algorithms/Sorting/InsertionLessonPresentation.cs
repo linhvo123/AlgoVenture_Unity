@@ -422,13 +422,8 @@ namespace AlgoVenture.Features.Learning
             _controls.Play.interactable = _controls.Next.interactable = !DemoDone || (Centered && _wave < 0);
         }
 
-        private void RenderClock()
-        {
-            int seconds = Mathf.CeilToInt(_session?.Remaining ?? TimeLimit);
-            if (seconds == _lastSecond) return;
-            _lastSecond = seconds;
-            _view.UpdateChallengeClock(_clock, seconds, TimeLimit);
-        }
+        private void RenderClock() =>
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _lastSecond);
 
         private void RenderLevels()
         {

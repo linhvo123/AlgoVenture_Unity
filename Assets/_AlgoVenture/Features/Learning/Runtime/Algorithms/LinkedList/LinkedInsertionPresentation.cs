@@ -303,11 +303,8 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            int seconds = Mathf.CeilToInt(_session.Remaining);
-            if (_clockSeconds == seconds) return;
-            _clockSeconds = seconds;
-            _clock.fontSize = _portrait ? 13 : 15;
-            _ui.UpdateChallengeClock(_clock, seconds, _timeLimit);
+            if (_ui.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSeconds))
+                _clock.fontSize = _portrait ? 13 : 15;
         }
     }
 }

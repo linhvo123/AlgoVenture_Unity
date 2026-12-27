@@ -198,6 +198,7 @@ namespace AlgoVenture.Features.WorldMap
                 -AiButtonSize - AiButtonGap, AiButtonSize, AiButtonSize);
             MapBranchView.Box(_bottomAiBadge, AiButtonSize - 12, 2, 10, 10);
             MapBranchView.Box(_bottomNotice.rectTransform, 8, -48 - aiSpace, width - 16, 42);
+            if (_selectionIndex >= 0) PlaceBottomSelection();
         }
 
         private void UpdateBottomSelection()
@@ -210,8 +211,14 @@ namespace AlgoVenture.Features.WorldMap
                 _selectionTarget = target;
                 _selectionElapsed = 0;
             }
+            else if (_selectionElapsed >= TabTransitionDuration) return;
             _selectionElapsed += Time.unscaledDeltaTime;
             _selectionIndex = Mathf.SmoothStep(_selectionStart, target, _selectionElapsed / TabTransitionDuration);
+            PlaceBottomSelection();
+        }
+
+        private void PlaceBottomSelection()
+        {
             float column = _bottomNav.rect.width / _bottomTabs.Length;
             MapBranchView.Box(_bottomSelection, _selectionIndex * column + 2, 0, column - 4, _bottomNav.rect.height - 2);
         }

@@ -46,6 +46,7 @@ namespace AlgoVenture.Features.WorldMap
             var lines = Rect(_drawing, "Connections");
             Fill(lines);
             _connections = lines.gameObject.AddComponent<SandboxConnections>();
+            _connections.enabled = false;
             for (int i = 0; i < _metrics.Length; i++) _metrics[i] = Text(Root, heading, "", 14, localize: false);
         }
 
@@ -446,7 +447,7 @@ namespace AlgoVenture.Features.WorldMap
                 var text = Text(node, _heading, value, 28);
                 Fill(text.rectTransform, 3);
                 _labels.Add(id, text);
-                node.gameObject.AddComponent<SandboxMotion>();
+                node.gameObject.AddComponent<SandboxMotion>().enabled = false;
             }
             node.gameObject.SetActive(true);
             _labels[id].text = value;
@@ -526,7 +527,7 @@ namespace AlgoVenture.Features.WorldMap
         private Vector2 _from, _to;
         private (Vector2 First, Vector2 Second)? _turns;
         private float _time, _duration;
-        internal bool IsMoving => _time < _duration && _from != _to;
+        internal bool IsMoving => enabled;
 
         internal void Move(Vector2 from, Vector2 to, float duration, (Vector2 First, Vector2 Second)? turns = null)
         {
@@ -535,14 +536,15 @@ namespace AlgoVenture.Features.WorldMap
             _turns = turns;
             _duration = duration;
             _time = 0;
-            ((RectTransform)transform).anchoredPosition = duration > 0 ? from : to;
+            enabled = duration > 0 && (turns.HasValue || from != to);
+            ((RectTransform)transform).anchoredPosition = enabled ? from : to;
         }
 
         private void Update()
         {
-            if (_time >= _duration) return;
             _time += Time.unscaledDeltaTime;
             float t = Mathf.Clamp01(_time / _duration);
+            if (t >= 1) enabled = false;
             ((RectTransform)transform).anchoredPosition = _turns is { } turns
                 ? t < 1f / 3f ? Ease(_from, turns.First, t * 3)
                     : t < 2f / 3f ? Ease(turns.First, turns.Second, t * 3 - 1)
