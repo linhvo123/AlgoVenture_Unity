@@ -431,12 +431,12 @@ namespace AlgoVenture.Features.Learning
             float dfsRoleSpace = CompactTraversalDemo ? 0 : 2 * (DemoTextHeight + 4);
             const int depth = 2;
             float dfsSize = Mathf.Min(DemoNodeDiameter * 1.30f,
-                FitNodeDiameter(depth, DfsDemoSpan * .87f / 3, dfsHeight, 11, .55f, 4, dfsRoleSpace));
+                TreeBoardLayout.FitNodeDiameter(depth, DfsDemoSpan * .87f / 3, dfsHeight, 11, .55f, 4, dfsRoleSpace));
 
             float bfsHeight = TraversalRailTop(bfs.ResultY, bfs.RowStep, bfs.PendingSize, bfs.ResultSize) - _hudBottom;
             float bfsWidthLimit = BfsDemoSpan * .94f / 4;
             float levelGuideSpace = BfsLevelGuideOffset + BfsLevelGuideHeight;
-            float bfsSize = FitNodeDiameter(depth, bfsWidthLimit, bfsHeight, 4, .50f, BfsDemoRowGap, levelGuideSpace);
+            float bfsSize = TreeBoardLayout.FitNodeDiameter(depth, bfsWidthLimit, bfsHeight, 4, .50f, BfsDemoRowGap, levelGuideSpace);
             _traversalDemoNodeSize = Mathf.Max(16, Mathf.Min(dfsSize, bfsSize));
         }
 
@@ -463,13 +463,6 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private static float FitNodeDiameter(int depth, float widthLimit, float height,
-            float padding, float radiusScale, float rowGap, float labelSpace)
-        {
-            float vertical = (height - 2 * padding - depth * rowGap - labelSpace) / (depth + 2 * radiusScale);
-            return Mathf.Min(widthLimit, vertical);
-        }
-
         private float TraversalRailTop(float resultY, float rowStep, float pendingSize, float resultSize)
         {
             float upperTileSize = rowStep == 0 ? Mathf.Max(pendingSize, resultSize) : pendingSize;
@@ -480,7 +473,7 @@ namespace AlgoVenture.Features.Learning
         private (float PendingSize, float ResultSize, float ResultY, float RowStep) MeasureTraversalDemoRails(
             int waitingSlots, int resultSlots, string pendingLabel)
         {
-            var reference = GraphLessonView.MeasureTraversalCards(_width, _height);
+            var reference = TreeBoardLayout.MeasureTraversalCards(_width, _height);
             float textWidth = Mathf.Max(DemoLabelWidth(_pendingName, pendingLabel), DemoLabelWidth(_outputName, "Kết quả"));
             float labelWidth = Mathf.Max(_narrow ? 72 : 108, textWidth);
             float maxSize(int slots, float label) => (_width - 24 - label - (slots - 1) * RailGap) / slots;
@@ -508,23 +501,8 @@ namespace AlgoVenture.Features.Learning
             var slots = new HashSet<int>(layout);
             if (slots.Count == 0) return;
             bool touchPortrait = !_demo && _width < 540 && _height > _width && UnityEngine.Device.Application.isMobilePlatform;
-            // Giữ đường so sánh kể cả khi nút vừa xóa để lại chỗ trống tạm thời.
-            foreach (int slot in slots.ToArray())
-                for (int parent = BinaryTreeSlots.Parent(slot); parent >= 0; parent = BinaryTreeSlots.Parent(parent)) slots.Add(parent);
-            if (!_lesson.IsBasics && !touchPortrait)
-                foreach (int slot in slots.ToArray())
-                    if (slot > 0) slots.Add(slot % 2 == 1 ? slot + 1 : slot - 1);
-            // Nút chỉ có một con vẫn cần chừa chỗ ở phía trống để cạnh thể hiện đúng bên trái hoặc phải.
-            const float emptyBranchWidth = .72f;
-            var weights = new Dictionary<int, float>();
-            float Weight(int slot)
-            {
-                if (!slots.Contains(slot)) return 0;
-                float left = Weight(BinaryTreeSlots.Left(slot)), right = Weight(BinaryTreeSlots.Right(slot));
-                return weights[slot] = left + right == 0 ? 1
-                    : (left > 0 ? left : emptyBranchWidth) + (right > 0 ? right : emptyBranchWidth);
-            }
-            float leaves = Weight(0);
+            var weights = TreeBoardLayout.MeasureBranches(slots, !_lesson.IsBasics && !touchPortrait);
+            float leaves = weights[0];
             int depth = slots.Max(BinaryTreeSlots.Depth);
             bool insertion = _lesson.Kind == TreeLessonKind.Insert;
             bool deletion = _lesson.Kind == TreeLessonKind.Delete;
@@ -589,7 +567,7 @@ namespace AlgoVenture.Features.Learning
             if (SideInsertionSupply)
                 span = Mathf.Min(720, 2 * (_insertDockBounds.xMin - InsertionDockGap - centerX));
 
-            var columns = touchPortrait ? CompactTreeColumns(slots) : null;
+            var columns = touchPortrait ? TreeBoardLayout.CompactTreeColumns(slots) : null;
             float firstColumn = touchPortrait ? columns.Values.Min() : 0;
             float lastColumn = touchPortrait ? columns.Values.Max() : 0;
             float columnPitch = touchPortrait ? span / (lastColumn - firstColumn + 1.12f) : 0;
@@ -626,7 +604,7 @@ namespace AlgoVenture.Features.Learning
             float radiusScale = BfsDemo ? .50f : .55f;
             float nodeLaneShare = touchPortrait ? .96f : balancedBst ? .92f : .87f;
             _nodeSize = TraversalDemo ? _traversalDemoNodeSize : Mathf.Max(16, Mathf.Min(diameter,
-                FitNodeDiameter(layers, lane * nodeLaneShare, _boardBottom - safeTop, edgePadding, radiusScale,
+                TreeBoardLayout.FitNodeDiameter(layers, lane * nodeLaneShare, _boardBottom - safeTop, edgePadding, radiusScale,
                     rowGap, labelSpace[layers] + gapSpace)));
             float radius = _nodeSize * radiusScale + edgePadding;
             float firstY = safeTop + radius;
@@ -665,7 +643,7 @@ namespace AlgoVenture.Features.Learning
                 int left = BinaryTreeSlots.Left(slot);
                 _points[slot] = new Vector2(startX + length * laneWidth / 2, rowY[BinaryTreeSlots.Depth(slot)]);
                 Assign(left, startX, laneWidth);
-                Assign(BinaryTreeSlots.Right(slot), startX + weights.GetValueOrDefault(left, emptyBranchWidth) * laneWidth, laneWidth);
+                Assign(BinaryTreeSlots.Right(slot), startX + weights.GetValueOrDefault(left, TreeBoardLayout.EmptyBranchWidth) * laneWidth, laneWidth);
             }
             if (touchPortrait)
             {
@@ -692,46 +670,6 @@ namespace AlgoVenture.Features.Learning
                 Assign(BinaryTreeSlots.Right(0), leftEdge + leftSpan, rightLane);
             }
             else Assign(0, centerX - span / 2, lane);
-        }
-
-        private static Dictionary<int, float> CompactTreeColumns(HashSet<int> slots)
-        {
-            const float branchOffset = .42f, nodeSpacing = 1.12f;
-            var ordered = new List<int>();
-            void VisitInOrder(int slot)
-            {
-                if (!slots.Contains(slot)) return;
-                VisitInOrder(BinaryTreeSlots.Left(slot));
-                ordered.Add(slot);
-                VisitInOrder(BinaryTreeSlots.Right(slot));
-            }
-            VisitInOrder(0);
-
-            // Ở mỗi phía, xếp các nút từ mép vào trong, giữ khoảng cách giữa các nút kề nhau
-            // và giữ mỗi nút con ở đúng phía so với nút cha.
-            Dictionary<int, float> Pack(IEnumerable<int> order, bool fromLeft)
-            {
-                var packed = new Dictionary<int, float>();
-                var lastInRow = new Dictionary<int, float>();
-                foreach (int slot in order)
-                {
-                    int depth = BinaryTreeSlots.Depth(slot);
-                    float x = lastInRow.TryGetValue(depth, out float neighbor) ? neighbor + nodeSpacing : 0;
-                    int child = fromLeft ? BinaryTreeSlots.Left(slot) : BinaryTreeSlots.Right(slot);
-                    if (packed.TryGetValue(child, out float childColumn))
-                        x = Mathf.Max(x, childColumn + branchOffset);
-                    if (packed.TryGetValue(BinaryTreeSlots.Parent(slot), out float parentColumn))
-                        x = Mathf.Max(x, parentColumn + branchOffset);
-                    packed[slot] = lastInRow[depth] = x;
-                }
-                return packed;
-            }
-
-            var left = Pack(ordered, true);
-            ordered.Reverse();
-            var right = Pack(ordered, false);
-            float end = left.Values.Max();
-            return ordered.ToDictionary(slot => slot, slot => (left[slot] + end - right[slot]) / 2);
         }
 
         private NodeControl GetNode(int i)

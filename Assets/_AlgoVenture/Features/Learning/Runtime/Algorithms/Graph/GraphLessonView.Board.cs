@@ -179,25 +179,6 @@ namespace AlgoVenture.Features.Learning
             return top;
         }
 
-        internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height, int pendingSlots = 5)
-        {
-            const int resultSlots = 7;
-            bool shortScreen = height <= 500;
-            if (shortScreen && width >= 600)
-            {
-                const float groupGap = 18, pendingExtra = 6, inlineLabelWidth = 64;
-                float cardWidth = width - 24 - 2 * inlineLabelWidth - groupGap - pendingSlots * pendingExtra;
-                float result = Mathf.Min(38, cardWidth / (pendingSlots + resultSlots) - RailGap);
-                return (result + pendingExtra, result, width);
-            }
-            float labelWidth = width <= 650 ? 65 : shortScreen ? 76 : 104;
-            float resultLimit = shortScreen ? 32 : 62;
-            float pendingLimit = shortScreen ? 40 : 72;
-            float layoutWidth = Mathf.Min(width - 24, labelWidth + resultSlots * (resultLimit + RailGap) + 12);
-            return (Mathf.Min((layoutWidth - labelWidth - (pendingSlots - 1) * RailGap) / pendingSlots, pendingLimit),
-                Mathf.Clamp((layoutWidth - labelWidth - 30) / resultSlots, 15, resultLimit), layoutWidth);
-        }
-
         private void PlaceVertices(GraphBoard board)
         {
             _points.Clear();
