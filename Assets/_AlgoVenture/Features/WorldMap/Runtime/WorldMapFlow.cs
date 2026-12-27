@@ -862,27 +862,17 @@ namespace AlgoVenture.Features.WorldMap
                 for (int i = 0; i < branch.lessons.Length; i++)
                 {
                     MapLessonView view = branch.lessons[i];
-                    foreach (TopicDefinition topic in catalog.topics)
-                        foreach (LessonDefinition lesson in topic.lessons)
-                            if (lesson.id == view.lessonId)
-                            {
-                                string name = _services.Progress.LessonName(lesson.id, lesson.title);
-                                const string queuePrefix = "Queue · ";
-                                if (topic.id == "queue" && name.StartsWith(queuePrefix, StringComparison.Ordinal))
-                                    name = name.Substring(queuePrefix.Length);
-                                if (view.label.text != name)
-                                {
-                                    view.label.text = name;
-                                    labelsChanged = true;
-                                }
-                                view.label.richText = false;
-                                bool accessible = _services.CanAccessLesson(lesson.id);
-                                view.SetState(
-                                    accessible && _services.Progress.HasClearedAllLessonRounds(lesson.id),
-                                    accessible && catalog.CanPlayLesson(_services.Progress, lesson),
-                                    i + 1,
-                                    _selectedLesson == lesson.id);
-                            }
+                    var lesson = catalog.FindLesson(view.lessonId, out string topicId);
+                    if (lesson == null) continue;
+                    var state = DescribeLesson(lesson);
+                    string label = state.NodeLabel(topicId);
+                    if (view.label.text != label)
+                    {
+                        view.label.text = label;
+                        labelsChanged = true;
+                    }
+                    view.label.richText = false;
+                    view.SetState(state.ShowCompletionMark, state.CanStart, i + 1, _selectedLesson == lesson.id);
                 }
 
             // Chỉ yêu cầu bố cục cập nhật nhãn khi tên hiển thị của ít nhất một bài thay đổi.
@@ -922,11 +912,8 @@ namespace AlgoVenture.Features.WorldMap
                 .AppendLine();
             foreach (LessonDefinition lesson in topic.lessons)
             {
-                string state = !lesson.hasPlayableContent ? "Sắp ra mắt"
-                    : !_services.CanAccessLesson(lesson.id) ? "Cần đăng nhập"
-                    : _services.Progress.IsCompleted(lesson.id) ? "Đã hoàn thành"
-                    : catalog.CanPlayLesson(_services.Progress, lesson) ? "Có thể chơi" : "Chưa mở khóa";
-                text.Append(_services.Progress.LessonName(lesson.id, lesson.title)).Append("  ·  ").AppendLine(state);
+                var state = DescribeLesson(lesson);
+                text.Append(state.Name).Append("  ·  ").AppendLine(state.TopicStatus);
             }
             details.text = text.ToString();
         }
@@ -971,21 +958,7 @@ namespace AlgoVenture.Features.WorldMap
 
         private LessonDefinition FindLesson(string id) => catalog.FindLesson(id);
 
-        // Tạo bộ ba gồm tên bài, lời giải thích trạng thái và cờ cho biết người chơi có thể bắt đầu hay không.
-        // ShowLesson gọi khi mở hộp thông tin. RefreshProgress gọi để cập nhật hộp thông tin đang mở khi tiến độ thay đổi.
-        private (string Name, string Status, bool CanStart) DescribeLesson(LessonDefinition lesson)
-        {
-            var progress = _services.Progress;
-            string name = progress.LessonName(lesson.id, lesson.title);
-            // Lý do đầu tiên khớp sẽ xuất hiện trong hộp thông tin và quyết định trạng thái nút bắt đầu.
-            if (!lesson.hasPlayableContent) return (name, "Bài học đang được phát triển.", false);
-            if (!_services.CanAccessLesson(lesson.id)) return (name, "Đăng nhập để chơi bài này.", false);
-            if (!progress.LessonPublished(lesson.id))
-                return (name, "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.", false);
-            if (!catalog.CanPlayLesson(progress, lesson))
-                return (name, "Hoàn thành bài tiên quyết để mở khóa bài này.", false);
-            return (name, "", true);
-        }
+        private MapLessonPresentation DescribeLesson(LessonDefinition lesson) => new(_services, catalog, lesson);
 
         // Đánh dấu bài được chọn, cập nhật bản đồ rồi mở hộp thông tin cạnh nút bài học. Hộp thông tin có thể hiện lời mời đăng nhập hoặc lỗi.
         // Được gọi khi bấm nút bài học do Initialize gắn sự kiện. OpenLessonLogin, StartLesson và OpenLesson cũng gọi để mở lại hộp thông tin khi cần.
@@ -1000,7 +973,7 @@ namespace AlgoVenture.Features.WorldMap
             // Hộp thông tin bám theo vị trí nút của bài đang được xem trên bản đồ.
             var anchor = Array.Find(lessonButtons, button => button.name == "Lesson_" + id);
             if (!lessonPopup || !anchor) return;
-            if (lesson.hasPlayableContent && !_services.CanAccessLesson(id))
+            if (state.RequiresLogin)
                 lessonPopup.ShowInformation(
                     state.Name,
                     error ?? state.Status,
@@ -1034,22 +1007,17 @@ namespace AlgoVenture.Features.WorldMap
         private async void StartLesson(LearningMode mode)
         {
             if (_services == null || _services.Navigation.IsLoading) return;
-            foreach (TopicDefinition topic in catalog.topics)
-                foreach (LessonDefinition lesson in topic.lessons)
-                    if (lesson.id == _selectedLesson)
-                    {
-                        try
-                        {
-                            await OpenLesson(lesson, mode);
-                        }
-                        catch (Exception exception)
-                        {
-                            Debug.LogException(exception);
-                            if (this)
-                                ShowLesson(lesson.id);
-                        }
-                        return;
-                    }
+            var lesson = FindLesson(_selectedLesson);
+            if (lesson == null) return;
+            try
+            {
+                await OpenLesson(lesson, mode);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                if (this) ShowLesson(lesson.id);
+            }
         }
 
         // Điều phối việc bắt đầu lượt chơi, từ kiểm tra quyền và chọn độ khó đến chuẩn bị dữ liệu và chuyển sang scene Learning.
