@@ -8,6 +8,7 @@ using AlgoVenture.Features.Learning;
 using AlgoVenture.Features.WorldMap;
 using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Scenes;
+using AlgoVenture.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -25,44 +26,114 @@ namespace AlgoVenture.Tests
         public void Setup() => new LinkedConstructionServerTests().Setup();
 
         [TestCase("Duyệt <b>A</b> và đưa ô này lên đỉnh ngăn xếp. Đi tiếp qua ô kề chưa duyệt <b>B</b>.",
-            "Duyệt <b>A</b> và đưa ô này lên đỉnh ngăn xếp. Đi tiếp qua ô kề chưa duyệt <b>B</b>.",
-            "Visit <b>A</b> and push it onto the stack. Continue to the unvisited neighbor <b>B</b>.")]
+            "Ô <b>A</b> vừa lên trên cùng của ngăn xếp. Tiếp theo là ô kề chưa thăm <b>B</b>.",
+            "Cell <b>A</b> is now on top of the stack. Next we’ll visit its unvisited neighbor <b>B</b>.")]
         [TestCase("Hàng trước đã duyệt hết. Duyệt hàng 2 từ cột 0. Xét <b>A[2][0]</b>.",
-            "Hàng trước đã duyệt hết. Duyệt hàng 2 từ cột 0. Xét <b>A[2][0]</b>.",
-            "The previous row is complete. Start row 2 at column 0 and visit <b>A[2][0]</b>.")]
-        [TestCase("Stack · Tổng hợp", "Ngăn xếp · Tổng hợp", "Stack · Operations Challenge")]
+            "Ta bắt đầu hàng 2 ở ô <b>A[2][0]</b>.",
+            "We start row 2 at <b>A[2][0]</b>.")]
+        [TestCase("<b>A[1][2] → A<sup>T</sup>[2][1]</b>. Hàng 1 của A trở thành cột 1 của A<sup>T</sup>. Giá trị của ô được giữ nguyên.",
+            "<b>A[1][2] → A<sup>T</sup>[2][1]</b>. Hàng 1 của A trở thành cột 1 của A<sup>T</sup>.",
+            "<b>A[1][2] → A<sup>T</sup>[2][1]</b>. Row 1 of A becomes column 1 of A<sup>T</sup>.")]
+        [TestCase("Inorder (trái, gốc, phải)\nChọn nút con bên phải của 61 để thêm vào ngăn xếp.",
+            "Trung thứ tự (trái, gốc, phải)\nChọn nút con bên phải của 61 để thêm vào ngăn xếp.",
+            "Inorder (left, root, right)\nSelect the right child of 61 to push it onto the stack.")]
+        [TestCase("Postorder (trái, phải, gốc)\nChưa đúng. Chọn thẻ 24 ở đỉnh ngăn xếp để ghi vào kết quả.",
+            "Hậu thứ tự (trái, phải, gốc)\nChưa đúng. Chọn thẻ 24 ở đỉnh ngăn xếp để ghi vào kết quả.",
+            "Postorder (left, right, root)\nTry again. Select card 24 on top of the stack to add it to the result.")]
+        [TestCase("Thêm nút con bên trái vào hàng đợi.",
+            "Thêm nút con bên trái vào hàng đợi.", "Add the left child to the queue.")]
+        [TestCase("Gắn nhãn theo vai trò của nút. Độ sâu là số cạnh tính từ gốc.",
+            "Một nút có thể nhận nhiều nhãn. Để tìm độ sâu, đếm số cạnh từ gốc đến nút đó.",
+            "A node can have several labels. To find its depth, count the edges from the root to that node.")]
+        [TestCase("35 nhỏ hơn 50 nên ta đi sang trái.",
+            "35 nhỏ hơn 50 nên ta đi sang trái.", "Since 35 is smaller than 50, we go left.")]
+        [TestCase("Bấm ô cách vị trí đầu 1 bước hoặc kéo quân tới đó.",
+            "Cộng 1 vào số ban đầu. Chọn ô có kết quả đó hoặc kéo quân đến đó.",
+            "Add 1 to the starting value. Select the matching cell or drag the token there.")]
+        [TestCase("Tự đoán: Gặp một đỉnh đã phát hiện qua cạnh khác, có cần đưa vào Queue lần nữa không?",
+            "Ta đã phát hiện đỉnh này rồi. Có cần thêm vào hàng đợi lần nữa không?",
+            "We’ve already discovered this vertex. Should we add it to the queue again?")]
+        [TestCase("Xếp số từ lớn đến nhỏ. Đọc từ trái sang phải.",
+            "Xếp các thẻ theo thứ tự giảm dần từ trái sang phải.", "Sort the cards in descending order from left to right.")]
+        [TestCase("Dời mốc Trái hoặc Phải để thu hẹp vùng tìm kiếm.",
+            "Dời mốc Trái hoặc Phải để thu hẹp vùng tìm kiếm.", "Move the Left or Right marker to narrow the search range.")]
+        [TestCase("Xóa nút đầu 8. Hãy tìm mũi tên đi vào nút này và nút kế tiếp 6.",
+            "Ta sẽ xóa nút đầu 8. Nút 6 đứng ngay sau nó.", "We’ll remove the first node, 8. Node 6 comes right after it.")]
+        [TestCase("Front là 1, Rear là 4. Thẻ 1 vào trước nên sẽ ra trước. Đó là FIFO.",
+            "Thẻ 1 đứng đầu hàng, thẻ 4 đứng cuối. Thẻ 1 vào trước nên sẽ ra trước.",
+            "Card 1 is at the front and card 4 is at the rear. Card 1 arrived first, so it will leave first.")]
+        [TestCase("Stack · Tổng hợp", "Ngăn xếp tổng hợp", "Stack Operations")]
+        [TestCase("Queue · Tổng hợp", "Hàng đợi tổng hợp", "Queue Operations")]
+        [TestCase("Tổng số bước: <b>7 bước</b>", "Số bước: <b>7</b>", "Total steps: <b>7</b>")]
+        [TestCase("Tổng số bước: <b>7</b> bước", "Số bước: <b>7</b>", "Total steps: <b>7</b>")]
         [TestCase("Xếp đủ 4 thẻ từ nhỏ đến lớn, đọc từ đỉnh xuống đáy. Bấm PEEK để xem số.",
-            "Xếp đủ 4 thẻ từ nhỏ đến lớn, đọc từ đỉnh xuống đáy. Bấm Xem phần tử để xem số.",
-            "Sort all 4 cards from smallest to largest, from top to bottom. Press PEEK to reveal a number.")]
+            "Xếp đủ 4 thẻ sao cho các số tăng dần từ đỉnh xuống đáy. Chọn Xem phần tử để lật thẻ trên cùng.",
+            "Arrange all 4 cards in ascending order from top to bottom. Select PEEK to reveal the top card.")]
         [TestCase("4 thao tác  ·  Còn lại  <b>04:55</b>  ·  <b>983 điểm</b>",
             "4 thao tác  ·  Còn lại  <b>04:55</b>  ·  <b>983 điểm</b>",
             "4 moves  ·  Time left  <b>04:55</b>  ·  <b>983 points</b>")]
         public void LessonTextUsesTheSelectedLanguage(string source, string vietnamese, string english)
         {
-            bool bilingual = AlgoVenture.UI.GameLanguage.BilingualEnabled;
-            AlgoVenture.UI.GameLanguage.SetBilingualEnabled(true);
-            bool wasEnglish = AlgoVenture.UI.GameLanguage.IsEnglish;
+            bool bilingual = GameLanguage.BilingualEnabled;
+            GameLanguage.SetBilingualEnabled(true);
+            bool wasEnglish = GameLanguage.IsEnglish;
             var root = new GameObject("Lesson label", typeof(RectTransform), typeof(TextMeshProUGUI));
             try
             {
                 var label = root.GetComponent<TextMeshProUGUI>();
                 label.text = source;
-                AlgoVenture.UI.LocalizedText.Bind(label);
-                AlgoVenture.UI.GameLanguage.Select(false);
+                LocalizedText.Bind(label);
+                GameLanguage.Select(false);
                 Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(vietnamese));
-                AlgoVenture.UI.GameLanguage.Select(true);
+                GameLanguage.Select(true);
                 Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(english));
-                AlgoVenture.UI.GameLanguage.Select(false);
+                GameLanguage.Select(false);
                 Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(vietnamese));
             }
             finally
             {
                 Object.DestroyImmediate(root);
-                AlgoVenture.UI.GameLanguage.Select(wasEnglish);
-                AlgoVenture.UI.GameLanguage.SetBilingualEnabled(bilingual);
+                GameLanguage.Select(wasEnglish);
+                GameLanguage.SetBilingualEnabled(bilingual);
             }
         }
         public void Cleanup() => new LinkedConstructionServerTests().Cleanup();
+
+#if UNITY_EDITOR
+        [Test]
+        public void EveryPlayableLessonExplainsItsComplexityInBothLanguages()
+        {
+            var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<CurriculumCatalog>(
+                "Assets/_AlgoVenture/Features/WorldMap/Data/Curriculum_Main.asset");
+            var lessons = catalog.topics.SelectMany(topic => topic.lessons).Where(lesson => lesson.hasPlayableContent).ToArray();
+            Assert.That(lessons, Is.Not.Empty);
+            bool bilingual = GameLanguage.BilingualEnabled;
+            GameLanguage.SetBilingualEnabled(true);
+            bool wasEnglish = GameLanguage.IsEnglish;
+            try
+            {
+                foreach (bool english in new[] { false, true })
+                {
+                    GameLanguage.Select(english);
+                    foreach (var lesson in lessons)
+                    {
+                        string source = DemoComplexity.Text(lesson.id);
+                        string text = GameLanguage.Text(source);
+                        Assert.That(text, Does.Contain("O("), lesson.id);
+                        Assert.That(text, Does.Not.Contain("{"), lesson.id);
+                        if (english) Assert.That(text, Is.Not.EqualTo(source), lesson.id);
+                        else Assert.That(text, Is.EqualTo(source), lesson.id);
+                    }
+                }
+            }
+            finally
+            {
+                GameLanguage.Select(wasEnglish);
+                GameLanguage.SetBilingualEnabled(bilingual);
+            }
+        }
+
+#endif
 
         internal static void AssertVerticalTraversal(RectTransform content, string context, bool showsPending, GraphBoard layersFrom = null)
         {
@@ -406,7 +477,7 @@ namespace AlgoVenture.Tests
             {
                 var order = rects.Single(rect => rect.name == "DFS order").GetComponent<TMP_Text>();
                 var instruction = rects.Single(rect => rect.name == "Tree instruction").GetComponent<TMP_Text>();
-                string expected = AlgoVenture.UI.GameLanguage.IsEnglish ? "Root → Left → Right" : "Gốc → Trái → Phải";
+                string expected = GameLanguage.IsEnglish ? "Root → Left → Right" : "Gốc → Trái → Phải";
                 Assert.That(order.textPreprocessor.PreprocessText(order.text), Is.EqualTo(expected), context);
                 Assert.That(order.fontSize, Is.EqualTo(instruction.fontSize).Within(.01f), context);
                 Assert.That(order.fontStyle, Is.EqualTo(FontStyles.Bold), context);

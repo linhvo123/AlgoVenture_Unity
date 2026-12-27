@@ -9,6 +9,7 @@ using AlgoVenture.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -67,6 +68,123 @@ namespace AlgoVenture.Tests
                     Assert.That((float)LessonMember.Get(view, "_height"), Is.EqualTo(height).Within(.1f));
                     Assert.That(label.textPreprocessor.PreprocessText(label.text), Is.EqualTo(caption));
                     Assert.That(CheckTreeGeometry(view, $"{id} {width}x{height} {caption}"), Is.Positive);
+                }
+            }
+            finally
+            {
+                GameLanguage.Select(english);
+                GameLanguage.SetBilingualEnabled(bilingual);
+                DisposeCapture(camera);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TreeBasicsDropsShrinkOnlyTheTag([Values(false, true)] bool landscape)
+        {
+            int width = landscape ? 844 : 1366, height = landscape ? 390 : 768;
+            using var phone = landscape ? new ReviewPhone(width, height, 160) : null;
+            yield return SceneManager.LoadSceneAsync(LearningScene);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            var canvas = entry.GetComponentInParent<Canvas>().rootCanvas;
+            var camera = CameraForCapture(canvas, width, height);
+            bool bilingual = GameLanguage.BilingualEnabled;
+            GameLanguage.SetBilingualEnabled(true);
+            bool english = GameLanguage.IsEnglish;
+            try
+            {
+                GameLanguage.Select(!landscape);
+                yield return null;
+                var launch = new LessonLaunch("tree-basics", "Tree Basics", LearningMode.Challenge, bubbleLevel: 1);
+                var root = (RectTransform)typeof(LearningSceneEntry).GetMethod("OpenLesson", Hidden)
+                    .Invoke(entry, new object[] { Services(new TopicAccount()), launch });
+                yield return null;
+                var lesson = root.GetComponentInChildren<TreeLesson>();
+                typeof(TreeLesson).GetMethod("OnApplicationFocus", Hidden).Invoke(lesson, new object[] { true });
+                var view = (TreeLessonView)LessonMember.Get(lesson, "_view");
+                var slots = (int[])LessonMember.Get(view, "_visibleSlots");
+                var positions = new Dictionary<int, Vector2>((Dictionary<int, Vector2>)LessonMember.Get(view, "_points"));
+                var controls = (IList)LessonMember.Get(view, "_nodePool");
+                var ghost = (TreeNodeDisc)LessonMember.Get(view, "_ghost");
+                var items = (Dictionary<int, (Vector2 point, CanvasGroup art)>)LessonMember.Get(view, "_supplyItems");
+                float diameter = (float)LessonMember.Get(view, "_nodeSize");
+                var renderMotion = typeof(TreeLesson).GetMethod("RenderMotion", Hidden);
+                var land = typeof(TreeLesson).GetMethod("Land", Hidden);
+
+                WriteCapture(camera, $"tree-tags-{width}");
+                var outside = new PointerEventData(EventSystem.current)
+                {
+                    pointerId = 1, position = new Vector2(10, 10),
+                    pointerPressRaycast = new RaycastResult { module = canvas.GetComponent<UnityEngine.UI.GraphicRaycaster>() }
+                };
+                Assert.That(lesson.BeginDrag(0, true, outside), Is.True);
+                lesson.Drop(outside);
+                view.UpdateSupplyMotion(.09f);
+                Assert.That(ghost.gameObject.activeSelf, Is.True);
+                Assert.That(items[0].art.alpha, Is.Zero);
+                view.UpdateSupplyMotion(.12f);
+                Assert.That(ghost.gameObject.activeSelf, Is.False);
+                Assert.That(items[0].art.alpha, Is.EqualTo(1));
+                Assert.That(LessonMember.Get(lesson, "_move"), Is.Null);
+                // Sai vị trí trước, sau đó đặt ba nhãn ở gốc và hai nhãn trên cùng một lá.
+                Drop(0, 3, false);
+                Drop(0, 0, true);
+                Drop(2, 0, true);
+                Drop(4, 0, true);
+                Drop(1, 3, true);
+                Drop(3, 3, true);
+                Drop(5, 2, true);
+                Assert.That(items, Is.Empty);
+                WriteCapture(camera, $"tree-labels-{width}");
+                view.Wave((TreeLessonRound)LessonMember.Get(lesson, "_state"), .15f);
+                CheckNodes();
+
+                void Drop(int item, int slot, bool accepted)
+                {
+                    var face = (TreeNodeDisc)LessonMember.Get(controls[System.Array.IndexOf(slots, slot)], "Face");
+                    var pointer = new PointerEventData(EventSystem.current)
+                    {
+                        pointerId = 1,
+                        position = RectTransformUtility.WorldToScreenPoint(camera, items[item].art.transform.position),
+                        pointerPressRaycast = new RaycastResult { module = canvas.GetComponent<UnityEngine.UI.GraphicRaycaster>() }
+                    };
+                    Assert.That(lesson.BeginDrag(item, true, pointer), Is.True);
+                    pointer.position = RectTransformUtility.WorldToScreenPoint(camera, face.transform.position);
+                    lesson.Drag(pointer);
+                    CheckNodes();
+                    lesson.Drop(pointer);
+                    Assert.That(LessonMember.Get(lesson, "_accepted"), Is.EqualTo(accepted), $"tag {item} → {slot}");
+                    Assert.That(ghost.rectTransform.localScale.x, Is.EqualTo(1));
+                    LessonMember.Set(lesson, "_motion", .5f);
+                    renderMotion.Invoke(lesson, null);
+                    if (accepted)
+                    {
+                        Assert.That(ghost.rectTransform.localScale.x, Is.InRange(.35f, .99f));
+                        Assert.That(-ghost.rectTransform.anchoredPosition.y, Is.GreaterThan(positions[slot].y));
+                        if (items.Count > 1)
+                        {
+                            var other = items.First(pair => pair.Key != item).Value;
+                            Assert.That(((RectTransform)other.art.transform).anchoredPosition.x, Is.Not.EqualTo(other.point.x));
+                        }
+                    }
+                    else Assert.That(ghost.rectTransform.localScale.x, Is.EqualTo(1));
+                    CheckNodes();
+                    LessonMember.Set(lesson, "_motion", .95f);
+                    renderMotion.Invoke(lesson, null);
+                    land.Invoke(lesson, null);
+                    Assert.That(items.ContainsKey(item), Is.EqualTo(!accepted));
+                    Assert.That(ghost.gameObject.activeSelf, Is.False);
+                    CheckNodes();
+                }
+
+                void CheckNodes()
+                {
+                    foreach (int slot in slots)
+                    {
+                        var control = controls[System.Array.IndexOf(slots, slot)];
+                        var rect = ((TreeNodeDisc)LessonMember.Get(control, "Face")).rectTransform;
+                        Assert.That(rect.rect.width * rect.localScale.x, Is.EqualTo(diameter).Within(.01f));
+                        Assert.That(rect.anchoredPosition, Is.EqualTo(new Vector2(positions[slot].x, -positions[slot].y)));
+                    }
                 }
             }
             finally
@@ -157,6 +275,7 @@ namespace AlgoVenture.Tests
         {
             var state = (TreeLessonRound)LessonMember.Get(lesson, "_state");
             var render = typeof(TreeLesson).GetMethod("Render", Hidden);
+            float diameter = (float)LessonMember.Get(view, "_nodeSize");
             int step = 0;
             int mostNodes = CheckTreeGeometry(view, context, report);
             while (!state.Finished)
@@ -164,6 +283,8 @@ namespace AlgoVenture.Tests
                 Assert.That(step++, Is.LessThan(100), context);
                 Assert.That(state.TryApply(state.Expected), Is.True, context);
                 render.Invoke(lesson, null);
+                Assert.That((float)LessonMember.Get(view, "_nodeSize"), Is.EqualTo(diameter).Within(.1f),
+                    $"{context}, diameter at step {step}");
                 int visible = CheckTreeGeometry(view, $"{context}, step {step}", report);
                 if (visible <= mostNodes) continue;
                 mostNodes = visible;
@@ -176,6 +297,12 @@ namespace AlgoVenture.Tests
             var points = (Dictionary<int, Vector2>)LessonMember.Get(view, "_points");
             var slots = (int[])LessonMember.Get(view, "_visibleSlots");
             float size = (float)LessonMember.Get(view, "_nodeSize");
+            var lesson = (TreeLesson)LessonMember.Get(view, "_lesson");
+            if (lesson.Traversal && !(bool)LessonMember.Get(view, "_demo"))
+            {
+                Assert.That((float)LessonMember.Get(view, "_pendingSize"), Is.LessThan(size), context);
+                Assert.That((float)LessonMember.Get(view, "_railSize"), Is.LessThan(size), context);
+            }
             float width = (float)LessonMember.Get(view, "_width");
             float height = (float)LessonMember.Get(view, "_height");
             var visible = new HashSet<int>(slots);

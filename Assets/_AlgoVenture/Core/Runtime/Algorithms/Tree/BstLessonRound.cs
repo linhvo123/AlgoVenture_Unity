@@ -44,7 +44,10 @@ namespace AlgoVenture.Core
         {
             Phase.Successor => "Tìm nút thay thế.",
             Phase.Replace => "Đặt nút thay thế vào ô trống.",
-            _ => Title
+            Phase.Remove => $"Đưa nút {Target} vào thùng rác.",
+            _ when _lesson == TreeLessonKind.Search => $"Tìm nút có giá trị {Target}.",
+            _ when _lesson == TreeLessonKind.Insert => $"Chèn thẻ {Target} vào đúng vị trí trong cây.",
+            _ => $"Xóa nút {Target} khỏi cây."
         };
 
         public override bool IsValueRevealed(int slot) =>

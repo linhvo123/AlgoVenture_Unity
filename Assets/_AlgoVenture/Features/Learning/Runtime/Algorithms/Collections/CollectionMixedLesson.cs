@@ -98,7 +98,7 @@ namespace AlgoVenture.Features.Learning
                 caption.enableAutoSizing = true;
                 caption.fontSizeMin = 12;
                 caption.fontSizeMax = 19;
-                caption.textWrappingMode = TextWrappingModes.NoWrap;
+                caption.textWrappingMode = TextWrappingModes.Normal;
             }
             BuildDemoControls(stage);
             BuildTray(stage);
@@ -194,10 +194,7 @@ namespace AlgoVenture.Features.Learning
                 _selectedTray = _board.Tray.Count == 1 ? _board.Tray[0] : null;
             }
             if (accepted && !CollectionExercise.IsPeek(operation))
-            {
                 _vacatedTraySlot = traySlot;
-                _queueLeavingFront = _queue && !adding;
-            }
 
             _seconds = Mathf.CeilToInt(_session.Remaining);
             Render();
@@ -366,9 +363,9 @@ namespace AlgoVenture.Features.Learning
             float buttonHeight = _demo ? (touch ? 48 : 40) : size.y < 450 ? 38 : touch ? 52 : 45;
             if (_queue) LayoutQueue(area, buttonHeight);
             else LayoutStack(area, buttonHeight);
-            LayoutCards();
+            if (_destination) LayoutMovingCard();
+            else LayoutCards();
             if (_demo) LayoutDemoHand();
-            LayoutMovingCard();
             if (_callout.gameObject.activeSelf) LayoutFeedback(_calloutElapsed / CalloutDuration);
             _result.Layout();
         }
@@ -424,7 +421,8 @@ namespace AlgoVenture.Features.Learning
 
         private float CardHeight => _queue ? _cardTile : _cardTile * CollectionLessonView.StackCardAspect;
         private float TrayRowPitch => _queue ? CardHeight + CardGap : 2 * (CardHeight + CardGap);
-        private float TrayLift(int id) => Mathf.Min(MaxTrayLift, _cardTile * .16f) * _trayLift[id];
+        private float TrayLift(int id) => Mathf.Min(_trayColumns < _board.Capacity ? CardGap - 1 : MaxTrayLift,
+            _cardTile * .16f) * _trayLift[id];
 
         private float LayoutTray(float left, float top, float width, int columns)
         {
@@ -437,14 +435,40 @@ namespace AlgoVenture.Features.Learning
             return top + cardsHeight + TrayChromeHeight;
         }
 
-        private Vector2 TrayCardCenter(int slot)
+        private Vector2 TrayCardCenter(int slot, int count)
         {
             int row = slot / _trayColumns;
-            int count = _board.Tray.Count + (_vacatedTraySlot >= 0 ? 1 : 0);
             int length = Mathf.Min(_trayColumns, count - row * _trayColumns);
             float x = (slot % _trayColumns - (length - 1) * .5f) * (_cardTile + CardGap);
             if (!_queue) row += (_board.Capacity - 1) / _trayColumns - (count - 1) / _trayColumns;
             return _trayCenter + new Vector2(x, row * TrayRowPitch);
+        }
+
+        private Vector2 MovingTrayCenter(int slot)
+        {
+            int count = _board.Tray.Count;
+            Vector2 end = TrayCardCenter(slot, count);
+            if (!_destination || _trayCards[slot] == _destination) return end;
+            if (!_addingCard)
+            {
+                // Chừa sẵn vị trí trước khi thẻ đi xuống khay.
+                return CollectionLessonView.Ease(TrayCardCenter(slot, count - 1), end,
+                    Mathf.InverseLerp(.05f, .55f, TravelProgress));
+            }
+
+            int oldSlot = slot >= _vacatedTraySlot ? slot + 1 : slot;
+            Vector2 start = TrayCardCenter(oldSlot, count + 1);
+            if (count < _trayColumns)
+                return CollectionLessonView.Ease(start, end, Mathf.InverseLerp(.27f, .83f, TravelProgress));
+
+            // Chờ thẻ rời khay qua khỏi hành lang. Thẻ đổi hàng đi qua khe trống ở giữa,
+            // còn các thẻ cùng hàng dồn ngang đồng thời để không cắt qua nhau.
+            float midY = (start.y + end.y) * .5f;
+            float t = TravelProgress;
+            if (t < .55f) return CollectionLessonView.Ease(start, new Vector2(start.x, midY), Mathf.InverseLerp(.4f, .55f, t));
+            if (t < .85f) return CollectionLessonView.Ease(new Vector2(start.x, midY), new Vector2(end.x, midY),
+                Mathf.InverseLerp(.55f, .85f, t));
+            return CollectionLessonView.Ease(new Vector2(end.x, midY), end, Mathf.InverseLerp(.85f, 1, t));
         }
 
         private void LayoutTrayCards()
@@ -452,8 +476,7 @@ namespace AlgoVenture.Features.Learning
             if (_cardTile <= 0 || _trayColumns == 0) return;
             for (int i = 0; i < _board.Tray.Count; i++)
             {
-                int slot = _vacatedTraySlot >= 0 && i >= _vacatedTraySlot ? i + 1 : i;
-                Vector2 center = TrayCardCenter(slot) - new Vector2(0, TrayLift(_board.Tray[i]));
+                Vector2 center = MovingTrayCenter(i) - new Vector2(0, TrayLift(_board.Tray[i]));
                 BoxCard(_trayCards[i], _trayNumbers[i], center);
             }
         }
@@ -468,9 +491,12 @@ namespace AlgoVenture.Features.Learning
         {
             int count = _actions.Length;
             float buttonWidth = (width - (count - 1) * ButtonGap) / count;
+            // Chừa chỗ cho dấu tiếng Việt khi nút đủ cao cho hai dòng.
+            float topMargin = Mathf.Clamp(buttonHeight - 38, 0, 3);
             for (int i = 0; i < count; i++)
             {
                 var button = _actions[i];
+                Label(button).margin = new Vector4(0, topMargin, 0, 0);
                 Box(RectOf(button), left + i * (buttonWidth + ButtonGap), top, buttonWidth, buttonHeight);
             }
         }

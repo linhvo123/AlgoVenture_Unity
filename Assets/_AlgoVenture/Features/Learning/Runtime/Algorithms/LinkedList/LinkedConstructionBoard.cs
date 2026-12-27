@@ -9,6 +9,14 @@ namespace AlgoVenture.Features.Learning
     public sealed partial class LinkedConstructionLesson
     {
         private static readonly Color32 ErrorTint = new Color32(255, 144, 155, 255);
+        private const float AttachmentDuration = .2f;
+        private struct TagMotion
+        {
+            public Vector2 Origin, Size, Target;
+            public float Remaining;
+        }
+        private readonly TagMotion[] _tagMotions = new TagMotion[5];
+
         private static readonly Vector2[] DesktopScatter =
         {
             new(103, 24), new(308, 0), new(459, 110),
@@ -135,7 +143,8 @@ namespace AlgoVenture.Features.Learning
                 Vector2 point = CenterOf(RectOf(target.Button));
                 bool marker = concept is LinkedConcept.Head or LinkedConcept.Tail or LinkedConcept.Null;
                 float offset = marker ? 0 : _portrait ? 28 : 13;
-                Box(icon.rectTransform, point.x - 17 + offset, point.y - (marker ? 21 : 40), 34, 42);
+                _tagMotions[i].Target = point + new Vector2(offset, marker ? 0 : -19);
+                PositionAttachment(i);
             }
             bool showHand = _demo && focus != null;
             _hand.gameObject.SetActive(showHand);
@@ -156,6 +165,35 @@ namespace AlgoVenture.Features.Learning
                 Box(_demoRemovalLabel.rectTransform, hole.x + _nodeWidth / 2 - 55, hole.y + _nodeHeight / 2 - 13, 110, 26);
             }
             DrawWires(scattered, focus);
+        }
+
+        private void StartAttachment(LinkedConcept tag)
+        {
+            int slot = (int)tag - 1;
+            var source = _dragged == tag ? _dragBadge.rectTransform : RectOf(_tags[slot]);
+            _tagMotions[slot] = new TagMotion
+            {
+                Origin = CenterOf(source), Size = source.rect.size, Remaining = AttachmentDuration
+            };
+        }
+
+        private void AdvanceAttachments(float delta)
+        {
+            for (int i = 0; i < _tagMotions.Length; i++)
+            {
+                if (_tagMotions[i].Remaining <= 0) continue;
+                _tagMotions[i].Remaining = Mathf.Max(0, _tagMotions[i].Remaining - delta);
+                PositionAttachment(i);
+            }
+        }
+
+        private void PositionAttachment(int slot)
+        {
+            var motion = _tagMotions[slot];
+            float t = Ease(1 - motion.Remaining / AttachmentDuration);
+            var center = Vector2.Lerp(motion.Origin, motion.Target, t);
+            var size = Vector2.Lerp(motion.Size, new Vector2(34, 42), t);
+            Box(_attachments[slot].rectTransform, center.x - size.x / 2, center.y - size.y / 2, size.x, size.y);
         }
 
         private void RenderNodeHighlight(Node node, Target focus, float dataFraction)

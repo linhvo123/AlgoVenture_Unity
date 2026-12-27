@@ -40,6 +40,8 @@ namespace AlgoVenture.Features.Learning
         private readonly Dictionary<string, LinkControl> _linkControls = new();
         private readonly Dictionary<char, Vector2> _points = new();
         private readonly List<TextMeshProUGUI> _waiting = new(), _output = new();
+        private TextMeshProUGUI _poppedLabel;
+        private CanvasGroup _poppedCard;
         private readonly GraphEdgeLayout _edgeLayout;
         private (Vector2 Start, Vector2 Bend, Vector2 End) _costFlight;
         private float _graphHeight, _diameter, _railTop, _railStep, _railLeft, _cell, _graphScale, _curveY;
@@ -88,6 +90,13 @@ namespace AlgoVenture.Features.Learning
                 _pendingName = _ui.Text(_rails, "Memory label", "", 13, true);
                 _endMarker = _ui.Text(_rails, "Memory end", _lesson.DepthFirst ? "Top" : "Front", 13, true);
                 _pendingLine = Line(_rails, "Memory baseline");
+                if (_lesson.DepthFirst)
+                {
+                    _poppedLabel = Badge(_rails, "Popped DFS card", "tile");
+                    _poppedCard = _poppedLabel.transform.parent.gameObject.AddComponent<CanvasGroup>();
+                    _poppedCard.blocksRaycasts = false;
+                    _poppedCard.gameObject.SetActive(false);
+                }
             }
             _wallet = _ui.Text(stage, "Road budget", "", 18, true);
             _mode = _ui.Text(stage, "Graph mode", "Có hướng", 13, true);
@@ -413,6 +422,7 @@ namespace AlgoVenture.Features.Learning
                 Rail(_output, _outputName, _outputLine, frame.DfsStack ? "Visited" : "Đã duyệt", frame.Visited, false);
             if (HasPendingRail)
             {
+                if (_poppedCard) _poppedCard.gameObject.SetActive(false);
                 Rail(_waiting, _pendingName, _pendingLine, frame.DfsStack ? "Stack" : "Queue", frame.Waiting, true);
                 _endMarker.text = frame.DfsStack ? "Top" : "Front";
                 MarkMemoryEnd(MemoryEndIndex(frame.Waiting.Length, frame.DfsStack));
@@ -595,9 +605,12 @@ namespace AlgoVenture.Features.Learning
             title.fontSize = 13;
             Box(title.rectTransform, _railLeft - RailLabelWidth, y - 10, RailLabelWidth - RailLabelGap, 20);
             baseline.color = new Color32(85, 72, 135, 255);
-            float width = _cell + Mathf.Max(0, entries.Length - 1) * (_cell + RailGap);
-            Box(baseline.rectTransform, _railLeft, y + _cell / 2 + 5, width, 3);
+            SizeRail(baseline, y, entries.Length);
         }
+
+        private void SizeRail(UnityEngine.UI.Image baseline, float y, float count) =>
+            Box(baseline.rectTransform, _railLeft, y + _cell / 2 + 5,
+                _cell + Mathf.Max(0, count - 1) * (_cell + RailGap), 3);
 
         internal void Wallet(int cost, int preview, bool visible)
         {
@@ -797,6 +810,8 @@ namespace AlgoVenture.Features.Learning
                 if (frame.DfsStack) _nodeControls[id].Face.Paint(elapsed < MemoryFlight ? Gold : Mint);
             }
             if (HasPendingRail) MarkMemoryEnd(endIndex, endOrigin, endProgress);
+            if (_poppedCard && frame.DfsStack && before.Waiting.Length == pendingCount + 1)
+                AnimateStackPop(before.Waiting[pendingCount], pendingCount, endProgress);
 
             _signal.gameObject.SetActive(false);
             _trace.gameObject.SetActive(false);
@@ -810,6 +825,28 @@ namespace AlgoVenture.Features.Learning
             }
             else if (_demoBoard && !visit && frame.To != '\0' && queued == 0 && from != '\0' && elapsed < .6f)
                 EdgeFlow(from, frame.To, elapsed / .6f);
+        }
+
+        // Cùng nhịp với nhãn Top. Thẻ đã lấy ra không còn thuộc danh sách đang chờ.
+        private void AnimateStackPop(char vertex, int index, float progress)
+        {
+            float t = Mathf.SmoothStep(0, 1, progress);
+            SizeRail(_pendingLine, _railTop, index + 1 - t);
+            if (progress >= 1)
+            {
+                _poppedCard.gameObject.SetActive(false);
+                return;
+            }
+            if (!_poppedCard.gameObject.activeSelf)
+            {
+                _poppedLabel.text = vertex.ToString();
+                _poppedCard.gameObject.SetActive(true);
+            }
+            _poppedLabel.fontSize = Mathf.Clamp(_cell * .45f, 11, 29);
+            _poppedCard.alpha = 1 - t;
+            var rect = (RectTransform)_poppedCard.transform;
+            rect.localScale = Vector3.one * (1 - .18f * t);
+            At(rect, RailPoint(index, true) - Vector2.up * (_cell * .4f * t), _cell, _cell + 3);
         }
 
         private static void MoveCard(TextMeshProUGUI label, Vector2 source, Vector2 target, float fromSize, float toSize, float progress)

@@ -168,6 +168,7 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
+            AdvanceAttachments(dt);
             if (_round.Finished)
             {
                 _celebration += dt;
@@ -244,7 +245,11 @@ namespace AlgoVenture.Features.Learning
             _selected = null;
             bool correct = _round.Place(tag, target.Concept, target.Index);
             _telemetry.Action("label", (int)tag, target.Index, correct, new { concept = (int)target.Concept });
-            if (correct) CommitWin();
+            if (correct)
+            {
+                StartAttachment(tag);
+                CommitWin();
+            }
             _wrong = correct ? null : target;
             _highlight = correct ? target : null;
             _feedbackFor = .65f;
@@ -278,9 +283,13 @@ namespace AlgoVenture.Features.Learning
             var hit = _targets.LastOrDefault(target => target.Button.gameObject.activeInHierarchy &&
                 target.Button.interactable && RectTransformUtility.RectangleContainsScreenPoint(
                     RectOf(target.Button), data.position, data.pressEventCamera));
-            CancelDrag();
-            if (hit != null) Place(tag, hit);
+            if (hit != null)
+            {
+                Drag(data);
+                Place(tag, hit);
+            }
             else Render();
+            CancelDrag();
         }
 
         private void CancelDrag()

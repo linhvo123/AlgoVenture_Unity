@@ -1148,15 +1148,25 @@ namespace AlgoVenture.Tests
                 void CheckTransfer()
                 {
                     Assert.That(movingCard.gameObject.activeSelf, Is.True, context);
+                    bool queueShifts = lesson == "queue-mixed" && tubeCards[0].isActiveAndEnabled;
+                    float firstX = 0, halfwayX = 0;
                     for (int step = 0; step < 22; step++)
                     {
                         Set(controller, "_travel", step * .02f);
                         Call(controller, "LayoutMovingCard");
                         CheckGeometry(true);
+                        if (step == 0) firstX = BoundsOf(tubeCards[0].rectTransform).center.x;
+                        if (step == 11) halfwayX = BoundsOf(tubeCards[0].rectTransform).center.x;
                     }
                     Call(controller, "AnimateChallengeFeedback", 1f);
                     Assert.That(movingCard.gameObject.activeSelf, Is.False, context);
                     CheckGeometry(false);
+                    if (queueShifts)
+                    {
+                        float endX = BoundsOf(tubeCards[0].rectTransform).center.x;
+                        Assert.That(firstX, Is.GreaterThan(endX + 1), context);
+                        Assert.That(halfwayX, Is.EqualTo((firstX + endX) / 2).Within(.03f), context);
+                    }
                 }
 
                 foreach (var viewport in viewports)
@@ -1185,7 +1195,8 @@ namespace AlgoVenture.Tests
                     }
                     while (board.Tray.Count > 0)
                     {
-                        int slot = board.Tray.Count - 1;
+                        // Include transfers that close a gap in the middle and wrap cards between rows.
+                        int slot = level == 0 ? board.Tray.Count - 1 : level == 1 ? board.Tray.Count / 2 : 0;
                         trayCards[slot].GetComponent<Button>().onClick.Invoke();
                         Call(controller, "AnimateChallengeFeedback", .12f);
                         CheckGeometry(false);
@@ -1602,7 +1613,9 @@ namespace AlgoVenture.Tests
                     var state = (TreeLessonRound)Field(controller, "_state");
                     Assert.That(state.Nodes, Is.EqualTo(rounds[round].Nodes), lesson);
                     var view = Field(controller, "_view");
-                    Assert.That(((TMP_Text)Field(view, "_notice")).text, Does.StartWith(state.Instruction));
+                    var notice = (TMP_Text)Field(view, "_notice");
+                    const string front = "Trên cây, chọn nút ứng với thẻ đầu hàng đợi.";
+                    Assert.That(notice.text, Does.StartWith(bfs && state.ManualTraversal ? front : state.Instruction));
                     int firstChild = rounds[round].Order == "right-first" ? 2 : 1;
                     int secondChild = 3 - firstChild;
                     if (bfs)
@@ -1621,16 +1634,30 @@ namespace AlgoVenture.Tests
                             Assert.That(pendingTiles.Select(tile => ((TMP_Text)tile.GetType().GetField("Number").GetValue(tile)).text),
                                 Is.EqualTo(state.Pending.Select(slot => state.Nodes[slot < 0 ? ~slot : slot].ToString())));
                             if (move.Kind == TreeMoveKind.Visit && state.Pending.Last() < 0)
-                                Assert.That(((TMP_Text)Field(view, "_notice")).text, Does.Contain("để đưa vào kết quả"));
+                                Assert.That(notice.text, Does.Contain($"Chọn thẻ {state.Nodes[move.Slot]} ở đỉnh ngăn xếp để ghi vào kết quả."));
+                        }
+                        if (bfs && state.ManualTraversal)
+                        {
+                            if (move.Kind == TreeMoveKind.Visit) Assert.That(notice.text, Is.EqualTo(front));
+                            else
+                            {
+                                string side = move.Slot == BinaryTreeSlots.Left(state.Cursor) ? "trái" : "phải";
+                                Assert.That(notice.text, Is.EqualTo(state.ChildrenToAdd.Count == 1
+                                    ? $"Thêm nút con bên {side} vào hàng đợi."
+                                    : $"Thêm các nút con vào hàng đợi, bắt đầu từ bên {side}."));
+                            }
                         }
                         if (move.Kind == TreeMoveKind.AddChild)
                         {
+                            string instruction = notice.text;
                             var pending = state.Pending.ToArray();
                             int wrong = state.ChildrenToAdd.Count == 2 ? state.ChildrenToAdd[1] : state.Cursor;
                             Call(controller, "Node", wrong);
                             Call(controller, "Land");
                             Assert.That(state.Pending, Is.EqualTo(pending));
                             Assert.That(state.Expected.Matches(move), Is.True);
+                            int actionStart = instruction.LastIndexOf('\n') + 1;
+                            Assert.That(notice.text, Is.EqualTo(instruction.Insert(actionStart, "Chưa đúng. ")));
                         }
                         var markerRect = ((TMP_Text)Field(view, "_pendingEnd")).rectTransform;
                         float oldMarkerX = markerRect.anchoredPosition.x;
@@ -1817,25 +1844,25 @@ namespace AlgoVenture.Tests
             yield return ClickAndSettle(NodeButton(2));
             yield return ClickAndSettle(NodeButton(1));
             yield return ClickAndSettle(StackTop());
-            Assert.That(Prompt(), Does.Contain("Bấm con phải của 22 trên cây"));
+            Assert.That(Prompt(), Does.StartWith("Inorder (trái, gốc, phải)\nChọn nút con bên phải của 22"));
             yield return ClickAndSettle(NodeButton(4));
             Assert.That(state.Cursor, Is.EqualTo(1));
             Assert.That(state.Pending.Select(slot => state.Nodes[slot < 0 ? ~slot : slot]), Is.EqualTo(new[] { 88, 61, 42, 22 }));
             Assert.That(state.Output, Is.Empty);
-            Assert.That(Prompt(), Does.Contain("Bấm con trái của 22 trên cây để đưa vào Stack"));
+            Assert.That(Prompt(), Does.Contain("Chọn nút con bên trái của 22 để thêm vào ngăn xếp."));
             yield return ClickAndSettle(NodeButton(3));
-            Assert.That(Prompt(), Does.Contain("Bấm thẻ 3 ngoài cùng bên phải Stack để mở nhánh"));
+            Assert.That(Prompt(), Does.Contain("Chọn thẻ 3 ở đỉnh ngăn xếp để mở nhánh."));
             yield return ClickAndSettle(StackTop());
             Assert.That(state.Pending.Select(slot => state.Nodes[slot < 0 ? ~slot : slot]), Is.EqualTo(new[] { 88, 61, 42, 22 }));
             Assert.That(state.Output, Is.Empty);
             Assert.That(controller.GetComponentsInChildren<Button>().Any(button => button.name == "Waiting tile" && button.interactable), Is.False);
 
-            Assert.That(Prompt(), Does.Contain("Bấm con phải của 3 trên cây"));
+            Assert.That(Prompt(), Does.Contain("Chọn nút con bên phải của 3"));
             yield return ClickAndSettle(NodeButton(8));
-            Assert.That(Prompt(), Does.Contain("Bấm con trái của 3 trên cây"));
+            Assert.That(Prompt(), Does.Contain("Chọn nút con bên trái của 3"));
             yield return ClickAndSettle(NodeButton(7));
             Assert.That(Number(StackTop()), Is.EqualTo(2));
-            Assert.That(Prompt(), Does.Contain("Bấm thẻ 2 ngoài cùng bên phải Stack để đưa vào kết quả"));
+            Assert.That(Prompt(), Does.Contain("Chọn thẻ 2 ở đỉnh ngăn xếp để ghi vào kết quả."));
             yield return ClickAndSettle(StackTop());
             Assert.That(state.Output, Is.EqualTo(new[] { 2 }));
             Assert.That(Field(NodeButton(7).targetGraphic, "_fill"), Is.EqualTo(new Color32(60, 207, 133, 255)));

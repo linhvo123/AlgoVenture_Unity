@@ -200,6 +200,8 @@ namespace AlgoVenture.Features.Learning
 
         private void LayoutCards()
         {
+            _boundsPlaced = false;
+            _boundSlide = 0;
             int count = _round.Values.Count;
             int columns = _compact && !_demo
                 ? Linear ? 4 : count > 7 ? 6 : count
@@ -250,6 +252,7 @@ namespace AlgoVenture.Features.Learning
             _narration.gameObject.SetActive(_demo);
             _objective.gameObject.SetActive(!_demo && !_round.Finished);
             _objective.text = Linear ? "Mở từng thẻ từ trái sang phải để tìm số cần tìm."
+                : _round.HasBoundaryMove ? "Dời mốc Trái hoặc Phải để thu hẹp vùng tìm kiếm."
                 : !Intro && (_round.High - _round.Low + 1) % 2 == 0 ? "Hai vị trí giữa: chọn trái hoặc phải."
                 : "Chọn thẻ ở giữa khoảng đang tìm.";
             _headerProgress.Render(_demo, _level);

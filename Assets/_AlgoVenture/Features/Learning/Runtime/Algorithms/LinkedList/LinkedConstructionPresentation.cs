@@ -167,6 +167,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Layout()
         {
+            Array.Clear(_tagMotions, 0, _tagMotions.Length);
             _size = ((RectTransform)transform).rect.size;
             if (_size.x <= 0 || _size.y <= 0) return;
             _portrait = _size.x / _size.y < .95f;

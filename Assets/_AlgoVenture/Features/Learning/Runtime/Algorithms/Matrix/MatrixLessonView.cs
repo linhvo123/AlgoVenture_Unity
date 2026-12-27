@@ -724,6 +724,29 @@ namespace AlgoVenture.Features.Learning
         private Vector2 CenterOf(RectTransform rect) => _ui.Stage.InverseTransformPoint(rect.TransformPoint(rect.rect.center));
         internal Vector2 CardPosition(int card) => CenterOf(RectOf(_cards[card]));
         internal Vector2 CellPosition(int cell) => CenterOf(RectOf(_cells[cell]));
+
+        // Khi hai ma trận cao hơn khung nhìn, thẻ nhận thao tác kéo thay cho ScrollRect.
+        // Cuộn phần bàn phía dưới thẻ, kể cả khi ngón tay đứng yên ở sát mép.
+        internal bool ScrollDuringDrag(PointerEventData input, float delta)
+        {
+            if (!_boardScroll.vertical) return false;
+            _boardScroll.StopMovement();
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_boardViewport, input.position,
+                    input.pressEventCamera, out var point)) return false;
+            var bounds = _boardViewport.rect;
+            if (point.x < bounds.xMin || point.x > bounds.xMax) return false;
+            float edge = Mathf.Min(_cellSize * .85f, bounds.height * .18f);
+            float down = Mathf.InverseLerp(bounds.yMin + edge, bounds.yMin, point.y);
+            float up = Mathf.InverseLerp(bounds.yMax - edge, bounds.yMax, point.y);
+            if (down == up) return false;
+            Vector2 position = _board.anchoredPosition;
+            float shift = (down - up) * _cellSize * 5 * Mathf.Min(delta, .05f);
+            float next = Mathf.Clamp(position.y + shift, 0, _board.rect.height - bounds.height);
+            if (next == position.y) return false;
+            _board.anchoredPosition = new Vector2(position.x, next);
+            return true;
+        }
+
         internal int HitCell(PointerEventData input, int count)
         {
             if (_boardViewport.gameObject.activeInHierarchy &&

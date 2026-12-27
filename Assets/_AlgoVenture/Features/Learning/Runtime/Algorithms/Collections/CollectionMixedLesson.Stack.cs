@@ -24,7 +24,8 @@ namespace AlgoVenture.Features.Learning
         {
             bool compact = area.width < 560;
             int capacity = _board.Capacity;
-            bool touchPortrait = !_demo && compact && area.height >= 350 &&
+            // Demo chỉ có bốn thẻ và cần dành cả chiều ngang cho ba nút thao tác.
+            bool touchPortrait = compact && area.height >= (_demo ? 270 : 350) &&
                 UnityEngine.Device.Application.isMobilePlatform;
             int compactColumns = touchPortrait ? (capacity <= 4 ? 2 : 3)
                 : compact && area.height >= 460 && capacity > 4 ? 3 : 4;
@@ -74,7 +75,8 @@ namespace AlgoVenture.Features.Learning
             Vector2 topCard = StackTopCenter(count);
             for (int i = 0; i < count; i++)
                 BoxCard(_cards[i], _numbers[i], topCard + new Vector2(0, i * (CardHeight + StackCardGap)));
-            Box(_stackTop.rectTransform, _stackBounds.xMax + 5, topCard.y - 10, _stackEndLabelWidth, 20);
+            float previousY = StackTopCenter(count + (_addingCard ? -1 : 1)).y;
+            Box(_stackTop.rectTransform, _stackBounds.xMax + 5, Mathf.Lerp(previousY, topCard.y, ContainerShift) - 10, _stackEndLabelWidth, 20);
         }
 
         private Vector2 StackTopCenter(int count) => new(_stackBounds.center.x,

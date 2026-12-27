@@ -11,6 +11,7 @@ namespace AlgoVenture.Features.Learning
         internal struct Area
         {
             internal TreeLessonKind Kind;
+            internal int ConstructionCount;
             internal bool Demo, TouchPortrait, ShortScreen;
             internal float CenterX, Span, Diameter;
             internal float Top, Bottom, SafeTop, SafeBottom;
@@ -27,6 +28,17 @@ namespace AlgoVenture.Features.Learning
         internal const float BfsDemoRowGap = BfsLevelGuideOffset + BfsLevelGuideHeight + 2;
         private const float EmptyBranchWidth = .72f;
         private const float CompactColumnSpacing = 1.12f;
+        internal const float TraversalCardRatio = .76f;
+        private const float TreePadding = 11, NodeRadiusScale = .55f, TreeRowGap = 4;
+
+        // Hai hàng phụ cùng chia chiều cao với cây. Tính cả hai hàng ngay khi đo
+        // để các thẻ ở stack/queue không lấn chỗ của nút chính trên màn hình thấp.
+        internal static float TraversalCardSize(float availableHeight, int depth, float widthLimit)
+        {
+            float diameter = FitNodeDiameter(depth, float.PositiveInfinity, availableHeight,
+                TreePadding, NodeRadiusScale + TraversalCardRatio, TreeRowGap, 0);
+            return Mathf.Min(widthLimit, Mathf.Max(16, diameter) * TraversalCardRatio);
+        }
 
         internal static (float Pending, float Result, float Width) MeasureTraversalCards(float width, float height, int pendingSlots = 5)
         {
@@ -50,10 +62,51 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal static float FitNodeDiameter(int depth, float widthLimit, float height,
-            float padding, float radiusScale, float rowGap, float labelSpace)
+            float padding, float radiusScale, float rowGap, float labelSpace, float rowScale = 1)
         {
-            float vertical = (height - 2 * padding - depth * rowGap - labelSpace) / (depth + 2 * radiusScale);
+            float vertical = (height - 2 * padding - depth * rowGap - labelSpace) / (depth * rowScale + 2 * radiusScale);
             return Mathf.Min(widthLimit, vertical);
+        }
+
+        // Với N giá trị, cây tự dựng có thể sâu N tầng và có N + 1 ô trống.
+        // Khi đủ rộng, tận dụng độ lệch ngang giữa cha và con để dồn hàng
+        // theo chiều dọc nhưng vẫn giữ hai tầng cách nhau ít nhất một đường kính.
+        private static float ConstructionDiameter(Area area)
+        {
+            int count = area.ConstructionCount;
+            float lane = area.Span / (count + 1);
+            float height = area.SafeBottom - area.SafeTop;
+            float widthLimit = area.TouchPortrait ? lane * .96f / CompactColumnSpacing : lane * .87f;
+            float upright = FitNodeDiameter(count, widthLimit, height, TreePadding, NodeRadiusScale, TreeRowGap, 0);
+            if (area.TouchPortrait) return upright;
+
+            float twoRows = (height - 2 * TreePadding - count * TreeRowGap) / (count * .5f + 2 * NodeRadiusScale);
+            float diameter = Mathf.Min(widthLimit, twoRows);
+            float rise = (height - 2 * TreePadding - 2 * NodeRadiusScale * diameter) / count;
+            float diagonal = new Vector2(lane / 2, rise).magnitude - TreeRowGap;
+            return Mathf.Max(upright, Mathf.Min(diameter, diagonal));
+        }
+
+        // Khi xóa nút chỉ có một con, cả nhánh con được nhấc lên một tầng.
+        // Đo trước cả các vị trí đó, từ lá lên gốc, để lúc thay thế cây không
+        // đổi đường kính hoặc chia lại chiều ngang của những nhánh còn lại.
+        internal static IEnumerable<int> ReservePromotions(IEnumerable<int> layout)
+        {
+            var slots = new HashSet<int>(layout);
+            void Lift(int source, int target)
+            {
+                if (!slots.Contains(source)) return;
+                slots.Add(target);
+                Lift(BinaryTreeSlots.Left(source), BinaryTreeSlots.Left(target));
+                Lift(BinaryTreeSlots.Right(source), BinaryTreeSlots.Right(target));
+            }
+            foreach (int child in slots.OrderByDescending(BinaryTreeSlots.Depth).ToArray())
+            {
+                if (child == 0) continue;
+                int sibling = child % 2 == 1 ? child + 1 : child - 1;
+                if (!slots.Contains(sibling)) Lift(child, BinaryTreeSlots.Parent(child));
+            }
+            return slots;
         }
 
         // Giữ ô trống dùng cho bố cục tách biệt với các nút nhận thao tác của view.
@@ -63,7 +116,15 @@ namespace AlgoVenture.Features.Learning
             points.Clear();
             var slots = new HashSet<int>(layout);
             if (slots.Count == 0) return null;
-            var weights = MeasureBranches(slots, area.Kind != TreeLessonKind.Basics && !area.TouchPortrait);
+            if (area.ConstructionCount > 0)
+            {
+                // Giữ nguyên vị trí khi dựng cây cân bằng. Chỉ cần chia lại
+                // khoảng ngang khi người chơi chủ động dựng một nhánh sâu hơn.
+                int capacity = 2 * area.ConstructionCount + 1;
+                if (slots.Max() < capacity) slots.UnionWith(Enumerable.Range(0, capacity));
+            }
+            var weights = MeasureBranches(slots, area.Kind == TreeLessonKind.Insert && !area.Demo ||
+                area.Kind != TreeLessonKind.Basics && !area.TouchPortrait);
             int depth = slots.Max(BinaryTreeSlots.Depth);
             bool insertion = area.Kind == TreeLessonKind.Insert;
             int layers = insertion && !area.Demo ? Mathf.Max(2, depth) : depth;
@@ -136,8 +197,8 @@ namespace AlgoVenture.Features.Learning
 
             // Trên bàn Tree Basics hoàn chỉnh, các hàng kề nhau lệch ít nhất nửa khoảng dành cho một nút lá.
             float diameterBetweenLabels = pitch - area.ConceptWidth - 8;
-            bool cardsFitBetweenNodes = area.Kind == TreeLessonKind.Basics &&
-                diameterBetweenLabels >= (area.Demo ? area.DemoDiameter : area.Diameter);
+            bool cardsFitBetweenNodes = area.Kind == TreeLessonKind.Basics && area.Demo &&
+                diameterBetweenLabels >= area.DemoDiameter;
             if (cardsFitBetweenNodes) area.Diameter = Mathf.Min(area.Diameter, diameterBetweenLabels);
             foreach (var (slot, height) in conceptHeights)
             {
@@ -154,13 +215,37 @@ namespace AlgoVenture.Features.Learning
         {
             float top = area.Top, bottom = layers == 0 && area.Kind == TreeLessonKind.Basics ? area.Top : area.Bottom;
             float gapSpace = labelSpace.Take(layers).Sum();
-            float edgePadding = area.BfsDemo ? 4 : area.Bst ? (area.Demo ? 5 : 8) : 11;
-            float rowGap = area.BfsDemo ? BfsDemoRowGap : 4;
-            float radiusScale = area.BfsDemo ? .50f : .55f;
+            float edgePadding = area.BfsDemo ? 4 : area.Bst ? (area.Demo ? 5 : 8) : TreePadding;
+            float rowGap = area.BfsDemo ? BfsDemoRowGap : TreeRowGap;
+            float radiusScale = area.BfsDemo ? .50f : NodeRadiusScale;
             float nodeLaneShare = area.TouchPortrait ? .96f : area.Bst ? .92f : .87f;
-            nodeSize = area.BfsDemo || area.DfsDemo ? area.Diameter : Mathf.Max(16, Mathf.Min(area.Diameter,
+            float diameter = area.ConstructionCount > 0 ? ConstructionDiameter(area) :
                 FitNodeDiameter(layers, lane * nodeLaneShare, area.SafeBottom - area.SafeTop, edgePadding, radiusScale,
-                    rowGap, labelSpace[layers] + gapSpace)));
+                    rowGap, labelSpace[layers] + gapSpace);
+            nodeSize = area.BfsDemo || area.DfsDemo ? area.Diameter : Mathf.Max(16, Mathf.Min(area.Diameter, diameter));
+            // Nếu đủ chiều ngang, đặt nhãn cha giữa hai nút con. Chỉ hàng lá
+            // cần thêm chiều cao. Màn hình hẹp vẫn có khoảng riêng dưới từng hàng.
+            if (area.Kind == TreeLessonKind.Basics && !area.Demo && !area.TouchPortrait && gapSpace > 0)
+            {
+                float between = lane - area.ConceptWidth - 8;
+                if (between > nodeSize)
+                {
+                    System.Array.Clear(labelSpace, 0, layers);
+                    gapSpace = 0;
+                    // Các nhãn và nút không giao nhau theo chiều ngang. Trên
+                    // màn hình thấp có thể giảm khoảng cách tâm theo chiều dọc.
+                    bool compact = area.ShortScreen && lane >= 2 * area.ConceptWidth + 8;
+                    if (compact)
+                    {
+                        edgePadding = 6;
+                        radiusScale = .5f;
+                        rowGap = 2;
+                    }
+                    nodeSize = Mathf.Max(16, Mathf.Min(area.Diameter, FitNodeDiameter(layers, between,
+                        area.SafeBottom - area.SafeTop, edgePadding, radiusScale, rowGap, labelSpace[layers],
+                        compact ? .58f : 1)));
+                }
+            }
             float radius = nodeSize * radiusScale + edgePadding;
             float firstY = area.SafeTop + radius;
             float lastY = Mathf.Max(firstY, area.SafeBottom - radius - labelSpace[layers]);

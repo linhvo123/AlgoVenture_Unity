@@ -29,6 +29,7 @@ namespace AlgoVenture.Features.Learning
         private float _canvasScale, _demoDelay, _feedbackTime, _teachingTime;
         private int _selected = -1, _wrong = -1, _recent = -1, _hover = -1, _demoCursor;
         private int _dragPointer;
+        private PointerEventData _dragInput;
         private int _speed;
         private static readonly float[] Speeds = { 1, 1.5f, 2 };
         private static readonly string[] SpeedLabels = { "1x", "1.5x", "2x" };
@@ -261,7 +262,7 @@ namespace AlgoVenture.Features.Learning
             bool correct = _course.Place(card, cell);
             if (!correct && _round.IsTranspose)
             {
-                ReturnCard(card, _view.CellPosition(cell), mistake: true);
+                ReturnCard(card, from, cell);
                 return;
             }
 
@@ -281,12 +282,13 @@ namespace AlgoVenture.Features.Learning
             else { _view.HideGhost(); Render(); }
         }
 
-        private void ReturnCard(int card, Vector2 from, bool mistake)
+        private void ReturnCard(int card, Vector2 from, int rejectedCell = -1)
         {
             _flyingCard = card;
             _flight = 0;
             _flightFrom = from;
-            _retryReturn = mistake;
+            _retryReturn = rejectedCell >= 0;
+            if (_retryReturn) _flightTo = _view.CellPosition(rejectedCell);
             _view.ShowGhost(_round.CardValue(card), from);
             Render();
         }
@@ -296,6 +298,7 @@ namespace AlgoVenture.Features.Learning
             if (!CanAct || _dragging || _round.Phase != MatrixPhase.Place || _round.IsCardPlaced(card)) return false;
             _dragging = true;
             _dragPointer = input.pointerId;
+            _dragInput = input;
             _selected = card;
             _hover = _view.HitCell(input, _round.CellCount);
             _wrong = -1;
@@ -307,6 +310,7 @@ namespace AlgoVenture.Features.Learning
         internal void Drag(PointerEventData input)
         {
             if (!_dragging || input.pointerId != _dragPointer) return;
+            _dragInput = input;
             _view.MoveGhost(_view.PointerPosition(input));
             int cell = _view.HitCell(input, _round.CellCount);
             if (cell == _hover) return;
@@ -320,6 +324,7 @@ namespace AlgoVenture.Features.Learning
             int card = _selected;
             int cell = _view.HitCell(input, _round.CellCount);
             _dragging = false;
+            _dragInput = null;
             _hover = -1;
             _view.ClearDropHighlights();
             if (!CanAct || (cell < 0 && !_round.IsTranspose)) { _view.HideGhost(); Render(); return; }
@@ -327,7 +332,7 @@ namespace AlgoVenture.Features.Learning
             if (cell < 0)
             {
                 _selected = -1;
-                ReturnCard(card, position, mistake: false);
+                ReturnCard(card, position);
             }
             else PlaceCard(card, cell, position);
         }
@@ -335,6 +340,7 @@ namespace AlgoVenture.Features.Learning
         private void CancelDrag()
         {
             _dragging = false;
+            _dragInput = null;
             _hover = -1;
             _view?.ClearDropHighlights();
             if (_flight < 0) _view?.HideGhost();
@@ -378,6 +384,8 @@ namespace AlgoVenture.Features.Learning
                 }
             }
             float motionDelta = _demo ? delta * Speeds[_speed] : delta;
+            if (_dragging && _round.IsTranspose && _view.ScrollDuringDrag(_dragInput, delta))
+                Drag(_dragInput);
             if (_flight >= 0) UpdateFlight(motionDelta);
             if (_walkTime >= 0)
             {
@@ -438,8 +446,12 @@ namespace AlgoVenture.Features.Learning
             Vector2 destination;
             if (_landingCell < 0)
             {
-                if (_retryReturn && previous < RetryDelay && _flight >= RetryDelay)
+                if (_retryReturn && previous < RetryDelay)
                 {
+                    // Đưa thẻ từ điểm thả đến tâm ô trước khi báo sai và bay về vị trí cũ.
+                    _view.MoveGhost(Vector2.Lerp(_flightFrom, _flightTo, Mathf.SmoothStep(0, 1, _flight / RetryDelay)));
+                    if (_flight < RetryDelay) return;
+                    _flightFrom = _flightTo;
                     _view.SetGhostRetry();
                     Play(_retry);
                 }
