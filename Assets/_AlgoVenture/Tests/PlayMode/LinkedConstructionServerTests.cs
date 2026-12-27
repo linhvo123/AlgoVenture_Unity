@@ -140,7 +140,7 @@ namespace AlgoVenture.Tests
                 ("ADMIN", fixture.admin), ("INSTRUCTOR", fixture.instructor), ("LEARNER", fixture.learner)
             })
             {
-                var account = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, role));
+                var account = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, role.Substring(0, 1)));
                 var navigation = new Navigation();
                 var services = new ApplicationServices(new ProgressService(new MemoryStore()), navigation, account, new Audio());
                 yield return SignInThroughEntry(services, navigation, email, fixture.password, role);
@@ -174,7 +174,7 @@ namespace AlgoVenture.Tests
                 Debug.Log($"{role} signed in via Entry and completed all three linked-list stages using the lesson buttons.");
             }
 
-            var freshAccount = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, "fresh-learner"));
+            var freshAccount = new GameAccountService(backendUrl, Path.Combine(_roleDirectory, "fresh"));
             var freshNavigation = new Navigation();
             var freshServices = new ApplicationServices(new ProgressService(new MemoryStore()), freshNavigation,
                 freshAccount, new Audio());

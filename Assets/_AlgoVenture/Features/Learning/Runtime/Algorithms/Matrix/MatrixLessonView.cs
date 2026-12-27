@@ -241,12 +241,20 @@ namespace AlgoVenture.Features.Learning
             _columnTitle.gameObject.SetActive(false);
             if (extended)
             {
-                // Bài nâng cao giữ nguyên phần đầu và chân trang. Bàn chỉ cuộn
-                // khi viewport dọc thấp không đủ chỗ cho hai lưới chuyển vị dễ đọc.
-                if (compactDemo)
-                    _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width - 32, narrationHeight);
                 float bottom = demo ? _controls.Top - 8 : height - 26;
-                LayoutAlgorithm(round, width, header + 8, Mathf.Max(130, bottom - header - 8), portrait, demo, mobile);
+                // Bốn hàng và các chỉ số cần khoảng 210 đơn vị. Trên điện thoại ngang,
+                // đặt lời giải thích bên trái khi bàn không đủ cao để hiện trọn lưới.
+                bool besideDemo = compactDemo && mobile && !round.IsWalk && width >= 720 && bottom - header - 8 < 210;
+                float inset = besideDemo ? width * .42f : 0;
+                if (besideDemo)
+                {
+                    header = demoHeader;
+                    _ui.LayoutLessonCopy(_prompt, 16, header + 8, inset - 32, bottom - header - 8);
+                }
+                else if (compactDemo)
+                    _ui.LayoutLessonCopy(_prompt, 16, demoHeader + 4, width - 32, narrationHeight);
+                var viewport = new Rect(inset, header + 8, width - inset, Mathf.Max(130, bottom - header - 8));
+                LayoutAlgorithm(round, viewport, portrait, demo, mobile);
                 SizeNumber(_ghostValue);
                 return;
             }
@@ -338,8 +346,9 @@ namespace AlgoVenture.Features.Learning
             target.pivot = source.pivot; target.anchoredPosition = source.anchoredPosition; target.sizeDelta = source.sizeDelta;
         }
 
-        private void LayoutAlgorithm(MatrixExercise round, float width, float top, float height, bool portrait, bool demo, bool mobile)
+        private void LayoutAlgorithm(MatrixExercise round, Rect viewport, bool portrait, bool demo, bool mobile)
         {
+            float width = viewport.width, top = viewport.y, height = viewport.height;
             bool transpose = round.IsTranspose, walk = round.IsWalk;
             bool touchTranspose = transpose && portrait && mobile && !demo;
             bool shortDemo = demo && !portrait && height < 280;
@@ -384,7 +393,7 @@ namespace AlgoVenture.Features.Learning
             float sh = transpose ? round.SourceRows * tileHeight + (round.SourceRows - 1) * gap : 0;
             float required = (transpose && portrait ? sh + gh : Mathf.Max(gh, sh)) + extra + reserve;
             float contentHeight = Mathf.Max(height, required);
-            Box(_boardViewport, 0, top, width, height);
+            Box(_boardViewport, viewport.x, top, width, height);
             Box(_board, 0, 0, width, contentHeight);
             _boardScroll.vertical = contentHeight > height + 1;
             _boardScroll.StopMovement();

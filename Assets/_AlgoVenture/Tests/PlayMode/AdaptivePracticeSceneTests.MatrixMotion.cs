@@ -14,6 +14,39 @@ namespace AlgoVenture.Tests
     public sealed partial class AdaptivePracticeSceneTests
     {
         [UnityTest]
+        public IEnumerator LandscapeMatrixDemoShowsEveryRow([Values("matrix-spiral", "matrix-transpose")] string id)
+        {
+            const int width = 844, height = 390;
+            using var phone = new ReviewPhone(width, height, 160);
+            phone.ApplyDisplayMetrics(width, height);
+            yield return SceneManager.LoadSceneAsync(LearningScene);
+            var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+            var camera = CameraForCapture(entry.GetComponentInParent<Canvas>().rootCanvas, width, height);
+            try
+            {
+                yield return null;
+                var launch = new LessonLaunch(id, "Matrix", LearningMode.Demo);
+                var content = (RectTransform)typeof(LearningSceneEntry).GetMethod("OpenLesson", Hidden)
+                    .Invoke(entry, new object[] { Services(new TopicAccount()), launch });
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+                var lesson = content.GetComponentInChildren<MatrixLesson>();
+                var view = (MatrixLessonView)LessonMember.Get(lesson, "_view");
+                var scroll = (ScrollRect)LessonMember.Get(view, "_boardScroll");
+                var visible = ScreenBounds(scroll.viewport, camera);
+                foreach (var cell in (Button[])LessonMember.Get(view, "_cells"))
+                {
+                    if (!cell.gameObject.activeInHierarchy) continue;
+                    var tile = ScreenBounds((RectTransform)cell.transform, camera);
+                    Assert.That(tile.yMin, Is.GreaterThanOrEqualTo(visible.yMin - 1), cell.name);
+                    Assert.That(tile.yMax, Is.LessThanOrEqualTo(visible.yMax + 1), cell.name);
+                }
+                Assert.That(scroll.vertical, Is.False, id);
+            }
+            finally { DisposeCapture(camera); }
+        }
+
+        [UnityTest]
         public IEnumerator MatrixTransposeEasesRejectedDropAndScrollsToLastCell()
         {
             using var phone = new ReviewPhone(320, 640, 160);

@@ -964,8 +964,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 // Bản đầy đủ đã được chấp nhận nên lỗi của bản cũ không còn chặn xác nhận hoàn thành.
                 if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
-                    foreach (string old in Directory.GetFiles(Path.GetDirectoryName(file), Path.GetFileName(file) + ".*.rejected"))
-                        File.Move(old, old + ".superseded");
+                    foreach (string old in RejectedLogs(Path.GetDirectoryName(file), PendingAttemptId(file).ToString("D"), includeBubble: false))
+                        Archive(old, old + ".superseded", "g", ".superseded");
                 File.Delete(file);
             }
             return true;
@@ -1001,9 +1001,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                         string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
                         bool pendingLog = File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
                             File.Exists(Path.Combine(directory, attempt + ".gameplay.pending.json"));
-                        bool rejectedLog = Directory.GetFiles(directory, attempt + ".pending.json.*.rejected").Length != 0 ||
-                            Directory.GetFiles(directory, attempt + ".gameplay.pending.json.*.rejected").Length != 0;
-                        if (pendingLog || rejectedLog)
+                        if (pendingLog || RejectedLogs(directory, attempt, includeBubble: true).Any())
                         {
                             rejection ??= "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
                             if (!pendingLog)
@@ -1431,8 +1429,38 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
         }
 
-        private static void Reject(string path) =>
-            File.Move(path, path + "." + Guid.NewGuid().ToString("N") + ".rejected");
+        private static IEnumerable<string> RejectedLogs(string directory, string attempt, bool includeBubble)
+        {
+            // Keep the search pattern short and recognize both legacy and compact archives.
+            foreach (string path in Directory.GetFiles(directory, attempt + ".*.rejected"))
+            {
+                string suffix = Path.GetFileName(path).Substring(attempt.Length);
+                if (suffix.StartsWith(".gameplay.pending.json.", StringComparison.Ordinal) ||
+                    suffix.StartsWith(".g.", StringComparison.Ordinal) ||
+                    (includeBubble && (suffix.StartsWith(".pending.json.", StringComparison.Ordinal) ||
+                                       suffix.StartsWith(".b.", StringComparison.Ordinal))))
+                    yield return path;
+            }
+        }
+
+        private static void Reject(string path)
+        {
+            string kind = path.EndsWith(".gameplay.pending.json", StringComparison.Ordinal) ? "g" :
+                Path.GetFileName(path) == PendingAttemptId(path) + ".pending.json" ? "b" : "other";
+            Archive(path, path + "." + Guid.NewGuid().ToString("N") + ".rejected", kind, ".rejected");
+        }
+
+        private static void Archive(string source, string destination, string kind, string extension)
+        {
+            // Unity on Windows can move a file past MAX_PATH but fail to read it afterwards.
+            if (Path.DirectorySeparatorChar == '\\' && destination.Length >= 260)
+            {
+                string prefix = Path.Combine(Path.GetDirectoryName(source), PendingAttemptId(source) + "." + kind + ".");
+                do destination = prefix + Guid.NewGuid().ToString("N").Substring(0, 8) + extension;
+                while (File.Exists(destination));
+            }
+            File.Move(source, destination);
+        }
 
         private void SetStatus(string status)
         {

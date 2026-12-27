@@ -718,6 +718,54 @@ namespace AlgoVenture.Tests
             }
         }
 
+        [Test]
+        public void RejectedLogsFitWindowsAccountPathsAndPreserveSiblingAttempts()
+        {
+            // Reproduce a 74-character Windows LocalLow save root under the test directory.
+            string root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            root = root.PadRight(74, 'x');
+            string directory = Path.Combine(root, "accounts", new string('A', 64), Guid.NewGuid().ToString("D"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var service = QueueService(directory, "first");
+                var id = Guid.NewGuid();
+                var sibling = Guid.NewGuid();
+                string file = Path.Combine(directory, id + ".gameplay.pending.json");
+                string other = Path.Combine(directory, sibling + ".gameplay.pending.json");
+                var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
+                void Finish(string path, string contents, bool accepted)
+                {
+                    File.WriteAllText(path, contents);
+                    Assert.That(finish.Invoke(null, new object[] { path, contents, accepted }), Is.True);
+                }
+                Finish(file, "first", false);
+                Finish(file, "second", false);
+                Finish(other, "sibling", false);
+                Assert.That(service.SyncStateFor(id), Is.EqualTo(AttemptSyncState.Rejected));
+                Assert.That(Directory.GetFiles(directory, id + ".*.rejected").Select(File.ReadAllText),
+                    Is.EquivalentTo(new[] { "first", "second" }));
+                // Older versions could move a log to a path too long for File.ReadAllText.
+                File.WriteAllText(file, "legacy");
+                File.Move(file, file + "." + Guid.NewGuid().ToString("N") + ".rejected");
+                Finish(file, "final", true);
+                Assert.That(service.SyncStateFor(id), Is.EqualTo(AttemptSyncState.Unknown));
+                Assert.That(service.SyncStateFor(sibling), Is.EqualTo(AttemptSyncState.Rejected));
+                Assert.That(Directory.GetFiles(directory, "*.superseded").Select(File.ReadAllText),
+                    Is.EquivalentTo(new[] { "first", "second", "legacy" }));
+
+                Finish(Path.Combine(directory, id + ".pending.json"), "bubble", false);
+                Finish(Path.Combine(directory, id + ".completion.pending.json"), "completion", false);
+                Finish(file, "retry", true);
+                Assert.That(Directory.GetFiles(directory, id + ".*.rejected").Select(File.ReadAllText),
+                    Is.EquivalentTo(new[] { "bubble", "completion" }));
+                var logs = typeof(GameAccountService).GetMethod("RejectedLogs", BindingFlags.NonPublic | BindingFlags.Static);
+                var blockedBy = (IEnumerable<string>)logs.Invoke(null, new object[] { directory, id.ToString(), true });
+                Assert.That(blockedBy.Select(File.ReadAllText), Is.EquivalentTo(new[] { "bubble" }));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         private static readonly Func<string, GameplayAttempt> ReadLog = (Func<string, GameplayAttempt>)
             typeof(GameAccountService).GetMethod("ReadGameplayAttempt", BindingFlags.NonPublic | BindingFlags.Static)
                 .CreateDelegate(typeof(Func<string, GameplayAttempt>));

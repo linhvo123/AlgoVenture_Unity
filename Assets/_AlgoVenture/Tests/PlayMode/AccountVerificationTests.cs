@@ -366,7 +366,7 @@ namespace AlgoVenture.Tests
             if (string.IsNullOrEmpty(api) || string.IsNullOrEmpty(mailDirectory))
                 Assert.Ignore("Set the isolated Backend URL and SMTP fixture directory to run this integration test.");
 
-            string save = Path.Combine(Path.GetTempPath(), "AlgoVenture-Unity-Test-" + Guid.NewGuid().ToString("N"));
+            string save = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var run = VerifyAsync(api, mailDirectory, save, timeout.Token);
             try
@@ -389,7 +389,7 @@ namespace AlgoVenture.Tests
             if (string.IsNullOrEmpty(api) || string.IsNullOrEmpty(mailbox))
                 Assert.Ignore("Set the isolated Backend URL and SMTP fixture directory.");
 
-            string save = Path.Combine(Path.GetTempPath(), "av-guest-" + Guid.NewGuid().ToString("N"));
+            string save = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
             var token = timeout.Token;
             var account = new GameAccountService(api, save);
