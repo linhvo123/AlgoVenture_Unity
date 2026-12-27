@@ -218,6 +218,7 @@ namespace AlgoVenture.Tests
         // Dùng cùng lớp tương thích Editor như Device Simulator để bố cục dành riêng cho di động chạy được trong PlayMode.
         private sealed class ReviewPhone : IDisposable
         {
+            private static readonly List<ReviewPhone> Active = new();
             private readonly IDisposable _application, _screen;
 
             internal ReviewPhone(int width, int height, int dpi)
@@ -239,6 +240,7 @@ namespace AlgoVenture.Tests
                 var screenType = SimulationType("ScreenSimulation");
                 const BindingFlags members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
                 _application = (IDisposable)Activator.CreateInstance(appType, members, null, new[] { state }, null);
+                Active.Add(this);
                 _screen = (IDisposable)Activator.CreateInstance(screenType, members, null, new[] { device, settings, (object)0 }, null);
                 appType.GetMethod("OnSimulationStart", members).Invoke(_application, new[] { device });
                 appType.GetMethod("Enable", members).Invoke(_application, null);
@@ -253,10 +255,17 @@ namespace AlgoVenture.Tests
                 _screen.GetType().GetMethod("ApplyChanges", members).Invoke(_screen, null);
             }
 
+            // Unity có thể dừng coroutine trước khi khối using được giải phóng.
+            internal static void RestoreAll()
+            {
+                while (Active.Count > 0) Active[^1].Dispose();
+            }
+
             public void Dispose()
             {
-                _screen.Dispose();
-                _application.Dispose();
+                if (!Active.Remove(this)) return;
+                try { _screen?.Dispose(); }
+                finally { _application.Dispose(); }
             }
         }
     }

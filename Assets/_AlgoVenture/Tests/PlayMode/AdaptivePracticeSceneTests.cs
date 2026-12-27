@@ -208,6 +208,7 @@ namespace AlgoVenture.Tests
         [UnityTearDown] public IEnumerator TearDown()
         {
 #if UNITY_EDITOR
+            ReviewPhone.RestoreAll();
             RestoreDijkstraInputTest();
 #endif
             if (_listener) Object.Destroy(_listener);
