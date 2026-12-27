@@ -47,9 +47,8 @@ namespace AlgoVenture.Features.Learning
         private (Vector2 Start, Vector2 Bend, Vector2 End) _costFlight;
         private float _graphHeight, _diameter, _railTop, _railStep, _railLeft, _cell, _graphScale, _curveY;
         private float _graphTop, _dijkstraZoomScale, _dijkstraZoomRoom;
-        private bool _demoBoard, _traversalUsesLayers, _cachedTraversalLayers, _cachedTraversalCompact;
-        private GraphBoard _cachedTraversalBoard;
-        private readonly Dictionary<char, Vector2> _traversalPositions = new();
+        private bool _demoBoard, _traversalUsesLayers;
+        private readonly GraphTraversalLayout _traversalLayout = new();
         private const float RailGap = 5, RailLabelWidth = 68, RailLabelGap = 8;
         private bool HasPendingRail => _lesson.IsTraversal;
 
@@ -181,15 +180,16 @@ namespace AlgoVenture.Features.Learning
 
         private void PlaceVertices(GraphBoard board)
         {
+            if (_lesson.IsTraversal)
+            {
+                (_graphScale, _diameter) = _traversalLayout.Fit(board, _traversalUsesLayers,
+                    ShortLandscape && _graphHeight < 185, _width, _graphHeight, _points);
+                return;
+            }
             _points.Clear();
             if (_demoBoard && _lesson.IsBasics && UnityEngine.Device.Application.isMobilePlatform)
             {
                 PlaceMobileBasicsDemoVertices(board);
-                return;
-            }
-            if (_lesson.IsTraversal)
-            {
-                PlaceTraversalVertices(board);
                 return;
             }
             if (!_lesson.IsDijkstra)
@@ -244,129 +244,6 @@ namespace AlgoVenture.Features.Learning
             }
             _curveY = viewportCenter.y + (curve - center.y) * _graphScale;
         }
-
-        private void PlaceTraversalVertices(GraphBoard board)
-        {
-            bool compact = ShortLandscape && _graphHeight < 185;
-            if (_cachedTraversalBoard != board || _cachedTraversalLayers != _traversalUsesLayers || _cachedTraversalCompact != compact)
-            {
-                _cachedTraversalBoard = board;
-                _cachedTraversalLayers = _traversalUsesLayers;
-                _cachedTraversalCompact = compact;
-                BuildTraversalPositions(board, compact);
-            }
-
-            const float nodeSize = 76, maxDiameter = 88;
-            float halfWidth = _traversalPositions.Values.Max(point => Mathf.Abs(point.x));
-            float lastRow = _traversalPositions.Values.Max(point => point.y);
-            float widthScale = (_width - 24) / (2 * halfWidth + nodeSize);
-            float heightScale = (_graphHeight - 16) / (lastRow + nodeSize);
-            _graphScale = Mathf.Min(widthScale, heightScale, maxDiameter / nodeSize);
-            _diameter = nodeSize * _graphScale;
-            foreach (var (id, point) in _traversalPositions)
-                _points[id] = new Vector2(
-                    _width / 2 + point.x * _graphScale,
-                    _graphHeight / 2 + (point.y - lastRow / 2) * _graphScale);
-        }
-
-        private void BuildTraversalPositions(GraphBoard board, bool compact)
-        {
-            var layers = new List<char[]> { new[] { 'A' } };
-            if (_traversalUsesLayers)
-            {
-                var seen = new HashSet<char> { 'A' };
-                while (true)
-                {
-                    var next = layers.Last().SelectMany(id => board.From(id).Select(edge => edge.Other(id)))
-                        .Where(seen.Add).OrderBy(id => id).ToArray();
-                    if (next.Length == 0) break;
-                    layers.Add(next);
-                }
-            }
-            else layers.Add(board.Vertices.Select(vertex => vertex.Id).Where(id => id != 'A').OrderBy(id => id).ToArray());
-
-            var ids = layers.SelectMany(layer => layer).ToArray();
-            var slots = _traversalUsesLayers
-                ? layers.SelectMany((layer, row) => layer.Select((_, column) =>
-                    new Vector2((column - (layer.Length - 1) / 2f) * 128, row * 84))).ToArray()
-                : ids.Select((_, index) =>
-                {
-                    float angle = index * 2 * Mathf.PI / ids.Length;
-                    return new Vector2(176 * Mathf.Sin(angle), 112 * (1 - Mathf.Cos(angle)));
-                }).ToArray();
-            if (compact)
-            {
-                // Dàn các đỉnh theo chiều ngang và giữ nguyên thứ tự theo chiều dọc.
-                var columns = Enumerable.Range(0, slots.Length).OrderBy(i => slots[i].x).ToArray();
-                for (int column = 0; column < columns.Length; column++)
-                {
-                    int index = columns[column];
-                    slots[index] = new Vector2((column - (slots.Length - 1) / 2f) * 104, slots[index].y * .3f);
-                }
-            }
-            var groupEnds = new int[ids.Length];
-            int groupStart = 0;
-            foreach (var layer in layers)
-            {
-                int end = groupStart + layer.Length;
-                for (int i = groupStart; i < end; i++) groupEnds[i] = end;
-                groupStart = end;
-            }
-
-            // Có tối đa bảy đỉnh. Tìm thứ tự một lần cho mỗi bàn và dùng lại trong suốt lượt.
-            var positions = new Dictionary<char, Vector2>();
-            float best = float.PositiveInfinity;
-            _traversalPositions.Clear();
-            void TryOrder(int index)
-            {
-                if (index == ids.Length)
-                {
-                    float cost = TraversalLayoutCost(board, positions);
-                    if (cost >= best) return;
-                    best = cost;
-                    foreach (var (id, point) in positions) _traversalPositions[id] = point;
-                    return;
-                }
-                for (int i = index; i < groupEnds[index]; i++)
-                {
-                    (ids[index], ids[i]) = (ids[i], ids[index]);
-                    positions[ids[index]] = slots[index];
-                    TryOrder(index + 1);
-                    (ids[index], ids[i]) = (ids[i], ids[index]);
-                }
-            }
-            TryOrder(0);
-        }
-
-        private static float TraversalLayoutCost(GraphBoard board, Dictionary<char, Vector2> positions)
-        {
-            float cost = 0;
-            for (int i = 0; i < board.Edges.Count; i++)
-            {
-                var edge = board.Edges[i];
-                Vector2 a = positions[edge.From], b = positions[edge.To];
-                Vector2 line = b - a;
-                cost += line.magnitude * .0001f;
-                foreach (var (id, point) in positions)
-                {
-                    if (id == edge.From || id == edge.To) continue;
-                    float along = Vector2.Dot(point - a, line) / line.sqrMagnitude;
-                    if (along > 0 && along < 1 && (point - (a + along * line)).sqrMagnitude < 400)
-                        cost += 2;
-                }
-                for (int j = 0; j < i; j++)
-                {
-                    var other = board.Edges[j];
-                    Vector2 c = positions[other.From], d = positions[other.To];
-                    if (Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0)
-                        cost++;
-                }
-            }
-            return cost;
-        }
-
-        private static float Side(Vector2 a, Vector2 b, Vector2 point) =>
-            (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
 
         private void PlaceMobileBasicsDemoVertices(GraphBoard board)
         {
