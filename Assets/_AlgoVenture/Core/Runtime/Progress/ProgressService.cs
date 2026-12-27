@@ -485,9 +485,9 @@ namespace AlgoVenture.Core
 
         public bool CanPlayLesson(string id, IEnumerable<string> prerequisites)
         {
-            if (!LessonPublished(id) || !CanPlay(prerequisites)) return false;
+            if (!LessonPublished(id) || !HasCompletedAllPrerequisites(prerequisites)) return false;
             var serverPrerequisites = _lessonRules?.GetValueOrDefault(id)?.Prerequisites;
-            return serverPrerequisites == null || CanPlay(serverPrerequisites);
+            return serverPrerequisites == null || HasCompletedAllPrerequisites(serverPrerequisites);
         }
 
         public bool IsLinkedConstructionStageCompleted(int stage) => IsLinkedStageCompleted("linked-list", stage);
@@ -665,7 +665,11 @@ namespace AlgoVenture.Core
             return 1 << (((int)lesson - 1) * 2 + level);
         }
 
-        public bool CanPlay(IEnumerable<string> prerequisites)
+        /// <summary>Giữ tương thích với mã gọi cũ. Dùng HasCompletedAllPrerequisites để kiểm tra bài tiên quyết.</summary>
+        public bool CanPlay(IEnumerable<string> prerequisites) => HasCompletedAllPrerequisites(prerequisites);
+
+        /// <summary>Chỉ kiểm tra các bài tiên quyết đã truyền vào. Dùng CanPlayLesson để xét cả quy tắc phát hành.</summary>
+        public bool HasCompletedAllPrerequisites(IEnumerable<string> prerequisites)
         {
             if (prerequisites == null) throw new ArgumentNullException(nameof(prerequisites));
             foreach (string id in prerequisites) if (!IsCompleted(id)) return false;

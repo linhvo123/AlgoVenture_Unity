@@ -266,6 +266,8 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new Store());
             progress.ApplyLessonRules(new[] { new SearchLessonRule { Id = "dfs", Published = false } });
             Assert.That(progress.CanPlay(Array.Empty<string>()), Is.True);
+            Assert.That(progress.HasCompletedAllPrerequisites(Array.Empty<string>()), Is.True);
+            Assert.Throws<ArgumentNullException>(() => progress.HasCompletedAllPrerequisites(null));
             Assert.That(progress.CanPlayLesson("dfs", Array.Empty<string>()), Is.False);
             Assert.Throws<ArgumentNullException>(() => progress.CanPlay(null));
         }
@@ -301,8 +303,10 @@ namespace AlgoVenture.Tests
             var progress = new ProgressService(new Store());
             progress.CompleteLesson("bubble");
             Assert.That(progress.CanPlay(new[] { "bubble", "selection" }), Is.False);
+            Assert.That(progress.HasCompletedAllPrerequisites(new[] { "bubble", "selection" }), Is.False);
             progress.CompleteLesson("selection");
             Assert.That(progress.CanPlay(new[] { "bubble", "selection" }), Is.True);
+            Assert.That(progress.HasCompletedAllPrerequisites(new[] { "bubble", "selection" }), Is.True);
         }
 
         [Test]
