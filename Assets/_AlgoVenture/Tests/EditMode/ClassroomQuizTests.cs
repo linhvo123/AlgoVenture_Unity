@@ -79,32 +79,38 @@ namespace AlgoVenture.Tests
                 StartedLessonStages = new() { [lesson] = new[] { 2, 3 } }
             };
             Assert.That(assignment.NextLinkedStage(lesson), Is.EqualTo(1));
-            Assert.That(assignment.HasStartedLesson(lesson), Is.False);
+            AssertStageStarted(assignment, lesson, false);
             assignment.StartedLessonStages[lesson] = new[] { 1 };
-            Assert.That(assignment.HasStartedLesson(lesson), Is.True);
+            AssertStageStarted(assignment, lesson, true);
         }
 
         [Test]
         public void ConsumesOnlyTheIssuedLessonOrNextLinkedStage()
         {
             var assignment = new ClassroomAssignment();
-            Assert.IsFalse(assignment.HasStartedLesson("linear"));
+            AssertStageStarted(assignment, "linear", false);
 
             assignment.StartedLessonStages = new Dictionary<string, int[]>
             {
                 ["linear"] = new[] { 1 },
                 ["linked-traversal"] = new[] { 1 }
             };
-            Assert.IsTrue(assignment.HasStartedLesson("linear"));
-            Assert.IsFalse(assignment.HasStartedLesson("binary"));
-            Assert.IsTrue(assignment.HasStartedLesson("linked-traversal"));
+            AssertStageStarted(assignment, "linear", true);
+            AssertStageStarted(assignment, "binary", false);
+            AssertStageStarted(assignment, "linked-traversal", true);
 
             assignment.LinkedLevels = new Dictionary<string, int[]> { ["linked-traversal"] = new[] { 1 } };
             Assert.AreEqual(2, assignment.NextLinkedStage("linked-traversal"));
-            Assert.IsFalse(assignment.HasStartedLesson("linked-traversal"));
+            AssertStageStarted(assignment, "linked-traversal", false);
 
             assignment.StartedLessonStages["linked-traversal"] = new[] { 1, 2 };
-            Assert.IsTrue(assignment.HasStartedLesson("linked-traversal"));
+            AssertStageStarted(assignment, "linked-traversal", true);
+        }
+
+        private static void AssertStageStarted(ClassroomAssignment assignment, string lessonId, bool expected)
+        {
+            Assert.That(assignment.HasStartedCurrentLessonStage(lessonId), Is.EqualTo(expected));
+            Assert.That(assignment.HasStartedLesson(lessonId), Is.EqualTo(expected));
         }
 
         private static ClassroomAssignment Quiz() => new()

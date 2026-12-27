@@ -30,7 +30,11 @@ namespace AlgoVenture.Core
         public Dictionary<string, int[]> LinkedLevels { get; set; }
         public Dictionary<string, int[]> StartedLessonStages { get; set; }
 
-        public bool HasStartedLesson(string lessonId) =>
+        /// <summary>Giữ tương thích với mã gọi cũ. Chỉ xét chặng hiện tại của bài giao.</summary>
+        public bool HasStartedLesson(string lessonId) => HasStartedCurrentLessonStage(lessonId);
+
+        /// <summary>Xét chặng kế tiếp theo NextLinkedStage, mặc định là chặng 1.</summary>
+        public bool HasStartedCurrentLessonStage(string lessonId) =>
             StartedLessonStages?.TryGetValue(lessonId, out var stages) == true &&
             stages != null && Array.IndexOf(stages, NextLinkedStage(lessonId)) >= 0;
 
