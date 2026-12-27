@@ -47,7 +47,7 @@ namespace AlgoVenture.Core
         }
 
         public Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input,
-            bool demo = false, bool serverIssued = false)
+            bool demo = false, bool serverIssued = false, int elapsedSinceIssueMs = 0)
         {
             End("abandoned", "restart");
             CompletedAttempt = Guid.Empty;
@@ -62,7 +62,7 @@ namespace AlgoVenture.Core
             Try(() => _recorder = new GameplayAttemptRecorder(_account.AccountId, lesson, difficulty, stage,
                 assignment, serverIssued ? challenge : (Guid?)null, input, _account.QueueGameplayAttempt,
                 () => Math.Max(0, (int)Math.Round((_now() - _started) * 1000)), persistImmediately: false,
-                attemptId: canonical ? challenge : (Guid?)null));
+                attemptId: canonical ? challenge : (Guid?)null, elapsedSinceIssueMs: elapsedSinceIssueMs));
             Try(() => _recorder?.Flush());
             if (_recorder == null) return challenge;
             var id = Guid.Parse(_recorder.Attempt.ClientAttemptId);
@@ -90,10 +90,18 @@ namespace AlgoVenture.Core
             RequestUpload(_now(), urgent: true);
         }
 
-        public void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true)
+        public void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true,
+            GameplayAction[] actions = null, int mapStage = 0)
         {
             if (_recorder?.Ended == false) CompletedLogId = Guid.Parse(_recorder.Attempt.ClientAttemptId);
-            if (expectOfficialResult && _recorder?.Ended == false) CompletedAttempt = _issuedAttempt;
+            if (expectOfficialResult && _recorder?.Ended == false)
+            {
+                CompletedAttempt = _issuedAttempt;
+                // Only the canonical server-issued attempt can restore an official claim.
+                if (CompletedLogId == _issuedAttempt &&
+                    (actions != null || mapStage > 0 || CollectionMixedExercise.Supports(_recorder.Attempt.Log.LessonId)))
+                    _recorder.Attempt.Completion = new GameplayCompletionProof { Actions = actions, MapStage = mapStage };
+            }
             End("completed", activeSeconds: activeSeconds, clientTimeScore: clientTimeScore);
         }
 

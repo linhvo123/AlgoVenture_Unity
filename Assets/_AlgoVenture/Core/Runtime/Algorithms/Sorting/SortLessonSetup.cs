@@ -12,12 +12,14 @@ namespace AlgoVenture.Core
         public string DefaultSortOrder { get; set; } = "random";
         public string SortOrder { get; private set; } = SortDirection.Ascending;
         public bool ServerIssued { get; private set; }
+        public int ElapsedSinceIssueMs { get; private set; }
         public PreviewLessonConfiguration Preview { get; set; }
 
         public void Start(string lesson, int level, Action<Action<LessonChallenge>> request, Action<int, int[], Guid> begin,
             Func<int, int, int> random = null)
         {
             random ??= _random.Next;
+            ElapsedSinceIssueMs = 0;
             TimeLimit = TimeLimitForLevel(level);
             if (Preview != null)
             {
@@ -30,6 +32,7 @@ namespace AlgoVenture.Core
             request(challenge =>
             {
                 ServerIssued = challenge != null;
+                ElapsedSinceIssueMs = challenge?.ElapsedSinceIssueMs ?? 0;
                 SortOrder = challenge != null ? challenge.SortOrder ?? SortDirection.Ascending
                     : SortDirection.Resolve(DefaultSortOrder, random(0, 2) == 0);
                 if (challenge != null) TimeLimit = challenge.TimeLimitSeconds;

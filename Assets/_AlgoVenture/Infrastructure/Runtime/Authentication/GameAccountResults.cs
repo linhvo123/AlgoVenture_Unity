@@ -26,8 +26,10 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (_directory == null || attemptId == Guid.Empty) return AttemptSyncState.Unknown;
             if (_attemptResults.ContainsKey(attemptId)) return AttemptSyncState.Confirmed;
             if (_uploadingAttempt == attemptId) return AttemptSyncState.Syncing;
-            if (!Directory.Exists(_directory)) return AttemptSyncState.Unknown;
             string stem = attemptId.ToString("D");
+            string win = Path.Combine(_directory, stem + WinSuffix);
+            if (_deferredWrites.ContainsKey(win) || File.Exists(win)) return AttemptSyncState.LocalPending;
+            if (!Directory.Exists(_directory)) return AttemptSyncState.Unknown;
             if (Directory.GetFiles(_directory, stem + ".*.rejected").Length != 0) return AttemptSyncState.Rejected;
             if (!File.Exists(Path.Combine(_directory, stem + ".completion.pending.json")) &&
                 !File.Exists(Path.Combine(_directory, stem + ".pending.json"))) return AttemptSyncState.Unknown;

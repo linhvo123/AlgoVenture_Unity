@@ -103,7 +103,7 @@ namespace AlgoVenture.Features.Learning
             if (_challenge.AssignmentId == null && _challenge.Preview == null)
                 _progress.MarkSelectionStarted();
             _telemetry.Begin("selection", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
-                serverIssued: _challenge.ServerIssued);
+                serverIssued: _challenge.ServerIssued, elapsedSinceIssueMs: _challenge.ElapsedSinceIssueMs);
             _audio.Stop();
             _demo = _playing = _motionPaused = _finished = _reportSync = _winSaved = false;
             _level = level;
@@ -112,6 +112,7 @@ namespace AlgoVenture.Features.Learning
             _wave = -1;
             _model = new SelectionSort(input, _challenge.SortOrder);
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
+            _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
             _items = _model.Items;
             _landed = _model.Finished ? _model.SettledCount : 0;
             _selected = _wrong = _hover = -1;
@@ -408,11 +409,12 @@ namespace AlgoVenture.Features.Learning
         {
             if (_winSaved) return;
             bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
-            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
+            var proof = expectOfficialResult ? _model.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult, proof);
             try
             {
                 _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "selection", _challenge.AssignmentId, _attemptId, _services.Account,
-                    _model.CopyActions, _progress.CompleteSelectionLevel);
+                    proof, _progress.CompleteSelectionLevel);
                 _winSaved = true;
                 if (_reportSync)
                 {

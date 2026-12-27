@@ -12,6 +12,7 @@ namespace AlgoVenture.Core
 
     public sealed class SearchChallenge
     {
+        public int ElapsedSinceIssueMs { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
         public int Target { get; set; }
@@ -21,6 +22,7 @@ namespace AlgoVenture.Core
 
     public sealed class CollectionChallenge
     {
+        public int ElapsedSinceIssueMs { get; set; }
         public int CollectionRulesVersion { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }
@@ -31,6 +33,7 @@ namespace AlgoVenture.Core
 
     public sealed class SortChallenge
     {
+        public int ElapsedSinceIssueMs { get; set; }
         public string SortOrder { get; set; }
         public string ClientAttemptId { get; set; }
         public int[] Input { get; set; }

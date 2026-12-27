@@ -95,7 +95,16 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
         }
 
-        private bool StillPending(string file) => File.Exists(file) && !_attemptResults.ContainsKey(PendingAttemptId(file));
+        private bool StillPending(string file)
+        {
+            var id = PendingAttemptId(file);
+            if (_attemptResults.ContainsKey(id)) return false;
+            if (_deferredWrites.ContainsKey(file) || File.Exists(file)) return true;
+            // Publishing an interrupted win changes the paths before either upload is acknowledged.
+            return file.EndsWith(WinSuffix, StringComparison.Ordinal) &&
+                (File.Exists(Path.Combine(_directory, id + ".gameplay.pending.json")) ||
+                 File.Exists(Path.Combine(_directory, id + ".completion.pending.json")));
+        }
 
         private IEnumerable<string> PendingMapWins(string lessonId)
         {
@@ -104,11 +113,19 @@ namespace AlgoVenture.Infrastructure.Authentication
             bool gameplay = lessonId != "bubble" &&
                 ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties;
             if (!checkCompletions && !gameplay) yield break;
-            foreach (string file in PendingFiles(_directory))
+            var wins = UnpublishedWins(_directory).Union(DeferredPaths(_directory)
+                .Where(path => path.EndsWith(WinSuffix, StringComparison.Ordinal)));
+            foreach (string file in PendingFiles(_directory).Concat(wins))
             {
                 Guid attemptId = PendingAttemptId(file);
                 if (attemptId == Guid.Empty) continue;
-                if (checkCompletions && file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
+                if (file.EndsWith(WinSuffix, StringComparison.Ordinal))
+                {
+                    var win = ReadPendingMapWin<GameplayAttempt>(file, ReadGameplayAttempt);
+                    if (win?.OwnerUserId == AccountId && win.Log?.LessonId == lessonId && win.Log.AssignmentId == null)
+                        yield return file;
+                }
+                else if (checkCompletions && file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                 {
                     var completion = ReadPendingMapWin<LessonCompletion>(file);
                     if (completion?.LessonId == lessonId && completion.AssignmentId == null &&
@@ -121,7 +138,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 // Không đợi bản lưu dở, bài giao, bài luyện hoặc lượt không mở thêm mức.
                 else if (gameplay && file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
                 {
-                    var attempt = ReadPendingMapWin<GameplayAttempt>(file);
+                    var attempt = ReadPendingMapWin<GameplayAttempt>(file, ReadGameplayAttempt);
                     var log = attempt?.Log;
                     if (attempt?.OwnerUserId == AccountId && log?.LessonId == lessonId &&
                         log.Source == "map" && log.Mode == "play" && log.AssignmentId == null &&
@@ -131,7 +148,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 else if (lessonId == "bubble" && Path.GetFileName(file) == attemptId.ToString("D") + ".pending.json")
                 {
-                    var attempt = ReadPendingMapWin<BubbleAttempt>(file);
+                    var attempt = ReadPendingMapWin<BubbleAttempt>(file, ReadBubbleAttempt);
                     var log = attempt?.Log;
                     if ((attempt?.OwnerUserId == null || attempt.OwnerUserId == AccountId) &&
                         log?.LessonId == "bubble" && log.Source == "map" && log.Mode == "play" &&
@@ -151,9 +168,14 @@ namespace AlgoVenture.Infrastructure.Authentication
         private static bool IsLinkedMapLesson(string lessonId) => lessonId is "linked-list" or LinkedTraversal.LessonId or
             LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId;
 
-        private static T ReadPendingMapWin<T>(string path) where T : class
+        private T ReadPendingMapWin<T>(string path, Func<string, T> read = null) where T : class
         {
-            try { return JsonConvert.DeserializeObject<T>(File.ReadAllText(path), Json); }
+            try
+            {
+                string payload = _deferredWrites.TryGetValue(path, out var bytes)
+                    ? System.Text.Encoding.UTF8.GetString(bytes) : File.ReadAllText(path);
+                return read == null ? JsonConvert.DeserializeObject<T>(payload, Json) : read(payload);
+            }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
             catch (JsonException) { return null; }

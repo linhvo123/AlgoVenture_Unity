@@ -43,8 +43,9 @@ namespace AlgoVenture.Core
             if (!round.Won || ReferenceEquals(_finishedRound, round)) return;
             _finishedRound = round;
             _save = LinkedStageSave.Failed;
-            telemetry.Complete(round.Elapsed, round.TimeScore);
-            _save = Save(stage, attempt, proof());
+            var actions = proof();
+            telemetry.Complete(round.Elapsed, round.TimeScore, actions: actions);
+            _save = Save(stage, attempt, actions);
             if (_save == LinkedStageSave.Queued) _ = _account.SyncAsync();
         }
 

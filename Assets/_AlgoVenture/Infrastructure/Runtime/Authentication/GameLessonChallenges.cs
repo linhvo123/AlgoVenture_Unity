@@ -38,20 +38,22 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var issued = await IssueSortChallengeAsync(lessonId, level, assignmentId, cancellation, exerciseId);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
-                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
+                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder,
+                    ElapsedSinceIssueMs = issued.ElapsedSinceIssueMs };
             }
             if (lessonId is "linear" or "binary")
             {
                 var issued = await IssueSearchChallengeAsync(lessonId == "linear" ? SearchKind.Linear : SearchKind.Binary,
                     level, assignmentId, cancellation, exerciseId);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input, Target = issued.Target,
-                    TimeLimitSeconds = issued.TimeLimitSeconds, Difficulty = issued.Difficulty };
+                    TimeLimitSeconds = issued.TimeLimitSeconds, Difficulty = issued.Difficulty, ElapsedSinceIssueMs = issued.ElapsedSinceIssueMs };
             }
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
             {
                 var issued = await IssueCollectionChallengeAsync(lessonId, level, assignmentId, cancellation, exerciseId);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
-                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder };
+                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder,
+                    ElapsedSinceIssueMs = issued.ElapsedSinceIssueMs };
             }
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))
             {
@@ -70,21 +72,23 @@ namespace AlgoVenture.Infrastructure.Authentication
                 var issued = await IssueTreeWorkChallengeAsync(lessonId, assignmentId, cancellation);
                 return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId,
                     TimeLimitSeconds = issued.TimeLimitSeconds, StageTimeLimits = issued.StageTimeLimits,
+                    ElapsedSinceIssueMs = issued.ElapsedSinceIssueMs,
                     Rounds = issued.Rounds.Select(round => new TreeChallengeRound
                     { Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots }).ToArray() };
             }
-            if (MatrixExercise.TryGetAlgorithm(lessonId, out _))
+            if (MatrixExercise.TryGetAlgorithm(lessonId, out var matrix))
             {
                 var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
                 if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
                 string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
                 query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-                var challenge = await SendAsync<LessonChallenge>("POST", "/me/matrix-challenges" + query,
-                    session, null, cancellation);
-                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-                if (challenge?.Boards?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                    attempt == Guid.Empty || !ValidStageTimeLimits(challenge.StageTimeLimits))
+                string pending = ChallengeRequestFile(assignmentId, lessonId);
+                var challenge = await SendChallengeAsync<LessonChallenge>("/me/matrix-challenges" + query, pending, session, cancellation);
+                if (!Guid.TryParse(challenge?.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
+                    challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits))
                     throw new GameServiceException("Đề Matrix trả về không hợp lệ.");
+                MatrixExercise.ValidateBoards(matrix, challenge.Boards);
+                AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
                 return challenge;
             }
             throw new ArgumentException("Unsupported challenge lesson.", nameof(lessonId));

@@ -95,7 +95,7 @@ namespace AlgoVenture.Features.Learning
         private void BeginChallenge(int level, int[] input, Guid attempt, bool playStartSound)
         {
             _telemetry.Begin("insertion", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
-                serverIssued: _challenge.ServerIssued);
+                serverIssued: _challenge.ServerIssued, elapsedSinceIssueMs: _challenge.ElapsedSinceIssueMs);
             _audio.Stop();
             _demo = _playing = _pauseMotion = _finished = _reportSync = _saved = false;
             _level = level;
@@ -106,6 +106,7 @@ namespace AlgoVenture.Features.Learning
             _motion = _centerProgress = _wave = -1;
             _state = new InsertionSort(input, _challenge.SortOrder);
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _state);
+            _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
             ClearDrag();
             Array.Clear(_green, 0, _green.Length);
             _result.Sync = "";
@@ -341,12 +342,13 @@ namespace AlgoVenture.Features.Learning
         {
             bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
             RenderClock();
-            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
             if (_saved) return;
+            var proof = expectOfficialResult ? _state.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult, proof);
             try
             {
                 _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "insertion", _challenge.AssignmentId, _attempt, _account,
-                    _state.CopyActions, _progress.CompleteInsertionLevel);
+                    proof, _progress.CompleteInsertionLevel);
                 _saved = true;
                 if (_reportSync)
                 {

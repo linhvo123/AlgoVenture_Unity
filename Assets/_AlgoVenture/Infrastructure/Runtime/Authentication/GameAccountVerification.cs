@@ -31,7 +31,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<PasswordResetGrant> VerifyResetCodeAsync(string email, string otp, CancellationToken cancellation)
         {
             var grant = await PostVerificationAsync<PasswordResetGrant>("/password-reset-otp-verifications", new { email, otp }, cancellation);
-            if (string.IsNullOrWhiteSpace(grant.Token) || grant.ExpiresAt <= DateTimeOffset.UtcNow)
+            if (string.IsNullOrWhiteSpace(grant.Token) || grant.ExpiresAt <= ServerNow)
                 throw new GameServiceException("Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
             return grant;
         }
@@ -58,7 +58,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         private async Task<CredentialChallenge> RequestCredentialCodeAsync(string path, object body, CancellationToken cancellation)
         {
             var challenge = await PostCredentialAsync<CredentialChallenge>(path, body, cancellation);
-            if (challenge.ChallengeId == Guid.Empty || challenge.ExpiresAt <= DateTimeOffset.UtcNow || challenge.ResendAfterSeconds < 0)
+            if (challenge.ChallengeId == Guid.Empty || challenge.ExpiresAt <= ServerNow || challenge.ResendAfterSeconds < 0)
                 throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
             return challenge;
         }
@@ -72,7 +72,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var grant = await PostCredentialAsync<PasswordResetGrant>("/auth/password-change/code-verifications",
                 new { challengeId, otp }, cancellation);
-            if (string.IsNullOrWhiteSpace(grant.Token) || grant.ExpiresAt <= DateTimeOffset.UtcNow)
+            if (string.IsNullOrWhiteSpace(grant.Token) || grant.ExpiresAt <= ServerNow)
                 throw new GameServiceException("Phiên đổi mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
             return grant;
         }
@@ -98,10 +98,10 @@ namespace AlgoVenture.Infrastructure.Authentication
             return await SendAsync<T>("POST", path, null, body, cancellation, "/api/auth", csrf.Token);
         }
 
-        private static EmailChallenge ValidateChallenge(EmailChallenge challenge)
+        private EmailChallenge ValidateChallenge(EmailChallenge challenge)
         {
             if (challenge.RegistrationId == Guid.Empty || string.IsNullOrWhiteSpace(challenge.MaskedEmail) ||
-                challenge.ExpiresAt <= DateTimeOffset.UtcNow || challenge.ResendAfterSeconds < 0)
+                challenge.ExpiresAt <= ServerNow || challenge.ResendAfterSeconds < 0)
                 throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
             return challenge;
         }

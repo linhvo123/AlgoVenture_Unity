@@ -165,9 +165,11 @@ namespace AlgoVenture.Features.Learning
             _demoDelay = 0;
             _demoPlaying = false;
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
+            _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _telemetry.Begin(_lesson, _level, 1, _assignment, _attempt,
                 _round.InputSnapshot(),
-                demo: _demo, serverIssued: challenge != null);
+                demo: _demo, serverIssued: challenge != null,
+                elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
             _seconds = _limit;
             _result.Hide();
             _result.Sync = "";
@@ -257,9 +259,11 @@ namespace AlgoVenture.Features.Learning
             bool won = _session.Won;
             if (won)
             {
+                _telemetry.Complete(_elapsed, _session.TimeScore);
                 try
                 {
-                    LessonCompletion.SaveCollection(_services, _attempt, _lesson, _assignment, _level);
+                    if (LessonCompletion.SaveCollection(_services, _attempt, _lesson, _assignment, _level))
+                        _ = _services.Account.SyncAsync();
                 }
                 catch (Exception error)
                 {
@@ -267,7 +271,6 @@ namespace AlgoVenture.Features.Learning
                     _result.Sync = "Đã thắng màn. Chưa lưu được tiến độ.";
                 }
             }
-            if (won) _telemetry.Complete(_elapsed, _session.TimeScore);
             else _telemetry.End("timed_out", activeSeconds: _elapsed);
             if (!won && !_callout.gameObject.activeSelf) ShowResult();
         }

@@ -39,12 +39,14 @@ namespace AlgoVenture.Core
             var rule = LessonRules?.FirstOrDefault(item => item.Id == lessonId);
             if (rule?.Published != true) throw new GameServiceException("Bài học hiện chưa được mở.");
             var config = Configuration(lessonId);
+            var difficulty = config?.Difficulty ?? (lessonId == "graph-basics" ? "easy" : "hard");
             var progress = new ProgressService(new TemporaryProgress());
             progress.ApplyLessonRules(new[] { new LessonRule {
                 Id = lessonId, Published = true, Name = rule.Name, Prerequisites = Array.Empty<string>(),
-                Difficulty = config?.Difficulty == "easy" ? "Easy" : config?.Difficulty == "medium" ? "Medium" : "Hard",
+                Difficulty = difficulty == "easy" ? "Easy" : difficulty == "medium" ? "Medium" : "Hard",
                 TimeLimit = config?.TimeLimitSeconds ?? rule.TimeLimit,
-                HintsAllowed = rule.HintsAllowed, StarThresholds = rule.StarThresholds, TimeLimitsByDifficulty = rule.TimeLimitsByDifficulty, SortOrder = rule.SortOrder
+                HintsAllowed = rule.HintsAllowed, StarThresholds = rule.StarThresholds,
+                TimeLimitsByDifficulty = config?.TimeLimitSeconds != null ? null : rule.TimeLimitsByDifficulty, SortOrder = rule.SortOrder
             } });
             progress.SetSoundEnabled(original.Progress.SoundEnabled);
             var isolated = new ApplicationServices(progress, original.Navigation, new PreviewAuthentication(), original.Audio);

@@ -93,7 +93,8 @@ namespace AlgoVenture.Features.Learning
         private void BeginTelemetry()
         {
             _telemetry.Begin(_id, 2, _course.Stages.AttemptStage, _assignmentId, _attempt,
-                _course.InputSnapshot(), _demo, serverIssued: _challenge != null);
+                _course.InputSnapshot(), _demo, serverIssued: _challenge != null,
+                elapsedSinceIssueMs: _challenge?.ElapsedSinceIssueMs ?? 0);
             if (!Traversal) _telemetry.Action("round", _round, null, true);
         }
 
@@ -119,6 +120,7 @@ namespace AlgoVenture.Features.Learning
             _audio.Stop();
             _course ??= NewCourse();
             _course.Begin(round, resetClock);
+            if (resetClock && !_demo) _course.Session.Elapsed = (_challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _beforeMove = null;
             if (_attempt != Guid.Empty)
             {
@@ -386,11 +388,13 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             Clock();
-            _telemetry.Complete(_course.Session.TotalElapsed, _course.Session.TimeScore);
+            int mapStage = IsMapCourse ? _round + 1 : 0;
+            var proof = mapStage == 0 && _services.IsSignedIn ? _course.CopyActions() : null;
+            _telemetry.Complete(_course.Session.TotalElapsed, _course.Session.TimeScore, actions: proof, mapStage: mapStage);
             try
             {
                 _syncQueued = LessonCompletion.SaveCourse(_services, _attempt, _id, _assignmentId,
-                    IsMapCourse ? _round + 1 : 0, _courseAccount, _course.CopyActions);
+                    mapStage, _courseAccount, proof);
                 if (_syncQueued)
                 {
                     RenderSync();

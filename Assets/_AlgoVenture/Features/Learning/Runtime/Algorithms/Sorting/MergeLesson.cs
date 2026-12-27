@@ -96,13 +96,14 @@ namespace AlgoVenture.Features.Learning
         private void BeginChallenge(int level, int[] input, Guid attempt)
         {
             _telemetry.Begin("merge", level, 1, _challenge.AssignmentId, attempt, new { input, sortOrder = _challenge.SortOrder },
-                serverIssued: _challenge.ServerIssued);
+                serverIssued: _challenge.ServerIssued, elapsedSinceIssueMs: _challenge.ElapsedSinceIssueMs);
             _audio.Stop();
             _demo = _playing = _pauseMotion = _celebrated = _reportSync = false;
             _level = level;
             _attempt = attempt;
             _model = new MergeSort(input, _challenge.SortOrder);
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
+            _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
             _errorTime = 0;
             _motion = _wave = -1;
             _splitAnimating = false;
@@ -371,11 +372,12 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _challenge.AssignmentId);
-            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
+            var proof = expectOfficialResult ? _model.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult, proof);
             try
             {
                 _reportSync = ChallengeProgression.SaveDifficultyWin(_level, "merge", _challenge.AssignmentId, _attempt, _account,
-                    _model.CopyActions, _progress.CompleteMergeLevel);
+                    proof, _progress.CompleteMergeLevel);
                 if (_reportSync)
                 {
                     RenderSync();

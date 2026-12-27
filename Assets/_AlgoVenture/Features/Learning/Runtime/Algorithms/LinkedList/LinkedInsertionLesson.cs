@@ -108,7 +108,9 @@ namespace AlgoVenture.Features.Learning
             _session = LessonRoundSession.ForBoard(limit, () => IsReversal ? _reversal : _round);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             object snapshot = IsReversal ? _reversal.InputSnapshot() : _round.InputSnapshot();
-            _telemetry.Begin(_lessonId, stage - 1, stage, _assignment, _attempt, snapshot, demo, serverIssued: challenge != null);
+            _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
+            _telemetry.Begin(_lessonId, stage - 1, stage, _assignment, _attempt, snapshot, demo, serverIssued: challenge != null,
+                elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
             _playing = _demoPaused = false;
             _step = _waveNote = 0;
             _frameTime = _waveTime = _lossTime = 0;

@@ -12,4 +12,9 @@ namespace AlgoVenture.Core
     {
         bool HasPendingBubbleChallenge(string assignmentId);
     }
+
+    public interface IPendingLessonChallenge
+    {
+        bool HasPendingLessonChallenge(string assignmentId, string lessonId, int stage = 1);
+    }
 }

@@ -21,7 +21,7 @@ namespace AlgoVenture.Features.WorldMap
         private string _currentEmail, _newEmail;
         private CredentialChallenge _challenge;
         private PasswordResetGrant _grant;
-        private DateTimeOffset _resendAt;
+        private double _resendAt;
         private ReferenceStage _stage;
         private TMP_InputField _first, _second;
         private TMP_Text _firstLabel, _secondLabel, _instructions, _feedback, _submitLabel, _resendLabel;
@@ -211,7 +211,7 @@ namespace AlgoVenture.Features.WorldMap
             else
             {
                 if (ShowError(AccountValidator.ValidateResetPassword(first, second))) return;
-                if (_grant.ExpiresAt <= DateTimeOffset.UtcNow)
+                if (_grant.ExpiresAt <= AccountRefreshPolicy.NowFor(_account))
                 {
                     SetFeedback("Phiên đổi mật khẩu đã hết hạn. Vui lòng yêu cầu mã mới.");
                     return;
@@ -243,13 +243,13 @@ namespace AlgoVenture.Features.WorldMap
         {
             _challenge = challenge;
             _grant = null;
-            _resendAt = DateTimeOffset.UtcNow.AddSeconds(challenge.ResendAfterSeconds);
+            _resendAt = Time.realtimeSinceStartupAsDouble + challenge.ResendAfterSeconds;
             ShowStep(step);
         }
 
         private async void Resend()
         {
-            if (!_busy && DateTimeOffset.UtcNow >= _resendAt)
+            if (!_busy && Time.realtimeSinceStartupAsDouble >= _resendAt)
                 await Run(_step == Step.NewCode ? SendNewCode : SendCurrentCode);
         }
 
@@ -270,8 +270,8 @@ namespace AlgoVenture.Features.WorldMap
         private void UpdateResend()
         {
             if (!_resend.gameObject.activeSelf) return;
-            var now = DateTimeOffset.UtcNow;
-            int remaining = _resendAt > now ? (int)Math.Ceiling((_resendAt - now).TotalSeconds) : 0;
+            var now = Time.realtimeSinceStartupAsDouble;
+            int remaining = _resendAt > now ? (int)Math.Ceiling(_resendAt - now) : 0;
             string label = remaining > 0
                 ? string.Format(GameLanguage.Text("Gửi lại mã sau {0} giây"), remaining)
                 : "Gửi lại mã";

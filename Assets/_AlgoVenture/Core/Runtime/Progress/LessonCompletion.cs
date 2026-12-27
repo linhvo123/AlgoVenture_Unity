@@ -7,7 +7,7 @@ namespace AlgoVenture.Core
         public static bool EndsCourseAttempt(bool lastStage, int mapStage) => lastStage || mapStage > 0;
 
         public static bool SaveCourse(ApplicationServices services, Guid attempt, string lesson, string assignment,
-            int mapStage, IMapCourseAccount courseAccount, Func<GameplayAction[]> actions)
+            int mapStage, IMapCourseAccount courseAccount, GameplayAction[] actions)
         {
             if (!services.IsSignedIn)
             {
@@ -15,16 +15,16 @@ namespace AlgoVenture.Core
                 return false;
             }
             if (mapStage > 0) courseAccount.QueueMapCourseWin(attempt, lesson, mapStage);
-            else services.Account.QueueCompletion(attempt, lesson, assignment, actions: actions());
+            else services.Account.QueueCompletion(attempt, lesson, assignment, actions: actions);
             return true;
         }
 
         public static bool SaveCollection(ApplicationServices services, Guid attempt, string lesson, string assignment,
-            int level, Func<GameplayAction[]> actions = null)
+            int level, GameplayAction[] actions = null)
         {
             if (services.IsSignedIn)
             {
-                services.Account.QueueCompletion(attempt, lesson, assignment, actions: actions?.Invoke());
+                services.Account.QueueCompletion(attempt, lesson, assignment, actions: actions);
                 return true;
             }
             if (assignment == null && (!CollectionMixedExercise.Supports(lesson) || level == 2))
@@ -33,7 +33,7 @@ namespace AlgoVenture.Core
         }
 
         public static bool SaveGraph(ApplicationServices services, Guid attempt, GraphLessonKind lesson, int level,
-            string assignment, GraphChallengeRound round)
+            string assignment, GameplayAction[] actions)
         {
             if (!ChallengeProgression.ExpectsOfficialResult(level, assignment))
             {
@@ -43,8 +43,7 @@ namespace AlgoVenture.Core
             string id = GraphLessonData.LessonId(lesson);
             bool signedIn = services.IsSignedIn;
             if (signedIn)
-                services.Account.QueueCompletion(attempt, id, assignment,
-                    actions: round.Roads?.CopyActions() ?? round.Dijkstra?.CopyActions() ?? round.Traversal.CopyActions());
+                services.Account.QueueCompletion(attempt, id, assignment, actions: actions);
             else services.Progress.CompleteLesson(id, recordGuestPractice: true);
             if (lesson == GraphLessonKind.Basics && assignment == null)
                 services.Progress.CompleteGraphPractice(lesson, level);

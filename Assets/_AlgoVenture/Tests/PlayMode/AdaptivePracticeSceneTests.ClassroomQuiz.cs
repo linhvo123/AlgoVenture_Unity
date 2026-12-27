@@ -14,7 +14,7 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AdaptivePracticeSceneTests
     {
-        private sealed class QuizAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame
+        private sealed class QuizAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame, IAccountRevisions, IPendingLessonChallenge
         {
             internal readonly ClassroomAssignment Quiz = new()
             {
@@ -28,6 +28,18 @@ namespace AlgoVenture.Tests
 
             internal ClassroomQuizSubmission First, Retry;
             internal string Change;
+            internal ClassroomQuizResult[] History = Array.Empty<ClassroomQuizResult>();
+            Task IAccountGame.CloseAsync()
+            {
+                IsSignedIn = false;
+                return Task.CompletedTask;
+            }
+            public int NotificationRevision => 0;
+            public int ClassroomRevision => 0;
+            public bool InForeground => true;
+            public DateTimeOffset ServerNow { get; set; } = DateTimeOffset.UtcNow;
+            public bool HasPendingLessonChallenge(string assignmentId, string lessonId, int stage = 1) =>
+                assignmentId == "pending" && lessonId == "linear";
 
             Task<LearnerClassroom[]> IAccountGame.LoadClassroomsAsync(CancellationToken cancellation) =>
                 Task.FromResult(Change == "left" ? Array.Empty<LearnerClassroom>() : new[] { new LearnerClassroom
@@ -50,7 +62,7 @@ namespace AlgoVenture.Tests
                 Task.FromResult(Quiz);
 
             Task<ClassroomQuizResult[]> IAccountGame.LoadClassroomQuizAttemptsAsync(string id, CancellationToken cancellation) =>
-                Task.FromResult(Array.Empty<ClassroomQuizResult>());
+                Task.FromResult(History);
 
             Task<ClassroomQuizResult> IAccountGame.SubmitClassroomQuizAsync(string id, ClassroomQuizSubmission submission,
                 CancellationToken cancellation)
@@ -140,6 +152,139 @@ namespace AlgoVenture.Tests
             });
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SigningOutProtectsTheQuizDraftAndPendingReceipt(bool pending)
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                if (pending)
+                {
+                    QuizClick(screen, "Submit quiz");
+                    QuizClick(screen, "Confirm quiz action");
+                }
+                var owner = new GameObject("Quiz logout");
+                owner.SetActive(false);
+                var map = owner.AddComponent<WorldMapFlow>();
+                try
+                {
+                    LessonMember.Set(map, "_services", LessonMember.Get(screen, "_services"));
+                    LessonMember.Set(map, "_classroom", screen);
+                    void SignOut() => ((Task)typeof(WorldMapFlow).GetMethod("OpenProfileAccount", Hidden)
+                        .Invoke(map, null)).GetAwaiter().GetResult();
+
+                    LessonMember.Set(screen, "_busy", true);
+                    SignOut();
+                    Assert.That(account.IsSignedIn, Is.True);
+                    Assert.That(QuizButtons(screen, "Confirm quiz action"), Is.Empty);
+                    LessonMember.Set(screen, "_busy", false);
+                    SignOut();
+                    Assert.That(account.IsSignedIn, Is.True);
+                    Assert.That(QuizButtons(screen, "Confirm quiz action"), Is.Not.Empty);
+                    QuizClick(screen, "Continue quiz");
+                    var attempt = (ClassroomQuizAttempt)LessonMember.Get(screen, "_attempt");
+                    Assert.That(attempt.SelectedIndex(0), Is.Zero);
+                    if (pending)
+                    {
+                        QuizClick(screen, "Retry quiz submission");
+                        Assert.That(account.Retry, Is.SameAs(account.First));
+                    }
+                    else Assert.That(attempt.Submission, Is.Null);
+                }
+                finally
+                {
+                    LessonMember.Set(map, "_services", null);
+                    Object.DestroyImmediate(owner);
+                }
+            });
+        }
+
+        [Test]
+        public void UsedSearchAttemptIsRecoverableOnlyForTheMatchingAssignmentAndLesson()
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                var assignment = new ClassroomAssignment
+                {
+                    Id = "pending",
+                    StartedLessonStages = new() { ["linear"] = new[] { 1 }, ["binary"] = new[] { 1 } }
+                };
+                bool Used(string lesson) => (bool)typeof(ClassroomScreen).GetMethod("HasUsedAttempt", Hidden)
+                    .Invoke(screen, new object[] { assignment, lesson });
+                Assert.That(Used("linear"), Is.False);
+                Assert.That(Used("binary"), Is.True);
+                assignment.Id = "other";
+                Assert.That(Used("linear"), Is.True);
+            });
+        }
+
+        [Test]
+        public void QuizDeadlineClosesAConfirmationWithoutSealingTheDraft()
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                account.Quiz.DueAt = account.ServerNow.AddMinutes(1).ToString("O");
+                QuizClick(screen, "Submit quiz");
+                account.ServerNow = account.ServerNow.AddMinutes(1);
+                QuizClick(screen, "Confirm quiz action");
+                Assert.That(account.First, Is.Null);
+                Assert.That(QuizButtons(screen, "Submit quiz"), Is.Empty);
+                Assert.That(QuizButtons(screen, "Quiz option"), Is.Empty);
+                Assert.That(screen.CanLeaveBottomTab(), Is.False);
+            });
+        }
+
+        [Test]
+        public void ATimeoutCanStillRecoverItsReceiptAfterTheDeadline()
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                account.Quiz.DueAt = account.ServerNow.AddMinutes(1).ToString("O");
+                QuizClick(screen, "Submit quiz");
+                QuizClick(screen, "Confirm quiz action");
+                account.ServerNow = account.ServerNow.AddMinutes(2);
+                QuizClick(screen, "Retry quiz submission");
+                Assert.That(account.Retry, Is.SameAs(account.First));
+                Assert.That(screen.CanLeaveBottomTab(), Is.True);
+            });
+        }
+
+        [TestCase(-5, -10, true)]
+        [TestCase(5, 10, false)]
+        [TestCase(5, 5, false)]
+        public void QuizAvailabilityFollowsServerTime(int dueMinutes, int serverMinutes, bool canStart)
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                var deviceTime = DateTimeOffset.UtcNow;
+                account.Quiz.DueAt = deviceTime.AddMinutes(dueMinutes).ToString("O");
+                account.ServerNow = deviceTime.AddMinutes(serverMinutes);
+                Assert.That(screen.CanLeaveBottomTab(), Is.False);
+                QuizClick(screen, "Confirm quiz action");
+                Assert.That(QuizButtons(screen, "Start quiz").Length, Is.EqualTo(canStart ? 1 : 0));
+            });
+        }
+
+        [Test]
+        public void LeavingAfterTimeoutRequiresConfirmationAndChecksHistoryBeforeRestart()
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                QuizClick(screen, "Submit quiz");
+                QuizClick(screen, "Confirm quiz action");
+                typeof(ClassroomScreen).GetMethod("Back", Hidden).Invoke(screen, null);
+                Assert.That(QuizButtons(screen, "Confirm quiz action"), Is.Not.Empty);
+                QuizClick(screen, "Continue quiz");
+                Assert.That(QuizButtons(screen, "Retry quiz submission"), Is.Not.Empty);
+                account.History = new[] { new ClassroomQuizResult { Id = "saved", AssignmentId = account.Quiz.Id,
+                    CorrectCount = 1, Total = 2, ScorePercent = 50 } };
+                Assert.That(screen.CanLeaveBottomTab(), Is.False);
+                QuizClick(screen, "Confirm quiz action");
+                Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
+                Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "50%"), Is.True);
+            });
+        }
+
         [Test]
         public void ClassroomKeepsDraftOnTabSwitchAndRetriesTheSameSubmission()
         {
@@ -154,6 +299,8 @@ namespace AlgoVenture.Tests
                 Click("Confirm quiz action");
                 Assert.That(QuizButtons(screen, "Quiz option"), Is.Empty);
                 Assert.That(account.First.Answers.Select(answer => answer.SelectedIndex), Is.EqualTo(new[] { 0, 1 }));
+                Assert.That(screen.CanLeaveBottomTab(), Is.False);
+                Click("Continue quiz");
                 Click("Retry quiz submission");
                 Assert.That(account.Retry.ClientAttemptId, Is.EqualTo(account.First.ClientAttemptId));
                 Assert.That(account.Retry.Answers, Is.EqualTo(account.First.Answers));

@@ -109,9 +109,11 @@ namespace AlgoVenture.Features.Learning
             _round = SearchRound.FromChallenge(_kind, _level, challenge, _random.Next);
             int limit = LessonChallenge.TimeLimitOr(challenge, () => _services.Progress.LessonTimeLimit(_round.LessonId, 300, _level));
             _session = _round.StartSession(limit);
+            int elapsedSinceIssueMs = challenge?.ElapsedSinceIssueMs ?? 0;
+            _session.Elapsed = elapsedSinceIssueMs / 1000f;
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_round.LessonId, _level, 1, _assignmentId, _attempt,
-                _round.InputSnapshot(), serverIssued: challenge != null);
+                _round.InputSnapshot(), serverIssued: challenge != null, elapsedSinceIssueMs: elapsedSinceIssueMs);
             _clockSecond = -1;
             _lastWave = _wrongCard = -1;
             _intro = _outcome = _wrongFor = 0;
@@ -274,11 +276,12 @@ namespace AlgoVenture.Features.Learning
         private void SaveWin()
         {
             bool expectOfficialResult = ChallengeProgression.ExpectsOfficialResult(_level, _assignmentId);
-            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult);
+            var proof = expectOfficialResult ? _round.CopyActions() : null;
+            _telemetry.Complete(_elapsed, _session.TimeScore, expectOfficialResult, proof);
             try
             {
                 _reportSync = ChallengeProgression.SaveDifficultyWin(_level, _round.LessonId, _assignmentId, _attempt,
-                    _account, _round.CopyActions, (level, guest) => _services.Progress.CompleteSearchLevel(_kind, level, guest));
+                    _account, proof, (level, guest) => _services.Progress.CompleteSearchLevel(_kind, level, guest));
                 if (_reportSync) _ = _account.SyncAsync();
             }
             catch (Exception exception)

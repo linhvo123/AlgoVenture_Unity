@@ -267,6 +267,10 @@ namespace AlgoVenture.Tests
                         var disconnect = services.SignOutAsync();
                         yield return Wait(() => disconnect.IsCompleted, "Close original account while offline");
                         disconnect.GetAwaiter().GetResult();
+                        // Restart at the crash boundary between committing the log and saving the claim.
+                        string claim = Directory.GetFiles(directory, scoredAttempt.ToString("D") + ".completion.pending.json",
+                            SearchOption.AllDirectories).Single();
+                        File.Delete(claim);
                         yield return SetFixtureNetworkMode(fixtureProxy, "online");
 
                         var otherAccount = new GameAccountService(api, directory);
@@ -275,6 +279,7 @@ namespace AlgoVenture.Tests
                         yield return Wait(() => otherLogin.IsCompleted, "Open another account");
                         otherLogin.GetAwaiter().GetResult();
                         Assert.That(otherAccount.SyncStateFor(scoredAttempt), Is.EqualTo(AttemptSyncState.Unknown));
+                        Assert.That(File.Exists(claim), Is.False, "A different account must not recover the proof.");
                         var otherClose = other.SignOutAsync();
                         yield return Wait(() => otherClose.IsCompleted, "Close the other account");
                         otherClose.GetAwaiter().GetResult();

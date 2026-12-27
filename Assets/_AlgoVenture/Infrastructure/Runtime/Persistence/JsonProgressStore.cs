@@ -6,20 +6,25 @@ using UnityEngine;
 
 namespace AlgoVenture.Infrastructure.Persistence
 {
-    public sealed class JsonProgressStore : IProgressStore
+    public sealed class JsonProgressStore : IRecoverableProgressStore
     {
         private readonly string _path;
         private readonly string _backup;
+        private readonly bool _recoverInvalid;
         private bool _recoveredFromBackup;
+        public bool SaveReset { get; private set; }
+        public bool GuestSaveReset => SaveReset;
 
-        public JsonProgressStore(string path)
+        public JsonProgressStore(string path, bool recoverGuest = false, bool recoverAccount = false)
         {
             _path = Path.GetFullPath(path ?? throw new ArgumentNullException(nameof(path)));
             _backup = _path + ".bak";
+            _recoverInvalid = recoverGuest || recoverAccount;
         }
 
         public ProgressSnapshot Load()
         {
+            SaveReset = false;
             bool primaryExists = File.Exists(_path);
             if (primaryExists)
             {
@@ -32,21 +37,45 @@ namespace AlgoVenture.Infrastructure.Persistence
                 catch (Exception error) when (error is ArgumentException || error is FormatException)
                 {
                     // Giữ tệp gốc để tìm nguyên nhân. Lỗi nhập xuất hoặc lỗi quyền truy cập không đồng nghĩa với dữ liệu hỏng.
-                    File.Copy(_path, _path + ".corrupt-" + Guid.NewGuid().ToString("N"));
+                    if (_recoverInvalid) Quarantine(_path);
+                    else File.Copy(_path, _path + ".corrupt-" + Guid.NewGuid().ToString("N"));
                     Debug.LogWarning("Local progress was invalid. Attempting backup recovery.");
                 }
             }
-            if (File.Exists(_backup))
+            bool backupExists = File.Exists(_backup);
+            if (backupExists)
             {
-                var backup = Read(_backup);
-                _recoveredFromBackup = true;
-                return backup;
+                try
+                {
+                    var backup = Read(_backup);
+                    _recoveredFromBackup = true;
+                    return backup;
+                }
+                catch (Exception error) when (_recoverInvalid && (error is ArgumentException || error is FormatException))
+                {
+                    Quarantine(_backup);
+                }
             }
-            if (primaryExists) throw new FormatException("Local progress and its backup cannot be recovered.");
+            if (primaryExists && !_recoverInvalid) throw new FormatException("Local progress and its backup cannot be recovered.");
+            SaveReset = primaryExists || backupExists;
+            _recoveredFromBackup = false;
             return new ProgressSnapshot();
         }
 
-        private static ProgressSnapshot Read(string path)
+        private static void Quarantine(string path) => File.Move(path, path + ".corrupt-" + Guid.NewGuid().ToString("N"));
+
+        private string RetirementPath(Guid trial) => _path + ".retired-" + trial.ToString("N");
+
+        // This receipt must survive rollback to the previous guest snapshot.
+        public void RecordRetirement(Guid trial)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path));
+            // The name is the receipt. There is no payload to truncate or parse.
+            using var receipt = new FileStream(RetirementPath(trial), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+            receipt.Flush(true);
+        }
+
+        private ProgressSnapshot Read(string path)
         {
             string text = File.ReadAllText(path, Encoding.UTF8);
             // JsonUtility có thể trả các giá trị mặc định khi JSON rỗng. Cần kiểm tra riêng trường hợp thiếu phiên bản.
@@ -54,6 +83,8 @@ namespace AlgoVenture.Infrastructure.Persistence
             ProgressSnapshot data = JsonUtility.FromJson<ProgressSnapshot>(text);
             if (data == null) throw new FormatException("Empty progress data.");
             data.Validate();
+            if (Guid.TryParse(data.guestBubbleTrialId, out var trial) && File.Exists(RetirementPath(trial)))
+                data.RetireGuestTrial(trial);
             return data;
         }
 

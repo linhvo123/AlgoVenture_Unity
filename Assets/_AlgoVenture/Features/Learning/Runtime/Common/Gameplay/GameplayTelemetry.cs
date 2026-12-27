@@ -31,10 +31,10 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input,
-            bool demo = false, bool serverIssued = false)
+            bool demo = false, bool serverIssued = false, int elapsedSinceIssueMs = 0)
         {
             WatchResult(null);
-            return _attempt.Begin(lesson, difficulty, stage, assignment, challenge, input, demo, serverIssued);
+            return _attempt.Begin(lesson, difficulty, stage, assignment, challenge, input, demo, serverIssued, elapsedSinceIssueMs);
         }
 
         internal void Action(LessonMoveEvent move) =>
@@ -46,8 +46,9 @@ namespace AlgoVenture.Features.Learning
         internal void Stage(object snapshot, float activeSeconds) => _attempt.Stage(snapshot, activeSeconds);
         internal void CompleteStage(float activeSeconds, int? clientTimeScore) =>
             _attempt.CompleteStage(activeSeconds, clientTimeScore);
-        internal void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true) =>
-            _attempt.Complete(activeSeconds, clientTimeScore, expectOfficialResult);
+        internal void Complete(float activeSeconds, int? clientTimeScore, bool expectOfficialResult = true,
+            GameplayAction[] actions = null, int mapStage = 0) =>
+            _attempt.Complete(activeSeconds, clientTimeScore, expectOfficialResult, actions, mapStage);
         internal void CompleteLinked(LinkedLessonProgress progress, LessonRoundSession round, int stage, Guid attempt,
             Func<GameplayAction[]> proof)
         {

@@ -749,7 +749,14 @@ namespace AlgoVenture.Features.WorldMap
         {
             if (_services.Navigation.IsLoading) return;
             if (_services.IsSignedIn)
+            {
+                if (_classroom && !_classroom.CanLeaveBottomTab())
+                {
+                    if (_mapSettings && _mapSettings.IsOpen) _mapSettings.Hide();
+                    return;
+                }
                 await _services.SignOutAsync();
+            }
             await _services.OpenLoginAsync();
         }
 

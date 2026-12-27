@@ -16,6 +16,7 @@ namespace AlgoVenture.Core
         public int Target { get; set; }
         public string Difficulty { get; set; }
         public int TimeLimitSeconds { get; set; }
+        public int ElapsedSinceIssueMs { get; set; }
         public int[] StageTimeLimits { get; set; }
         public TreeChallengeRound[] Rounds { get; set; }
         public MatrixChallengeBoard[] Boards { get; set; }

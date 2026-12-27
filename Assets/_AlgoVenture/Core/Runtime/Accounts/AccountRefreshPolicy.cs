@@ -6,6 +6,7 @@ namespace AlgoVenture.Core
     {
         int NotificationRevision { get; }
         int ClassroomRevision { get; }
+        DateTimeOffset ServerNow { get; }
         bool InForeground { get; }
     }
 
@@ -30,6 +31,9 @@ namespace AlgoVenture.Core
 
     public static class AccountRefreshPolicy
     {
+        public static DateTimeOffset NowFor(object account) =>
+            (account as IAccountRevisions)?.ServerNow ?? DateTimeOffset.UtcNow;
+
         // The caller supplies a uniform sample in [0,1]. Do not change the game's random seed.
         public static float StartupDelay(float sample) => 1.5f * sample;
 
