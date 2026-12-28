@@ -9,7 +9,7 @@ namespace AlgoVenture.Core
         private readonly IProgressStore _store;
         private ProgressSnapshot _snapshot;
         private Guid? _pendingGuestRetirement;
-        private Dictionary<string, LessonRule> _lessonRules;
+        private readonly LessonRuleSet _rules = new();
         private readonly Dictionary<(string Lesson, int Level), int> _mapBestStars = new();
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
@@ -319,41 +319,17 @@ namespace AlgoVenture.Core
 
         public void ApplyLessonRules(LessonRule[] rules)
         {
-            if (rules == null) return;
-            var next = new Dictionary<string, LessonRule>(StringComparer.Ordinal);
-            foreach (var rule in rules)
-                if (!string.IsNullOrEmpty(rule?.Id)) next[rule.Id] = rule;
-
-            bool changed = _lessonRules == null || _lessonRules.Count != next.Count;
-            if (!changed)
-                foreach (var (id, rule) in next)
-                {
-                    changed |= !_lessonRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
-                        rule.Name != previous.Name || rule.Difficulty != previous.Difficulty ||
-                        EffectiveSortOrder(rule) != EffectiveSortOrder(previous) ||
-                        rule.TimeLimit != previous.TimeLimit ||
-                        System.Linq.Enumerable.Any(System.Linq.Enumerable.Range(0, 3), level =>
-                            GetDifficultyTimeLimitOverride(rule, level) != GetDifficultyTimeLimitOverride(previous, level)) ||
-                        rule.HintsAllowed != previous.HintsAllowed ||
-                        !System.Linq.Enumerable.SequenceEqual(rule.StarThresholds ?? Array.Empty<int>(),
-                            previous.StarThresholds ?? Array.Empty<int>()) ||
-                        !System.Linq.Enumerable.SequenceEqual(rule.Prerequisites ?? Array.Empty<string>(),
-                            previous.Prerequisites ?? Array.Empty<string>());
-                }
-            _lessonRules = next;
-            if (changed) Changed?.Invoke();
+            if (_rules.Apply(rules)) Changed?.Invoke();
         }
 
-        public string LessonName(string id, string fallback) =>
-            !string.IsNullOrWhiteSpace(id) && _lessonRules?.GetValueOrDefault(id)?.Name is string name && name.Length > 0 ? name : fallback;
-
-        public int LessonDifficulty(string id, int fallback) => _lessonRules?.GetValueOrDefault(id)?.Difficulty switch
-        {
-            "Easy" => 0,
-            "Medium" => 1,
-            "Hard" => 2,
-            _ => fallback
-        };
+        public string LessonName(string id, string fallback) => _rules.LessonName(id, fallback);
+        public int LessonDifficulty(string id, int fallback) => _rules.LessonDifficulty(id, fallback);
+        public int LessonTimeLimit(string id, int fallback, int difficulty = -1) =>
+            _rules.LessonTimeLimit(id, fallback, difficulty);
+        public string LessonSortOrder(string id) => _rules.LessonSortOrder(id);
+        public bool LessonHintsAllowed(string id) => _rules.LessonHintsAllowed(id);
+        public int[] LessonStarThresholds(string id) => _rules.LessonStarThresholds(id);
+        public bool LessonPublished(string id) => _rules.LessonPublished(id);
 
         public int LessonStartingDifficulty(string id, int nextLevel)
         {
@@ -364,36 +340,10 @@ namespace AlgoVenture.Core
             return FirstUnclearedDifficulty(id, minimum: minimum) ?? minimum;
         }
 
-        public int LessonTimeLimit(string id, int fallback, int difficulty = -1)
-        {
-            var rule = _lessonRules?.GetValueOrDefault(id);
-            int? limit = GetDifficultyTimeLimitOverride(rule, difficulty) ?? rule?.TimeLimit;
-            return limit is >= 10 and <= 86400 ? limit.Value : fallback;
-        }
-
-        private static int? GetDifficultyTimeLimitOverride(LessonRule rule, int difficulty)
-        {
-            string key = difficulty switch { 0 => "easy", 1 => "medium", 2 => "hard", _ => null };
-            return key != null && rule?.TimeLimitsByDifficulty?.TryGetValue(key, out int limit) == true &&
-                limit is >= 10 and <= 86400 ? limit : null;
-        }
-
-        private static string EffectiveSortOrder(LessonRule rule) => rule?.SortOrder ?? "random";
-
-        public string LessonSortOrder(string id) => EffectiveSortOrder(_lessonRules?.GetValueOrDefault(id));
-
-        public bool LessonHintsAllowed(string id) => _lessonRules?.GetValueOrDefault(id)?.HintsAllowed ?? true;
-
-        public int[] LessonStarThresholds(string id) =>
-            _lessonRules?.GetValueOrDefault(id)?.StarThresholds is { Length: 3 } points &&
-            points[0] > 0 && points[0] < points[1] && points[1] < points[2] ? (int[])points.Clone() : null;
-
-        public bool LessonPublished(string id) => _lessonRules == null || _lessonRules.GetValueOrDefault(id)?.Published == true;
-
         public bool CanPlayLesson(string id, IEnumerable<string> prerequisites)
         {
             if (!LessonPublished(id) || !HasCompletedAllPrerequisites(prerequisites)) return false;
-            var serverPrerequisites = _lessonRules?.GetValueOrDefault(id)?.Prerequisites;
+            var serverPrerequisites = _rules.Prerequisites(id);
             return serverPrerequisites == null || HasCompletedAllPrerequisites(serverPrerequisites);
         }
 
