@@ -31,11 +31,13 @@ namespace AlgoVenture.Infrastructure.Classrooms
         {
             var session = _learner.RequireSession();
             var assignments = await _learner.AssignmentsAsync(session, classroomId, cancellation);
+            if (assignments == null) throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
             // Danh sách bài giao đang hoạt động là nguồn xác định trạng thái chính thức. Endpoint chi tiết cũng có thể trả về bài kiểm tra đã đóng.
             if (!assignments.Any(assignment => assignment != null && assignment.Id == quizId && assignment.IsUnarchivedQuiz))
                 throw QuizUnavailable();
 
             var quiz = await _learner.SendAsync<ClassroomAssignment>(session, "GET", QuizPath(quizId), null, cancellation);
+            if (quiz == null) throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
             if (!quiz.IsUnarchivedQuiz || quiz.Id != quizId || quiz.ClassroomId != classroomId)
                 throw QuizUnavailable();
             return quiz;

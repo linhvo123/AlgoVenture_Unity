@@ -118,6 +118,20 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator EmptyQuizResponsesAreReportedAsApiErrors() => Run(CheckEmptyQuiz());
+
+        private async Task CheckEmptyQuiz()
+        {
+            var emptyList = _account.LoadClassroomQuizAsync("c", "q", Token);
+            await Reply(List, "", "204 No Content");
+            await Failure(emptyList, 0);
+            var emptyDetail = _account.LoadClassroomQuizAsync("c", "q", Token);
+            await Reply(List, Available);
+            await Reply(Quiz, "", "204 No Content");
+            await Failure(emptyDetail, 0);
+        }
+
+        [UnityTest]
         public IEnumerator SigningInAgainCancelsBothStepsOfThePreviousQuiz() => Run(CheckReplaced());
 
         private async Task CheckReplaced()
