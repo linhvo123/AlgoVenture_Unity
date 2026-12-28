@@ -20,6 +20,7 @@ namespace AlgoVenture.Infrastructure.Challenges
         private readonly LinkedListChallengeApi _linkedList;
         private readonly CollectionChallengeApi _collections;
         private readonly GraphChallengeApi _graph;
+        private readonly TreeChallengeApi _tree;
 
         internal ChallengeApi(IGameApi api, AccountSession sessions, ChallengeRequestStore requests)
         {
@@ -33,6 +34,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             _linkedList = new LinkedListChallengeApi(_sender);
             _collections = new CollectionChallengeApi(_sender);
             _graph = new GraphChallengeApi(_sender);
+            _tree = new TreeChallengeApi(_sender);
         }
 
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
@@ -53,48 +55,14 @@ namespace AlgoVenture.Infrastructure.Challenges
         public Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) =>
             _sorting.IssueSortChallengeAsync(lesson, assignmentId, cancellation);
 
-        public async Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId,
-            CancellationToken cancellation)
-        {
-            var session = _sender.RequireSession();
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson);
-            query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<TreeWorkChallenge>("/me/tree-work-challenges" + query, pending, session, cancellation);
-            if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits) ||
-                Array.Exists(challenge.Rounds, round => round?.Nodes == null || !round.Nodes.ContainsKey(0) ||
-                    round.Tasks == null || (lesson != "tree-basics" && round.Tasks.Length == 0) || round.LayoutSlots == null))
-                throw new GameServiceException("Đề cây trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
-            return challenge;
-        }
+        public Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId,
+            CancellationToken cancellation) => _tree.IssueTreeWorkChallengeAsync(lesson, assignmentId, cancellation);
 
-        public async Task<Guid> IssueTreeTraversalChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) =>
-            (await LoadTreeTraversalChallenge(lesson, assignmentId, cancellation)).AttemptId;
-
-        private async Task<LessonChallenge> LoadTreeTraversalChallenge(string lesson, string assignmentId, CancellationToken cancellation)
-        {
-            var session = _sender.RequireSession();
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true&randomRules=true"
-                + "&treeActionVersion=" + LessonChallenge.ManualTreeActionVersion;
-            query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/tree-traversal-challenges" + query, pending, session, cancellation);
-            if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
-                attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits) ||
-                (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false) ||
-                !TreeLessonRound.ValidTraversalChallenge(lesson == "tree-bfs", challenge.Rounds))
-                throw new GameServiceException("Đề duyệt cây trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
-            return challenge;
-        }
+        public Task<Guid> IssueTreeTraversalChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) =>
+            _tree.IssueTreeTraversalChallengeAsync(lesson, assignmentId, cancellation);
 
         public Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
             _graph.IssueGraphChallengeAsync(lesson, level, assignmentId, cancellation);
-
-        private static bool ValidStageTimeLimits(int[] limits) => limits == null ||
-            limits.Length == 3 && Array.TrueForAll(limits, limit => limit is >= 10 and <= 86400);
 
         public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true)
         {
@@ -123,18 +91,9 @@ namespace AlgoVenture.Infrastructure.Challenges
                 "linked-deletion" or "linked-reversal")
                 return await _linkedList.LoadLinkedRouteChallenge(lessonId, level, assignmentId, cancellation, exerciseId);
             if (lessonId is "tree-dfs" or "tree-bfs")
-            {
-                return await LoadTreeTraversalChallenge(lessonId, assignmentId, cancellation);
-            }
+                return await _tree.LoadTreeTraversalChallenge(lessonId, assignmentId, cancellation);
             if (lessonId is "tree-basics" or "bst-search" or "bst-insert" or "bst-delete")
-            {
-                var issued = await IssueTreeWorkChallengeAsync(lessonId, assignmentId, cancellation);
-                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId,
-                    TimeLimitSeconds = issued.TimeLimitSeconds, StageTimeLimits = issued.StageTimeLimits,
-                    ElapsedSinceIssueMs = issued.ElapsedSinceIssueMs,
-                    Rounds = issued.Rounds.Select(round => new TreeChallengeRound
-                    { Nodes = round.Nodes, Tasks = round.Tasks, LayoutSlots = round.LayoutSlots }).ToArray() };
-            }
+                return await _tree.IssueWorkLessonAsync(lessonId, assignmentId, cancellation);
             if (MatrixExercise.TryGetAlgorithm(lessonId, out var matrix))
             {
                 var session = _sender.RequireSession();
@@ -143,7 +102,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                 string pending = _sender.PendingPath(assignmentId, lessonId);
                 var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/matrix-challenges" + query, pending, session, cancellation);
                 if (!Guid.TryParse(challenge?.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
-                    challenge.TimeLimitSeconds is < 10 or > 86400 || !ValidStageTimeLimits(challenge.StageTimeLimits))
+                    challenge.TimeLimitSeconds is < 10 or > 86400 || !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits))
                     throw new GameServiceException("Đề Matrix trả về không hợp lệ.");
                 MatrixExercise.ValidateBoards(matrix, challenge.Boards);
                 ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
@@ -167,7 +126,7 @@ namespace AlgoVenture.Infrastructure.Challenges
         private static bool ValidMapCourseChallenge(string lessonId, LessonChallenge challenge)
         {
             if (challenge == null || challenge.MapStage is < 1 or > 3 || challenge.StageTimeLimits == null ||
-                !ValidStageTimeLimits(challenge.StageTimeLimits) ||
+                !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits) ||
                 challenge.TimeLimitSeconds != challenge.TimeLimitForStage(challenge.MapStage - 1) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.PreviousValidMoves < 0 || challenge.PreviousErrors < 0) return false;
