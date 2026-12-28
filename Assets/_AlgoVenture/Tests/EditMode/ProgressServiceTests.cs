@@ -13,10 +13,12 @@ namespace AlgoVenture.Tests
         {
             public ProgressSnapshot Data = new ProgressSnapshot();
             public bool FailSave;
+            public int Saves;
             public ProgressSnapshot Load() => Data.Copy();
             public void Save(ProgressSnapshot snapshot)
             {
                 if (FailSave) throw new IOException("disk unavailable");
+                Saves++;
                 Data = snapshot.Copy();
             }
         }
@@ -270,6 +272,125 @@ namespace AlgoVenture.Tests
             Assert.Throws<ArgumentNullException>(() => progress.HasCompletedAllPrerequisites(null));
             Assert.That(progress.CanPlayLesson("dfs", Array.Empty<string>()), Is.False);
             Assert.Throws<ArgumentNullException>(() => progress.CanPlay(null));
+        }
+
+        [Test]
+        public void ServerUpdatesKeepMissingLevelsButClearExplicitEmptyLevels()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            int changes = 0;
+            progress.Changed += () => changes++;
+            progress.ApplyServerCompletions(new[] { "bubble" }, new[] { 0, 1, 3, 4 });
+            Assert.That(store.Data.linkedConstructionStages, Is.EqualTo(5));
+            Assert.That(store.Data.bubbleLevels, Is.EqualTo(4));
+            progress.ApplyServerCompletions(new[] { "bubble" });
+            Assert.That(changes, Is.EqualTo(1));
+            progress.ApplyServerCompletions(new[] { "bubble" }, Array.Empty<int>(),
+                bubbleDifficulties: new[] { "easy", "unknown" });
+            Assert.That(store.Data.linkedConstructionStages, Is.Zero);
+            Assert.That(store.Data.bubbleLevels, Is.EqualTo(1));
+            progress.ApplyServerMixedLevels(new Dictionary<string, string[]> { ["queue-mixed"] = new[] { "medium" } });
+            progress.ApplyServerMixedLevels(null);
+            Assert.That(store.Data.mixedQueueLevels, Is.EqualTo(2));
+            progress.ApplyServerMixedLevels(new Dictionary<string, string[]>());
+            Assert.That(store.Data.mixedQueueLevels, Is.Zero);
+            Assert.That(changes, Is.EqualTo(4));
+            Assert.That(store.Saves, Is.EqualTo(changes));
+        }
+
+        [Test]
+        public void MapResponsesAreIdempotentAndNeverSaveToTheGuestSnapshot()
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            int changes = 0;
+            progress.Changed += () => changes++;
+            var attempt = Guid.NewGuid();
+            var lessons = new[] { "bubble", "selection" };
+            var topics = new[] { "sort" };
+            for (int i = 0; i < 2; i++)
+            {
+                progress.ApplyServerMapProgress(new[] { "bubble" }, lessons, topics);
+                progress.ApplyServerMapUnlock(attempt, "selection", "sort");
+                progress.ApplyServerMapDifficulties(new Dictionary<string, string[]> { ["bubble"] = new[] { "easy", "invalid" } });
+                progress.ApplyServerCourseStages(new Dictionary<string, int> { ["tree-bfs"] = 2 });
+            }
+            progress.ApplyServerMapUnlock(attempt, "other", "other");
+            progress.ApplyServerMapProgress(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+            Assert.That(progress.UnlockedLessonForAttempt(attempt), Is.EqualTo("selection"));
+            Assert.That(progress.UnlockedTopicForAttempt(attempt), Is.EqualTo("sort"));
+            Assert.That(progress.HasMapLessonAccess("selection"), Is.True);
+            Assert.That(progress.HasVerifiedMapDifficulty("bubble", 0), Is.True);
+            Assert.That(progress.ClearedMapCourseStages("tree-bfs"), Is.EqualTo(2));
+            Assert.That(changes, Is.EqualTo(4));
+            Assert.That(store.Saves, Is.Zero);
+        }
+
+        [Test]
+        public void LessonRulesUseLastValidEntryAndDistinguishEmptyFromMissing()
+        {
+            var progress = new ProgressService(new Store());
+            int changes = 0;
+            progress.Changed += () => changes++;
+            progress.ApplyLessonRules(null);
+            Assert.That(progress.LessonPublished("quick"), Is.True);
+            progress.ApplyLessonRules(Array.Empty<LessonRule>());
+            Assert.That(progress.LessonPublished("quick"), Is.False);
+            var rule = new LessonRule { Id = "quick", Published = true, StarThresholds = new[] { 1, 2, 3 } };
+            progress.ApplyLessonRules(new[] { null, new LessonRule(), new LessonRule { Id = "quick" }, rule });
+            progress.LessonStarThresholds("quick")[0] = 10;
+            progress.ApplyLessonRules(new[] { rule });
+            Assert.That(progress.LessonStarThresholds("quick"), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(progress.LessonPublished("quick"), Is.True);
+            Assert.That(changes, Is.EqualTo(2));
+        }
+
+        [TestCase("bubble")]
+        [TestCase("selection")]
+        [TestCase("insertion")]
+        [TestCase("merge")]
+        [TestCase("quick")]
+        public void SortOrderNotifiesOnceAfterTheEffectivePolicyChanges(string lesson)
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            var observed = new List<string>();
+            progress.Changed += () => observed.Add(progress.LessonSortOrder(lesson));
+            LessonRule Rule(string order) => new LessonRule { Id = lesson, Published = true, SortOrder = order };
+
+            progress.ApplyLessonRules(new[] { Rule(null) });
+            progress.ApplyLessonRules(new[] { Rule("random") });
+            progress.ApplyLessonRules(new[] { Rule("ascending") });
+            progress.ApplyLessonRules(new[] { Rule("descending") });
+            progress.ApplyLessonRules(new[] { Rule("descending") });
+            progress.ApplyLessonRules(new[] { Rule("ascending") });
+            progress.ApplyLessonRules(new[] { Rule(null) });
+
+            Assert.That(observed, Is.EqualTo(new[] { "random", "ascending", "descending", "ascending", "random" }));
+            Assert.That(store.Saves, Is.Zero);
+        }
+
+        [Test]
+        public void MultipleChangedSortPoliciesPublishOneCompleteRuleSet()
+        {
+            var progress = new ProgressService(new Store());
+            LessonRule[] Rules(string first, string second) => new[]
+            {
+                new LessonRule { Id = "merge", SortOrder = first },
+                new LessonRule { Id = "quick", SortOrder = second }
+            };
+            progress.ApplyLessonRules(Rules("ascending", "descending"));
+            int changes = 0;
+            progress.Changed += () =>
+            {
+                changes++;
+                Assert.That(progress.LessonSortOrder("merge"), Is.EqualTo("descending"));
+                Assert.That(progress.LessonSortOrder("quick"), Is.EqualTo("ascending"));
+            };
+            progress.ApplyLessonRules(Rules("descending", "ascending"));
+            progress.ApplyLessonRules(Rules("descending", "ascending").Reverse().ToArray());
+            Assert.That(changes, Is.EqualTo(1));
         }
 
         [Test]

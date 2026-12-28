@@ -6,6 +6,8 @@ namespace AlgoVenture.Infrastructure.Challenges
 {
     internal sealed class ChallengeRequestStore
     {
+        // Multiple clients can reopen the same account directory. Never hold this lock across HTTP.
+        private static readonly object FileGate = new();
         private readonly Func<string> _directory;
 
         internal ChallengeRequestStore(Func<string> directory) => _directory = directory;
@@ -24,12 +26,36 @@ namespace AlgoVenture.Infrastructure.Challenges
         public bool HasPendingLessonChallenge(string assignmentId, string lessonId, int stage = 1) =>
             _directory() != null && !string.IsNullOrEmpty(lessonId) && File.Exists(PathFor(assignmentId, lessonId, stage));
 
-        internal static void Retire(string path)
+        internal readonly struct PendingRequest
         {
-            if (path != null) File.Delete(path);
+            private readonly string _path;
+            internal Guid Id { get; }
+            internal bool IsAssigned => _path != null;
+
+            internal PendingRequest(string path)
+            {
+                _path = path;
+                Id = path == null ? Guid.Empty : GetOrCreate(path);
+            }
+
+            internal void Retire()
+            {
+                if (!IsAssigned) return;
+                lock (FileGate)
+                {
+                    // Another attempt can reuse the path while this response is in flight.
+                    if (File.Exists(_path) && Guid.TryParse(File.ReadAllText(_path), out var current) && current == Id)
+                        File.Delete(_path);
+                }
+            }
         }
 
         internal static Guid GetOrCreate(string path)
+        {
+            lock (FileGate) return GetOrCreateLocked(path);
+        }
+
+        private static Guid GetOrCreateLocked(string path)
         {
             if (!File.Exists(path))
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Persistence;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -10,6 +11,29 @@ namespace AlgoVenture.Tests
 {
     public sealed class AccountApiContractTests : AccountApiFixture
     {
+        [UnityTest]
+        public IEnumerator RefreshPublishesAndCachesSortOrderOnlyChanges() => Run(CheckSortPolicy());
+
+        private async Task CheckSortPolicy()
+        {
+            var store = new JsonProgressStore(System.IO.Path.Combine(Root, "progress.json"));
+            var progress = new ProgressService(store);
+            int changes = 0;
+            progress.Changed += () => changes++;
+            foreach (string order in new[] { "ascending", "descending", "descending" })
+            {
+                var refresh = Account.RefreshLessonRulesAsync(progress, Token);
+                await Reply("GET /api/game/lesson-rules",
+                    "[{\"id\":\"bubble\",\"published\":true,\"sortOrder\":\"" + order + "\"}]");
+                await refresh;
+                Assert.That(progress.LessonSortOrder("bubble"), Is.EqualTo(order));
+            }
+            Assert.That(changes, Is.EqualTo(2));
+            var restored = new ProgressService(store);
+            Account.RestoreConfiguration(restored);
+            Assert.That(restored.LessonSortOrder("bubble"), Is.EqualTo("descending"));
+        }
+
         private static async Task<GameServiceException> Failure(Task task, int status)
         {
             try { await task; }
