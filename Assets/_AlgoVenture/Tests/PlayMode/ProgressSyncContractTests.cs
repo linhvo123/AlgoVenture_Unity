@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using Newtonsoft.Json.Linq;
@@ -168,6 +169,56 @@ namespace AlgoVenture.Tests
                 Assert.That(JObject.Parse(body)["events"].Count(), Is.EqualTo(2));
                 Assert.That(File.Exists(log), Is.False);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator SyncRequestedByAStatusListenerJoinsTheCurrentUpload() => Run(ReentrantSync());
+
+        private async Task ReentrantSync()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            Account.QueueCompletion(id, "linear");
+            Task nested = null;
+            void SyncAgain()
+            {
+                Account.SyncChanged -= SyncAgain;
+                nested = Account.SyncAsync();
+            }
+
+            Account.SyncChanged += SyncAgain;
+            var outer = Account.SyncAsync();
+            string first = await Reply(Post, State);
+            Assert.That(nested, Is.Not.Null);
+            if (nested != outer)
+            {
+                string duplicate = await Reply(Post, State);
+                await Task.WhenAll(outer, nested);
+                Assert.That(duplicate, Is.EqualTo(first));
+                Assert.Fail("Reentering SyncAsync submitted the same completion twice.");
+            }
+            await outer;
+            Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.Confirmed));
+        }
+
+        [UnityTest]
+        public IEnumerator CancellingOneMapWaitDoesNotReleaseTheOtherWaitersRejection() => Run(CancelOneWaiter());
+
+        private async Task CancelOneWaiter()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            Account.QueueMapCourseWin(id, "tree-dfs", 2);
+            using var cancel = new CancellationTokenSource();
+            var first = Account.ResolvePendingMapWinsAsync("tree-dfs", cancel.Token);
+            var second = Account.ResolvePendingMapWinsAsync("tree-dfs", Token);
+            cancel.Cancel();
+            try { await first; Assert.Fail("The first wait was not cancelled."); }
+            catch (OperationCanceledException) { }
+            await Reply(Post, @"{""message"":""Stage denied""}", "409 Conflict");
+            try { await second; Assert.Fail("A rejected stage was treated as resolved."); }
+            catch (GameServiceException error) { Assert.That(error.Message, Is.EqualTo("Stage denied")); }
+            Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.Rejected));
         }
     }
 }

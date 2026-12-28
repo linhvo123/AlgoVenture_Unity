@@ -20,7 +20,13 @@ namespace AlgoVenture.Infrastructure.ProgressSync
         private readonly Func<AuthSession, Task> _refresh;
         private readonly Action<string> _setStatus;
         private readonly Action _notify;
-        private readonly Dictionary<Guid, string> _prioritizedMapWins = new();
+        private sealed class MapWinPriority
+        {
+            internal int Waiters;
+            internal string Failure;
+        }
+
+        private readonly Dictionary<Guid, MapWinPriority> _prioritizedMapWins = new();
         private long _mapWinPriorityVersion;
         private AuthSession _syncSession;
         private Task _sync;
@@ -56,15 +62,28 @@ namespace AlgoVenture.Infrastructure.ProgressSync
 
         internal void Prioritize(Guid[] attempts)
         {
-            foreach (var id in attempts) _prioritizedMapWins[id] = null;
+            foreach (var id in attempts)
+            {
+                if (!_prioritizedMapWins.TryGetValue(id, out var priority))
+                {
+                    priority = new MapWinPriority();
+                    _prioritizedMapWins.Add(id, priority);
+                }
+                priority.Waiters++;
+            }
             _mapWinPriorityVersion++;
         }
 
-        internal string FailureFor(Guid id) => _prioritizedMapWins.TryGetValue(id, out var error) ? error : null;
+        internal string FailureFor(Guid id) => _prioritizedMapWins.TryGetValue(id, out var priority) ? priority.Failure : null;
 
         internal void Release(Guid[] attempts)
         {
-            foreach (var id in attempts) _prioritizedMapWins.Remove(id);
+            foreach (var id in attempts)
+            {
+                if (!_prioritizedMapWins.TryGetValue(id, out var priority)) continue;
+                priority.Waiters--;
+                if (priority.Waiters == 0) _prioritizedMapWins.Remove(id);
+            }
         }
 
         // Older servers do not yet send a code for this reversible conflict.
@@ -78,7 +97,13 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             _requestedVersion = _store.Version;
             if (ReferenceEquals(_sessions.Current, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
             _syncSession = scope.Session;
-            return _sync = SynchronizeQueuedAsync(scope);
+            // SetStatus can synchronously invoke a listener that requests another sync.
+            // Publish the shared task before the first notification or disk operation.
+            var start = new TaskCompletionSource<Task>();
+            var current = start.Task.Unwrap();
+            _sync = current;
+            start.SetResult(SynchronizeQueuedAsync(scope));
+            return current;
         }
 
         private async Task SynchronizeQueuedAsync(AttemptScope scope)
@@ -131,7 +156,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                             rejection ??= "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
                             if (!pendingLog)
                             {
-                                if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] ??= rejection;
+                                if (_prioritizedMapWins.TryGetValue(attemptId, out var priority)) priority.Failure ??= rejection;
                                 Reject(file);
                             }
                             continue;
@@ -182,7 +207,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             {
                 if (!ReferenceEquals(_sessions.Current, session)) return null;
                 if (!PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: false)) return null;
-                if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = error.Message;
+                if (_prioritizedMapWins.TryGetValue(attemptId, out var priority)) priority.Failure = error.Message;
                 return error.Message;
             }
             catch (JsonException)
@@ -190,7 +215,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                 if (!ReferenceEquals(_sessions.Current, session)) return null;
                 if (!PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: false)) return null;
                 const string rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
-                if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = rejection;
+                if (_prioritizedMapWins.TryGetValue(attemptId, out var priority)) priority.Failure = rejection;
                 return rejection;
             }
             catch (Exception) when (ReferenceEquals(_sessions.Current, session))
