@@ -35,10 +35,41 @@ namespace AlgoVenture.Core
 
         private static bool IsLevelCompleted(int levels, int level) => (levels & LevelBit(level)) != 0;
 
-        internal static int LevelBit(int level)
+        private static int LevelBit(int level)
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             return 1 << level;
+        }
+
+        internal ProgressSnapshot CompleteSortLevel(string lesson, int level, bool guest)
+        {
+            int bit = LevelBit(level);
+            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+
+            int previous = SortLevels(_snapshot, lesson);
+            int levels = previous | bit;
+            bool markLesson = level == 2 && !IsCompleted(lesson);
+            string day = level == 2 ? PlayerProfile.DayKey(VietnamTime.Today) : null;
+            bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
+            if (levels == previous && !markLesson && !recordDay) return null;
+
+            var next = _snapshot.Copy();
+            SortLevels(next, lesson) = levels;
+            if (markLesson) next.completedLessonIds.Add(lesson);
+            if (recordDay) next.guestPracticeDays.Add(day);
+            return next;
+        }
+
+        private static ref int SortLevels(ProgressSnapshot snapshot, string lesson)
+        {
+            switch (lesson)
+            {
+                case "selection": return ref snapshot.selectionLevels;
+                case "insertion": return ref snapshot.insertionLevels;
+                case "merge": return ref snapshot.mergeLevels;
+                case "quick": return ref snapshot.quickLevels;
+                default: throw new ArgumentOutOfRangeException(nameof(lesson));
+            }
         }
 
         internal int NextSearchLevel(SearchKind kind) => !IsSearchLevelCompleted(kind, 0) ? 0 :
@@ -49,6 +80,21 @@ namespace AlgoVenture.Core
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
             return level == 2 ? IsCompleted(kind == SearchKind.Linear ? "linear" : "binary")
                 : (_snapshot.searchLevels & (1 << ((int)kind * 2 + level))) != 0;
+        }
+
+        internal ProgressSnapshot CompleteSearchLevel(SearchKind kind, int level, bool guest)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            if (level == 2)
+            {
+                if (!guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+                return GuestProfileProgress.CompleteLesson(_snapshot,
+                    kind == SearchKind.Linear ? "linear" : "binary", true, out _);
+            }
+            if (IsSearchLevelCompleted(kind, level)) return null;
+            var next = _snapshot.Copy();
+            next.searchLevels |= 1 << ((int)kind * 2 + level);
+            return next;
         }
 
         internal bool IsLinkedStageCompleted(string lessonId, int stage)
@@ -74,6 +120,31 @@ namespace AlgoVenture.Core
             return 1;
         }
 
+        internal ProgressSnapshot CompleteGuestLinkedStage(string lessonId, int stage)
+        {
+            if (IsLinkedStageCompleted(lessonId, stage)) return null;
+            if (stage > 1 && !IsLinkedStageCompleted(lessonId, stage - 1))
+                throw new InvalidOperationException("The previous stage must be complete.");
+            var next = _snapshot.Copy();
+            int bit = 1 << (stage - 1);
+            int stages = lessonId switch
+            {
+                LinkedTraversal.LessonId => next.linkedTraversalStages |= bit,
+                LinkedTraversal.SearchLessonId => next.linkedSearchStages |= bit,
+                LinkedInsertion.LessonId => next.linkedInsertionStages |= bit,
+                LinkedInsertion.DeletionLessonId => next.linkedDeletionStages |= bit,
+                LinkedReversal.LessonId => next.linkedReversalStages |= bit,
+                _ => next.linkedConstructionStages |= bit
+            };
+            if (stages == 7)
+            {
+                next.completedLessonIds.Add(lessonId);
+                string day = PlayerProfile.DayKey(VietnamTime.Today);
+                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
+            }
+            return next;
+        }
+
         internal bool IsCollectionLevelCompleted(CollectionOperation lesson, int level)
         {
             if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
@@ -83,6 +154,32 @@ namespace AlgoVenture.Core
 
         internal int NextCollectionLevel(CollectionOperation lesson) => !IsCollectionLevelCompleted(lesson, 0) ? 0 :
             !IsCollectionLevelCompleted(lesson, 1) ? 1 : !IsCollectionLevelCompleted(lesson, 2) ? 2 : 0;
+
+        internal ProgressSnapshot CompleteCollectionLevel(CollectionOperation lesson, int level, bool guest)
+        {
+            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
+            string id = CollectionExercise.LessonId(lesson);
+            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
+
+            var next = _snapshot.Copy();
+            if (level < 2)
+            {
+                int previous = CollectionLevels(lesson);
+                int updated = previous | CollectionLevelBit(lesson, level);
+                if (previous == updated) return null;
+                if (CollectionExercise.IsQueue(lesson)) next.queueLevels = updated;
+                else next.stackLevels = updated;
+            }
+            else
+            {
+                string day = PlayerProfile.DayKey(VietnamTime.Today);
+                if (!IsCompleted(id)) next.completedLessonIds.Add(id);
+                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
+                if (next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
+                    next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return null;
+            }
+            return next;
+        }
 
         internal bool IsMixedCollectionLevelCompleted(string lessonId, int level)
         {
@@ -106,10 +203,10 @@ namespace AlgoVenture.Core
             return minimum;
         }
 
-        internal int CollectionLevels(CollectionOperation lesson) =>
+        private int CollectionLevels(CollectionOperation lesson) =>
             CollectionExercise.IsQueue(lesson) ? _snapshot.queueLevels : _snapshot.stackLevels;
 
-        internal static int CollectionLevelBit(CollectionOperation lesson, int level) =>
+        private static int CollectionLevelBit(CollectionOperation lesson, int level) =>
             1 << (((int)lesson % 3) * 2 + level);
 
         internal bool IsGraphLevelCompleted(GraphLessonKind lesson, int level)
@@ -129,7 +226,16 @@ namespace AlgoVenture.Core
             !IsGraphLevelCompleted(lesson, 0) ? 0 : !IsGraphLevelCompleted(lesson, 1) ? 1 :
             !IsGraphLevelCompleted(lesson, 2) ? 2 : 0;
 
-        internal static int GraphLevelBit(GraphLessonKind lesson, int level)
+        internal ProgressSnapshot CompleteGraphPractice(GraphLessonKind lesson, int level)
+        {
+            int nextLevels = _snapshot.graphLevels | GraphLevelBit(lesson, level);
+            if (nextLevels == _snapshot.graphLevels) return null;
+            var next = _snapshot.Copy();
+            next.graphLevels = nextLevels;
+            return next;
+        }
+
+        private static int GraphLevelBit(GraphLessonKind lesson, int level)
         {
             if (lesson == GraphLessonKind.Basics)
             {

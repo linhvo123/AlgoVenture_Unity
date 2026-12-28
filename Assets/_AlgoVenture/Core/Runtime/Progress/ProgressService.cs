@@ -133,20 +133,8 @@ namespace AlgoVenture.Core
         public int NextSearchLevel(SearchKind kind) => Local.NextSearchLevel(kind);
         public bool IsSearchLevelCompleted(SearchKind kind, int level) => Local.IsSearchLevelCompleted(kind, level);
 
-        public void CompleteSearchLevel(SearchKind kind, int level, bool guest)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            if (level == 2)
-            {
-                if (!guest) throw new InvalidOperationException("Account completion requires server confirmation.");
-                CompleteLesson(kind == SearchKind.Linear ? "linear" : "binary", recordGuestPractice: true);
-                return;
-            }
-            if (IsSearchLevelCompleted(kind, level)) return;
-            var next = _snapshot.Copy();
-            next.searchLevels |= 1 << ((int)kind * 2 + level);
-            Commit(next);
-        }
+        public void CompleteSearchLevel(SearchKind kind, int level, bool guest) =>
+            CommitIfChanged(Local.CompleteSearchLevel(kind, level, guest));
 
         public void ApplyLessonRules(LessonRule[] rules)
         {
@@ -180,60 +168,15 @@ namespace AlgoVenture.Core
             Local.IsLinkedStageCompleted(lessonId, stage);
         public int NextLinkedStage(string lessonId) => Local.NextLinkedStage(lessonId);
 
-        public void CompleteGuestLinkedStage(string lessonId, int stage)
-        {
-            if (IsLinkedStageCompleted(lessonId, stage)) return;
-            if (stage > 1 && !IsLinkedStageCompleted(lessonId, stage - 1))
-                throw new InvalidOperationException("The previous stage must be complete.");
-            var next = _snapshot.Copy();
-            int bit = 1 << (stage - 1);
-            int stages = lessonId switch
-            {
-                LinkedTraversal.LessonId => next.linkedTraversalStages |= bit,
-                LinkedTraversal.SearchLessonId => next.linkedSearchStages |= bit,
-                LinkedInsertion.LessonId => next.linkedInsertionStages |= bit,
-                LinkedInsertion.DeletionLessonId => next.linkedDeletionStages |= bit,
-                LinkedReversal.LessonId => next.linkedReversalStages |= bit,
-                _ => next.linkedConstructionStages |= bit
-            };
-            if (stages == 7)
-            {
-                next.completedLessonIds.Add(lessonId);
-                string day = PlayerProfile.DayKey(VietnamTime.Today);
-                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
-            }
-            Commit(next);
-        }
+        public void CompleteGuestLinkedStage(string lessonId, int stage) =>
+            CommitIfChanged(Local.CompleteGuestLinkedStage(lessonId, stage));
 
         public bool IsCollectionLevelCompleted(CollectionOperation lesson, int level) =>
             Local.IsCollectionLevelCompleted(lesson, level);
         public int NextCollectionLevel(CollectionOperation lesson) => Local.NextCollectionLevel(lesson);
 
-        public void CompleteCollectionLevel(CollectionOperation lesson, int level, bool guest)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            string id = CollectionExercise.LessonId(lesson);
-            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
-
-            var next = _snapshot.Copy();
-            if (level < 2)
-            {
-                int previous = Local.CollectionLevels(lesson);
-                int updated = previous | LocalLessonProgress.CollectionLevelBit(lesson, level);
-                if (previous == updated) return;
-                if (CollectionExercise.IsQueue(lesson)) next.queueLevels = updated;
-                else next.stackLevels = updated;
-            }
-            else
-            {
-                string day = PlayerProfile.DayKey(VietnamTime.Today);
-                if (!IsCompleted(id)) next.completedLessonIds.Add(id);
-                if (!next.guestPracticeDays.Contains(day)) next.guestPracticeDays.Add(day);
-                if (next.completedLessonIds.Count == _snapshot.completedLessonIds.Count &&
-                    next.guestPracticeDays.Count == _snapshot.guestPracticeDays.Count) return;
-            }
-            Commit(next);
-        }
+        public void CompleteCollectionLevel(CollectionOperation lesson, int level, bool guest) =>
+            CommitIfChanged(Local.CompleteCollectionLevel(lesson, level, guest));
 
         public bool IsMixedCollectionLevelCompleted(string lessonId, int level) =>
             Local.IsMixedCollectionLevelCompleted(lessonId, level);
@@ -265,14 +208,8 @@ namespace AlgoVenture.Core
             Local.IsGraphLevelCompleted(lesson, level);
         public int NextGraphLevel(GraphLessonKind lesson) => Local.NextGraphLevel(lesson);
 
-        public void CompleteGraphPractice(GraphLessonKind lesson, int level)
-        {
-            int nextLevels = _snapshot.graphLevels | LocalLessonProgress.GraphLevelBit(lesson, level);
-            if (nextLevels == _snapshot.graphLevels) return;
-            var next = _snapshot.Copy();
-            next.graphLevels = nextLevels;
-            Commit(next);
-        }
+        public void CompleteGraphPractice(GraphLessonKind lesson, int level) =>
+            CommitIfChanged(Local.CompleteGraphPractice(lesson, level));
 
         /// <summary>Giữ tương thích với mã gọi cũ. Dùng HasCompletedAllPrerequisites để kiểm tra bài tiên quyết.</summary>
         public bool CanPlay(IEnumerable<string> prerequisites) => HasCompletedAllPrerequisites(prerequisites);
@@ -391,36 +328,8 @@ namespace AlgoVenture.Core
         public void CompleteMergeLevel(int level, bool guest) => CompleteSortLevel("merge", level, guest);
         public void CompleteQuickLevel(int level, bool guest) => CompleteSortLevel("quick", level, guest);
 
-        private void CompleteSortLevel(string lesson, int level, bool guest)
-        {
-            int bit = LocalLessonProgress.LevelBit(level);
-            if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
-
-            int previous = SortLevels(_snapshot, lesson);
-            int levels = previous | bit;
-            bool markLesson = level == 2 && !IsCompleted(lesson);
-            string day = level == 2 ? PlayerProfile.DayKey(VietnamTime.Today) : null;
-            bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
-            if (levels == previous && !markLesson && !recordDay) return;
-
-            var next = _snapshot.Copy();
-            SortLevels(next, lesson) = levels;
-            if (markLesson) next.completedLessonIds.Add(lesson);
-            if (recordDay) next.guestPracticeDays.Add(day);
-            Commit(next);
-        }
-
-        private static ref int SortLevels(ProgressSnapshot snapshot, string lesson)
-        {
-            switch (lesson)
-            {
-                case "selection": return ref snapshot.selectionLevels;
-                case "insertion": return ref snapshot.insertionLevels;
-                case "merge": return ref snapshot.mergeLevels;
-                case "quick": return ref snapshot.quickLevels;
-                default: throw new ArgumentOutOfRangeException(nameof(lesson));
-            }
-        }
+        private void CompleteSortLevel(string lesson, int level, bool guest) =>
+            CommitIfChanged(Local.CompleteSortLevel(lesson, level, guest));
 
         private void CommitIfChanged(ProgressSnapshot next)
         {
