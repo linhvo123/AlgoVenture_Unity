@@ -346,6 +346,53 @@ namespace AlgoVenture.Tests
             Assert.That(changes, Is.EqualTo(2));
         }
 
+        [TestCase("bubble")]
+        [TestCase("selection")]
+        [TestCase("insertion")]
+        [TestCase("merge")]
+        [TestCase("quick")]
+        public void SortOrderNotifiesOnceAfterTheEffectivePolicyChanges(string lesson)
+        {
+            var store = new Store();
+            var progress = new ProgressService(store);
+            var observed = new List<string>();
+            progress.Changed += () => observed.Add(progress.LessonSortOrder(lesson));
+            LessonRule Rule(string order) => new LessonRule { Id = lesson, Published = true, SortOrder = order };
+
+            progress.ApplyLessonRules(new[] { Rule(null) });
+            progress.ApplyLessonRules(new[] { Rule("random") });
+            progress.ApplyLessonRules(new[] { Rule("ascending") });
+            progress.ApplyLessonRules(new[] { Rule("descending") });
+            progress.ApplyLessonRules(new[] { Rule("descending") });
+            progress.ApplyLessonRules(new[] { Rule("ascending") });
+            progress.ApplyLessonRules(new[] { Rule(null) });
+
+            Assert.That(observed, Is.EqualTo(new[] { "random", "ascending", "descending", "ascending", "random" }));
+            Assert.That(store.Saves, Is.Zero);
+        }
+
+        [Test]
+        public void MultipleChangedSortPoliciesPublishOneCompleteRuleSet()
+        {
+            var progress = new ProgressService(new Store());
+            LessonRule[] Rules(string first, string second) => new[]
+            {
+                new LessonRule { Id = "merge", SortOrder = first },
+                new LessonRule { Id = "quick", SortOrder = second }
+            };
+            progress.ApplyLessonRules(Rules("ascending", "descending"));
+            int changes = 0;
+            progress.Changed += () =>
+            {
+                changes++;
+                Assert.That(progress.LessonSortOrder("merge"), Is.EqualTo("descending"));
+                Assert.That(progress.LessonSortOrder("quick"), Is.EqualTo("ascending"));
+            };
+            progress.ApplyLessonRules(Rules("descending", "ascending"));
+            progress.ApplyLessonRules(Rules("descending", "ascending").Reverse().ToArray());
+            Assert.That(changes, Is.EqualTo(1));
+        }
+
         [Test]
         public void DifficultyLimitsNotifyOnlyWhenTheEffectiveOverrideChanges()
         {

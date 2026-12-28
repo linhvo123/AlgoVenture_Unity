@@ -446,6 +446,7 @@ namespace AlgoVenture.Core
                 {
                     changed |= !_lessonRules.TryGetValue(id, out var previous) || rule.Published != previous.Published ||
                         rule.Name != previous.Name || rule.Difficulty != previous.Difficulty ||
+                        EffectiveSortOrder(rule) != EffectiveSortOrder(previous) ||
                         rule.TimeLimit != previous.TimeLimit ||
                         System.Linq.Enumerable.Any(System.Linq.Enumerable.Range(0, 3), level =>
                             GetDifficultyTimeLimitOverride(rule, level) != GetDifficultyTimeLimitOverride(previous, level)) ||
@@ -493,7 +494,9 @@ namespace AlgoVenture.Core
                 limit is >= 10 and <= 86400 ? limit : null;
         }
 
-        public string LessonSortOrder(string id) => _lessonRules?.GetValueOrDefault(id)?.SortOrder ?? "random";
+        private static string EffectiveSortOrder(LessonRule rule) => rule?.SortOrder ?? "random";
+
+        public string LessonSortOrder(string id) => EffectiveSortOrder(_lessonRules?.GetValueOrDefault(id));
 
         public bool LessonHintsAllowed(string id) => _lessonRules?.GetValueOrDefault(id)?.HintsAllowed ?? true;
 
