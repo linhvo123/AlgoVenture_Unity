@@ -273,54 +273,9 @@ namespace AlgoVenture.Core
             IEnumerable<int> linkedInsertionStages = null, IEnumerable<int> linkedDeletionStages = null,
             IEnumerable<int> linkedReversalStages = null, IEnumerable<string> bubbleDifficulties = null)
         {
-            var completed = new List<string>(lessonIds);
-            completed.Sort(StringComparer.Ordinal);
-            var next = _snapshot.Copy();
-            next.completedLessonIds = completed;
-            next.linkedConstructionStages = ServerStages("linked-list", linkedConstructionStages, next.linkedConstructionStages);
-            next.linkedTraversalStages = ServerStages(LinkedTraversal.LessonId, linkedTraversalStages, next.linkedTraversalStages);
-            next.linkedSearchStages = ServerStages(LinkedTraversal.SearchLessonId, linkedSearchStages, next.linkedSearchStages);
-            next.linkedInsertionStages = ServerStages(LinkedInsertion.LessonId, linkedInsertionStages, next.linkedInsertionStages);
-            next.linkedDeletionStages = ServerStages(LinkedInsertion.DeletionLessonId, linkedDeletionStages, next.linkedDeletionStages);
-            next.linkedReversalStages = ServerStages(LinkedReversal.LessonId, linkedReversalStages, next.linkedReversalStages);
-            // Máy chủ cũ chỉ trả trạng thái hoàn thành bài Bubble, vốn tương ứng với mức Hard.
-            if (bubbleDifficulties == null)
-                next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
-            else
-            {
-                int confirmed = 0;
-                foreach (string difficulty in bubbleDifficulties)
-                    confirmed |= difficulty switch { "easy" => 1, "medium" => 2, "hard" => 4, _ => 0 };
-                next.bubbleLevels = (next.bubbleLevels & 3) | confirmed;
-            }
-            next.selectionLevels = (next.selectionLevels & 3) | (completed.Contains("selection") ? 4 : 0);
-            next.insertionLevels = (next.insertionLevels & 3) | (completed.Contains("insertion") ? 4 : 0);
-            next.mergeLevels = (next.mergeLevels & 3) | (completed.Contains("merge") ? 4 : 0);
-            next.quickLevels = (next.quickLevels & 3) | (completed.Contains("quick") ? 4 : 0);
-            if (next.bubbleLevels == _snapshot.bubbleLevels &&
-                next.selectionLevels == _snapshot.selectionLevels &&
-                next.insertionLevels == _snapshot.insertionLevels &&
-                next.mergeLevels == _snapshot.mergeLevels &&
-                next.quickLevels == _snapshot.quickLevels &&
-                next.linkedConstructionStages == _snapshot.linkedConstructionStages &&
-                next.linkedTraversalStages == _snapshot.linkedTraversalStages &&
-                next.linkedSearchStages == _snapshot.linkedSearchStages &&
-                next.linkedInsertionStages == _snapshot.linkedInsertionStages &&
-                next.linkedDeletionStages == _snapshot.linkedDeletionStages &&
-                next.linkedReversalStages == _snapshot.linkedReversalStages &&
-                _snapshot.completedLessonIds.Count == completed.Count &&
-                _snapshot.completedLessonIds.TrueForAll(completed.Contains)) return;
-            Commit(next);
-
-            int ServerStages(string id, IEnumerable<int> stages, int previous)
-            {
-                if (completed.Contains(id)) return 7;
-                if (stages == null) return previous;
-                int mask = 0;
-                foreach (int stage in stages)
-                    if (stage is >= 1 and <= 3) mask |= 1 << (stage - 1);
-                return mask;
-            }
+            CommitIfChanged(ServerProgressProjection.Completions(_snapshot, lessonIds, linkedConstructionStages,
+                linkedTraversalStages, linkedSearchStages, linkedInsertionStages, linkedDeletionStages,
+                linkedReversalStages, bubbleDifficulties));
         }
 
         public void CompleteSelectionLevel(int level, bool guest) => CompleteSortLevel("selection", level, guest);
