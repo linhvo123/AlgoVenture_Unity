@@ -18,7 +18,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<bool> IsGoogleLoginAvailableAsync(CancellationToken cancellation)
         {
 #if UNITY_EDITOR || UNITY_STANDALONE
-            var status = await SendAsync<GoogleOptions>("GET", GooglePath, null, null, cancellation);
+            var status = await _api.SendAsync<GoogleOptions>("GET", GooglePath, null, null, cancellation);
             return !string.IsNullOrWhiteSpace(status.ClientId);
 #elif UNITY_ANDROID
             return SupportsAndroidGoogle(await GetAndroidGoogleOptionsAsync(cancellation));
@@ -30,7 +30,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public async Task<GoogleLoginResult> LoginWithGoogleAsync(CancellationToken cancellation)
         {
 #if UNITY_EDITOR || UNITY_STANDALONE
-            var options = await SendAsync<GoogleOptions>("GET", GooglePath, null, null, cancellation);
+            var options = await _api.SendAsync<GoogleOptions>("GET", GooglePath, null, null, cancellation);
             if (string.IsNullOrWhiteSpace(options.ClientId))
                 throw new GameServiceException("Đăng nhập Google chưa được cấu hình.");
 
@@ -57,7 +57,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 Application.OpenURL(url);
                 string code = await WaitForGoogleCodeAsync(listener, new Uri(redirectUri), state, callbackPage, deadline.Token);
                 deadline.Token.ThrowIfCancellationRequested();
-                var response = await SendAsync<AuthResponse>("POST", GooglePath, null,
+                var response = await _api.SendAsync<AuthResponse>("POST", GooglePath, null,
                     new { code, verifier, nonce, redirectUri }, deadline.Token);
                 return ReadGoogleResult(response);
             }
@@ -82,13 +82,13 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public async Task<AuthSession> CompleteGoogleLoginAsync(GoogleOnboardingGrant grant, GoogleProfileForm profile,
             CancellationToken cancellation) =>
-            ReadSession(await SendAsync<AuthResponse>("POST", GooglePath + "/onboarding", null,
+            _authentication.ReadSession(await _api.SendAsync<AuthResponse>("POST", GooglePath + "/onboarding", null,
                 new { onboardingToken = grant.Token, profile }, cancellation));
 
         private GoogleLoginResult ReadGoogleResult(AuthResponse response)
         {
             if (string.IsNullOrWhiteSpace(response.OnboardingToken))
-                return new GoogleLoginResult { Session = ReadSession(response) };
+                return new GoogleLoginResult { Session = _authentication.ReadSession(response) };
             if (string.IsNullOrWhiteSpace(response.Email) || !response.OnboardingExpiresAt.HasValue ||
                 response.OnboardingExpiresAt.Value <= ServerNow)
                 throw new GameServiceException("Phiên thiết lập tài khoản đã hết hạn. Hãy đăng nhập lại bằng Google.");

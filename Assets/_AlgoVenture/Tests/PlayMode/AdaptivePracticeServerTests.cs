@@ -211,7 +211,7 @@ namespace AlgoVenture.Tests
             GameAccountService Client()
             {
                 var client = new GameAccountService(endpoint, directory);
-                typeof(GameAccountService).GetField("_session", Fields).SetValue(client, new AuthSession("learner", "Test", "test-token"));
+                client.Sessions.Replace(new AuthSession("learner", "Test", "test-token"));
                 typeof(GameAccountService).GetField("_directory", Fields).SetValue(client, directory);
                 typeof(GameAccountService).GetField("_progress", Fields).SetValue(client, new ProgressService(new Memory()));
                 return client;
@@ -335,7 +335,7 @@ namespace AlgoVenture.Tests
             GameAccountService Client(string accountDirectory)
             {
                 var service = new GameAccountService(endpoint, directory);
-                typeof(GameAccountService).GetField("_session", Fields).SetValue(service, new AuthSession("learner", "Test", "test-token"));
+                service.Sessions.Replace(new AuthSession("learner", "Test", "test-token"));
                 typeof(GameAccountService).GetField("_directory", Fields).SetValue(service, accountDirectory);
                 return service;
             }

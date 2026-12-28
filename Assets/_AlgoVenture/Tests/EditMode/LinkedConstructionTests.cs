@@ -107,8 +107,7 @@ namespace AlgoVenture.Tests
             {
                 var account = new GameAccountService("http://127.0.0.1:1", directory);
                 var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-                typeof(GameAccountService).GetField("_session", flags).SetValue(account,
-                    new AuthSession(Guid.NewGuid().ToString(), "Test learner", "test-session"));
+                account.Sessions.Replace(new AuthSession(Guid.NewGuid().ToString(), "Test learner", "test-session"));
                 typeof(GameAccountService).GetField("_directory", flags).SetValue(account, directory);
                 var round = new LinkedConstruction(2);
                 foreach (var concept in new[] { LinkedConcept.Data, LinkedConcept.Next, LinkedConcept.Head, LinkedConcept.Tail, LinkedConcept.Null })

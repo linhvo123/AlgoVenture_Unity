@@ -236,7 +236,7 @@ namespace AlgoVenture.Tests
             Click(submit);
             yield return WaitFor(() => services.Account.IsSignedIn && navigation.LastScene == AppScene.WorldMap,
                 role + " login and world-map navigation");
-            Assert.That(Get<AuthSession>(services.Account, "_session").Role, Is.EqualTo(role));
+            Assert.That(((GameAccountService)services.Account).Sessions.Current.Role, Is.EqualTo(role));
         }
 
         private static void CompleteStage(LinkedConstructionLesson lesson, int stage)

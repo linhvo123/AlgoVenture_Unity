@@ -22,45 +22,32 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
         private AccountVersions _versions, _configurationVersions;
         private bool _stateDeferred;
-        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-        private TimeSpan _probeAfter, _sampleTime;
-        private DateTimeOffset _serverAtSample;
-        private bool _hasServerTime;
-        public DateTimeOffset ServerNow => _serverAtSample == default
-            ? DateTimeOffset.UtcNow
-            : _serverAtSample + (_clock.Elapsed - _sampleTime);
+        private TimeSpan _probeAfter;
 
-        // Advance a server sample independently of edits to the device's wall clock.
-        private void CalibrateClock(DateTimeOffset sample, bool precise)
-        {
-            if (_hasServerTime && !precise) return;
-            _sampleTime = _clock.Elapsed;
-            _serverAtSample = sample;
-            _hasServerTime = precise;
-        }
+        public DateTimeOffset ServerNow => Clock.Now;
 
         public bool HasCurrentOpeningCheck(ProgressService progress) =>
-            _session != null && ReferenceEquals(progress, _progress) && !Settings.Maintenance &&
+            Sessions.Current != null && ReferenceEquals(progress, _progress) && !Settings.Maintenance &&
             !_stateDeferred && string.IsNullOrEmpty(SyncStatus) &&
-            _session.ExpiresAtUnixMs > ServerNow.AddSeconds(AccountRefreshPolicy.StatusInterval(1f)).ToUnixTimeMilliseconds() &&
+            Sessions.Current.ExpiresAtUnixMs > ServerNow.AddSeconds(AccountRefreshPolicy.StatusInterval(1f)).ToUnixTimeMilliseconds() &&
             AccountRefreshPolicy.CanReuseOpeningCheck(_configurationVersions, _versions, ServerNow);
 
         private async Task<AccountVersions> ReadVersionsAsync(AuthSession session, CancellationToken cancellation)
         {
-            if (_clock.Elapsed < _probeAfter) return null;
+            if (Clock.Elapsed < _probeAfter) return null;
             try
             {
-                var versions = await SendAsync<AccountVersions>("GET", session == null ? "/sync-status" : "/me/sync-status",
+                var versions = await _api.SendAsync<AccountVersions>("GET", session == null ? "/sync-status" : "/me/sync-status",
                     session, null, cancellation);
                 if (versions.ServerTime == default || session != null && versions.ProgressVersion == 0)
                     throw new GameServiceException("Dữ liệu phiên bản không hợp lệ.");
-                CalibrateClock(versions.ServerTime, precise: true);
+                Clock.Calibrate(versions.ServerTime, precise: true);
                 return versions;
             }
             catch (GameServiceException error) when (error.StatusCode is 404 or 405)
             {
                 // Keep the previous HTTP API usable during a rolling deployment.
-                _probeAfter = _clock.Elapsed + TimeSpan.FromMinutes(5);
+                _probeAfter = Clock.Elapsed + TimeSpan.FromMinutes(5);
                 return null;
             }
         }
@@ -84,11 +71,11 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public async Task RefreshChangesAsync(ProgressService progress, CancellationToken cancellation)
         {
-            var session = _session;
+            var session = Sessions.Current;
             void CheckSession()
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (!ReferenceEquals(_session, session) || session != null && !ReferenceEquals(progress, _progress))
+                if (!ReferenceEquals(Sessions.Current, session) || session != null && !ReferenceEquals(progress, _progress))
                     throw new OperationCanceledException();
             }
             CheckSession();

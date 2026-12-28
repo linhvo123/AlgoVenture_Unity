@@ -6,9 +6,10 @@ using System.Reflection;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Http;
+using NUnit.Framework;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using NUnit.Framework;
 
 namespace AlgoVenture.Tests
 {
@@ -22,8 +23,7 @@ namespace AlgoVenture.Tests
         [TestCase("POST", "/me/search-challenges", true, 0, false)]
         public void RetryOnlyIdempotentUploadsWithoutHttpResponse(string method, string path, bool connection, long status, bool expected)
         {
-            var retry = typeof(GameAccountService).GetMethod("RetryableUpload", BindingFlags.NonPublic | BindingFlags.Static);
-            Assert.AreEqual(expected, retry.Invoke(null, new object[] { method, path, connection, status }));
+            Assert.AreEqual(expected, GameApiClient.RetryableUpload(method, path, connection, status));
         }
 
         [Test]
@@ -35,7 +35,7 @@ namespace AlgoVenture.Tests
                 var service = QueueService(directory, "first");
                 var flags = BindingFlags.NonPublic | BindingFlags.Instance;
                 var retry = typeof(GameAccountService).GetMethod("RetryStillCurrent", flags);
-                var session = typeof(GameAccountService).GetField("_session", flags).GetValue(service);
+                var session = service.Sessions.Current;
                 var id = Guid.NewGuid();
                 service.QueueCompletion(id, "linear");
                 string file = Directory.GetFiles(directory).Single(), original = File.ReadAllText(file);
@@ -554,7 +554,7 @@ namespace AlgoVenture.Tests
         private static void HoldUploads(GameAccountService account)
         {
             FieldInfo Field(string name) => typeof(GameAccountService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
-            Field("_syncSession").SetValue(account, Field("_session").GetValue(account));
+            Field("_syncSession").SetValue(account, account.Sessions.Current);
             Field("_sync").SetValue(account, new TaskCompletionSource<bool>().Task);
         }
 
@@ -655,7 +655,7 @@ namespace AlgoVenture.Tests
                 var service = QueueService(directory, "first");
                 var inFlight = new TaskCompletionSource<bool>();
                 FieldInfo Field(string name) => typeof(GameAccountService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
-                Field("_syncSession").SetValue(service, Field("_session").GetValue(service));
+                Field("_syncSession").SetValue(service, service.Sessions.Current);
                 Field("_sync").SetValue(service, inFlight.Task);
                 var log = new GameplayAttemptRecorder("first", "linear", 0, 1, null, null,
                     new { target = 2 }, service.QueueGameplayAttempt, () => 0);
@@ -773,8 +773,7 @@ namespace AlgoVenture.Tests
         private static GameAccountService QueueService(string directory, string owner)
         {
             var service = new GameAccountService("http://127.0.0.1:1", directory);
-            typeof(GameAccountService).GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance)
-                .SetValue(service, new AuthSession(owner, "Test", "memory-only-test-token"));
+            service.Sessions.Replace(new AuthSession(owner, "Test", "memory-only-test-token"));
             typeof(GameAccountService).GetField("_directory", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(service, directory);
             return service;
         }

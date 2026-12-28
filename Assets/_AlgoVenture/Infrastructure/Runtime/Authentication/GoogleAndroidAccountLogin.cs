@@ -19,7 +19,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public bool HasGoogleCallback => MatchesAndroidCallback(Application.absoluteURL, ReadAndroidAttempt());
 
         private Task<AndroidGoogleOptions> GetAndroidGoogleOptionsAsync(CancellationToken cancellation) =>
-            SendAsync<AndroidGoogleOptions>("GET", AndroidGooglePath, null, null, cancellation);
+            _api.SendAsync<AndroidGoogleOptions>("GET", AndroidGooglePath, null, null, cancellation);
 
         private static bool SupportsAndroidGoogle(AndroidGoogleOptions options) =>
             !string.IsNullOrWhiteSpace(options.ClientId) &&
@@ -90,7 +90,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new GameServiceException(error == "access_denied"
                     ? "Bạn đã hủy đăng nhập Google."
                     : "Không thể nhận kết quả từ Google. Vui lòng thử lại.");
-            return ReadGoogleResult(await SendAsync<AuthResponse>("POST", AndroidGooglePath, null,
+            return ReadGoogleResult(await _api.SendAsync<AuthResponse>("POST", AndroidGooglePath, null,
                 new { code, attempt.Nonce, attempt.Verifier }, cancellation));
         }
 

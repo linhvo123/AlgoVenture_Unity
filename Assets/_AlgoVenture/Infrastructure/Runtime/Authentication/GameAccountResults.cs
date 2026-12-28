@@ -59,7 +59,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 string marker = Path.Combine(directory, LastResultFile);
                 if (!File.Exists(marker) || !Guid.TryParse(File.ReadAllText(marker), out var id)) return null;
-                var result = await SendAsync<ServerAttemptResult>("GET",
+                var result = await _api.SendAsync<ServerAttemptResult>("GET",
                     "/me/completions/" + id.ToString("D"), session, null, cancellation);
                 if (result?.Status != "CONFIRMED" || !Guid.TryParse(result.ClientAttemptId, out var returned) || id != returned)
                     return null;

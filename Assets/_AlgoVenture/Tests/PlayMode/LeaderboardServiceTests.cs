@@ -29,10 +29,10 @@ namespace AlgoVenture.Tests
                 Assert.That((Load().Exception?.GetBaseException() as GameServiceException)?.StatusCode, Is.EqualTo(401));
 
             Unauthorized();
-            LessonMember.Set(account, "_session", Session());
+            account.Sessions.Replace(Session());
             Assert.That(Load((LeaderboardPeriod)2).Exception?.GetBaseException(), Is.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(Load(token: new CancellationToken(true)).IsCanceled, Is.True);
-            LessonMember.Set(account, "_session", new AuthSession("me", "QA", "expired", 0));
+            account.Sessions.Replace(new AuthSession("me", "QA", "expired", 0));
             Unauthorized();
         }
 
@@ -47,7 +47,7 @@ namespace AlgoVenture.Tests
             {
                 var url = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
                 var account = new GameAccountService(url, Application.temporaryCachePath);
-                LessonMember.Set(account, "_session", Session());
+                account.Sessions.Replace(Session());
                 var accept = listener.AcceptTcpClientAsync();
                 var result = account.LoadLeaderboardAsync(period, timeout.Token);
                 while (!accept.IsCompleted && !result.IsCompleted && !timeout.IsCancellationRequested) yield return null;
@@ -68,7 +68,7 @@ namespace AlgoVenture.Tests
                     if (header.Equals("Authorization: Bearer local-test", StringComparison.OrdinalIgnoreCase)) authenticated = true;
                 }
                 Assert.That(authenticated, Is.True);
-                if (replacement != null) LessonMember.Set(account, "_session", replacement);
+                if (replacement != null) account.Sessions.Replace(replacement);
                 string response = json == null
                     ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
                     : "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n" +

@@ -62,7 +62,7 @@ namespace AlgoVenture.Tests
                 yield return Wait(() => publish.IsCompleted, "Publish QA lesson"); publish.GetAwaiter().GetResult();
                 var signIn = LogIn(services, account, fixture.Email, fixture.Password);
                 yield return Wait(() => signIn.IsCompleted, "Learner login"); signIn.GetAwaiter().GetResult();
-                game.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Get<AuthSession>(account, "_session").AccessToken);
+                game.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", account.Sessions.Current.AccessToken);
                 services.Progress.SetSoundEnabled(false);
                 yield return SceneManager.LoadSceneAsync("Assets/_AlgoVenture/Features/Learning/Scenes/03_Learning.unity", LoadSceneMode.Single);
                 canvas = new GameObject("Maintenance gameplay QA", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));

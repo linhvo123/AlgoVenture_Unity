@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using Newtonsoft.Json;
+using static AlgoVenture.Infrastructure.Http.GameJson;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
@@ -27,16 +28,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             int? stage, string exerciseId = null)
         {
             if (!SupportsMapCourse(lessonId)) throw new ArgumentException("Unsupported map course.", nameof(lessonId));
-            var session = _session ?? throw new GameServiceException("Hãy đăng nhập để nhận đề.");
-            if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+            var session = Sessions.Require("Hãy đăng nhập để nhận đề.");
             await ResolvePendingMapWinsAsync(lessonId, cancellation);
-            string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
-            if (stage.HasValue) query += "&stage=" + stage.Value;
-            var challenge = await SendAsync<LessonChallenge>("POST", "/me/map-course-challenges" + query + ExerciseQuery(exerciseId), session, null, cancellation);
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            if (!ValidMapCourseChallenge(lessonId, challenge) || stage.HasValue && challenge.MapStage != stage.Value)
-                throw new GameServiceException("Đề chặng trả về không hợp lệ.");
-            return challenge;
+            return await _challenges.LoadMapCourseAsync(session, lessonId, stage, exerciseId, cancellation);
         }
 
         public void QueueMapCourseWin(Guid attemptId, string lessonId, int stage) =>
@@ -45,26 +39,11 @@ namespace AlgoVenture.Infrastructure.Authentication
         private static bool SupportsMapCourse(string lessonId) =>
             TreeLessonRound.TryGetLesson(lessonId, out _) || MatrixExercise.TryGetAlgorithm(lessonId, out _);
 
-        private static bool ValidMapCourseChallenge(string lessonId, LessonChallenge challenge)
-        {
-            if (challenge == null || challenge.MapStage is < 1 or > 3 || challenge.StageTimeLimits == null ||
-                !ValidStageTimeLimits(challenge.StageTimeLimits) ||
-                challenge.TimeLimitSeconds != challenge.TimeLimitForStage(challenge.MapStage - 1) ||
-                !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.PreviousValidMoves < 0 || challenge.PreviousErrors < 0) return false;
-            if (MatrixExercise.TryGetAlgorithm(lessonId, out _)) return challenge.Boards?.Length == 3;
-            if (challenge.Rounds?.Length != 3 || challenge.Rounds.Any(round => round?.Nodes == null)) return false;
-            return lessonId is "tree-dfs" or "tree-bfs"
-                ? challenge.TreeActionVersion == LessonChallenge.ManualTreeActionVersion &&
-                    TreeLessonRound.ValidTraversalChallenge(lessonId == "tree-bfs", challenge.Rounds)
-                : challenge.Rounds.All(round => round.Tasks != null && round.LayoutSlots != null);
-        }
-
         public bool HasPendingMapWin(string lessonId) => PendingMapWins(lessonId).Any();
 
         public async Task ResolvePendingMapWinsAsync(string lessonId, CancellationToken cancellation)
         {
-            var session = _session;
+            var session = Sessions.Current;
             var wins = PendingMapWins(lessonId).ToArray();
             if (wins.Length == 0) return;
             cancellation.ThrowIfCancellationRequested();
@@ -76,12 +55,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             {
                 var sync = SyncAsync();
                 // Dừng chờ ngay khi việc ghi dữ liệu của bài này đã được xử lý. Các lượt tải lên khác có thể tiếp tục.
-                while (ReferenceEquals(_session, session) && wins.Any(StillPending) && !sync.IsCompleted)
+                while (ReferenceEquals(Sessions.Current, session) && wins.Any(StillPending) && !sync.IsCompleted)
                     await UnityEngine.Awaitable.NextFrameAsync(cancellation);
 
                 cancellation.ThrowIfCancellationRequested();
-                if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-                if (RequiresSignIn()) throw new GameServiceException(SignInAgain, 401);
+                Sessions.CheckCurrent(session);
+                if (Sessions.RequiresSignIn()) throw new GameServiceException(AccountSession.SignInAgain, 401);
                 foreach (Guid attempt in attempts)
                     if (!_attemptResults.ContainsKey(attempt) && _prioritizedMapWins.TryGetValue(attempt, out string error) && error != null)
                         throw new GameServiceException(error);
@@ -90,7 +69,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             finally
             {
-                if (ReferenceEquals(_session, session))
+                if (ReferenceEquals(Sessions.Current, session))
                     foreach (Guid attempt in attempts) _prioritizedMapWins.Remove(attempt);
             }
         }
@@ -108,7 +87,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private IEnumerable<string> PendingMapWins(string lessonId)
         {
-            if (_session == null || _directory == null) yield break;
+            if (Sessions.Current == null || _directory == null) yield break;
             bool checkCompletions = SupportsPendingMapWin(lessonId);
             bool gameplay = lessonId != "bubble" &&
                 ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties;

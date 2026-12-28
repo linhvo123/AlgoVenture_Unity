@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Learning;
 using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Http;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using UnityEngine;
@@ -121,8 +122,7 @@ namespace AlgoVenture.Tests
                 proof.SetRequestHeader("Authorization", "Bearer " + login.GetAwaiter().GetResult().AccessToken);
                 yield return proof.SendWebRequest();
                 Assert.That(proof.result, Is.EqualTo(UnityWebRequest.Result.Success));
-                var wireJson = (JsonSerializerSettings)typeof(GameAccountService)
-                    .GetField("Json", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+                var wireJson = GameJson.Json;
                 var restoredResult = JsonConvert.DeserializeObject<ServerAttemptResult>(proof.downloadHandler.text, wireJson);
                 Assert.That(restoredResult.Status, Is.EqualTo("CONFIRMED"));
                 Assert.That(restoredResult.AttemptScore.Stars, Is.EqualTo(official.Stars));
