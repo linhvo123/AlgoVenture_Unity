@@ -9,17 +9,12 @@ namespace AlgoVenture.Infrastructure.Authentication
     {
         public int NotificationRevision { get; private set; }
         public int ClassroomRevision { get; private set; }
-        private int _backgroundVersion;
-        private bool _inForeground = true;
         public bool InForeground
         {
-            get => _inForeground;
-            set
-            {
-                if (_inForeground != value) _backgroundVersion++;
-                _inForeground = value;
-            }
+            get => Uploads.InForeground;
+            set => Uploads.InForeground = value;
         }
+
         private AccountVersions _versions, _configurationVersions;
         private bool _stateDeferred;
         private TimeSpan _probeAfter;

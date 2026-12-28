@@ -34,13 +34,12 @@ namespace AlgoVenture.Tests
             try
             {
                 var service = QueueService(directory, "first");
-                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                var retry = typeof(GameAccountService).GetMethod("RetryStillCurrent", flags);
                 var session = service.Sessions.Current;
                 var id = Guid.NewGuid();
                 service.QueueCompletion(id, "linear");
                 string file = Directory.GetFiles(directory).Single(), original = File.ReadAllText(file);
-                bool Current(object owner, string payload) => (bool)retry.Invoke(service, new[] { owner, 0, file, payload });
+                bool Current(AuthSession owner, string payload) =>
+                    service.Uploads.RetryStillCurrent(new AttemptScope(owner, directory, null), 0, file, payload);
                 Assert.IsTrue(Current(session, original));
                 Assert.IsFalse(Current(session, "old snapshot"));
                 Assert.IsFalse(Current(new AuthSession("second", "Second", "test"), original));

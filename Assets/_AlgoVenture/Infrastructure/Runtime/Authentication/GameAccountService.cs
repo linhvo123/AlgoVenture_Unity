@@ -28,7 +28,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         internal ServerClock Clock { get; } = new ServerClock();
         internal AccountSession Sessions { get; }
         private readonly IGameApi _api;
-        private readonly AttemptUploader _uploader;
+        internal AttemptUploadRetry Uploads { get; }
         private readonly ClassroomService _classrooms;
         private readonly ClassroomQuizService _quizzes;
         private readonly InstructorPreviewService _preview;
@@ -80,7 +80,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             _configuration = new GameConfigurationService(Path.Combine(_saveRoot, "configuration", _serverKey),
                 () => SyncChanged?.Invoke(), () => NotificationRevision++);
             _api = new GameApiClient(new UnityWebRequestTransport(baseUrl), Clock, Sessions, _configuration);
-            _uploader = new AttemptUploader(_api, Sessions, Wins, ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
+            var uploader = new AttemptUploader(_api, Sessions, Wins, ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
+            Uploads = new AttemptUploadRetry(Sessions, _configuration, Pending, uploader);
             _authentication = new AuthenticationApi(_api, Clock);
             _challengeRequests = new ChallengeRequestStore(() => _directory);
             _challenges = new ChallengeApi(_api, Sessions, _challengeRequests);
@@ -261,29 +262,32 @@ namespace AlgoVenture.Infrastructure.Authentication
             _requestedVersion = Pending.Version;
             if (ReferenceEquals(Sessions.Current, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
             _syncSession = Sessions.Current;
-            return _sync = SynchronizeQueuedAsync(Sessions.Current, _directory);
+            return _sync = SynchronizeQueuedAsync(Scope);
         }
 
-        private async Task SynchronizeQueuedAsync(AuthSession session, string directory)
+        private async Task SynchronizeQueuedAsync(AttemptScope scope)
         {
+            var session = scope.Session;
             while (ReferenceEquals(Sessions.Current, session) && !Sessions.RequiresSignIn())
             {
                 long version = _requestedVersion;
                 long priorityVersion = _mapWinPriorityVersion;
                 bool refresh = _refreshRequested;
                 _refreshRequested = false;
-                await SynchronizeAsync(session, directory, refresh, priorityVersion);
+                await SynchronizeAsync(scope, refresh, priorityVersion);
                 // Chỉ chạy thêm khi có yêu cầu mới hoặc kết quả cần gửi. Ghi thao tác cục bộ không tạo vòng lặp HTTP.
                 if (version == _requestedVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
             }
         }
 
-        private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh, long priorityVersion)
+        private async Task SynchronizeAsync(AttemptScope scope, bool refresh, long priorityVersion)
         {
+            var session = scope.Session;
+            string directory = scope.Directory;
             try
             {
-                Wins.RetryDeferredWrites(Scope);
-                var files = SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId)
+                Wins.RetryDeferredWrites(scope);
+                var files = SessionPendingFiles(directory, _saveRoot, scope.GuestTrialId)
                     .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
                     .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     .ThenBy(file => file, StringComparer.Ordinal).ToArray();
@@ -301,7 +305,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     var attemptId = PendingAttemptId(file);
                     // Không gửi bản cũ hay xác nhận hoàn thành khi bản mới nhất vẫn chỉ còn trong RAM.
                     if (File.Exists(Path.Combine(directory, attemptId + WinSuffix)) ||
-                        Pending.DeferredPaths(directory, RegisteredGuestTrialId).Any(path => PendingAttemptId(path) == attemptId))
+                        Pending.DeferredPaths(directory, scope.GuestTrialId).Any(path => PendingAttemptId(path) == attemptId))
                         continue;
                     if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     {
@@ -325,7 +329,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     try
                     {
                         uploadedSnapshot = File.ReadAllText(file);
-                        await UploadWithRetryAsync(session, file, uploadedSnapshot);
+                        await Uploads.UploadWithRetryAsync(scope, file, uploadedSnapshot);
                         if (!ReferenceEquals(Sessions.Current, session)) return;
                         PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: true);
                     }
@@ -366,7 +370,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
                 if (ReferenceEquals(Sessions.Current, session))
-                    SetStatus(Pending.DeferredPaths(directory, RegisteredGuestTrialId).Any() || UnpublishedWins(directory).Any() ? PendingAttemptStore.SaveFailed : rejection ?? (SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId).Any()
+                    SetStatus(Pending.DeferredPaths(directory, scope.GuestTrialId).Any() || UnpublishedWins(directory).Any() ? PendingAttemptStore.SaveFailed : rejection ?? (SessionPendingFiles(directory, _saveRoot, scope.GuestTrialId).Any()
                         ? "Đang chờ đồng bộ…" : null));
             }
             catch (GameServiceException error)
@@ -465,43 +469,6 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
             CancellationToken cancellation) =>
             _quizzes.SubmitClassroomQuizAsync(quizId, submission, cancellation);
-
-        private readonly System.Random _uploadSchedule = new(Guid.NewGuid().GetHashCode());
-
-        private bool RetryStillCurrent(AuthSession session, int backgroundVersion, string file, string payload)
-        {
-            if (!ReferenceEquals(session, Sessions.Current) || !InForeground || backgroundVersion != _backgroundVersion ||
-                Settings.Maintenance || Sessions.RequiresSignIn() || Pending.IsDeferred(file) ||
-                !File.Exists(file) || File.ReadAllText(file) != payload) return false;
-            if (!file.EndsWith(".completion.pending.json", StringComparison.Ordinal)) return true;
-            // A later log for this attempt must be acknowledged before retrying the completion.
-            var id = PendingAttemptId(file);
-            return !Pending.DeferredPaths(_directory, RegisteredGuestTrialId).Any(path => PendingAttemptId(path) == id) &&
-                !File.Exists(Path.Combine(_directory, id + ".pending.json")) &&
-                !File.Exists(Path.Combine(_directory, id + ".gameplay.pending.json"));
-        }
-
-        private async Task UploadWithRetryAsync(AuthSession session, string file, string payload)
-        {
-            var scope = Scope;
-            int foreground = _backgroundVersion;
-            try { await _uploader.UploadAsync(scope, file, payload); }
-            catch (GameServiceException error) when (error.StatusCode <= 0 && error.Code == GameApiClient.PendingConnectionError)
-            {
-                // Stay in the serial queue. Reuse the same attempt ID once, never replay
-                // a superseded checkpoint or an unrelated POST such as a recommendation.
-                if (!RetryStillCurrent(session, foreground, file, payload)) throw;
-                double retryAt = Time.realtimeSinceStartupAsDouble +
-                    AccountRefreshPolicy.RetryInterval((float)_uploadSchedule.NextDouble(), 1, 0);
-                while (Time.realtimeSinceStartupAsDouble < retryAt)
-                {
-                    await Awaitable.NextFrameAsync();
-                    if (!ReferenceEquals(session, Sessions.Current) || !InForeground || foreground != _backgroundVersion) throw;
-                }
-                if (!RetryStillCurrent(session, foreground, file, payload)) throw;
-                await _uploader.UploadAsync(scope, file, payload);
-            }
-        }
 
         private async Task SubmitCompletionAsync(AuthSession session, Guid id, PendingCompletion completion)
         {
