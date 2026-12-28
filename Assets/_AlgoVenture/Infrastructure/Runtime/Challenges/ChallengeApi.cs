@@ -16,6 +16,7 @@ namespace AlgoVenture.Infrastructure.Challenges
         private readonly ChallengeRequestStore _requests;
         private readonly ChallengeRequestSender _sender;
         private readonly SearchChallengeApi _search;
+        private readonly SortingChallengeApi _sorting;
 
         internal ChallengeApi(IGameApi api, AccountSession sessions, ChallengeRequestStore requests)
         {
@@ -24,6 +25,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             _requests = requests;
             _sender = new ChallengeRequestSender(api, sessions, requests);
             _search = new SearchChallengeApi(_sender);
+            _sorting = new SortingChallengeApi(_sender);
         }
 
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
@@ -138,27 +140,7 @@ namespace AlgoVenture.Infrastructure.Challenges
         }
 
         public Task<SortChallenge> IssueSortChallengeAsync(string lesson, string assignmentId, CancellationToken cancellation) =>
-            IssueSortChallengeAsync(lesson, 2, assignmentId, cancellation);
-
-        private async Task<SortChallenge> IssueSortChallengeAsync(string lesson, int level, string assignmentId,
-            CancellationToken cancellation, string exerciseId = null)
-        {
-            var session = _sender.RequireSession();
-            bool assigned = !string.IsNullOrEmpty(assignmentId);
-            string requested = BubbleNextAction.DifficultyKey(level);
-            string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
-            if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<SortChallenge>("/me/sort-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
-            if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
-                !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
-                (!assigned && challenge.Difficulty != requested) ||
-                challenge.SortOrder is not (null or "ascending" or "descending"))
-                throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
-            return challenge;
-        }
+            _sorting.IssueSortChallengeAsync(lesson, assignmentId, cancellation);
 
         public async Task<TreeWorkChallenge> IssueTreeWorkChallengeAsync(string lesson, string assignmentId,
             CancellationToken cancellation)
@@ -257,12 +239,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             string assignmentId, CancellationToken cancellation, string exerciseId)
         {
             if (lessonId is "selection" or "insertion" or "merge" or "quick")
-            {
-                var issued = await IssueSortChallengeAsync(lessonId, level, assignmentId, cancellation, exerciseId);
-                return new LessonChallenge { ClientAttemptId = issued.ClientAttemptId, Input = issued.Input,
-                    Difficulty = issued.Difficulty, TimeLimitSeconds = issued.TimeLimitSeconds, SortOrder = issued.SortOrder,
-                    ElapsedSinceIssueMs = issued.ElapsedSinceIssueMs };
-            }
+                return await _sorting.IssueLessonAsync(lessonId, level, assignmentId, cancellation, exerciseId);
             if (lessonId is "linear" or "binary")
                 return await _search.IssueLessonAsync(lessonId, level, assignmentId, cancellation, exerciseId);
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
