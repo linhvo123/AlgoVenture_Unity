@@ -9,6 +9,8 @@ using Newtonsoft.Json;
 using static AlgoVenture.Infrastructure.Http.GameJson;
 using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 using static AlgoVenture.Infrastructure.ProgressSync.AttemptJournal;
+using static AlgoVenture.Infrastructure.ProgressSync.WinRecovery;
+using AlgoVenture.Infrastructure.ProgressSync;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
@@ -36,10 +38,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         public void QueueMapCourseWin(Guid attemptId, string lessonId, int stage) =>
-            QueueCompletionFile(attemptId, lessonId, null, stage, null, mapCourse: true);
-
-        private static bool SupportsMapCourse(string lessonId) =>
-            TreeLessonRound.TryGetLesson(lessonId, out _) || MatrixExercise.TryGetAlgorithm(lessonId, out _);
+            Wins.QueueCompletionFile(Scope, attemptId, lessonId, null, stage, null, mapCourse: true);
 
         public bool HasPendingMapWin(string lessonId) => PendingMapWins(lessonId).Any();
 
@@ -108,7 +107,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 else if (checkCompletions && file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                 {
-                    var completion = ReadPendingMapWin<LessonCompletion>(file);
+                    var completion = ReadPendingMapWin<PendingCompletion>(file);
                     if (completion?.LessonId == lessonId && completion.AssignmentId == null &&
                         (completion.OwnerUserId == null || completion.OwnerUserId == AccountId) &&
                         (!IsLinkedMapLesson(lessonId) || completion.Stage is >= 1 and <= 3 &&
@@ -145,9 +144,6 @@ namespace AlgoVenture.Infrastructure.Authentication
         private static bool SupportsPendingMapWin(string lessonId) =>
             lessonId == "bubble" || IsLinkedMapLesson(lessonId) || CollectionMixedExercise.Supports(lessonId) ||
             SupportsMapCourse(lessonId);
-
-        private static bool IsLinkedMapLesson(string lessonId) => lessonId is "linked-list" or LinkedTraversal.LessonId or
-            LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId;
 
         private T ReadPendingMapWin<T>(string path, Func<string, T> read = null) where T : class
         {

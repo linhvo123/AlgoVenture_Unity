@@ -397,20 +397,19 @@ namespace AlgoVenture.Tests
                 // Simulate the previous format with only an embedded proof.
                 File.Delete(claim);
                 var restarted = QueueService(directory, "owner");
-                var restore = typeof(GameAccountService).GetMethod("RestoreCompletion", BindingFlags.NonPublic | BindingFlags.Instance);
-                void Restore() => restore.Invoke(restarted, new object[] { file, terminal });
+                void Restore() => restarted.Wins.RestoreCompletion(restarted.Scope, file, terminal);
                 terminal.OwnerUserId = "other";
-                Assert.That(Assert.Throws<TargetInvocationException>(Restore).InnerException, Is.TypeOf<JsonSerializationException>());
+                Assert.Throws<JsonSerializationException>(Restore);
                 terminal.OwnerUserId = "owner";
                 terminal.Log.Events.Last().Kind = "abandoned";
-                Assert.That(Assert.Throws<TargetInvocationException>(Restore).InnerException, Is.TypeOf<JsonSerializationException>());
+                Assert.Throws<JsonSerializationException>(Restore);
                 Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(1));
                 terminal.Log.Events.Last().Kind = "completed";
 
                 // The claim write can still fail during recovery. A second restart must
                 // be able to recover exclusively from the unchanged terminal log.
                 Directory.CreateDirectory(claim + ".tmp");
-                Assert.That(Assert.Throws<TargetInvocationException>(Restore).InnerException,
+                Assert.That(Assert.Catch(Restore),
                     Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
                 Assert.That(File.Exists(claim), Is.False);
                 Assert.That(File.ReadAllText(file), Is.EqualTo(saved));
@@ -459,16 +458,15 @@ namespace AlgoVenture.Tests
                 // A previous client acknowledges and removes every log visible to it.
                 Assert.That(Directory.GetFiles(root, "*.pending.json"), Is.EquivalentTo(new[] { gameplay }));
                 File.Delete(gameplay);
-                var retry = typeof(GameAccountService).GetMethod("RetryDeferredWrites", BindingFlags.NonPublic | BindingFlags.Instance);
                 var restarted = QueueService(root, "owner");
                 Assert.That(restarted.SyncStateFor(id), Is.EqualTo(AttemptSyncState.LocalPending));
-                retry.Invoke(restarted, new object[] { root });
+                restarted.Wins.RetryDeferredWrites(restarted.Scope);
                 Assert.That(File.ReadAllText(win), Is.EqualTo(snapshot));
                 Assert.That(File.Exists(claim), Is.False);
                 Directory.Delete(blocked);
                 restarted = QueueService(root, "owner");
-                retry.Invoke(restarted, new object[] { root });
-                retry.Invoke(restarted, new object[] { root });
+                restarted.Wins.RetryDeferredWrites(restarted.Scope);
+                restarted.Wins.RetryDeferredWrites(restarted.Scope);
                 Assert.That(File.Exists(win), Is.False);
                 Assert.That(File.ReadAllText(gameplay), Is.EqualTo(snapshot));
                 var restored = JObject.Parse(File.ReadAllText(claim));
@@ -513,7 +511,7 @@ namespace AlgoVenture.Tests
                     Directory.CreateDirectory(gameplay + ".tmp");
                 }
                 const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                typeof(GameAccountService).GetMethod("RetryDeferredWrites", flags).Invoke(account, new object[] { root });
+                account.Wins.RetryDeferredWrites(account.Scope);
                 Assert.That(File.Exists(win), Is.False);
                 Assert.That(File.Exists(claim), Is.True);
                 var pending = typeof(GameAccountService).GetMethod("StillPending", flags);
@@ -572,8 +570,7 @@ namespace AlgoVenture.Tests
                 Assert.That(File.Exists(claim), Is.False);
                 Assert.That(AttemptJournal.ReadGameplayAttempt(File.ReadAllText(gameplay)).Log.Events.Last().Kind, Is.EqualTo("started"));
                 Directory.Delete(gameplay + ".tmp");
-                var retry = typeof(GameAccountService).GetMethod("RetryDeferredWrites", BindingFlags.NonPublic | BindingFlags.Instance);
-                retry.Invoke(account, new object[] { root });
+                account.Wins.RetryDeferredWrites(account.Scope);
                 Assert.That(AttemptJournal.ReadGameplayAttempt(File.ReadAllText(gameplay)).Log.Events.Last().Kind, Is.EqualTo("completed"));
                 Assert.That(File.Exists(claim), Is.True);
             }
@@ -598,10 +595,9 @@ namespace AlgoVenture.Tests
                 Assert.Throws<IOException>(() => service.QueueCompletion(id, "linear"));
                 Assert.That(service.SyncStatus, Does.Contain("Chưa lưu"));
                 File.Delete(directory);
-                var retry = typeof(GameAccountService).GetMethod("RetryDeferredWrites", BindingFlags.NonPublic | BindingFlags.Instance);
-                retry.Invoke(service, new object[] { Path.Combine(root, "second") });
+                service.Wins.RetryDeferredWrites(new AttemptScope(service.Sessions.Current, Path.Combine(root, "second"), null));
                 Assert.That(Directory.Exists(directory), Is.False);
-                retry.Invoke(service, new object[] { directory });
+                service.Wins.RetryDeferredWrites(service.Scope);
                 var files = Directory.GetFiles(directory);
                 Assert.That(files.Length, Is.EqualTo(2));
                 Assert.That(File.Exists(Path.Combine(directory, id + ".completion.pending.json")), Is.True);
@@ -610,7 +606,7 @@ namespace AlgoVenture.Tests
                 Assert.That(saved.Log.Events.Last().EventId, Is.EqualTo(log.Attempt.Log.Events.Last().EventId));
                 Assert.That(saved.Log.Events.Last().ClientTimeScore, Is.EqualTo(950));
                 foreach (var file in files) File.Delete(file);
-                retry.Invoke(service, new object[] { directory });
+                service.Wins.RetryDeferredWrites(service.Scope);
                 Assert.That(Directory.GetFiles(directory), Is.Empty);
             }
             finally { Directory.Delete(root, true); }

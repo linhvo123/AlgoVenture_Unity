@@ -76,6 +76,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 SetStatus(message);
                 SessionInvalidated?.Invoke(message);
             });
+            Wins = new WinRecovery(Pending, Sessions, SetStatus);
+            Wins.CompletionQueued += () => _requestedVersion = Pending.Version;
             _configuration = new GameConfigurationService(Path.Combine(_saveRoot, "configuration", _serverKey),
                 () => SyncChanged?.Invoke(), () => NotificationRevision++);
             _api = new GameApiClient(new UnityWebRequestTransport(baseUrl), Clock, Sessions, _configuration);
@@ -211,6 +213,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             _leaderboard.LoadLeaderboardAsync(period, cancellation);
 
         internal PendingAttemptStore Pending { get; }
+        internal WinRecovery Wins { get; }
+        internal AttemptScope Scope => new(Sessions.Current, _directory, RegisteredGuestTrialId);
         private long _requestedVersion;
 
         private bool HasPendingPracticeEvidence() =>
@@ -242,141 +246,13 @@ namespace AlgoVenture.Infrastructure.Authentication
                 events.Count >= 2 && last?.Kind == "move" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
         }
 
-        public void QueueGameplayAttempt(GameplayAttempt attempt)
-        {
-            if (!IsSignedIn || attempt?.OwnerUserId != Sessions.Current.UserId)
-                throw new GameServiceException("The gameplay log belongs to a different account.");
-            if (!Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty || attempt.Log?.Events == null)
-                throw new ArgumentException("Invalid gameplay attempt.", nameof(attempt));
-            var events = attempt.Log.Events;
-            var last = events.LastOrDefault();
-            if (attempt.Completion != null)
-            {
-                Pending.ResetJournal();
-                ValidateTerminal(id, attempt);
-                string path = Path.Combine(_directory, id + WinSuffix);
-                byte[] bytes = Pending.WriteSnapshot(path, attempt);
-                try { PublishWin(path, attempt, bytes); }
-                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-                {
-                    Pending.Defer(path, bytes);
-                    throw;
-                }
-                return;
-            }
-            Pending.WriteLog(id.ToString("D") + ".gameplay.pending.json", _directory, attempt, last?.EventId,
-                events.Count >= 2 && last?.Kind == "action" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
-        }
-
-        // A legacy client can acknowledge and delete a gameplay log without reading its
-        // embedded proof. Keep the full win outside its *.pending.json scan until both
-        // legacy files exist. Replaying the same attempt and event IDs is idempotent.
-        private void PublishWin(string path, GameplayAttempt attempt, byte[] bytes)
-        {
-            Pending.EnsureSnapshot(Path.Combine(_directory, attempt.ClientAttemptId + ".gameplay.pending.json"), bytes);
-            RestoreCompletion(path, attempt);
-            File.Delete(path);
-        }
-
-        private void RetryDeferredWrites(string directory)
-        {
-            var wins = directory == _directory ? UnpublishedWins(directory) : Array.Empty<string>();
-            foreach (var path in Pending.DeferredPaths(directory, RegisteredGuestTrialId).Union(wins)
-                .OrderBy(path => path.EndsWith(".completion.pending.json", StringComparison.Ordinal)).ToArray())
-            {
-                byte[] bytesForRetry = null;
-                try
-                {
-                    Pending.TryGetDeferred(path, out bytesForRetry);
-                    if (!path.EndsWith(WinSuffix, StringComparison.Ordinal))
-                    {
-                        if (bytesForRetry != null) Pending.PersistSnapshot(path, bytesForRetry);
-                        continue;
-                    }
-                    if (bytesForRetry != null) Pending.EnsureSnapshot(path, bytesForRetry);
-                    else bytesForRetry = File.ReadAllBytes(path);
-                    var attempt = ReadGameplayAttempt(Encoding.UTF8.GetString(bytesForRetry));
-                    ValidateTerminal(PendingAttemptId(path), attempt);
-                    PublishWin(path, attempt, bytesForRetry);
-                }
-                catch (JsonException)
-                {
-                    Reject(path);
-                    SetStatus("Không đọc được một lượt chơi chờ đồng bộ.");
-                }
-                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-                {
-                    if (path.EndsWith(WinSuffix, StringComparison.Ordinal) && bytesForRetry != null)
-                        Pending.Defer(path, bytesForRetry);
-                    else SetStatus(PendingAttemptStore.SaveFailed);
-                }
-            }
-        }
+        public void QueueGameplayAttempt(GameplayAttempt attempt) => Wins.QueueGameplayAttempt(Scope, attempt);
 
         public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
             GameplayAction[] actions = null)
-            => QueueCompletionFile(attemptId, lessonId, assignmentId, stage, actions, mapCourse: false);
-
-        private void QueueCompletionFile(Guid attemptId, string lessonId, string assignmentId, int stage,
-            GameplayAction[] actions, bool mapCourse)
-        {
-            if (attemptId == Guid.Empty || string.IsNullOrWhiteSpace(lessonId))
-                throw new ArgumentException("A completion requires an attempt and lesson ID.");
-            if (!ValidCompletionStage(lessonId, stage, assignmentId, mapCourse)) throw new ArgumentOutOfRangeException(nameof(stage));
-            WritePending(attemptId.ToString() + ".completion.pending.json", new LessonCompletion
-            {
-                ClientAttemptId = attemptId.ToString(),
-                OwnerUserId = AccountId,
-                LessonId = lessonId,
-                Stage = stage,
-                AssignmentId = assignmentId,
-                Actions = actions,
-                MapCourse = mapCourse ? true : null
-            });
-        }
+            => Wins.QueueCompletionFile(Scope, attemptId, lessonId, assignmentId, stage, actions, mapCourse: false);
 
         public bool IsAssignmentAttemptAccepted(Guid attemptId) => _acceptedAssignmentAttempts.Contains(attemptId);
-
-        private void ValidateTerminal(Guid id, GameplayAttempt attempt)
-        {
-            var proof = attempt?.Completion;
-            var log = attempt?.Log;
-            if (proof == null || log?.Events == null)
-                throw new JsonSerializationException("Missing terminal gameplay proof.");
-            bool course = proof.MapStage != 0;
-            if (id == Guid.Empty || attempt.OwnerUserId != AccountId || attempt.ClientAttemptId != id.ToString("D") ||
-                log.ServerChallengeId != attempt.ClientAttemptId || log.Mode != "play" ||
-                log.Source != (log.AssignmentId == null ? "map" : "classroom") ||
-                log.Events.LastOrDefault()?.Kind != "completed" || string.IsNullOrWhiteSpace(log.LessonId) ||
-                !ValidCompletionStage(log.LessonId, log.Stage, log.AssignmentId, course) ||
-                (course ? proof.MapStage != log.Stage || proof.Actions != null
-                    : proof.Actions == null && !CollectionMixedExercise.Supports(log.LessonId)))
-                throw new JsonSerializationException("Invalid terminal gameplay proof.");
-        }
-
-        // Also recover embedded proofs saved by versions predating the paired files.
-        private void RestoreCompletion(string file, GameplayAttempt attempt)
-        {
-            if (attempt.Completion == null) return;
-            var id = PendingAttemptId(file);
-            ValidateTerminal(id, attempt);
-            var log = attempt.Log;
-            QueueCompletionFile(id, log.LessonId, log.AssignmentId, log.Stage, attempt.Completion.Actions,
-                attempt.Completion.MapStage != 0);
-        }
-
-        private static bool ValidCompletionStage(string lessonId, int stage, string assignmentId, bool mapCourse) =>
-            mapCourse ? assignmentId == null && SupportsMapCourse(lessonId) && stage is >= 1 and <= 3 :
-                stage == 1 || IsLinkedMapLesson(lessonId) && stage is 2 or 3;
-
-        private void WritePending(string filename, object payload)
-        {
-            if (!IsSignedIn) throw new GameServiceException("Phiên tài khoản đã kết thúc.");
-            if (File.Exists(Path.Combine(_directory, filename))) return;
-            Pending.WriteSnapshot(Path.Combine(_directory, filename), payload);
-            _requestedVersion = Pending.Version;
-            if (!Sessions.Invalidated) SetStatus("Đang chờ đồng bộ…");
-        }
 
         public Task SyncAsync(bool refresh = false)
         {
@@ -406,7 +282,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             try
             {
-                RetryDeferredWrites(directory);
+                Wins.RetryDeferredWrites(Scope);
                 var files = SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId)
                     .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
                     .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
@@ -636,7 +512,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 if (gameplay?.OwnerUserId != session.UserId || gameplay.Log?.Events == null ||
                     !Guid.TryParse(gameplay.ClientAttemptId, out var gameplayId) || gameplayId == Guid.Empty)
                     throw new JsonSerializationException("Invalid gameplay log owner or identity.");
-                RestoreCompletion(file, gameplay);
+                Wins.RestoreCompletion(Scope, file, gameplay);
                 var acknowledgement = await _api.SendAsync<LogAcknowledgement>("PUT",
                     "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
                 var last = gameplay.Log.Events.LastOrDefault();
@@ -651,12 +527,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
             {
-                var completion = JsonConvert.DeserializeObject<LessonCompletion>(payload, Json);
+                var completion = JsonConvert.DeserializeObject<PendingCompletion>(payload, Json);
                 if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
                     id == Guid.Empty || PendingAttemptId(file) != id ||
                     (completion.OwnerUserId != null && completion.OwnerUserId != session.UserId) ||
                     string.IsNullOrWhiteSpace(completion.LessonId) ||
-                    !ValidCompletionStage(completion.LessonId, completion.Stage, completion.AssignmentId, completion.MapCourse == true))
+                    !WinRecovery.ValidCompletionStage(completion.LessonId, completion.Stage, completion.AssignmentId, completion.MapCourse == true))
                     throw new JsonSerializationException("Missing completion data.");
                 var state = await UpdateStateAsync(session, "POST", "/me/completions", new
                 {
@@ -691,7 +567,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null || attempt.ServerIssuedDifficulty))
             {
                 var state = await UpdateStateAsync(session, "POST", "/me/completions",
-                    new LessonCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1, AssignmentId = attempt.Log.AssignmentId });
+                    new PendingCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1, AssignmentId = attempt.Log.AssignmentId });
                 if (ReferenceEquals(Sessions.Current, session))
                 {
                     if (attempt.Log.AssignmentId != null) _acceptedAssignmentAttempts.Add(attemptId);
@@ -849,16 +725,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string NewlyUnlockedTopicId { get; set; }
             public int AcknowledgedSequence { get; set; }
             public int? ClientTimeScore { get; set; }
-        }
-        private sealed class LessonCompletion
-        {
-            public bool? MapCourse { get; set; }
-            public string OwnerUserId { get; set; }
-            public string ClientAttemptId { get; set; }
-            public string LessonId { get; set; }
-            public int Stage { get; set; }
-            public string AssignmentId { get; set; }
-            public GameplayAction[] Actions { get; set; }
         }
     }
 }
