@@ -4,18 +4,6 @@ using System.IO;
 
 namespace AlgoVenture.Core
 {
-    public interface IProgressStore
-    {
-        ProgressSnapshot Load();
-        void Save(ProgressSnapshot snapshot);
-    }
-
-    public interface IRecoverableProgressStore : IProgressStore
-    {
-        bool SaveReset { get; }
-        void RecordRetirement(Guid trial);
-    }
-
     public sealed class ProgressService
     {
         private readonly IProgressStore _store;
