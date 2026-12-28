@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using static AlgoVenture.Infrastructure.ProgressSync.WinRecovery;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {

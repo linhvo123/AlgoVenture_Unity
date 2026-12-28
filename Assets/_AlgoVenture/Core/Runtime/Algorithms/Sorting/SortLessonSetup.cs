@@ -62,9 +62,16 @@ namespace AlgoVenture.Core
             };
             Array.Resize(ref values, count);
             if (lesson is "quick" or "merge") return values;
+
+            // Bubble, Selection and Insertion skip ordered runs. Local boards must work in either direction.
+            bool ascending = true, descending = true;
             for (int i = 1; i < count; i++)
-                if (values[i - 1] > values[i]) return values;
-            (values[0], values[1]) = (values[1], values[0]);
+            {
+                ascending &= values[i - 1] < values[i];
+                descending &= values[i - 1] > values[i];
+            }
+            if (ascending || descending)
+                (values[0], values[1]) = (values[1], values[0]);
             return values;
         }
     }
