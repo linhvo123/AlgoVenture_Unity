@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Http;
 
 namespace AlgoVenture.Infrastructure.Classrooms
@@ -9,15 +10,15 @@ namespace AlgoVenture.Infrastructure.Classrooms
     internal sealed class InstructorPreviewService : IInstructorPreview
     {
         private readonly IGameApi _api;
-        private readonly Func<AuthSession> _current;
+        private readonly AccountSession _sessions;
 
-        internal InstructorPreviewService(IGameApi api, Func<AuthSession> current)
+        internal InstructorPreviewService(IGameApi api, AccountSession sessions)
         {
             _api = api;
-            _current = current;
+            _sessions = sessions;
         }
 
-        public bool CanPreviewAssignments => _current()?.Role == "INSTRUCTOR";
+        public bool CanPreviewAssignments => _sessions.Current?.Role == "INSTRUCTOR";
 
         public Task<LearnerClassroom[]> LoadPreviewClassesAsync(CancellationToken cancellation) =>
             SendPreviewAsync<LearnerClassroom[]>("/classes", cancellation);
@@ -31,9 +32,9 @@ namespace AlgoVenture.Infrastructure.Classrooms
         private async Task<T> SendPreviewAsync<T>(string path, CancellationToken cancellation)
         {
             if (!CanPreviewAssignments) throw new GameServiceException("Chỉ giảng viên được xem thử bài giao.", 403);
-            var session = _current();
+            var session = _sessions.Current;
             var result = await _api.SendAsync<T>("GET", "/instructor-preview" + path, session, null, cancellation);
-            if (!ReferenceEquals(session, _current())) throw new OperationCanceledException();
+            _sessions.CheckCurrent(session);
             return result;
         }
     }

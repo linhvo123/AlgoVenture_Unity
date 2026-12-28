@@ -8,14 +8,15 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Features.Entry;
 using AlgoVenture.Features.Learning;
-using Newtonsoft.Json.Linq;
-using TMPro;
 using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Http;
 using AlgoVenture.Infrastructure.Persistence;
 using NUnit.Framework;
+using Newtonsoft.Json.Linq;
+using TMPro;
 using UnityEngine;
-using UnityEngine.TestTools;
 using UnityEngine.Networking;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 
 namespace AlgoVenture.Tests
@@ -347,15 +348,13 @@ namespace AlgoVenture.Tests
         [TestCase("Dữ liệu không hợp lệ.", "Dữ liệu không hợp lệ.")]
         public void ServerValidationUsesTheMessageWithoutAnInternalFieldName(string message, string expected)
         {
-            var type = typeof(GameAccountService);
             var payload = new JObject
             {
                 ["Message"] = message,
                 ["Errors"] = new JObject { ["identifierProvided"] = "Hãy nhập một email hoặc tên đăng nhập." }
             };
-            var error = payload.ToObject(type.GetNestedType("ApiError", BindingFlags.NonPublic));
-            var normalize = type.GetMethod("ErrorMessage", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(normalize.Invoke(null, new[] { error }), Is.EqualTo(expected));
+            var error = payload.ToObject<GameApiClient.ApiError>();
+            Assert.That(GameApiClient.ErrorMessage(error), Is.EqualTo(expected));
         }
 
         [UnityTest]

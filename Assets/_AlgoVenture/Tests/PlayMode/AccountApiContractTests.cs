@@ -34,7 +34,7 @@ namespace AlgoVenture.Tests
         }
 
         private void ReplaceSession() =>
-            LessonMember.Set(_account, "_session", new AuthSession("42", "Player", "test-session"));
+            _account.Sessions.Replace(new AuthSession("42", "Player", "test-session"));
 
         [TearDown]
         public void TearDown()

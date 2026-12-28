@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Core;
 using NUnit.Framework;
@@ -12,36 +11,31 @@ namespace AlgoVenture.Tests
         public void VerificationUsesCalibratedServerTimeOnFastAndSlowDevices()
         {
             var service = new GameAccountService("http://127.0.0.1:1", System.IO.Path.GetTempPath());
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var calibrate = typeof(GameAccountService).GetMethod("CalibrateClock", flags);
-            var validate = typeof(GameAccountService).GetMethod("ValidateChallenge", flags);
             var challenge = new EmailChallenge { RegistrationId = Guid.NewGuid(), MaskedEmail = "a***@example.test" };
-            calibrate.Invoke(service, new object[] { DateTimeOffset.UtcNow.AddMinutes(-6), true });
+            service.Clock.Calibrate(DateTimeOffset.UtcNow.AddMinutes(-6), true);
             challenge.ExpiresAt = service.ServerNow.AddMinutes(5);
             Assert.That(challenge.ExpiresAt, Is.GreaterThan(AccountRefreshPolicy.NowFor(service)));
-            Assert.That(validate.Invoke(service, new object[] { challenge }), Is.SameAs(challenge));
-            calibrate.Invoke(service, new object[] { DateTimeOffset.UtcNow.AddMinutes(6), true });
+            Assert.That(service.Verification.ValidateChallenge(challenge), Is.SameAs(challenge));
+            service.Clock.Calibrate(DateTimeOffset.UtcNow.AddMinutes(6), true);
             challenge.ExpiresAt = service.ServerNow.AddMinutes(-1);
             Assert.That(challenge.ExpiresAt, Is.LessThan(AccountRefreshPolicy.NowFor(service)));
-            Assert.That(Assert.Throws<TargetInvocationException>(() =>
-                validate.Invoke(service, new object[] { challenge })).InnerException, Is.TypeOf<GameServiceException>());
+            Assert.Throws<GameServiceException>(() => service.Verification.ValidateChallenge(challenge));
         }
 
         [Test]
         public void ExpirationFollowsElapsedTimeAndPreciseSamplesOverrideHttpDates()
         {
-            var service = new GameAccountService("http://127.0.0.1:1", System.IO.Path.GetTempPath());
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var calibrate = typeof(GameAccountService).GetMethod("CalibrateClock", flags);
+            var elapsed = TimeSpan.Zero;
+            var clock = new ServerClock(() => elapsed);
             var sample = DateTimeOffset.UtcNow.AddDays(-2);
-            calibrate.Invoke(service, new object[] { sample.AddHours(-1), false });
-            Assert.That(service.ServerNow, Is.InRange(sample.AddHours(-1), sample.AddMinutes(-59)));
-            calibrate.Invoke(service, new object[] { sample, true });
-            calibrate.Invoke(service, new object[] { sample.AddDays(4), false });
-            Assert.That(service.ServerNow, Is.InRange(sample, sample.AddSeconds(10)));
+            clock.Calibrate(sample.AddHours(-1), false);
+            Assert.That(clock.Now, Is.InRange(sample.AddHours(-1), sample.AddMinutes(-59)));
+            clock.Calibrate(sample, true);
+            clock.Calibrate(sample.AddDays(4), false);
+            Assert.That(clock.Now, Is.InRange(sample, sample.AddSeconds(10)));
             // Simulate five elapsed minutes without changing the system clock or waiting.
-            typeof(GameAccountService).GetField("_sampleTime", flags).SetValue(service, TimeSpan.FromMinutes(-5));
-            Assert.That(AccountRefreshPolicy.NowFor(service), Is.InRange(sample.AddMinutes(5), sample.AddMinutes(6)));
+            elapsed += TimeSpan.FromMinutes(5);
+            Assert.That(clock.Now, Is.InRange(sample.AddMinutes(5), sample.AddMinutes(6)));
         }
 
         [TestCase(0f, 50f, 15f)]

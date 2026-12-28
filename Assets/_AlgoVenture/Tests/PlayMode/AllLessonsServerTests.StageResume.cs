@@ -701,7 +701,7 @@ namespace AlgoVenture.Tests
                 yield return Wait(() => flush.IsCompleted, "Upload audited result", _account);
                 flush.GetAwaiter().GetResult();
                 using var request = UnityWebRequest.Get(_api + "/api/game/me/learning-attempts/" + attempt.ToString("D"));
-                request.SetRequestHeader("Authorization", "Bearer " + Get<AuthSession>(_account, "_session").AccessToken);
+                request.SetRequestHeader("Authorization", "Bearer " + _account.Sessions.Current.AccessToken);
                 yield return request.SendWebRequest();
                 if (request.result != UnityWebRequest.Result.Success)
                     issues.Add($"Backend log check returned HTTP {request.responseCode}.");
@@ -823,7 +823,7 @@ namespace AlgoVenture.Tests
             private IEnumerator CheckDfsActionLog(Guid attempt, GraphTraversalExercise traversal, bool expectedRejected)
             {
                 using var request = UnityWebRequest.Get(_api + "/api/game/me/learning-attempts/" + attempt.ToString("D"));
-                request.SetRequestHeader("Authorization", "Bearer " + Get<AuthSession>(_account, "_session").AccessToken);
+                request.SetRequestHeader("Authorization", "Bearer " + _account.Sessions.Current.AccessToken);
                 yield return request.SendWebRequest();
                 Assert.That(request.result, Is.EqualTo(UnityWebRequest.Result.Success));
                 var actions = JObject.Parse(request.downloadHandler.text)["events"].Select(entry => entry["event"])

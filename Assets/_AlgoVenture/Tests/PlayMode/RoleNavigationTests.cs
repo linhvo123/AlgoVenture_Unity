@@ -29,8 +29,7 @@ namespace AlgoVenture.Tests
             {
                 var account = new GameAccountService("http://127.0.0.1:18081", Path.GetTempPath());
                 if (role != null)
-                    typeof(GameAccountService).GetField("_session", Fields).SetValue(account,
-                        new AuthSession(Guid.NewGuid().ToString(), "Player", "test-token", role: role));
+                    account.Sessions.Replace(new AuthSession(Guid.NewGuid().ToString(), "Player", "test-token", role: role));
                 var progress = new ProgressService(new MemoryProgress());
                 var services = new ApplicationServices(progress, new Navigation(), account, new Audio());
                 var flow = host.AddComponent<WorldMapFlow>();

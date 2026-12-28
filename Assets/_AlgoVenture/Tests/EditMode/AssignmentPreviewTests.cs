@@ -1,7 +1,7 @@
-using System.Reflection;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Http;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -17,9 +17,7 @@ namespace AlgoVenture.Tests
                 ""difficulty"":""Medium"",""timeLimit"":137,""timeLimitsByDifficulty"":{""medium"":211},
                 ""prerequisites"":[""queue-dequeue""],""starThresholds"":[110,220,330],
                 ""hintsAllowed"":false,""sortOrder"":""ascending""}]";
-            var settings = (JsonSerializerSettings)typeof(GameAccountService)
-                .GetField("Json", BindingFlags.NonPublic | BindingFlags.Static)
-                .GetValue(null);
+            var settings = GameJson.Json;
             var preview = JsonConvert.DeserializeObject<AssignmentPreview>("{\"lessonRules\":" + payload + "}", settings);
             var rules = JsonConvert.DeserializeObject<LessonRule[]>(payload, settings);
             Assert.That(preview.LessonRules[0].TimeLimitsByDifficulty["medium"], Is.EqualTo(211));

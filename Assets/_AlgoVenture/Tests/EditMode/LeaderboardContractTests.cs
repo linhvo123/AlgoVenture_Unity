@@ -1,10 +1,9 @@
 using System;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
-using AlgoVenture.Infrastructure.Authentication;
+using AlgoVenture.Infrastructure.Http;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -13,8 +12,7 @@ namespace AlgoVenture.Tests
 {
     public sealed class LeaderboardContractTests
     {
-        private static JsonSerializerSettings WireSettings => (JsonSerializerSettings)typeof(GameAccountService)
-            .GetField("Json", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+        private static JsonSerializerSettings WireSettings => GameJson.Json;
 
         [Test]
         public void AccountExposesBothPeriodsAndTheSameRankingTypes()
