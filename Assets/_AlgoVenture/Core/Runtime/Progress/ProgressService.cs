@@ -11,6 +11,11 @@ namespace AlgoVenture.Core
         private Guid? _pendingGuestRetirement;
         private readonly LessonRuleSet _rules = new();
         private readonly MapProgressState _map = new();
+
+        // Luôn đọc bản lưu hiện tại sau mỗi lần Commit.
+        private LocalLessonProgress Local => new(_snapshot, _map);
+        private MapDifficultyRules Difficulties => new(Local, _map, _rules);
+
         public string GuestName => _snapshot.guestName;
         public PlayerProfile GuestProfile => new PlayerProfile(
             _snapshot.guestName, "fox", _snapshot.guestAvatarImage, _snapshot.guestPracticeDays);
@@ -55,17 +60,10 @@ namespace AlgoVenture.Core
             next.bubbleNextAction = action;
             Commit(next);
         }
-        public int NextSelectionLevel => NextSortLevel(_snapshot.selectionLevels);
-        public int NextInsertionLevel => NextSortLevel(_snapshot.insertionLevels);
-        public int NextMergeLevel => NextSortLevel(_snapshot.mergeLevels);
-        public int NextQuickLevel => NextSortLevel(_snapshot.quickLevels);
-
-        private static int NextSortLevel(int levels)
-        {
-            for (int level = 0; level <= 2; level++)
-                if (!IsLevelCompleted(levels, level)) return level;
-            return 0;
-        }
+        public int NextSelectionLevel => Local.NextSelectionLevel;
+        public int NextInsertionLevel => Local.NextInsertionLevel;
+        public int NextMergeLevel => Local.NextMergeLevel;
+        public int NextQuickLevel => Local.NextQuickLevel;
 
         public event Action Changed;
 
@@ -77,7 +75,7 @@ namespace AlgoVenture.Core
             _snapshot = _snapshot.Copy();
         }
 
-        public bool IsCompleted(string lessonId) => _snapshot.completedLessonIds.Contains(lessonId);
+        public bool IsCompleted(string lessonId) => Local.IsCompleted(lessonId);
 
         // Các quyền mở khóa này thuộc phiên đang đăng nhập. Máy chủ khôi phục các chủ đề đã mở khóa sau mỗi lần đăng nhập.
         public bool HasEarnedTopicAccess(string topicId) => _map.HasEarnedTopicAccess(topicId);
@@ -125,126 +123,25 @@ namespace AlgoVenture.Core
             return lessonId == "bubble" && _snapshot.guestBubbleBestStars is { Length: 3 } guest ? guest[level] : 0;
         }
 
-        public bool IsMapRoundCleared(string lessonId, int level)
-        {
-            if (level == 0) return HasPassedMapEasy(lessonId);
-            return ChallengeProgression.ForLesson(lessonId) switch
-            {
-                ChallengeProgression.Kind.SingleStage => true,
-                ChallengeProgression.Kind.SelectableDifficulties => IsSelectableDifficultyCleared(lessonId, level),
-                ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) ||
-                    (lessonId.StartsWith("linked-", StringComparison.Ordinal)
-                        ? IsLinkedStageCompleted(lessonId, level + 1)
-                        : ClearedMapCourseStages(lessonId) > level),
-                _ => true
-            };
-        }
+        public bool IsMapRoundCleared(string lessonId, int level) => Difficulties.IsMapRoundCleared(lessonId, level);
+        public bool HasClearedAllLessonRounds(string lessonId) => Difficulties.HasClearedAllLessonRounds(lessonId);
+        public bool CanStartMapRound(string lessonId, int level) => Difficulties.CanStartMapRound(lessonId, level);
+        public int? FirstUnclearedDifficulty(string lessonId, int? except = null, int minimum = 0) =>
+            Difficulties.FirstUnclearedDifficulty(lessonId, except, minimum);
+        public bool OffersDifficultyChoice(string lessonId) => Difficulties.OffersDifficultyChoice(lessonId);
+        public int MapDifficultyCount(string lessonId) => Difficulties.MapDifficultyCount(lessonId);
+        public bool IsDifficultyCleared(string lessonId, int level) =>
+            Difficulties.IsDifficultyCleared(lessonId, level);
+        public bool CanSelectDifficulty(string lessonId, int level) =>
+            Difficulties.CanSelectDifficulty(lessonId, level);
 
-        public bool HasClearedAllLessonRounds(string lessonId) => ChallengeProgression.ForLesson(lessonId) switch
-        {
-            ChallengeProgression.Kind.SelectableDifficulties =>
-                IsSelectableDifficultyCleared(lessonId, 0) && IsSelectableDifficultyCleared(lessonId, 1) &&
-                IsSelectableDifficultyCleared(lessonId, 2),
-            ChallengeProgression.Kind.SequentialStages => IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) >= 3 ||
-                (lessonId.StartsWith("linked-", StringComparison.Ordinal) && IsLinkedStageCompleted(lessonId, 1) &&
-                    IsLinkedStageCompleted(lessonId, 2) && IsLinkedStageCompleted(lessonId, 3)),
-            _ => IsCompleted(lessonId)
-        };
-
-        public bool CanStartMapRound(string lessonId, int level) =>
-            level is >= 0 and <= 2 && (ChallengeProgression.ForLesson(lessonId) switch
-            {
-                ChallengeProgression.Kind.SingleStage => level == 0,
-                ChallengeProgression.Kind.SelectableDifficulties => CanSelectDifficulty(lessonId, level),
-                ChallengeProgression.Kind.SequentialStages => level == 0 || CanSelectDifficulty(lessonId, level),
-                _ => false
-            });
-
-        public int? FirstUnclearedDifficulty(string lessonId, int? except = null, int minimum = 0)
-        {
-            for (int level = minimum; level < 3; level++)
-            {
-                if (level == except) continue;
-                if (!IsSelectableDifficultyCleared(lessonId, level)) return level;
-            }
-            return null;
-        }
-
-        public bool OffersDifficultyChoice(string lessonId) => MapDifficultyCount(lessonId) > 0;
-
-        public int MapDifficultyCount(string lessonId) => ChallengeProgression.ForLesson(lessonId) switch
-        {
-            ChallengeProgression.Kind.SingleStage => 1,
-            ChallengeProgression.Kind.SelectableDifficulties => 3,
-            ChallengeProgression.Kind.SequentialStages when lessonId.StartsWith("linked-", StringComparison.Ordinal) ||
-                HasMapCourse(lessonId) => 3,
-            _ => 0
-        };
-
-        public bool IsDifficultyCleared(string lessonId, int level)
-        {
-            if (level is < 0 or > 2) return false;
-            return ChallengeProgression.ForLesson(lessonId) switch
-            {
-                ChallengeProgression.Kind.SingleStage => level == 0 && (HasPassedMapEasy(lessonId) || IsCompleted(lessonId)),
-                ChallengeProgression.Kind.SelectableDifficulties => IsSelectableDifficultyCleared(lessonId, level),
-                ChallengeProgression.Kind.SequentialStages when lessonId.StartsWith("linked-", StringComparison.Ordinal) =>
-                    IsLinkedStageCompleted(lessonId, level + 1) || level == 0 && HasPassedMapEasy(lessonId),
-                ChallengeProgression.Kind.SequentialStages =>
-                    IsCompleted(lessonId) || ClearedMapCourseStages(lessonId) > level || level == 0 && HasPassedMapEasy(lessonId),
-                _ => false
-            };
-        }
-
-        public bool CanSelectDifficulty(string lessonId, int level)
-        {
-            if (level < 0 || level >= MapDifficultyCount(lessonId)) return false;
-            int minimum = ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties
-                ? LessonDifficulty(lessonId, 0) : 0;
-            for (int prerequisite = minimum; prerequisite < level; prerequisite++)
-                if (!IsDifficultyCleared(lessonId, prerequisite)) return false;
-            return true;
-        }
-
-        private bool IsSelectableDifficultyCleared(string lessonId, int level) =>
-            HasVerifiedMapDifficulty(lessonId, level) || (lessonId switch
-        {
-            "bubble" => IsBubbleLevelCompleted(level),
-            "selection" => IsSelectionLevelCompleted(level),
-            "insertion" => IsInsertionLevelCompleted(level),
-            "merge" => IsMergeLevelCompleted(level),
-            "quick" => IsQuickLevelCompleted(level),
-            "linear" => IsSearchLevelCompleted(SearchKind.Linear, level),
-            "binary" => IsSearchLevelCompleted(SearchKind.Binary, level),
-            "stack-mixed" => (_snapshot.mixedStackLevels & (1 << level)) != 0,
-            "queue-mixed" => (_snapshot.mixedQueueLevels & (1 << level)) != 0,
-            _ when GraphLessonData.TryGetLesson(lessonId, out var graph) => IsGraphLevelCompleted(graph, level),
-            _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
-        });
-
-        public bool IsBubbleLevelCompleted(int level) => IsLevelCompleted(_snapshot.bubbleLevels, level);
-        public bool IsSelectionLevelCompleted(int level) => IsLevelCompleted(_snapshot.selectionLevels, level);
-        public bool IsInsertionLevelCompleted(int level) => IsLevelCompleted(_snapshot.insertionLevels, level);
-        public bool IsMergeLevelCompleted(int level) => IsLevelCompleted(_snapshot.mergeLevels, level);
-        public bool IsQuickLevelCompleted(int level) => IsLevelCompleted(_snapshot.quickLevels, level);
-
-        private static bool IsLevelCompleted(int levels, int level) => (levels & LevelBit(level)) != 0;
-
-        private static int LevelBit(int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return 1 << level;
-        }
-
-        public int NextSearchLevel(SearchKind kind) => !IsSearchLevelCompleted(kind, 0) ? 0 :
-            !IsSearchLevelCompleted(kind, 1) ? 1 : !IsSearchLevelCompleted(kind, 2) ? 2 : 0;
-
-        public bool IsSearchLevelCompleted(SearchKind kind, int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            return level == 2 ? IsCompleted(kind == SearchKind.Linear ? "linear" : "binary")
-                : (_snapshot.searchLevels & (1 << ((int)kind * 2 + level))) != 0;
-        }
+        public bool IsBubbleLevelCompleted(int level) => Local.IsBubbleLevelCompleted(level);
+        public bool IsSelectionLevelCompleted(int level) => Local.IsSelectionLevelCompleted(level);
+        public bool IsInsertionLevelCompleted(int level) => Local.IsInsertionLevelCompleted(level);
+        public bool IsMergeLevelCompleted(int level) => Local.IsMergeLevelCompleted(level);
+        public bool IsQuickLevelCompleted(int level) => Local.IsQuickLevelCompleted(level);
+        public int NextSearchLevel(SearchKind kind) => Local.NextSearchLevel(kind);
+        public bool IsSearchLevelCompleted(SearchKind kind, int level) => Local.IsSearchLevelCompleted(kind, level);
 
         public void CompleteSearchLevel(SearchKind kind, int level, bool guest)
         {
@@ -275,14 +172,8 @@ namespace AlgoVenture.Core
         public int[] LessonStarThresholds(string id) => _rules.LessonStarThresholds(id);
         public bool LessonPublished(string id) => _rules.LessonPublished(id);
 
-        public int LessonStartingDifficulty(string id, int nextLevel)
-        {
-            int minimum = LessonDifficulty(id, 0);
-            if (ChallengeProgression.ForLesson(id) != ChallengeProgression.Kind.SelectableDifficulties ||
-                nextLevel >= minimum && (nextLevel != 0 || !HasPassedMapEasy(id)))
-                return nextLevel;
-            return FirstUnclearedDifficulty(id, minimum: minimum) ?? minimum;
-        }
+        public int LessonStartingDifficulty(string id, int nextLevel) =>
+            Difficulties.LessonStartingDifficulty(id, nextLevel);
 
         public bool CanPlayLesson(string id, IEnumerable<string> prerequisites)
         {
@@ -295,28 +186,9 @@ namespace AlgoVenture.Core
         public int NextLinkedConstructionStage => NextLinkedStage("linked-list");
         public void CompleteGuestLinkedConstructionStage(int stage) => CompleteGuestLinkedStage("linked-list", stage);
 
-        public bool IsLinkedStageCompleted(string lessonId, int stage)
-        {
-            if (stage < 1 || stage > 3) throw new ArgumentOutOfRangeException(nameof(stage));
-            int stages = lessonId switch
-            {
-                "linked-list" => _snapshot.linkedConstructionStages,
-                LinkedTraversal.LessonId => _snapshot.linkedTraversalStages,
-                LinkedTraversal.SearchLessonId => _snapshot.linkedSearchStages,
-                LinkedInsertion.LessonId => _snapshot.linkedInsertionStages,
-                LinkedInsertion.DeletionLessonId => _snapshot.linkedDeletionStages,
-                LinkedReversal.LessonId => _snapshot.linkedReversalStages,
-                _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
-            };
-            return IsCompleted(lessonId) || (stages & (1 << (stage - 1))) != 0;
-        }
-
-        public int NextLinkedStage(string lessonId)
-        {
-            for (int stage = 1; stage <= 3; stage++)
-                if (!IsLinkedStageCompleted(lessonId, stage)) return stage;
-            return 1;
-        }
+        public bool IsLinkedStageCompleted(string lessonId, int stage) =>
+            Local.IsLinkedStageCompleted(lessonId, stage);
+        public int NextLinkedStage(string lessonId) => Local.NextLinkedStage(lessonId);
 
         public void CompleteGuestLinkedStage(string lessonId, int stage)
         {
@@ -343,15 +215,9 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        public bool IsCollectionLevelCompleted(CollectionOperation lesson, int level)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            string id = CollectionExercise.LessonId(lesson);
-            return level == 2 ? IsCompleted(id) : (CollectionLevels(lesson) & CollectionLevelBit(lesson, level)) != 0;
-        }
-
-        public int NextCollectionLevel(CollectionOperation lesson) => !IsCollectionLevelCompleted(lesson, 0) ? 0 :
-            !IsCollectionLevelCompleted(lesson, 1) ? 1 : !IsCollectionLevelCompleted(lesson, 2) ? 2 : 0;
+        public bool IsCollectionLevelCompleted(CollectionOperation lesson, int level) =>
+            Local.IsCollectionLevelCompleted(lesson, level);
+        public int NextCollectionLevel(CollectionOperation lesson) => Local.NextCollectionLevel(lesson);
 
         public void CompleteCollectionLevel(CollectionOperation lesson, int level, bool guest)
         {
@@ -362,8 +228,8 @@ namespace AlgoVenture.Core
             var next = _snapshot.Copy();
             if (level < 2)
             {
-                int previous = CollectionLevels(lesson);
-                int updated = previous | CollectionLevelBit(lesson, level);
+                int previous = Local.CollectionLevels(lesson);
+                int updated = previous | LocalLessonProgress.CollectionLevelBit(lesson, level);
                 if (previous == updated) return;
                 if (CollectionExercise.IsQueue(lesson)) next.queueLevels = updated;
                 else next.stackLevels = updated;
@@ -379,27 +245,10 @@ namespace AlgoVenture.Core
             Commit(next);
         }
 
-        public bool IsMixedCollectionLevelCompleted(string lessonId, int level)
-        {
-            if (level is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            int completed = lessonId switch
-            {
-                "stack-mixed" => _snapshot.mixedStackLevels,
-                "queue-mixed" => _snapshot.mixedQueueLevels,
-                _ => throw new ArgumentOutOfRangeException(nameof(lessonId))
-            };
-            // Hồ sơ cũ có thể ghi nhận bài đã hoàn thành mà không có xác nhận riêng cho mức Hard.
-            return level == 0 && HasPassedMapEasy(lessonId) || (completed & (1 << level)) != 0 ||
-                (completed & 4) == 0 && IsCompleted(lessonId);
-        }
-
-        public int NextMixedCollectionLevel(string lessonId, int minimum)
-        {
-            if (minimum is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(minimum));
-            for (int level = minimum; level <= 2; level++)
-                if (!IsMixedCollectionLevelCompleted(lessonId, level)) return level;
-            return minimum;
-        }
+        public bool IsMixedCollectionLevelCompleted(string lessonId, int level) =>
+            Local.IsMixedCollectionLevelCompleted(lessonId, level);
+        public int NextMixedCollectionLevel(string lessonId, int minimum) =>
+            Local.NextMixedCollectionLevel(lessonId, minimum);
 
         public void ApplyServerMixedLevels(IReadOnlyDictionary<string, string[]> difficulties)
         {
@@ -422,48 +271,17 @@ namespace AlgoVenture.Core
             return mask;
         }
 
-        private int CollectionLevels(CollectionOperation lesson) =>
-            CollectionExercise.IsQueue(lesson) ? _snapshot.queueLevels : _snapshot.stackLevels;
-
-        private static int CollectionLevelBit(CollectionOperation lesson, int level) =>
-            1 << (((int)lesson % 3) * 2 + level);
-
-        public bool IsGraphLevelCompleted(GraphLessonKind lesson, int level)
-        {
-            if (lesson == GraphLessonKind.Basics)
-            {
-                bool completed = IsCompleted(GraphLessonData.LessonId(lesson));
-                bool won = (_snapshot.graphLevels & GraphLevelBit(lesson, level)) != 0;
-                // Các phiên bản cũ ghi nhận hoàn thành bài sau bàn đầu tiên của phiên bản gốc.
-                return level == 0 ? won || completed : level == 1 ? won : won && completed;
-            }
-            if (level == 2) return IsCompleted(GraphLessonData.LessonId(lesson));
-            return (_snapshot.graphLevels & GraphLevelBit(lesson, level)) != 0;
-        }
-
-        public int NextGraphLevel(GraphLessonKind lesson) =>
-            !IsGraphLevelCompleted(lesson, 0) ? 0 : !IsGraphLevelCompleted(lesson, 1) ? 1 :
-            !IsGraphLevelCompleted(lesson, 2) ? 2 : 0;
+        public bool IsGraphLevelCompleted(GraphLessonKind lesson, int level) =>
+            Local.IsGraphLevelCompleted(lesson, level);
+        public int NextGraphLevel(GraphLessonKind lesson) => Local.NextGraphLevel(lesson);
 
         public void CompleteGraphPractice(GraphLessonKind lesson, int level)
         {
-            int nextLevels = _snapshot.graphLevels | GraphLevelBit(lesson, level);
+            int nextLevels = _snapshot.graphLevels | LocalLessonProgress.GraphLevelBit(lesson, level);
             if (nextLevels == _snapshot.graphLevels) return;
             var next = _snapshot.Copy();
             next.graphLevels = nextLevels;
             Commit(next);
-        }
-
-        private static int GraphLevelBit(GraphLessonKind lesson, int level)
-        {
-            if (lesson == GraphLessonKind.Basics)
-            {
-                if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-                return 1 << (6 + level);
-            }
-            if (lesson < GraphLessonKind.Bfs || lesson > GraphLessonKind.Dijkstra) throw new ArgumentOutOfRangeException(nameof(lesson));
-            if (level < 0 || level > 1) throw new ArgumentOutOfRangeException(nameof(level));
-            return 1 << (((int)lesson - 1) * 2 + level);
         }
 
         /// <summary>Giữ tương thích với mã gọi cũ. Dùng HasCompletedAllPrerequisites để kiểm tra bài tiên quyết.</summary>
@@ -622,7 +440,7 @@ namespace AlgoVenture.Core
 
         private void CompleteSortLevel(string lesson, int level, bool guest)
         {
-            int bit = LevelBit(level);
+            int bit = LocalLessonProgress.LevelBit(level);
             if (level == 2 && !guest) throw new InvalidOperationException("Account completion requires server confirmation.");
 
             int previous = SortLevels(_snapshot, lesson);
