@@ -25,6 +25,53 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void GuestBubbleRequiresAMoveWhenRandomOrderMatchesTheShuffledValues()
+        {
+            var setup = new BubbleLessonSetup(0, null, null, null, _ => 300);
+            setup.Resolve(null, () => "random", new Random(182).Next);
+
+            var board = BubbleSort.Challenge(setup.Input, setup.SortOrder);
+            Assert.That(setup.SortOrder, Is.EqualTo(SortDirection.Descending));
+            Assert.That(board.Finished, Is.False);
+            Assert.That(board.Move(board.Items[board.Pair].Id, board.Pair + 1), Is.EqualTo(BubbleMoveResult.Correct));
+        }
+
+        [TestCase("bubble")]
+        [TestCase("selection")]
+        [TestCase("insertion")]
+        [TestCase("merge")]
+        [TestCase("quick")]
+        public void DescendingLocalChallengesRequirePlayerInputAtEveryLevel(string lesson)
+        {
+            // Reverse the pool of 19 values by swapping its outer pairs, then leave the rest in place.
+            int ReverseShuffle(int min, int exclusive) => Math.Min(19 - exclusive, exclusive - 1);
+            for (int level = 0; level < 3; level++)
+            {
+                if (lesson == "bubble")
+                {
+                    var bubble = new BubbleLessonSetup(level, null, null, null, _ => 300);
+                    bubble.Resolve(null, () => SortDirection.Descending, ReverseShuffle);
+                    Assert.That(BubbleSort.Challenge(bubble.Input, bubble.SortOrder).Finished, Is.False, $"Level {level}");
+                    continue;
+                }
+
+                var setup = new SortLessonSetup { DefaultSortOrder = SortDirection.Descending };
+                setup.Start(lesson, level, receive => receive(null), (_, values, _) =>
+                {
+                    bool finished = lesson switch
+                    {
+                        "selection" => new SelectionSort(values, setup.SortOrder).Finished,
+                        "insertion" => new InsertionSort(values, setup.SortOrder).Finished,
+                        "merge" => new MergeSort(values, setup.SortOrder).Finished,
+                        "quick" => new QuickSort(values, setup.SortOrder).Finished,
+                        _ => throw new ArgumentOutOfRangeException(nameof(lesson))
+                    };
+                    Assert.That(finished, Is.False, $"Level {level}");
+                }, ReverseShuffle);
+            }
+        }
+
+        [Test]
         public void IssuedConfigurationAndPreviewChooseTheirOwnDifficultyAndLimit()
         {
             var setup = new SortLessonSetup { TimeLimitForLevel = level => 50 + level };
