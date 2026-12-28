@@ -13,7 +13,6 @@ namespace AlgoVenture.Infrastructure.Challenges
         private readonly IGameApi _api;
         private readonly AccountSession _sessions;
         private readonly ChallengeRequestStore _requests;
-        private readonly ChallengeRequestSender _sender;
         private readonly SearchChallengeApi _search;
         private readonly SortingChallengeApi _sorting;
         private readonly BubbleChallengeApi _bubble;
@@ -21,20 +20,22 @@ namespace AlgoVenture.Infrastructure.Challenges
         private readonly CollectionChallengeApi _collections;
         private readonly GraphChallengeApi _graph;
         private readonly TreeChallengeApi _tree;
+        private readonly MatrixChallengeApi _matrix;
 
         internal ChallengeApi(IGameApi api, AccountSession sessions, ChallengeRequestStore requests)
         {
             _api = api;
             _sessions = sessions;
             _requests = requests;
-            _sender = new ChallengeRequestSender(api, sessions, requests);
-            _search = new SearchChallengeApi(_sender);
-            _sorting = new SortingChallengeApi(_sender);
-            _bubble = new BubbleChallengeApi(_sender);
-            _linkedList = new LinkedListChallengeApi(_sender);
-            _collections = new CollectionChallengeApi(_sender);
-            _graph = new GraphChallengeApi(_sender);
-            _tree = new TreeChallengeApi(_sender);
+            var sender = new ChallengeRequestSender(api, sessions, requests);
+            _search = new SearchChallengeApi(sender);
+            _sorting = new SortingChallengeApi(sender);
+            _bubble = new BubbleChallengeApi(sender);
+            _linkedList = new LinkedListChallengeApi(sender);
+            _collections = new CollectionChallengeApi(sender);
+            _graph = new GraphChallengeApi(sender);
+            _tree = new TreeChallengeApi(sender);
+            _matrix = new MatrixChallengeApi(sender);
         }
 
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
@@ -95,19 +96,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             if (lessonId is "tree-basics" or "bst-search" or "bst-insert" or "bst-delete")
                 return await _tree.IssueWorkLessonAsync(lessonId, assignmentId, cancellation);
             if (MatrixExercise.TryGetAlgorithm(lessonId, out var matrix))
-            {
-                var session = _sender.RequireSession();
-                string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
-                query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-                string pending = _sender.PendingPath(assignmentId, lessonId);
-                var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/matrix-challenges" + query, pending, session, cancellation);
-                if (!Guid.TryParse(challenge?.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
-                    challenge.TimeLimitSeconds is < 10 or > 86400 || !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits))
-                    throw new GameServiceException("Đề Matrix trả về không hợp lệ.");
-                MatrixExercise.ValidateBoards(matrix, challenge.Boards);
-                ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
-                return challenge;
-            }
+                return await _matrix.IssueLessonAsync(lessonId, matrix, assignmentId, cancellation);
             throw new ArgumentException("Unsupported challenge lesson.", nameof(lessonId));
         }
 
