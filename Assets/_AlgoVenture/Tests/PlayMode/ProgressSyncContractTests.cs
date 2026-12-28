@@ -220,5 +220,56 @@ namespace AlgoVenture.Tests
             catch (GameServiceException error) { Assert.That(error.Message, Is.EqualTo("Stage denied")); }
             Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.Rejected));
         }
+
+        [UnityTest]
+        public IEnumerator EmptyLogAcknowledgementLeavesTheCheckpointPending() => Run(MissingAck());
+
+        private async Task MissingAck()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            _ = new GameplayAttemptRecorder("42", "linear", 0, 1, null, id, new { },
+                Account.QueueGameplayAttempt, () => 0, attemptId: id);
+            string file = Path.Combine(AccountDirectory, id + ".gameplay.pending.json");
+            var before = File.ReadAllBytes(file);
+            var sync = Account.SyncAsync();
+            await Reply(Put(id), "", "204 No Content");
+            await sync;
+            Assert.That(File.ReadAllBytes(file), Is.EqualTo(before));
+            Assert.That(Account.SyncStatus, Is.EqualTo("Máy chủ chưa nhận đủ nhật ký lượt chơi."));
+        }
+
+        [UnityTest]
+        public IEnumerator ADeferredWinStopsTheRetryOfAnOlderCheckpoint() => Run(DeferredWin());
+
+        private async Task DeferredWin()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            var recorder = new GameplayAttemptRecorder("42", "tree-dfs", 0, 1, null, id, new { },
+                Account.QueueGameplayAttempt, () => 0, attemptId: id);
+            string file = Path.Combine(AccountDirectory, id + ".gameplay.pending.json");
+            string blocked = Path.Combine(AccountDirectory, id + ".gameplay.win.tmp");
+            var before = File.ReadAllBytes(file);
+            Directory.CreateDirectory(blocked);
+            var sync = Account.SyncAsync();
+            await Reply(Put(id), "", beforeReply: () =>
+            {
+                recorder.Attempt.Completion = new GameplayCompletionProof { MapStage = 1 };
+                Assert.That(Assert.Catch(() => recorder.End("completed")),
+                    Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+            }, dropResponse: true);
+            while (!sync.IsCompleted && !RequestWaiting) await UnityEngine.Awaitable.NextFrameAsync(Token);
+            if (RequestWaiting)
+            {
+                await Reply(Put(id), @"{""acknowledgedSequence"":1}");
+                await sync;
+                Assert.Fail("A retry sent a checkpoint superseded by the deferred win.");
+            }
+            await sync;
+            Assert.That(File.ReadAllBytes(file), Is.EqualTo(before));
+            Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.LocalPending));
+            Assert.That(Account.HasPendingMapWin("tree-dfs"), Is.True);
+        }
     }
 }

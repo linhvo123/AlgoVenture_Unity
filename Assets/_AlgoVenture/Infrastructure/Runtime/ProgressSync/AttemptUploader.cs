@@ -109,7 +109,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
 
         private static void RequireLogAcknowledgement(LogAcknowledgement ack, int sequence, int? clientTimeScore)
         {
-            if (ack.AcknowledgedSequence < sequence)
+            if (ack == null || ack.AcknowledgedSequence < sequence)
                 throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
             if (clientTimeScore.HasValue && ack.ClientTimeScore != clientTimeScore)
                 throw new GameServiceException("Máy chủ chưa xác nhận điểm thời gian của lượt chơi.");

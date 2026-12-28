@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
@@ -44,12 +43,12 @@ namespace AlgoVenture.Infrastructure.ProgressSync
         internal bool RetryStillCurrent(AttemptScope scope, int backgroundVersion, string file, string payload)
         {
             if (!ReferenceEquals(scope.Session, _sessions.Current) || !InForeground || backgroundVersion != _backgroundVersion ||
-                _configuration.Settings.Maintenance || _sessions.RequiresSignIn() || _store.IsDeferred(file) ||
+                _configuration.Settings.Maintenance || _sessions.RequiresSignIn() ||
                 !File.Exists(file) || File.ReadAllText(file) != payload) return false;
-            if (!file.EndsWith(".completion.pending.json", StringComparison.Ordinal)) return true;
-            // A later log for this attempt must be acknowledged before retrying the completion.
             var id = PendingAttemptId(file);
-            return !_store.DeferredPaths(scope.Directory, scope.GuestTrialId).Any(path => PendingAttemptId(path) == id) &&
+            // A win can replace the checkpoint in memory while the older file still matches.
+            if (_store.HasUnpublishedChanges(scope, id)) return false;
+            return !file.EndsWith(".completion.pending.json", StringComparison.Ordinal) ||
                 !PendingAttemptStore.HasPendingLog(scope.Directory, id.ToString("D"));
         }
 

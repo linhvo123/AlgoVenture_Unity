@@ -15,6 +15,7 @@ namespace AlgoVenture.Tests
     public abstract class AccountApiFixture
     {
         private TcpListener _listener;
+        protected bool RequestWaiting => _listener.Pending();
         protected GameAccountService Account { get; private set; }
         private CancellationTokenSource _timeout;
         protected CancellationToken Token => _timeout.Token;
@@ -52,7 +53,7 @@ namespace AlgoVenture.Tests
 
         // Reply only after the request has arrived, so a test can change sessions while it is in flight.
         protected async Task<string> Reply(string expected, string json, string status = "200 OK",
-            Action beforeReply = null, bool authenticated = true)
+            Action beforeReply = null, bool authenticated = true, bool dropResponse = false)
         {
             using var client = await _listener.AcceptTcpClientAsync();
             using var stream = client.GetStream();
@@ -75,6 +76,7 @@ namespace AlgoVenture.Tests
             var body = new char[length];
             if (length != 0) Assert.That(await reader.ReadBlockAsync(body, 0, length), Is.EqualTo(length));
             beforeReply?.Invoke();
+            if (dropResponse) return new string(body);
             var bytes = Encoding.UTF8.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n" +
                 $"Connection: close\r\nContent-Length: {Encoding.UTF8.GetByteCount(json)}\r\n\r\n{json}");
             await stream.WriteAsync(bytes, 0, bytes.Length);
