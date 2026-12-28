@@ -16,10 +16,8 @@ using AlgoVenture.Infrastructure.Persistence;
 using AlgoVenture.Infrastructure.Practice;
 using Newtonsoft.Json;
 using UnityEngine;
-using static AlgoVenture.Infrastructure.Http.GameJson;
 using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 using AlgoVenture.Infrastructure.ProgressSync;
-using static AlgoVenture.Infrastructure.ProgressSync.AttemptJournal;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
@@ -30,6 +28,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         internal ServerClock Clock { get; } = new ServerClock();
         internal AccountSession Sessions { get; }
         private readonly IGameApi _api;
+        private readonly AttemptUploader _uploader;
         private readonly ClassroomService _classrooms;
         private readonly ClassroomQuizService _quizzes;
         private readonly InstructorPreviewService _preview;
@@ -81,6 +80,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _configuration = new GameConfigurationService(Path.Combine(_saveRoot, "configuration", _serverKey),
                 () => SyncChanged?.Invoke(), () => NotificationRevision++);
             _api = new GameApiClient(new UnityWebRequestTransport(baseUrl), Clock, Sessions, _configuration);
+            _uploader = new AttemptUploader(_api, Sessions, Wins, ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
             _authentication = new AuthenticationApi(_api, Clock);
             _challengeRequests = new ChallengeRequestStore(() => _directory);
             _challenges = new ChallengeApi(_api, Sessions, _challengeRequests);
@@ -483,8 +483,9 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private async Task UploadWithRetryAsync(AuthSession session, string file, string payload)
         {
+            var scope = Scope;
             int foreground = _backgroundVersion;
-            try { await UploadPendingAsync(session, file, payload); }
+            try { await _uploader.UploadAsync(scope, file, payload); }
             catch (GameServiceException error) when (error.StatusCode <= 0 && error.Code == GameApiClient.PendingConnectionError)
             {
                 // Stay in the serial queue. Reuse the same attempt ID once, never replay
@@ -498,95 +499,33 @@ namespace AlgoVenture.Infrastructure.Authentication
                     if (!ReferenceEquals(session, Sessions.Current) || !InForeground || foreground != _backgroundVersion) throw;
                 }
                 if (!RetryStillCurrent(session, foreground, file, payload)) throw;
-                await UploadPendingAsync(session, file, payload);
+                await _uploader.UploadAsync(scope, file, payload);
             }
         }
 
-        private async Task UploadPendingAsync(AuthSession session, string file, string payload)
+        private async Task SubmitCompletionAsync(AuthSession session, Guid id, PendingCompletion completion)
         {
-            // Let the normal queue cleanup retire obsolete requests saved by older clients.
-            if (file.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal)) return;
-            if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
+            var state = await UpdateStateAsync(session, "POST", "/me/completions", new
             {
-                var gameplay = ReadGameplayAttempt(payload);
-                if (gameplay?.OwnerUserId != session.UserId || gameplay.Log?.Events == null ||
-                    !Guid.TryParse(gameplay.ClientAttemptId, out var gameplayId) || gameplayId == Guid.Empty)
-                    throw new JsonSerializationException("Invalid gameplay log owner or identity.");
-                Wins.RestoreCompletion(Scope, file, gameplay);
-                var acknowledgement = await _api.SendAsync<LogAcknowledgement>("PUT",
-                    "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
-                var last = gameplay.Log.Events.LastOrDefault();
-                // Phản hồi xác nhận chứa điểm của cả lượt làm. Điểm từng chặng nằm trong sự kiện tương ứng.
-                RequireLogAcknowledgement(acknowledgement, gameplay.Log.Events.Count,
-                    last?.Kind == "completed" ? last.ClientTimeScore : null);
-                if (ReferenceEquals(Sessions.Current, session) && gameplay.Log.Source == "map" && gameplay.Log.AssignmentId == null)
-                {
-                    ApplyMapAcknowledgement(gameplayId, acknowledgement);
-                }
-                return;
-            }
-            if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
-            {
-                var completion = JsonConvert.DeserializeObject<PendingCompletion>(payload, Json);
-                if (completion == null || !Guid.TryParse(completion.ClientAttemptId, out var id) ||
-                    id == Guid.Empty || PendingAttemptId(file) != id ||
-                    (completion.OwnerUserId != null && completion.OwnerUserId != session.UserId) ||
-                    string.IsNullOrWhiteSpace(completion.LessonId) ||
-                    !WinRecovery.ValidCompletionStage(completion.LessonId, completion.Stage, completion.AssignmentId, completion.MapCourse == true))
-                    throw new JsonSerializationException("Missing completion data.");
-                var state = await UpdateStateAsync(session, "POST", "/me/completions", new
-                {
-                    completion.ClientAttemptId, completion.LessonId, completion.Stage, completion.AssignmentId, completion.Actions
-                });
-                if (ReferenceEquals(Sessions.Current, session))
-                {
-                    if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
-                    RememberResult(id, completion.LessonId, state, completion.AssignmentId == null);
-                }
-                return;
-            }
-
-            var attempt = ReadBubbleAttempt(payload);
-            bool guestFile = file.EndsWith(GuestBubbleSuffix, StringComparison.Ordinal);
-            if (attempt?.Log?.Events == null || attempt.Log.Events.Count == 0 ||
-                attempt.OwnerUserId != null && attempt.OwnerUserId != session.UserId ||
-                guestFile != attempt.Log.GuestTrialId.HasValue ||
-                guestFile && (attempt.OwnerUserId != null || attempt.Log.GuestTrialId != RegisteredGuestTrialId) ||
-                !Guid.TryParse(attempt.ClientAttemptId, out var attemptId))
-                throw new JsonSerializationException("Missing attempt data.");
-            string bubbleId = attemptId.ToString();
-            var ack = await _api.SendAsync<LogAcknowledgement>("PUT", "/me/learning-attempts/" + bubbleId, session, attempt.Log);
+                completion.ClientAttemptId, completion.LessonId, completion.Stage, completion.AssignmentId, completion.Actions
+            });
             if (!ReferenceEquals(Sessions.Current, session)) return;
-            RequireLogAcknowledgement(ack, attempt.Log.Events.Count, attempt.Log.Events[^1].ClientTimeScore);
-            if (attempt.Log.GuestTrialId != null) return;
-            string outcome = attempt.Log.Events.Last().Kind;
-            bool minigame = string.IsNullOrEmpty(attempt.Log.Activity);
-            if (minigame && attempt.Log.AssignmentId == null)
-                ApplyMapAcknowledgement(attemptId, ack);
-            if (minigame && outcome == "completed" &&
-                (attempt.Log.Difficulty == "hard" || attempt.Log.AssignmentId != null || attempt.ServerIssuedDifficulty))
+            if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
+            RememberResult(id, completion.LessonId, state, completion.AssignmentId == null);
+        }
+
+        private async Task LoadBubbleNextActionAsync(AuthSession session, string bubbleId)
+        {
+            // Các mục cũ trong hàng đợi gửi vẫn có thể tải lên backend cũ.
+            await WaitForStateTurnAsync();
+            try
             {
-                var state = await UpdateStateAsync(session, "POST", "/me/completions",
-                    new PendingCompletion { ClientAttemptId = bubbleId, LessonId = "bubble", Stage = 1, AssignmentId = attempt.Log.AssignmentId });
-                if (ReferenceEquals(Sessions.Current, session))
-                {
-                    if (attempt.Log.AssignmentId != null) _acceptedAssignmentAttempts.Add(attemptId);
-                    RememberResult(attemptId, "bubble", state, attempt.Log.AssignmentId == null);
-                }
+                if (!ReferenceEquals(Sessions.Current, session)) return;
+                var next = await _api.SendAsync<BubbleNextAction>("POST", "/me/bubble-next-actions/" + bubbleId, session);
+                if (ReferenceEquals(Sessions.Current, session)) _progress.SetBubbleNextAction(next);
             }
-            if (minigame && attempt.Log.AssignmentId == null && outcome is "completed" or "timed_out")
-            {
-                // Các mục cũ trong hàng đợi gửi vẫn có thể tải lên backend cũ.
-                await WaitForStateTurnAsync();
-                try
-                {
-                    if (!ReferenceEquals(Sessions.Current, session)) return;
-                    var next = await _api.SendAsync<BubbleNextAction>("POST", "/me/bubble-next-actions/" + bubbleId, session);
-                    if (ReferenceEquals(Sessions.Current, session)) _progress.SetBubbleNextAction(next);
-                }
-                catch (GameServiceException error) when (error.StatusCode == 404) { }
-                finally { _stateRequests.RemoveFirst(); }
-            }
+            catch (GameServiceException error) when (error.StatusCode == 404) { }
+            finally { _stateRequests.RemoveFirst(); }
         }
 
         private void SetStatus(string status)
@@ -698,14 +637,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             public string AvatarImage { get; set; }
             public string[] PracticeDays { get; set; }
         }
-        private static void RequireLogAcknowledgement(LogAcknowledgement ack, int sequence, int? clientTimeScore)
-        {
-            if (ack.AcknowledgedSequence < sequence)
-                throw new GameServiceException("Máy chủ chưa nhận đủ nhật ký lượt chơi.");
-            if (clientTimeScore.HasValue && ack.ClientTimeScore != clientTimeScore)
-                throw new GameServiceException("Máy chủ chưa xác nhận điểm thời gian của lượt chơi.");
-        }
-
         private void ApplyMapAcknowledgement(Guid attempt, LogAcknowledgement ack)
         {
             _progress.ApplyServerMapDifficulties(ack.MapPassedDifficulties);
@@ -714,17 +645,5 @@ namespace AlgoVenture.Infrastructure.Authentication
             _progress.ApplyServerMapUnlock(attempt, ack.NewlyUnlockedLessonId, ack.NewlyUnlockedTopicId);
         }
 
-        private sealed class LogAcknowledgement
-        {
-            public string[] MapEasyPassedLessonIds { get; set; }
-            public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
-            public Dictionary<string, Dictionary<int, int>> MapBestStars { get; set; }
-            public string[] UnlockedLessonIds { get; set; }
-            public string[] UnlockedTopicIds { get; set; }
-            public string NewlyUnlockedLessonId { get; set; }
-            public string NewlyUnlockedTopicId { get; set; }
-            public int AcknowledgedSequence { get; set; }
-            public int? ClientTimeScore { get; set; }
-        }
     }
 }
