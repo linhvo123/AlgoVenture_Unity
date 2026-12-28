@@ -125,7 +125,9 @@ namespace AlgoVenture.Features.Learning
             Notice();
         }
 
-        private void Update()
+        private void Update() => Tick(Time.unscaledDeltaTime);
+
+        private void Tick(float delta)
         {
             if (_view == null) return;
             if (_lastSize != ((RectTransform)transform).rect.size || _lastCanvasScale != _view.CanvasScale) Layout();
@@ -137,7 +139,6 @@ namespace AlgoVenture.Features.Learning
                 return;
             }
 
-            float delta = Time.unscaledDeltaTime;
             if (!_demo && !_ended)
             {
                 bool expired = _session.Advance(delta);
