@@ -30,7 +30,8 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             _results = results;
         }
 
-        internal bool HasPendingMapWin(AttemptScope scope, ProgressService progress, string lessonId) => PendingMapWins(scope, progress, lessonId).Any();
+        internal bool HasPendingMapWin(AttemptScope scope, ProgressService progress, string lessonId) =>
+            PendingMapWins(scope, progress, lessonId).Any();
 
         internal async Task ResolveAsync(AttemptScope scope, ProgressService progress, string lessonId, CancellationToken cancellation)
         {
@@ -44,8 +45,9 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             try
             {
                 var sync = _sync.SyncAsync(scope);
+                bool Waiting() => wins.Any(file => StillPending(scope.Directory, file));
                 // Dừng chờ ngay khi việc ghi dữ liệu của bài này đã được xử lý. Các lượt tải lên khác có thể tiếp tục.
-                while (ReferenceEquals(_sessions.Current, session) && wins.Any(file => StillPending(scope.Directory, file)) && !sync.IsCompleted)
+                while (ReferenceEquals(_sessions.Current, session) && Waiting() && !sync.IsCompleted)
                     await UnityEngine.Awaitable.NextFrameAsync(cancellation);
 
                 cancellation.ThrowIfCancellationRequested();
@@ -54,7 +56,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                 foreach (Guid attempt in attempts)
                     if (_results.ResultFor(attempt) == null && _sync.FailureFor(attempt) is string error)
                         throw new GameServiceException(error);
-                if (wins.Any(file => StillPending(scope.Directory, file)))
+                if (Waiting())
                     throw new GameServiceException("Chưa xác nhận được nấc đã vượt. Kiểm tra kết nối rồi mở lại bài.");
             }
             finally

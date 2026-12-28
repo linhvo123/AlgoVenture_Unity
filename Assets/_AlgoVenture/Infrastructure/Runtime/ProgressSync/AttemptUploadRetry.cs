@@ -50,8 +50,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             // A later log for this attempt must be acknowledged before retrying the completion.
             var id = PendingAttemptId(file);
             return !_store.DeferredPaths(scope.Directory, scope.GuestTrialId).Any(path => PendingAttemptId(path) == id) &&
-                !File.Exists(Path.Combine(scope.Directory, id + ".pending.json")) &&
-                !File.Exists(Path.Combine(scope.Directory, id + ".gameplay.pending.json"));
+                !PendingAttemptStore.HasPendingLog(scope.Directory, id.ToString("D"));
         }
 
         internal async Task UploadWithRetryAsync(AttemptScope scope, string file, string payload)

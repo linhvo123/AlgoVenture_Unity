@@ -14,10 +14,9 @@ using AlgoVenture.Infrastructure.Configuration;
 using AlgoVenture.Infrastructure.Http;
 using AlgoVenture.Infrastructure.Persistence;
 using AlgoVenture.Infrastructure.Practice;
-using Newtonsoft.Json;
+using AlgoVenture.Infrastructure.ProgressSync;
 using UnityEngine;
 using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
-using AlgoVenture.Infrastructure.ProgressSync;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
@@ -28,6 +27,10 @@ namespace AlgoVenture.Infrastructure.Authentication
         internal ServerClock Clock { get; } = new ServerClock();
         internal AccountSession Sessions { get; }
         private readonly IGameApi _api;
+        private readonly PendingAttemptStore _pending;
+        internal WinRecovery Wins { get; }
+        internal AttemptScope Scope => new(Sessions.Current, _directory, RegisteredGuestTrialId);
+
         internal ProgressSyncCoordinator Sync { get; }
         internal AttemptUploadRetry Uploads { get; }
         private readonly ClassroomService _classrooms;
@@ -66,7 +69,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var baseUrl = apiBase?.Trim().TrimEnd('/');
             _saveRoot = saveRoot;
-            Pending = new PendingAttemptStore(saveRoot, SetStatus);
+            _pending = new PendingAttemptStore(saveRoot, SetStatus);
             using var hash = SHA256.Create();
             _serverKey = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(baseUrl ?? ""))).Replace("-", "");
             Sessions = new AccountSession(Clock, message =>
@@ -74,17 +77,18 @@ namespace AlgoVenture.Infrastructure.Authentication
                 SetStatus(message);
                 SessionInvalidated?.Invoke(message);
             });
-            Wins = new WinRecovery(Pending, Sessions, SetStatus);
+            Wins = new WinRecovery(_pending, Sessions, SetStatus);
             _configuration = new GameConfigurationService(Path.Combine(_saveRoot, "configuration", _serverKey),
-                () => SyncChanged?.Invoke(), () => NotificationRevision++);
+                NotifySyncChanged, () => NotificationRevision++);
             _api = new GameApiClient(new UnityWebRequestTransport(baseUrl), Clock, Sessions, _configuration);
-            var uploader = new AttemptUploader(_api, Sessions, Wins, ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
-            Uploads = new AttemptUploadRetry(Sessions, _configuration, Pending, uploader);
-            Sync = new ProgressSyncCoordinator(Sessions, Pending, Wins, Uploads,
-                session => UpdateStateAsync(session, "GET", "/me/state"), SetStatus, () => SyncChanged?.Invoke());
-            _results = new AttemptResults(Pending, Sync, _api, () => SyncChanged?.Invoke());
+            var uploader = new AttemptUploader(_api, Sessions, Wins,
+                ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
+            Uploads = new AttemptUploadRetry(Sessions, _configuration, _pending, uploader);
+            Sync = new ProgressSyncCoordinator(Sessions, _pending, Wins, Uploads,
+                session => UpdateStateAsync(session, "GET", "/me/state"), SetStatus, NotifySyncChanged);
+            _results = new AttemptResults(_pending, Sync, _api, NotifySyncChanged);
             _results.AchievementEarned += id => AchievementEarned?.Invoke(id);
-            MapWins = new MapWinResolver(Sessions, Pending, Sync, _results);
+            MapWins = new MapWinResolver(Sessions, _pending, Sync, _results);
             _authentication = new AuthenticationApi(_api, Clock);
             _challengeRequests = new ChallengeRequestStore(() => _directory);
             _challenges = new ChallengeApi(_api, Sessions, _challengeRequests);
@@ -207,11 +211,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation) =>
             _leaderboard.LoadLeaderboardAsync(period, cancellation);
 
-        internal PendingAttemptStore Pending { get; }
-        internal WinRecovery Wins { get; }
-        internal AttemptScope Scope => new(Sessions.Current, _directory, RegisteredGuestTrialId);
-
-        internal bool HasPendingPracticeEvidence() => Pending.HasPendingPracticeEvidence(Scope);
+        internal bool HasPendingPracticeEvidence() => _pending.HasPendingPracticeEvidence(Scope);
 
         public void Queue(BubbleAttempt attempt)
         {
@@ -219,7 +219,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 throw new ArgumentException("Invalid attempt ID.", nameof(attempt));
             if (!IsSignedIn || attempt.OwnerUserId != null && attempt.OwnerUserId != Sessions.Current.UserId)
                 throw new GameServiceException("The Bubble log belongs to a different account.");
-            SaveBubbleSnapshot(id.ToString("D") + ".pending.json", _directory, attempt);
+            _pending.SaveBubbleSnapshot(id.ToString("D") + ".pending.json", _directory, attempt);
         }
 
         public void SaveGuestBubbleAttempt(BubbleAttempt attempt)
@@ -227,15 +227,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (IsSignedIn || attempt?.OwnerUserId != null || attempt?.Log?.GuestTrialId is not Guid trialId ||
                 trialId == Guid.Empty || !Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty)
                 throw new ArgumentException("Invalid guest Bubble attempt.", nameof(attempt));
-            SaveBubbleSnapshot(id.ToString("D") + GuestBubbleSuffix, GuestDirectory(_saveRoot, trialId), attempt);
-        }
-
-        private void SaveBubbleSnapshot(string filename, string directory, BubbleAttempt attempt)
-        {
-            var events = attempt.Log?.Events ?? throw new ArgumentException("Missing Bubble log.", nameof(attempt));
-            var last = events.LastOrDefault();
-            Pending.WriteLog(filename, directory, attempt, last?.EventId,
-                events.Count >= 2 && last?.Kind == "move" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
+            _pending.SaveBubbleSnapshot(id.ToString("D") + GuestBubbleSuffix, GuestDirectory(_saveRoot, trialId), attempt);
         }
 
         public void QueueGameplayAttempt(GameplayAttempt attempt) => Wins.QueueGameplayAttempt(Scope, attempt);
@@ -355,18 +347,20 @@ namespace AlgoVenture.Infrastructure.Authentication
             finally { _stateRequests.RemoveFirst(); }
         }
 
+        private void NotifySyncChanged() => SyncChanged?.Invoke();
+
         private void SetStatus(string status)
         {
             if (SyncStatus == status) return;
             SyncStatus = status;
-            SyncChanged?.Invoke();
+            NotifySyncChanged();
         }
 
         private void SetLeaderboardEnabled(bool enabled)
         {
             if (LeaderboardEnabled == enabled) return;
             LeaderboardEnabled = enabled;
-            SyncChanged?.Invoke();
+            NotifySyncChanged();
         }
 
         private void ApplyState(ProgressService progress, GameState state)
@@ -385,9 +379,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 linkedInsertion ?? Array.Empty<int>(), linkedDeletion ?? Array.Empty<int>(), linkedReversal ?? Array.Empty<int>(),
                 state.BubbleDifficulties);
             progress.ApplyServerCourseStages(state.MapCourseStages);
-            progress.ApplyServerMapDifficulties(state.MapPassedDifficulties);
-            progress.ApplyServerMapBestStars(state.MapBestStars);
-            progress.ApplyServerMapProgress(state.MapEasyPassedLessonIds, state.UnlockedLessonIds, state.UnlockedTopicIds);
+            state.ApplyMapProgress(progress);
             progress.ApplyServerMixedLevels(state.MixedDifficulties);
             if (state.BubbleDifficulties != null)
             {
@@ -415,7 +407,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 SetProfile(state.Profile);
                 if (awards != null) _results.AnnounceAchievements(awards);
                 else if (state.NewAchievements != null) _results.AnnounceAchievements(AchievementCatalog.FromServer(state.NewAchievements));
-                if (awardsChanged) SyncChanged?.Invoke();
+                if (awardsChanged) NotifySyncChanged();
                 return state;
             }
             finally { _stateRequests.RemoveFirst(); }
@@ -433,11 +425,8 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         private void ApplyMapAcknowledgement(Guid attempt, LogAcknowledgement ack)
         {
-            _progress.ApplyServerMapDifficulties(ack.MapPassedDifficulties);
-            _progress.ApplyServerMapBestStars(ack.MapBestStars);
-            _progress.ApplyServerMapProgress(ack.MapEasyPassedLessonIds, ack.UnlockedLessonIds, ack.UnlockedTopicIds);
-            _progress.ApplyServerMapUnlock(attempt, ack.NewlyUnlockedLessonId, ack.NewlyUnlockedTopicId);
+            ack.ApplyMapProgress(_progress);
+            ack.ApplyUnlock(_progress, attempt);
         }
-
     }
 }

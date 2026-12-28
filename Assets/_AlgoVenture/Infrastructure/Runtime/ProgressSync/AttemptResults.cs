@@ -132,7 +132,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                 RecentResult = result;
             }
             _attemptResults[id] = result;
-            if (completion.AssignmentId == null) progress.ApplyServerMapUnlock(id, state.NewlyUnlockedLessonId, state.NewlyUnlockedTopicId);
+            if (completion.AssignmentId == null) state.ApplyUnlock(progress, id);
             _sync.Confirm(id);
             _notify();
         }

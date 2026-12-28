@@ -4,17 +4,10 @@ using AlgoVenture.Core;
 
 namespace AlgoVenture.Infrastructure.ProgressSync
 {
-    internal sealed class GameState
+    internal sealed class GameState : MapProgressResponse
     {
         public bool? LeaderboardEnabled { get; set; }
         public Dictionary<string, bool> Completed { get; set; }
-        public string[] UnlockedTopicIds { get; set; }
-        public string[] UnlockedLessonIds { get; set; }
-        public string[] MapEasyPassedLessonIds { get; set; }
-        public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
-        public Dictionary<string, Dictionary<int, int>> MapBestStars { get; set; }
-        public string NewlyUnlockedLessonId { get; set; }
-        public string NewlyUnlockedTopicId { get; set; }
         public Dictionary<string, int[]> LinkedLevels { get; set; }
         public Dictionary<string, string[]> MixedDifficulties { get; set; }
         public Dictionary<string, int> MapCourseStages { get; set; }
@@ -28,6 +21,7 @@ namespace AlgoVenture.Infrastructure.ProgressSync
         public EarnedAchievement[] NewAchievements { get; set; }
         public ProfileResponse Profile { get; set; }
     }
+
     internal sealed class ProfileResponse
     {
         public string Name { get; set; }

@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AlgoVenture.Core;
 using Newtonsoft.Json;
-using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 using static AlgoVenture.Infrastructure.Http.GameJson;
+using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 
 namespace AlgoVenture.Infrastructure.ProgressSync
 {
@@ -50,6 +51,14 @@ namespace AlgoVenture.Infrastructure.ProgressSync
         }
 
         internal void ResetJournal() => _journal.Reset();
+
+        internal void SaveBubbleSnapshot(string filename, string directory, BubbleAttempt attempt)
+        {
+            var events = attempt.Log?.Events ?? throw new ArgumentException("Missing Bubble log.", nameof(attempt));
+            var last = events.LastOrDefault();
+            WriteLog(filename, directory, attempt, last?.EventId,
+                events.Count >= 2 && last?.Kind == "move" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
+        }
 
         internal void WriteLog(string filename, string directory, object attempt, string eventId, string previousId, object entry)
         {
@@ -142,6 +151,5 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             }
             return true;
         }
-
     }
 }

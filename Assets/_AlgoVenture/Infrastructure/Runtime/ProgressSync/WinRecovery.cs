@@ -160,6 +160,5 @@ namespace AlgoVenture.Infrastructure.ProgressSync
 
         internal static bool IsLinkedMapLesson(string lessonId) => lessonId is "linked-list" or LinkedTraversal.LessonId or
             LinkedTraversal.SearchLessonId or LinkedInsertion.LessonId or LinkedInsertion.DeletionLessonId or LinkedReversal.LessonId;
-
     }
 }

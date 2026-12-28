@@ -7,10 +7,10 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Http;
+using AlgoVenture.Infrastructure.ProgressSync;
 using NUnit.Framework;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using AlgoVenture.Infrastructure.ProgressSync;
 
 namespace AlgoVenture.Tests
 {

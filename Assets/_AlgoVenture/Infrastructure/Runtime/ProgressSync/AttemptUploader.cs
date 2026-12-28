@@ -114,6 +114,5 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             if (clientTimeScore.HasValue && ack.ClientTimeScore != clientTimeScore)
                 throw new GameServiceException("Máy chủ chưa xác nhận điểm thời gian của lượt chơi.");
         }
-
     }
 }
