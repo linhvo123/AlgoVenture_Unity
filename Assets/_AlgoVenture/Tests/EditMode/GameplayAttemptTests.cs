@@ -300,14 +300,13 @@ namespace AlgoVenture.Tests
                 Assert.That(legacy.Log.Events.Select(e => e.EventId), Is.EqualTo(attempt.Log.Events.Select(e => e.EventId)));
                 Assert.That(legacy.Log.Events[1].Before.Items, Has.Length.EqualTo(5));
                 AssertInterruptedAppend(first, second, value => AttemptJournal.ReadBubbleAttempt(value).Log.Events.Count, 1);
-                var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
-                Assert.That(finish.Invoke(null, new object[] { file, first, true }), Is.False);
+                Assert.That(PendingAttemptStore.FinishUpload(file, first, true), Is.False);
                 attempt.RecordLifecycle("abandoned", 400, "leave");
                 Save();
                 var final = File.ReadAllText(file);
                 Assert.That(final, Does.Not.Contain("\n,"));
                 Assert.That(AttemptJournal.ReadBubbleAttempt(final).Log.Events.Last().Kind, Is.EqualTo("abandoned"));
-                Assert.That(finish.Invoke(null, new object[] { file, second, false }), Is.False);
+                Assert.That(PendingAttemptStore.FinishUpload(file, second, false), Is.False);
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }
@@ -326,11 +325,10 @@ namespace AlgoVenture.Tests
                 log.Action("scan", 0, null, "accepted");
                 string sent = File.ReadAllText(file);
                 log.Action("scan", 1, null, "accepted");
-                var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
-                Assert.That(finish.Invoke(null, new object[] { file, sent, accepted }), Is.False);
+                Assert.That(PendingAttemptStore.FinishUpload(file, sent, accepted), Is.False);
                 string current = File.ReadAllText(file);
                 Assert.That(AttemptJournal.ReadGameplayAttempt(current).Log.Events.Count, Is.EqualTo(3));
-                Assert.That(finish.Invoke(null, new object[] { file, current, true }), Is.True);
+                Assert.That(PendingAttemptStore.FinishUpload(file, current, true), Is.True);
                 Assert.That(File.Exists(file), Is.False);
                 log.Action("scan", 2, null, "accepted");
                 Assert.That(JObject.Parse(File.ReadAllText(file))["log"]["events"].Count(), Is.EqualTo(4));
@@ -678,16 +676,15 @@ namespace AlgoVenture.Tests
                 string sent = File.ReadAllText(file);
                 log.End("completed", activePlayMs: 1000, clientTimeScore: 950);
                 string win = File.ReadAllText(file);
-                var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
-                Assert.That(finish.Invoke(null, new object[] { file, sent, accepted }), Is.False);
+                Assert.That(PendingAttemptStore.FinishUpload(file, sent, accepted), Is.False);
                 Assert.That(File.ReadAllText(file), Is.EqualTo(win));
                 string old = file + ".older.rejected";
                 File.WriteAllText(old, sent);
-                Assert.That(finish.Invoke(null, new object[] { file, win, true }), Is.True);
+                Assert.That(PendingAttemptStore.FinishUpload(file, win, true), Is.True);
                 Assert.That(File.Exists(file), Is.False);
                 Assert.That(File.Exists(old), Is.False);
                 Assert.That(File.ReadAllText(old + ".superseded"), Is.EqualTo(sent));
-                Assert.That(finish.Invoke(null, new object[] { file, win, true }), Is.False);
+                Assert.That(PendingAttemptStore.FinishUpload(file, win, true), Is.False);
             }
             finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
         }
@@ -727,11 +724,10 @@ namespace AlgoVenture.Tests
                 var sibling = Guid.NewGuid();
                 string file = Path.Combine(directory, id + ".gameplay.pending.json");
                 string other = Path.Combine(directory, sibling + ".gameplay.pending.json");
-                var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
                 void Finish(string path, string contents, bool accepted)
                 {
                     File.WriteAllText(path, contents);
-                    Assert.That(finish.Invoke(null, new object[] { path, contents, accepted }), Is.True);
+                    Assert.That(PendingAttemptStore.FinishUpload(path, contents, accepted), Is.True);
                 }
                 Finish(file, "first", false);
                 Finish(file, "second", false);

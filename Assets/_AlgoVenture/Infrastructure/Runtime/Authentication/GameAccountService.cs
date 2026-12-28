@@ -47,7 +47,6 @@ namespace AlgoVenture.Infrastructure.Authentication
         private ProgressService _progress;
         private string _directory;
         private Task _sync;
-        private long _pendingVersion;
         private bool _refreshRequested;
 
         public bool IsSignedIn => Sessions.Current != null;
@@ -69,6 +68,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var baseUrl = apiBase?.Trim().TrimEnd('/');
             _saveRoot = saveRoot;
+            Pending = new PendingAttemptStore(saveRoot, SetStatus);
             using var hash = SHA256.Create();
             _serverKey = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(baseUrl ?? ""))).Replace("-", "");
             Sessions = new AccountSession(Clock, message =>
@@ -210,12 +210,11 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation) =>
             _leaderboard.LoadLeaderboardAsync(period, cancellation);
 
-        private const string SaveFailed = "Chưa lưu được tiến độ trên thiết bị. Game đang thử lại. Hãy kiểm tra dung lượng trống.";
-        private readonly Dictionary<string, byte[]> _deferredWrites = new();
+        internal PendingAttemptStore Pending { get; }
         private long _requestedVersion;
 
         private bool HasPendingPracticeEvidence() =>
-            UnpublishedWins(_directory).Any() || SessionPendingFiles(_directory, _saveRoot, RegisteredGuestTrialId).Concat(DeferredPaths(_directory))
+            UnpublishedWins(_directory).Any() || SessionPendingFiles(_directory, _saveRoot, RegisteredGuestTrialId).Concat(Pending.DeferredPaths(_directory, RegisteredGuestTrialId))
                 .Any(path => !path.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal));
 
         public void Queue(BubbleAttempt attempt)
@@ -239,11 +238,9 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var events = attempt.Log?.Events ?? throw new ArgumentException("Missing Bubble log.", nameof(attempt));
             var last = events.LastOrDefault();
-            WriteLog(filename, directory, attempt, last?.EventId,
+            Pending.WriteLog(filename, directory, attempt, last?.EventId,
                 events.Count >= 2 && last?.Kind == "move" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
         }
-
-        private readonly AttemptJournal _journal = new();
 
         public void QueueGameplayAttempt(GameplayAttempt attempt)
         {
@@ -255,83 +252,20 @@ namespace AlgoVenture.Infrastructure.Authentication
             var last = events.LastOrDefault();
             if (attempt.Completion != null)
             {
-                _journal.Reset();
+                Pending.ResetJournal();
                 ValidateTerminal(id, attempt);
-                WriteSnapshot(id + WinSuffix, attempt);
-                return;
-            }
-            WriteLog(id.ToString("D") + ".gameplay.pending.json", _directory, attempt, last?.EventId,
-                events.Count >= 2 && last?.Kind == "action" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
-        }
-
-        private void WriteLog(string filename, string directory, object attempt, string eventId, string previousId, object entry)
-        {
-            string path = Path.Combine(directory, filename);
-            if (_journal.TryAppend(path, eventId, previousId, entry))
-            {
-                _pendingVersion++;
-                return;
-            }
-            int length = WriteSnapshot(filename, attempt, directory);
-            _journal.Remember(path, eventId, length);
-        }
-
-        private int WriteSnapshot(string filename, object attempt, string directory = null)
-        {
-            string path = Path.Combine(directory ?? _directory, filename);
-            byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(attempt, Json));
-            _pendingVersion++;
-            try
-            {
-                PersistSnapshot(path, bytes);
-                if (path.EndsWith(WinSuffix, StringComparison.Ordinal))
-                    PublishWin(path, (GameplayAttempt)attempt, bytes);
-                return bytes.Length;
-            }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-            {
-                // Chỉ giữ bản mới nhất của từng tệp, kể cả khi màn chơi đã bị đóng.
-                _deferredWrites[path] = bytes;
-                SetStatus(SaveFailed);
-                throw;
-            }
-        }
-
-        private void PersistSnapshot(string path, byte[] bytes)
-        {
-            // A small claim can fit on disk even if its larger final log did not.
-            // Keep both in the retry queue until the terminal evidence is durable.
-            if (_deferredWrites.Count > 0 && path.EndsWith(".completion.pending.json", StringComparison.Ordinal) &&
-                (_deferredWrites.ContainsKey(Path.Combine(Path.GetDirectoryName(path), PendingAttemptId(path) + ".gameplay.pending.json")) ||
-                 _deferredWrites.ContainsKey(Path.Combine(Path.GetDirectoryName(path), PendingAttemptId(path) + WinSuffix))))
-                throw new IOException("Terminal gameplay log is not saved yet.");
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string temporary = path + ".tmp";
-            try
-            {
-                // Thay thế nguyên tử để không làm hỏng bản chụp trước khi ứng dụng bị gián đoạn.
-                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                string path = Path.Combine(_directory, id + WinSuffix);
+                byte[] bytes = Pending.WriteSnapshot(path, attempt);
+                try { PublishWin(path, attempt, bytes); }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush(true);
+                    Pending.Defer(path, bytes);
+                    throw;
                 }
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
-                _deferredWrites.Remove(path);
+                return;
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        }
-
-        private IEnumerable<string> DeferredPaths(string directory)
-        {
-            if (_deferredWrites.Count == 0) return Array.Empty<string>();
-            string account = Path.GetFullPath(directory);
-            var guest = RegisteredGuestTrialId is Guid trialId ? Path.GetFullPath(GuestDirectory(_saveRoot, trialId)) : null;
-            return _deferredWrites.Keys.Where(path =>
-            {
-                string parent = Path.GetDirectoryName(Path.GetFullPath(path));
-                return parent == account || guest != null && parent == guest;
-            });
+            Pending.WriteLog(id.ToString("D") + ".gameplay.pending.json", _directory, attempt, last?.EventId,
+                events.Count >= 2 && last?.Kind == "action" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
         }
 
         // A legacy client can acknowledge and delete a gameplay log without reading its
@@ -339,37 +273,27 @@ namespace AlgoVenture.Infrastructure.Authentication
         // legacy files exist. Replaying the same attempt and event IDs is idempotent.
         private void PublishWin(string path, GameplayAttempt attempt, byte[] bytes)
         {
-            EnsureSnapshot(Path.Combine(_directory, attempt.ClientAttemptId + ".gameplay.pending.json"), bytes);
+            Pending.EnsureSnapshot(Path.Combine(_directory, attempt.ClientAttemptId + ".gameplay.pending.json"), bytes);
             RestoreCompletion(path, attempt);
             File.Delete(path);
-        }
-
-        private void EnsureSnapshot(string path, byte[] bytes)
-        {
-            // Recovery may have space for just the small claim, not another full log.
-            if (File.Exists(path) && new FileInfo(path).Length == bytes.Length &&
-                File.ReadAllBytes(path).SequenceEqual(bytes))
-                _deferredWrites.Remove(path);
-            else
-                PersistSnapshot(path, bytes);
         }
 
         private void RetryDeferredWrites(string directory)
         {
             var wins = directory == _directory ? UnpublishedWins(directory) : Array.Empty<string>();
-            foreach (var path in DeferredPaths(directory).Union(wins)
+            foreach (var path in Pending.DeferredPaths(directory, RegisteredGuestTrialId).Union(wins)
                 .OrderBy(path => path.EndsWith(".completion.pending.json", StringComparison.Ordinal)).ToArray())
             {
                 byte[] bytesForRetry = null;
                 try
                 {
-                    _deferredWrites.TryGetValue(path, out bytesForRetry);
+                    Pending.TryGetDeferred(path, out bytesForRetry);
                     if (!path.EndsWith(WinSuffix, StringComparison.Ordinal))
                     {
-                        if (bytesForRetry != null) PersistSnapshot(path, bytesForRetry);
+                        if (bytesForRetry != null) Pending.PersistSnapshot(path, bytesForRetry);
                         continue;
                     }
-                    if (bytesForRetry != null) EnsureSnapshot(path, bytesForRetry);
+                    if (bytesForRetry != null) Pending.EnsureSnapshot(path, bytesForRetry);
                     else bytesForRetry = File.ReadAllBytes(path);
                     var attempt = ReadGameplayAttempt(Encoding.UTF8.GetString(bytesForRetry));
                     ValidateTerminal(PendingAttemptId(path), attempt);
@@ -383,8 +307,8 @@ namespace AlgoVenture.Infrastructure.Authentication
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {
                     if (path.EndsWith(WinSuffix, StringComparison.Ordinal) && bytesForRetry != null)
-                        _deferredWrites[path] = bytesForRetry;
-                    SetStatus(SaveFailed);
+                        Pending.Defer(path, bytesForRetry);
+                    else SetStatus(PendingAttemptStore.SaveFailed);
                 }
             }
         }
@@ -449,8 +373,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (!IsSignedIn) throw new GameServiceException("Phiên tài khoản đã kết thúc.");
             if (File.Exists(Path.Combine(_directory, filename))) return;
-            WriteSnapshot(filename, payload);
-            _requestedVersion = _pendingVersion;
+            Pending.WriteSnapshot(Path.Combine(_directory, filename), payload);
+            _requestedVersion = Pending.Version;
             if (!Sessions.Invalidated) SetStatus("Đang chờ đồng bộ…");
         }
 
@@ -458,7 +382,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (!IsSignedIn || Sessions.RequiresSignIn()) return Task.CompletedTask;
             _refreshRequested |= refresh;
-            _requestedVersion = _pendingVersion;
+            _requestedVersion = Pending.Version;
             if (ReferenceEquals(Sessions.Current, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
             _syncSession = Sessions.Current;
             return _sync = SynchronizeQueuedAsync(Sessions.Current, _directory);
@@ -476,22 +400,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 // Chỉ chạy thêm khi có yêu cầu mới hoặc kết quả cần gửi. Ghi thao tác cục bộ không tạo vòng lặp HTTP.
                 if (version == _requestedVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
             }
-        }
-
-        private static bool FinishUpload(string file, string sent, bool accepted)
-        {
-            // Phản hồi của bản trước không được xóa hoặc cách ly bản có thêm thao tác.
-            if (!File.Exists(file) || File.ReadAllText(file) != sent) return false;
-            if (!accepted) Reject(file);
-            else
-            {
-                // Bản đầy đủ đã được chấp nhận nên lỗi của bản cũ không còn chặn xác nhận hoàn thành.
-                if (file.EndsWith(".gameplay.pending.json", StringComparison.Ordinal))
-                    foreach (string old in RejectedLogs(Path.GetDirectoryName(file), PendingAttemptId(file).ToString("D"), includeBubble: false))
-                        Archive(old, old + ".superseded", "g", ".superseded");
-                File.Delete(file);
-            }
-            return true;
         }
 
         private async Task SynchronizeAsync(AuthSession session, string directory, bool refresh, long priorityVersion)
@@ -517,7 +425,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                     var attemptId = PendingAttemptId(file);
                     // Không gửi bản cũ hay xác nhận hoàn thành khi bản mới nhất vẫn chỉ còn trong RAM.
                     if (File.Exists(Path.Combine(directory, attemptId + WinSuffix)) ||
-                        _deferredWrites.Count != 0 && DeferredPaths(directory).Any(path => PendingAttemptId(path) == attemptId))
+                        Pending.DeferredPaths(directory, RegisteredGuestTrialId).Any(path => PendingAttemptId(path) == attemptId))
                         continue;
                     if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     {
@@ -543,7 +451,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                         uploadedSnapshot = File.ReadAllText(file);
                         await UploadWithRetryAsync(session, file, uploadedSnapshot);
                         if (!ReferenceEquals(Sessions.Current, session)) return;
-                        FinishUpload(file, uploadedSnapshot, accepted: true);
+                        PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: true);
                     }
                     catch (GameServiceException error) when (ClassroomLocked(error))
                     {
@@ -555,14 +463,14 @@ namespace AlgoVenture.Infrastructure.Authentication
                     catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
                     {
                         if (!ReferenceEquals(Sessions.Current, session)) return;
-                        if (!FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
+                        if (!PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
                         if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = error.Message;
                         rejection = error.Message;
                     }
                     catch (JsonException)
                     {
                         if (!ReferenceEquals(Sessions.Current, session)) return;
-                        if (!FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
+                        if (!PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
                         rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
                         if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = rejection;
                     }
@@ -582,7 +490,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
                 if (ReferenceEquals(Sessions.Current, session))
-                    SetStatus(DeferredPaths(directory).Any() || UnpublishedWins(directory).Any() ? SaveFailed : rejection ?? (SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId).Any()
+                    SetStatus(Pending.DeferredPaths(directory, RegisteredGuestTrialId).Any() || UnpublishedWins(directory).Any() ? PendingAttemptStore.SaveFailed : rejection ?? (SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId).Any()
                         ? "Đang chờ đồng bộ…" : null));
             }
             catch (GameServiceException error)
@@ -687,12 +595,12 @@ namespace AlgoVenture.Infrastructure.Authentication
         private bool RetryStillCurrent(AuthSession session, int backgroundVersion, string file, string payload)
         {
             if (!ReferenceEquals(session, Sessions.Current) || !InForeground || backgroundVersion != _backgroundVersion ||
-                Settings.Maintenance || Sessions.RequiresSignIn() || _deferredWrites.ContainsKey(file) ||
+                Settings.Maintenance || Sessions.RequiresSignIn() || Pending.IsDeferred(file) ||
                 !File.Exists(file) || File.ReadAllText(file) != payload) return false;
             if (!file.EndsWith(".completion.pending.json", StringComparison.Ordinal)) return true;
             // A later log for this attempt must be acknowledged before retrying the completion.
             var id = PendingAttemptId(file);
-            return !DeferredPaths(_directory).Any(path => PendingAttemptId(path) == id) &&
+            return !Pending.DeferredPaths(_directory, RegisteredGuestTrialId).Any(path => PendingAttemptId(path) == id) &&
                 !File.Exists(Path.Combine(_directory, id + ".pending.json")) &&
                 !File.Exists(Path.Combine(_directory, id + ".gameplay.pending.json"));
         }

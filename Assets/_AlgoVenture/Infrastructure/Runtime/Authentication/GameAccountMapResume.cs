@@ -80,7 +80,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             var id = PendingAttemptId(file);
             if (_attemptResults.ContainsKey(id)) return false;
-            if (_deferredWrites.ContainsKey(file) || File.Exists(file)) return true;
+            if (Pending.IsDeferred(file) || File.Exists(file)) return true;
             // Publishing an interrupted win changes the paths before either upload is acknowledged.
             return file.EndsWith(WinSuffix, StringComparison.Ordinal) &&
                 (File.Exists(Path.Combine(_directory, id + ".gameplay.pending.json")) ||
@@ -94,7 +94,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             bool gameplay = lessonId != "bubble" &&
                 ChallengeProgression.ForLesson(lessonId) == ChallengeProgression.Kind.SelectableDifficulties;
             if (!checkCompletions && !gameplay) yield break;
-            var wins = UnpublishedWins(_directory).Union(DeferredPaths(_directory)
+            var wins = UnpublishedWins(_directory).Union(Pending.DeferredPaths(_directory, RegisteredGuestTrialId)
                 .Where(path => path.EndsWith(WinSuffix, StringComparison.Ordinal)));
             foreach (string file in PendingFiles(_directory).Concat(wins))
             {
@@ -153,7 +153,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             try
             {
-                string payload = _deferredWrites.TryGetValue(path, out var bytes)
+                string payload = Pending.TryGetDeferred(path, out var bytes)
                     ? System.Text.Encoding.UTF8.GetString(bytes) : File.ReadAllText(path);
                 return read == null ? JsonConvert.DeserializeObject<T>(payload, Json) : read(payload);
             }

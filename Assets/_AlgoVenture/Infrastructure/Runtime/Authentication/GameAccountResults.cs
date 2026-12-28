@@ -29,7 +29,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (_uploadingAttempt == attemptId) return AttemptSyncState.Syncing;
             string stem = attemptId.ToString("D");
             string win = Path.Combine(_directory, stem + WinSuffix);
-            if (_deferredWrites.ContainsKey(win) || File.Exists(win)) return AttemptSyncState.LocalPending;
+            if (Pending.IsDeferred(win) || File.Exists(win)) return AttemptSyncState.LocalPending;
             if (!Directory.Exists(_directory)) return AttemptSyncState.Unknown;
             if (Directory.GetFiles(_directory, stem + ".*.rejected").Length != 0) return AttemptSyncState.Rejected;
             if (!File.Exists(Path.Combine(_directory, stem + ".completion.pending.json")) &&
