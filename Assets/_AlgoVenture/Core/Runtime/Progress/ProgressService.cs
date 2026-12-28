@@ -25,20 +25,14 @@ namespace AlgoVenture.Core
 
         public long RecordLocalAchievements(long eligible, GameSettings settings)
         {
-            long updated = LocalAchievementFlags;
-            for (int i = 0; i < AchievementCatalog.Definitions.Count; i++)
-            {
-                long flag = 1L << i;
-                if ((eligible & flag) != 0 && settings?.CanEarnAchievement(AchievementCatalog.Definitions[i].Id) == true)
-                    updated |= flag;
-            }
-            long earned = updated & ~LocalAchievementFlags;
+            long earned = GuestProfileProgress.NewAchievements(LocalAchievementFlags, eligible, settings);
             if (earned == 0) return 0;
             var next = _snapshot.Copy();
-            next.guestAchievementFlags = updated;
+            next.guestAchievementFlags |= earned;
             Commit(next, notify: false);
             return earned;
         }
+
         public int CompletedCount => _snapshot.completedLessonIds.Count;
         public int NextBubbleLevel => FirstUnclearedDifficulty("bubble", minimum: LessonDifficulty("bubble", 0)) ?? 2;
         public BubbleNextAction BubbleNextAction => _snapshot.bubbleNextAction;
@@ -297,33 +291,15 @@ namespace AlgoVenture.Core
 
         public void SetGuestName(string name) => SetGuestProfile(name, _snapshot.guestAvatarImage);
 
-        public void SetGuestProfile(string name, string avatarImage)
-        {
-            string error = AccountValidator.ValidateName(name);
-            if (error != null) throw new ArgumentException(error, nameof(name));
-            if (!PlayerProfile.IsValidAvatar(avatarImage)) throw new ArgumentException("Ảnh đại diện không hợp lệ.", nameof(avatarImage));
-            name = name.Trim();
-            avatarImage ??= "";
-            if (GuestName == name && _snapshot.guestAvatarImage == avatarImage) return;
-            ProgressSnapshot next = _snapshot.Copy();
-            next.guestName = name;
-            next.guestAvatarImage = avatarImage;
-            Commit(next);
-        }
+        public void SetGuestProfile(string name, string avatarImage) =>
+            CommitIfChanged(GuestProfileProgress.UpdateProfile(_snapshot, name, avatarImage));
 
         // Chỉ gọi sau khi luật chơi đã chấp nhận một lượt thắng thực tế của bài.
         public bool CompleteLesson(string lessonId, bool recordGuestPractice = false)
         {
-            if (string.IsNullOrWhiteSpace(lessonId)) throw new ArgumentException("Lesson ID is required.", nameof(lessonId));
-            bool completed = IsCompleted(lessonId);
-            string day = recordGuestPractice ? PlayerProfile.DayKey(VietnamTime.Today) : null;
-            bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
-            if (completed && !recordDay) return false;
-            ProgressSnapshot next = _snapshot.Copy();
-            if (!completed) next.completedLessonIds.Add(lessonId);
-            if (recordDay) next.guestPracticeDays.Add(day);
-            Commit(next);
-            return !completed;
+            var next = GuestProfileProgress.CompleteLesson(_snapshot, lessonId, recordGuestPractice, out bool newlyCompleted);
+            CommitIfChanged(next);
+            return newlyCompleted;
         }
 
         public void SetSoundEnabled(bool enabled)
@@ -467,6 +443,11 @@ namespace AlgoVenture.Core
                 case "quick": return ref snapshot.quickLevels;
                 default: throw new ArgumentOutOfRangeException(nameof(lesson));
             }
+        }
+
+        private void CommitIfChanged(ProgressSnapshot next)
+        {
+            if (next != null) Commit(next);
         }
 
         private void Commit(ProgressSnapshot next, bool notify = true)
