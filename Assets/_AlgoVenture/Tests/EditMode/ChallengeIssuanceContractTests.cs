@@ -331,6 +331,113 @@ namespace AlgoVenture.Tests
             Assert.That(File.Exists(legacy), Is.False);
         }
 
+        [TestCase("quick", null)]
+        [TestCase("binary", null)]
+        [TestCase("bubble", null)]
+        [TestCase("linked-list", null)]
+        [TestCase("quick", "CHALLENGE_UNAVAILABLE")]
+        [TestCase("binary", "CHALLENGE_UNAVAILABLE")]
+        [TestCase("bubble", "CHALLENGE_UNAVAILABLE")]
+        [TestCase("linked-list", "CHALLENGE_UNAVAILABLE")]
+        [TestCase("quick", "CLASSROOM_LOCKED")]
+        public void LateReplyCannotRetireTheNextRequestAtTheSamePath(string lesson, string lateError)
+        {
+            const string assignment = "class/1";
+            int stage = lesson == "linked-list" ? 2 : 1;
+            string path = _requests.PathFor(assignment, lesson, stage);
+            object board = lesson switch
+            {
+                "bubble" => new BubbleChallenge { ClientAttemptId = Id, Difficulty = "easy",
+                    Input = new[] { 3, 1, 2 }, TimeLimitSeconds = 60 },
+                "binary" => new SearchChallenge { ClientAttemptId = Id, Difficulty = "medium",
+                    Input = Enumerable.Range(1, 9).ToArray(), Target = 4, TimeLimitSeconds = 60 },
+                "linked-list" => new LessonChallenge { ClientAttemptId = Id,
+                    Input = new[] { 3, 7, 5, 1, 2 }, TimeLimitSeconds = 60 },
+                _ => Sort()
+            };
+            void Send(ChallengeApi client)
+            {
+                if (lesson == "bubble") client.IssueBubbleChallengeAsync(default, assignment).GetAwaiter().GetResult();
+                else client.IssueLessonChallengeAsync(lesson, stage, assignment, default, null).GetAwaiter().GetResult();
+            }
+
+            var other = new Api { Response = board };
+            var client = new ChallengeApi(other, _sessions, new ChallengeRequestStore(() => _directory));
+            _api.Response = board;
+            if (lateError != null) _api.Error = new GameServiceException("conflict", 409, lateError);
+            string nextKey = null;
+            _api.BeforeReply = () =>
+            {
+                // A second caller finishes the shared request while the first response is still in flight.
+                string previousKey = File.ReadAllText(path);
+                Send(client);
+                Assert.That(other.Requests.Single(), Is.EqualTo(_api.Requests.Single()));
+                Assert.That(File.Exists(path), Is.False);
+                other.Error = new IOException("lost response");
+                Assert.Throws<IOException>(() => Send(client));
+                nextKey = File.ReadAllText(path);
+                Assert.That(nextKey, Is.Not.EqualTo(previousKey));
+                Assert.That(other.Requests[1], Does.EndWith("&clientRequestId=" + nextKey));
+            };
+
+            if (lateError == null) Send(_challenges);
+            else Assert.That(Assert.Throws<GameServiceException>(() => Send(_challenges)).Code, Is.EqualTo(lateError));
+            Assert.That(File.Exists(path), Is.True, "Late reply removed the newer key");
+            Assert.That(File.ReadAllText(path), Is.EqualTo(nextKey));
+            other.Error = null;
+            Send(new ChallengeApi(other, _sessions, new ChallengeRequestStore(() => _directory)));
+            Assert.That(other.Requests[2], Is.EqualTo(other.Requests[1]));
+            Assert.That(File.Exists(path), Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LateRejectionAfterSessionReplacementLeavesThePendingRequestIntact(bool changeUser)
+        {
+            string original = _requests.PathFor("a", "quick");
+            string second = Path.Combine(_directory, "second");
+            var replacement = new ChallengeRequestStore(() => changeUser ? second : _directory);
+            string key = null;
+            _api.Error = new GameServiceException("expired", 409, "CHALLENGE_UNAVAILABLE");
+            _api.BeforeReply = () =>
+            {
+                _sessions.Replace(new AuthSession(changeUser ? "43" : "42", "Learner", "new-session"));
+                key = ChallengeRequestStore.GetOrCreate(replacement.PathFor("a", "quick")).ToString("D");
+            };
+            Assert.That(Assert.Throws<GameServiceException>(() => Issue("quick", assignment: "a")).Code,
+                Is.EqualTo("CHALLENGE_UNAVAILABLE"));
+            Assert.That(File.Exists(original), Is.True);
+            Assert.That(File.ReadAllText(replacement.PathFor("a", "quick")), Is.EqualTo(key));
+            Assert.That(_api.Requests.Single(), Does.EndWith("&clientRequestId=" + File.ReadAllText(original)));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LateRejectionDoesNotClearTheKeyAfterCancellationOrInvalidation(bool invalidate)
+        {
+            using var stop = new CancellationTokenSource();
+            _api.Error = new GameServiceException("expired", 409, "CHALLENGE_UNAVAILABLE");
+            _api.BeforeReply = () =>
+            {
+                if (invalidate) _sessions.Invalidate(_sessions.Current, "expired");
+                else stop.Cancel();
+            };
+            var error = Assert.Throws<GameServiceException>(() => Issue("quick", assignment: "a", cancellation: stop.Token));
+            Assert.That(error, Is.SameAs(_api.Error));
+            Assert.That(_requests.HasPendingLessonChallenge("a", "quick"), Is.True);
+        }
+
+        [Test]
+        public void LateSuccessLeavesAnUnreadableReplacementKeyForRecovery()
+        {
+            string path = _requests.PathFor("a", "quick");
+            _api.Response = Sort();
+            _api.BeforeReply = () => File.WriteAllText(path, "truncated");
+            Issue("quick", assignment: "a");
+            Assert.That(File.Exists(path), Is.True);
+            Assert.That(File.ReadAllText(path), Is.EqualTo("truncated"));
+        }
+
         [Test]
         public void CorruptRequestIsNotOverwrittenOrSubmittedWithAnotherKey()
         {

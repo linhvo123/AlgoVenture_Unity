@@ -28,8 +28,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             string query = assignmentId == null ? "" : "?assignmentId=" + Uri.EscapeDataString(assignmentId);
             if (level.HasValue) query = "?difficulty=" + BubbleNextAction.DifficultyKey(level.Value);
             if (adaptiveWarmup) query += "&adaptiveWarmup=true";
-            string pending = assignmentId == null ? null : _sender.PendingPath(assignmentId, "bubble");
-            var challenge = await _sender.SendChallengeAsync<BubbleChallenge>("/me/bubble-challenges" + query, pending, session, cancellation);
+            string path = assignmentId == null ? null : _sender.PendingPath(assignmentId, "bubble");
+            var (challenge, pending) = await _sender.SendChallengeAsync<BubbleChallenge>(
+                "/me/bubble-challenges" + query, path, session, cancellation);
             int size = level == 0 ? 5 : level == 1 ? 7 : 8;
             if (challenge == null || challenge.SortOrder is not (null or "ascending" or "descending") ||
                 (adaptiveWarmup && challenge.SortOrder != SortDirection.Ascending) ||
@@ -44,7 +45,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                         challenge.TimeLimitSeconds == null || challenge.ElapsedSinceIssueMs < 0 ||
                         challenge.ElapsedSinceIssueMs >= challenge.TimeLimitSeconds.Value * 1000))
                 throw new GameServiceException("Đề Bubble Sort trả về không hợp lệ.");
-            ChallengeRequestStore.Retire(pending);
+            pending.Retire();
             return challenge;
         }
     }

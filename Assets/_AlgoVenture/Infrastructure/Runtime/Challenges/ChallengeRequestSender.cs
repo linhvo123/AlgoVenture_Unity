@@ -26,29 +26,32 @@ namespace AlgoVenture.Infrastructure.Challenges
             _requests.PathFor(assignmentId, lessonId, stage);
 
         // Giữ khóa khi chưa rõ kết quả. Chỉ bỏ khóa sau khi kiểm tra đủ đề hoặc máy chủ từ chối dứt khoát.
-        internal async Task<T> SendChallengeAsync<T>(string url, string pending, AuthSession session, CancellationToken cancellation)
+        internal async Task<(T Challenge, ChallengeRequestStore.PendingRequest Pending)> SendChallengeAsync<T>(
+            string url, string pendingPath, AuthSession session, CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (pending != null) url += "&clientRequestId=" + ChallengeRequestStore.GetOrCreate(pending);
+            var pending = new ChallengeRequestStore.PendingRequest(pendingPath);
+            if (pending.IsAssigned) url += "&clientRequestId=" + pending.Id;
             try
             {
                 var challenge = await _api.SendAsync<T>("POST", url, session, null, cancellation);
                 cancellation.ThrowIfCancellationRequested();
                 _sessions.CheckCurrent(session);
-                return challenge;
+                return (challenge, pending);
             }
-            catch (GameServiceException error) when (pending != null && RejectedChallengeRequest(error))
+            catch (GameServiceException error) when (pending.IsAssigned && RejectedChallengeRequest(error)
+                && !cancellation.IsCancellationRequested && !_sessions.Invalidated && ReferenceEquals(_sessions.Current, session))
             {
-                ChallengeRequestStore.Retire(pending);
+                pending.Retire();
                 throw;
             }
         }
 
-        internal static void AcceptChallenge(string pending, int elapsedMs, int limitSeconds)
+        internal static void AcceptChallenge(ChallengeRequestStore.PendingRequest pending, int elapsedMs, int limitSeconds)
         {
-            if (elapsedMs < 0 || (elapsedMs > 0 && (pending == null || elapsedMs >= (long)limitSeconds * 1000)))
+            if (elapsedMs < 0 || (elapsedMs > 0 && (!pending.IsAssigned || elapsedMs >= (long)limitSeconds * 1000)))
                 throw new GameServiceException("Thời gian của lượt chơi không hợp lệ.");
-            ChallengeRequestStore.Retire(pending);
+            pending.Retire();
         }
 
         private static bool RejectedChallengeRequest(GameServiceException error) =>

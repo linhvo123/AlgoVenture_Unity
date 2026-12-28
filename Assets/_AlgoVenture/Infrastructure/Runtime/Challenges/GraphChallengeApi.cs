@@ -24,8 +24,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             bool assigned = !string.IsNullOrEmpty(assignmentId);
             if ((level > 0 || assigned) && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
             if (assigned) query += "&acceptAssignedDifficulty=true&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, GraphLessonData.LessonId(lesson));
-            var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/graph-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, GraphLessonData.LessonId(lesson));
+            var (challenge, pending) = await _sender.SendChallengeAsync<LessonChallenge>(
+                "/me/graph-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
             if (lesson == GraphLessonKind.Dfs && challenge?.Graph != null &&
                 challenge.Graph.DfsStackVersion != IssuedGraphBoard.CurrentDfsStackVersion)
                 throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Graph DFS.");
@@ -34,7 +35,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             if (challenge?.Difficulty != null)
             {
                 if (challenge.Difficulty is not ("easy" or "medium" or "hard") ||
-                    (pending == null && challenge.Difficulty != BubbleNextAction.DifficultyKey(level)))
+                    (!assigned && challenge.Difficulty != BubbleNextAction.DifficultyKey(level)))
                     throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
                 level = LessonChallenge.LevelOr(challenge, level);
             }

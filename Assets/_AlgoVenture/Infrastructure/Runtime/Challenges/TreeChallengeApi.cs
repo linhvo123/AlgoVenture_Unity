@@ -18,8 +18,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             var session = _sender.RequireSession();
             string query = "?lessonId=" + Uri.EscapeDataString(lesson);
             query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<TreeWorkChallenge>("/me/tree-work-challenges" + query, pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, lesson);
+            var (challenge, pending) = await _sender.SendChallengeAsync<TreeWorkChallenge>(
+                "/me/tree-work-challenges" + query, path, session, cancellation);
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
                 attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits) ||
                 Array.Exists(challenge.Rounds, round => round?.Nodes == null || !round.Nodes.ContainsKey(0) ||
@@ -38,8 +39,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&client=unity&includeNodes=true&randomRules=true"
                 + "&treeActionVersion=" + LessonChallenge.ManualTreeActionVersion;
             query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/tree-traversal-challenges" + query, pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, lesson);
+            var (challenge, pending) = await _sender.SendChallengeAsync<LessonChallenge>(
+                "/me/tree-traversal-challenges" + query, path, session, cancellation);
             if (challenge?.Rounds?.Length != 3 || !Guid.TryParse(challenge.ClientAttemptId, out var attempt) ||
                 attempt == Guid.Empty || challenge.TimeLimitSeconds is < 10 or > 86400 || !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits) ||
                 (lesson == "tree-bfs" && challenge.FlexibleWithinLevel != false) ||

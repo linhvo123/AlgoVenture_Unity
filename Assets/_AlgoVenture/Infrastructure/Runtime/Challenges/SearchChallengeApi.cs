@@ -24,8 +24,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             string expected = BubbleNextAction.DifficultyKey(level);
             string query = "?lessonId=" + (linear ? "linear" : "binary") + "&difficulty=" + expected;
             if (assigned) query += "&acceptAssignedDifficulty=true&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = assigned ? _sender.PendingPath(assignmentId, linear ? "linear" : "binary") : null;
-            var challenge = await _sender.SendChallengeAsync<SearchChallenge>("/me/search-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
+            string path = assigned ? _sender.PendingPath(assignmentId, linear ? "linear" : "binary") : null;
+            var (challenge, pending) = await _sender.SendChallengeAsync<SearchChallenge>(
+                "/me/search-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
             string issued = challenge?.Difficulty ?? "hard";
             int count = SearchRound.CardCount(kind, issued == "easy" ? 0 : issued == "medium" ? 1 : 2);
             if (challenge == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
@@ -39,7 +40,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                 (!linear && challenge.Input.Where((value, index) => index > 0 && value <= challenge.Input[index - 1]).Any()))
                 throw new GameServiceException("Đề tìm kiếm trả về không hợp lệ.");
             challenge.Difficulty = issued;
-            ChallengeRequestStore.Retire(pending);
+            pending.Retire();
             return challenge;
         }
 

@@ -22,8 +22,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             string requested = BubbleNextAction.DifficultyKey(level);
             string query = "?lessonId=" + Uri.EscapeDataString(lesson) + "&difficulty=" + requested;
             if (assigned) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<SortChallenge>("/me/sort-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, lesson);
+            var (challenge, pending) = await _sender.SendChallengeAsync<SortChallenge>(
+                "/me/sort-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||

@@ -17,8 +17,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             var session = _sender.RequireSession();
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId);
             query += string.IsNullOrEmpty(assignmentId) ? "&stageTimers=true" : "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lessonId);
-            var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/matrix-challenges" + query, pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, lessonId);
+            var (challenge, pending) = await _sender.SendChallengeAsync<LessonChallenge>(
+                "/me/matrix-challenges" + query, path, session, cancellation);
             if (!Guid.TryParse(challenge?.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
                 challenge.TimeLimitSeconds is < 10 or > 86400 || !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits))
                 throw new GameServiceException("Đề Matrix trả về không hợp lệ.");

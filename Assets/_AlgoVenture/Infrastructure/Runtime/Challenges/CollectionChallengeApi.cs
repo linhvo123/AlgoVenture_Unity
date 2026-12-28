@@ -26,8 +26,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             if (mixed) query += "&ordering=true";
             if (peek) query += "&collectionRulesVersion=" + CollectionExercise.DrainPeekRulesVersion;
             if (!string.IsNullOrEmpty(assignmentId)) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, lesson);
-            var challenge = await _sender.SendChallengeAsync<CollectionChallenge>("/me/collection-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, lesson);
+            var (challenge, pending) = await _sender.SendChallengeAsync<CollectionChallenge>(
+                "/me/collection-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
             if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
                 challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");

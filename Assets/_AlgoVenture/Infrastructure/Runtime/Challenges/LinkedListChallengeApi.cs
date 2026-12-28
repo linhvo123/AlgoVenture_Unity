@@ -24,8 +24,9 @@ namespace AlgoVenture.Infrastructure.Challenges
             string query = "?lessonId=" + Uri.EscapeDataString(lessonId) + "&stage=" + stage.ToString(CultureInfo.InvariantCulture);
             if (assignmentId != null) query += "&assignmentId=" + Uri.EscapeDataString(assignmentId);
             query += "&randomInput=true";
-            string pending = _sender.PendingPath(assignmentId, lessonId, stage);
-            var response = await _sender.SendChallengeAsync<LessonChallenge>("/me/linked-route-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
+            string path = _sender.PendingPath(assignmentId, lessonId, stage);
+            var (response, pending) = await _sender.SendChallengeAsync<LessonChallenge>(
+                "/me/linked-route-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
             if (response == null || !Guid.TryParse(response.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
                 response.TimeLimitSeconds is < 10 or > 86400)
                 throw new GameServiceException("Máy chủ trả về lượt danh sách liên kết không hợp lệ.");
