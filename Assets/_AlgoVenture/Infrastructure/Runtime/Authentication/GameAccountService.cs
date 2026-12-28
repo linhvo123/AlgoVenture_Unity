@@ -8,6 +8,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Classrooms;
+using AlgoVenture.Infrastructure.Http;
 using AlgoVenture.Infrastructure.Persistence;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
@@ -42,25 +44,16 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Guid? RegisteredGuestTrialId { get; private set; }
         public string AccountId => _session?.UserId;
         public bool CanJoinClassrooms => _session?.Role == "LEARNER";
-        public bool CanPreviewAssignments => _session?.Role == "INSTRUCTOR";
+        public bool CanPreviewAssignments => _preview.CanPreviewAssignments;
 
         public Task<LearnerClassroom[]> LoadPreviewClassesAsync(CancellationToken cancellation) =>
-            SendPreviewAsync<LearnerClassroom[]>("/classes", cancellation);
+            _preview.LoadPreviewClassesAsync(cancellation);
 
         public Task<ClassroomAssignment[]> LoadPreviewAssignmentsAsync(string classId, CancellationToken cancellation) =>
-            SendPreviewAsync<ClassroomAssignment[]>("/classes/" + Uri.EscapeDataString(classId) + "/assignments", cancellation);
+            _preview.LoadPreviewAssignmentsAsync(classId, cancellation);
 
         public Task<AssignmentPreview> LoadAssignmentPreviewAsync(string assignmentId, CancellationToken cancellation) =>
-            SendPreviewAsync<AssignmentPreview>("/assignments/" + Uri.EscapeDataString(assignmentId), cancellation);
-
-        private async Task<T> SendPreviewAsync<T>(string path, CancellationToken cancellation)
-        {
-            if (!CanPreviewAssignments) throw new GameServiceException("Chỉ giảng viên được xem thử bài giao.", 403);
-            var session = _session;
-            var result = await SendAsync<T>("GET", "/instructor-preview" + path, session, null, cancellation);
-            if (!ReferenceEquals(session, _session)) throw new OperationCanceledException();
-            return result;
-        }
+            _preview.LoadAssignmentPreviewAsync(assignmentId, cancellation);
         public bool LeaderboardEnabled { get; private set; } = true;
         public GameSettings Settings { get; private set; } = new GameSettings();
         public bool FeatureEnabled(string id) => !_features.TryGetValue(id, out bool enabled) || enabled;
@@ -70,6 +63,21 @@ namespace AlgoVenture.Infrastructure.Authentication
         public event Action ProfileChanged;
         public event Action<string> SessionInvalidated;
 
+        private readonly ClassroomService _classrooms;
+        private readonly ClassroomQuizService _quizzes;
+        private readonly InstructorPreviewService _preview;
+
+        private sealed class ClassroomApi : IGameApi
+        {
+            private readonly GameAccountService _owner;
+
+            internal ClassroomApi(GameAccountService owner) => _owner = owner;
+
+            public Task<T> SendAsync<T>(string method, string path, AuthSession session, object body,
+                CancellationToken cancellation, string apiPrefix, string csrfToken) =>
+                _owner.SendAsync<T>(method, path, session, body, cancellation, apiPrefix, csrfToken);
+        }
+
         public GameAccountService(string apiBase, string saveRoot)
         {
             _apiBase = apiBase?.Trim().TrimEnd('/');
@@ -77,6 +85,12 @@ namespace AlgoVenture.Infrastructure.Authentication
             using var hash = SHA256.Create();
             string key = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(_apiBase ?? ""))).Replace("-", "");
             _configurationCache = Path.Combine(_saveRoot, "configuration", key);
+            var api = new ClassroomApi(this);
+            var learner = new LearnerApi(api, () => _session, ClassroomSession);
+            void RequestRefresh() => _ = SyncAsync(refresh: true);
+            _classrooms = new ClassroomService(learner, RequestRefresh);
+            _quizzes = new ClassroomQuizService(learner, RequestRefresh);
+            _preview = new InstructorPreviewService(api, () => _session);
         }
 
         public Task<AuthSession> LoginAsync(string identifier, string password, CancellationToken cancellation)
@@ -1203,86 +1217,36 @@ namespace AlgoVenture.Infrastructure.Authentication
         }
 
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
-            SendClassroomAsync<LearnerClassroom[]>(ClassroomSession(), "GET", "/classes", null, cancellation);
+            _classrooms.LoadClassroomsAsync(cancellation);
 
-        public async Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation)
-        {
-            var classroom = await SendClassroomAsync<LearnerClassroom>(ClassroomSession(), "POST", "/classes/join", new { code }, cancellation);
-            _ = SyncAsync(refresh: true);
-            return classroom;
-        }
+        public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) =>
+            _classrooms.JoinClassroomAsync(code, cancellation);
 
         public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) =>
-            SendClassroomAsync<object>(ClassroomSession(), "DELETE", ClassroomPath(classroomId), null, cancellation);
+            _classrooms.LeaveClassroomAsync(classroomId, cancellation);
 
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
-            SendClassroomAsync<ClassroomAssignment[]>(ClassroomSession(), "GET", ClassroomAssignmentsPath(classroomId), null, cancellation);
+            _classrooms.LoadClassroomAssignmentsAsync(classroomId, cancellation);
 
-        public async Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation)
-        {
-            var rows = await SendClassroomAsync<GameNotification[]>(ClassroomSession(), "GET",
-                "/game-notifications", null, cancellation);
-            if (rows == null) throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
-            return rows.Where(row => row?.IsSupported == true).ToArray();
-        }
+        public Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation) =>
+            _classrooms.LoadGameNotificationsAsync(cancellation);
 
         public Task<ChallengeSetFeedback> LoadChallengeFeedbackAsync(string assignmentId, CancellationToken cancellation) =>
-            SendClassroomAsync<ChallengeSetFeedback>(ClassroomSession(), "GET",
-                "/assignments/" + Uri.EscapeDataString(assignmentId) + "/challenge-feedback", null, cancellation);
+            _classrooms.LoadChallengeFeedbackAsync(assignmentId, cancellation);
 
         public Task<BubbleReplay> RecommendChallengeReplayAsync(string assignmentId, CancellationToken cancellation) =>
-            SendClassroomAsync<BubbleReplay>(ClassroomSession(), "POST",
-                "/assignments/" + Uri.EscapeDataString(assignmentId) + "/challenge-feedback/bubble-replay", null, cancellation);
+            _classrooms.RecommendChallengeReplayAsync(assignmentId, cancellation);
 
-        public async Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation)
-        {
-            var results = await SendClassroomAsync<ClassroomQuizResult[]>(ClassroomSession(), "GET",
-                QuizPath(quizId) + "/attempts", null, cancellation);
-            if (results == null || results.Any(result => !ValidQuizResult(result, quizId)))
-                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
-            return results;
-        }
+        public Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation) =>
+            _quizzes.LoadClassroomQuizAttemptsAsync(quizId, cancellation);
 
-        public async Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
-            CancellationToken cancellation)
-        {
-            var session = ClassroomSession();
-            var assignments = await SendClassroomAsync<ClassroomAssignment[]>(session, "GET",
-                ClassroomAssignmentsPath(classroomId), null, cancellation);
-            // Danh sách bài giao đang hoạt động là nguồn xác định trạng thái chính thức. Endpoint chi tiết cũng có thể trả về bài kiểm tra đã đóng.
-            if (!assignments.Any(assignment => assignment != null && assignment.Id == quizId && assignment.IsUnarchivedQuiz))
-                throw QuizUnavailable();
+        public Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId,
+            CancellationToken cancellation) =>
+            _quizzes.LoadClassroomQuizAsync(classroomId, quizId, cancellation);
 
-            var quiz = await SendClassroomAsync<ClassroomAssignment>(session, "GET", QuizPath(quizId), null, cancellation);
-            if (!quiz.IsUnarchivedQuiz || quiz.Id != quizId || quiz.ClassroomId != classroomId)
-                throw QuizUnavailable();
-            return quiz;
-        }
-
-        public async Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
-            CancellationToken cancellation)
-        {
-            if (submission == null) throw new ArgumentNullException(nameof(submission));
-            // Thử lại với cùng ID có thể nhận được kết quả đã lưu, kể cả khi bài kiểm tra đã đóng.
-            var result = await SendClassroomAsync<ClassroomQuizResult>(ClassroomSession(), "POST",
-                QuizPath(quizId) + "/attempts", submission, cancellation);
-            if (!ValidQuizResult(result, quizId))
-                throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
-            _ = SyncAsync(refresh: true);
-            return result;
-        }
-
-        private static bool ValidQuizResult(ClassroomQuizResult result, string quizId) =>
-            result != null && result.AssignmentId == quizId && !string.IsNullOrEmpty(result.Id) && result.Total >= 1 &&
-            result.CorrectCount >= 0 && result.CorrectCount <= result.Total && result.ScorePercent is >= 0 and <= 100;
-
-        private static string ClassroomPath(string classroomId) => "/classes/" + Uri.EscapeDataString(classroomId);
-        private static string ClassroomAssignmentsPath(string classroomId) => ClassroomPath(classroomId) + "/assignments";
-
-        private static string QuizPath(string quizId) => "/assignments/" + Uri.EscapeDataString(quizId);
-
-        private static GameServiceException QuizUnavailable() =>
-            new GameServiceException("Bài trắc nghiệm chưa mở hoặc đã đóng.", 409);
+        public Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
+            CancellationToken cancellation) =>
+            _quizzes.SubmitClassroomQuizAsync(quizId, submission, cancellation);
 
         private AuthSession ClassroomSession()
         {
@@ -1291,14 +1255,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             return session;
         }
 
-        private async Task<T> SendClassroomAsync<T>(AuthSession session, string method, string path, object body,
-            CancellationToken cancellation)
-        {
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            var result = await SendAsync<T>(method, path, session, body, cancellation, "/api/learner");
-            if (!ReferenceEquals(_session, session)) throw new OperationCanceledException();
-            return result;
-        }
 
         private const string PendingConnectionError = "PENDING_CONNECTION_ERROR";
         private readonly System.Random _uploadSchedule = new(Guid.NewGuid().GetHashCode());
