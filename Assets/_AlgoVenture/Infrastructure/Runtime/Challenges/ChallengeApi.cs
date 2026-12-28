@@ -19,6 +19,7 @@ namespace AlgoVenture.Infrastructure.Challenges
         private readonly BubbleChallengeApi _bubble;
         private readonly LinkedListChallengeApi _linkedList;
         private readonly CollectionChallengeApi _collections;
+        private readonly GraphChallengeApi _graph;
 
         internal ChallengeApi(IGameApi api, AccountSession sessions, ChallengeRequestStore requests)
         {
@@ -31,6 +32,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             _bubble = new BubbleChallengeApi(_sender);
             _linkedList = new LinkedListChallengeApi(_sender);
             _collections = new CollectionChallengeApi(_sender);
+            _graph = new GraphChallengeApi(_sender);
         }
 
         public Task<BubbleChallenge> IssueBubbleChallengeAsync(CancellationToken cancellation, string assignmentId = null) =>
@@ -88,46 +90,8 @@ namespace AlgoVenture.Infrastructure.Challenges
             return challenge;
         }
 
-        public async Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
-            (await LoadGraphChallenge(lesson, level, assignmentId, cancellation)).AttemptId;
-
-        private async Task<LessonChallenge> LoadGraphChallenge(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation, string exerciseId = null)
-        {
-            var session = _sender.RequireSession();
-            string query = "?lessonId=" + GraphLessonData.LessonId(lesson) + "&client=unity&randomInput=true&level=" + level;
-            if (lesson == GraphLessonKind.Dfs) query += "&dfsStack=true&dfsStackVersion=" + IssuedGraphBoard.CurrentDfsStackVersion;
-            if (lesson == GraphLessonKind.Dijkstra) query += "&dijkstraNumberLine=true&dijkstraTraceBack=false";
-            bool assigned = !string.IsNullOrEmpty(assignmentId);
-            if ((level > 0 || assigned) && lesson == GraphLessonKind.Bfs) query += "&manualDiscovery=true";
-            if (assigned) query += "&acceptAssignedDifficulty=true&assignmentId=" + Uri.EscapeDataString(assignmentId);
-            string pending = _sender.PendingPath(assignmentId, GraphLessonData.LessonId(lesson));
-            var challenge = await _sender.SendChallengeAsync<LessonChallenge>("/me/graph-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), pending, session, cancellation);
-            if (lesson == GraphLessonKind.Dfs && challenge?.Graph != null &&
-                challenge.Graph.DfsStackVersion != IssuedGraphBoard.CurrentDfsStackVersion)
-                throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Graph DFS.");
-            if (lesson == GraphLessonKind.Dijkstra && challenge?.Graph != null && challenge.Graph.DijkstraTraceBack != false)
-                throw new GameServiceException("Máy chủ cần được cập nhật để mở bài Dijkstra.");
-            if (challenge?.Difficulty != null)
-            {
-                if (challenge.Difficulty is not ("easy" or "medium" or "hard") ||
-                    (pending == null && challenge.Difficulty != BubbleNextAction.DifficultyKey(level)))
-                    throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
-                level = LessonChallenge.LevelOr(challenge, level);
-            }
-            var edges = challenge?.Graph?.Edges;
-            bool roads = lesson == GraphLessonKind.Basics;
-            int maxWeight = roads ? 99 : lesson == GraphLessonKind.Dijkstra ? 9 : 1;
-            if (edges == null || edges.Length is < 1 or > 21 ||
-                (lesson == GraphLessonKind.Dfs && challenge.Graph.ManualDiscovery != (level > 0)) ||
-                !Guid.TryParse(challenge.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
-                challenge.TimeLimitSeconds is < 10 or > 86400 || (roads ? challenge.Graph.Budget <= 0 : challenge.Graph.Budget != 0) ||
-                edges.Any(edge => edge == null || edge.From < 0 || edge.From >= edge.To || edge.To > 6 ||
-                    edge.Weight < 1 || edge.Weight > maxWeight) ||
-                edges.Select(edge => (edge.From, edge.To)).Distinct().Count() != edges.Length)
-                throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
-            return challenge;
-        }
+        public Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
+            _graph.IssueGraphChallengeAsync(lesson, level, assignmentId, cancellation);
 
         private static bool ValidStageTimeLimits(int[] limits) => limits == null ||
             limits.Length == 3 && Array.TrueForAll(limits, limit => limit is >= 10 and <= 86400);
@@ -154,9 +118,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             if (CollectionExercise.OperationFor(lessonId).HasValue || CollectionMixedExercise.Supports(lessonId))
                 return await _collections.IssueLessonAsync(lessonId, level, assignmentId, cancellation, exerciseId);
             if (GraphLessonData.TryGetLesson(lessonId, out var graph))
-            {
-                return await LoadGraphChallenge(graph, level, assignmentId, cancellation, exerciseId);
-            }
+                return await _graph.LoadGraphChallenge(graph, level, assignmentId, cancellation, exerciseId);
             if (lessonId is "linked-list" or "linked-traversal" or "linked-search" or "linked-insertion" or
                 "linked-deletion" or "linked-reversal")
                 return await _linkedList.LoadLinkedRouteChallenge(lessonId, level, assignmentId, cancellation, exerciseId);
