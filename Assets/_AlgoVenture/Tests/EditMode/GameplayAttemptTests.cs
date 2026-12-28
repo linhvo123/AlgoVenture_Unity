@@ -509,12 +509,10 @@ namespace AlgoVenture.Tests
                     Directory.CreateDirectory(win + ".tmp");
                     Directory.CreateDirectory(gameplay + ".tmp");
                 }
-                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
                 account.Wins.RetryDeferredWrites(account.Scope);
                 Assert.That(File.Exists(win), Is.False);
                 Assert.That(File.Exists(claim), Is.True);
-                var pending = typeof(GameAccountService).GetMethod("StillPending", flags);
-                bool Waiting() => (bool)pending.Invoke(account, new object[] { win });
+                bool Waiting() => account.MapWins.StillPending(root, win);
                 Assert.That(Waiting(), Is.True);
                 File.Delete(gameplay);
                 Assert.That(Waiting(), Is.True);

@@ -42,7 +42,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private readonly LeaderboardService _leaderboard;
         private readonly GameConfigurationService _configuration;
         private readonly LinkedList<CancellationToken> _stateRequests = new();
-        private readonly HashSet<Guid> _acceptedAssignmentAttempts = new();
+        private readonly AttemptResults _results;
+        internal MapWinResolver MapWins { get; }
         private ProgressService _progress;
         private string _directory;
 
@@ -81,6 +82,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             Uploads = new AttemptUploadRetry(Sessions, _configuration, Pending, uploader);
             Sync = new ProgressSyncCoordinator(Sessions, Pending, Wins, Uploads,
                 session => UpdateStateAsync(session, "GET", "/me/state"), SetStatus, () => SyncChanged?.Invoke());
+            _results = new AttemptResults(Pending, Sync, _api, () => SyncChanged?.Invoke());
+            _results.AchievementEarned += id => AchievementEarned?.Invoke(id);
+            MapWins = new MapWinResolver(Sessions, Pending, Sync, _results);
             _authentication = new AuthenticationApi(_api, Clock);
             _challengeRequests = new ChallengeRequestStore(() => _directory);
             _challenges = new ChallengeApi(_api, Sessions, _challengeRequests);
@@ -116,7 +120,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             string directory = AccountDirectory(_saveRoot, _serverKey, userId);
             var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json"), recoverAccount: true));
             ApplyState(progress, state);
-            var recent = await LoadRecentResultAsync(session, directory, cancellation);
+            var recent = await _results.LoadRecentResultAsync(session, directory, cancellation);
             cancellation.ThrowIfCancellationRequested();
             _directory = directory;
             _progress = progress;
@@ -124,10 +128,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             RegisteredGuestTrialId = state.GuestBubbleTrialId;
             Sessions.Replace(session);
             OpenRevisions(versions, state.LessonRules != null);
-            _acceptedAssignmentAttempts.Clear();
-            ResetResults(state.Achievements);
-            if (recent != null && Guid.TryParse(recent.ClientAttemptId, out var resultId))
-                _attemptResults[resultId] = RecentResult = recent;
+            _results.Reset(state.Achievements, recent);
             SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
             SetProfile(state.Profile);
             SetStatus(null);
@@ -141,8 +142,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             OpenRevisions(null, false);
             Sync.Reset();
             RegisteredGuestTrialId = null;
-            ResetResults();
-            _acceptedAssignmentAttempts.Clear();
+            _results.Reset();
             _directory = null;
             _progress = null;
             SetLeaderboardEnabled(true);
@@ -244,8 +244,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             GameplayAction[] actions = null)
             => Wins.QueueCompletionFile(Scope, attemptId, lessonId, assignmentId, stage, actions, mapCourse: false);
 
-        public bool IsAssignmentAttemptAccepted(Guid attemptId) => _acceptedAssignmentAttempts.Contains(attemptId);
-
         public Task SyncAsync(bool refresh = false) => Sync.SyncAsync(Scope, refresh);
 
         public void RestoreConfiguration(ProgressService progress) => _configuration.RestoreConfiguration(progress);
@@ -340,8 +338,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 completion.ClientAttemptId, completion.LessonId, completion.Stage, completion.AssignmentId, completion.Actions
             });
             if (!ReferenceEquals(Sessions.Current, session)) return;
-            if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
-            RememberResult(id, completion.LessonId, state, completion.AssignmentId == null);
+            _results.RememberResult(id, completion, state, _directory, _progress);
         }
 
         private async Task LoadBubbleNextActionAsync(AuthSession session, string bubbleId)
@@ -414,12 +411,10 @@ namespace AlgoVenture.Infrastructure.Authentication
                 ApplyState(_progress, state);
                 if (state.LeaderboardEnabled.HasValue) SetLeaderboardEnabled(state.LeaderboardEnabled.Value);
                 var awards = state.Achievements == null ? null : AchievementCatalog.FromServer(state.Achievements);
-                bool awardsChanged = awards != null &&
-                    !Achievements.Select(item => item.Id).SequenceEqual(awards.Select(item => item.Id));
-                if (awards != null) Achievements = awards;
+                bool awardsChanged = _results.UpdateAchievements(awards);
                 SetProfile(state.Profile);
-                if (awards != null) AnnounceAchievements(awards);
-                else if (state.NewAchievements != null) AnnounceAchievements(AchievementCatalog.FromServer(state.NewAchievements));
+                if (awards != null) _results.AnnounceAchievements(awards);
+                else if (state.NewAchievements != null) _results.AnnounceAchievements(AchievementCatalog.FromServer(state.NewAchievements));
                 if (awardsChanged) SyncChanged?.Invoke();
                 return state;
             }
@@ -436,37 +431,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             ProfileChanged?.Invoke();
         }
 
-        private sealed class GameState
-        {
-            public bool? LeaderboardEnabled { get; set; }
-            public Dictionary<string, bool> Completed { get; set; }
-            public string[] UnlockedTopicIds { get; set; }
-            public string[] UnlockedLessonIds { get; set; }
-            public string[] MapEasyPassedLessonIds { get; set; }
-            public Dictionary<string, string[]> MapPassedDifficulties { get; set; }
-            public Dictionary<string, Dictionary<int, int>> MapBestStars { get; set; }
-            public string NewlyUnlockedLessonId { get; set; }
-            public string NewlyUnlockedTopicId { get; set; }
-            public Dictionary<string, int[]> LinkedLevels { get; set; }
-            public Dictionary<string, string[]> MixedDifficulties { get; set; }
-            public Dictionary<string, int> MapCourseStages { get; set; }
-            public string[] BubbleDifficulties { get; set; }
-            public Guid? GuestBubbleTrialId { get; set; }
-            public BubbleNextAction BubbleNextAction { get; set; }
-            public bool SelectionStarted { get; set; }
-            public LessonRule[] LessonRules { get; set; }
-            public OfficialAttemptScore AttemptScore { get; set; }
-            public EarnedAchievement[] Achievements { get; set; }
-            public EarnedAchievement[] NewAchievements { get; set; }
-            public ProfileResponse Profile { get; set; }
-        }
-        private sealed class ProfileResponse
-        {
-            public string Name { get; set; }
-            public string Avatar { get; set; }
-            public string AvatarImage { get; set; }
-            public string[] PracticeDays { get; set; }
-        }
         private void ApplyMapAcknowledgement(Guid attempt, LogAcknowledgement ack)
         {
             _progress.ApplyServerMapDifficulties(ack.MapPassedDifficulties);
