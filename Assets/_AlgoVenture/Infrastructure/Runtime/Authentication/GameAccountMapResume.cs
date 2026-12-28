@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using Newtonsoft.Json;
 using static AlgoVenture.Infrastructure.Http.GameJson;
+using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {

@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
@@ -107,11 +108,5 @@ namespace AlgoVenture.Infrastructure.Authentication
             SyncChanged?.Invoke();
         }
 
-        private static Guid PendingAttemptId(string file)
-        {
-            string name = Path.GetFileName(file);
-            int separator = name.IndexOf('.');
-            return separator > 0 && Guid.TryParse(name.Substring(0, separator), out var id) ? id : Guid.Empty;
-        }
     }
 }

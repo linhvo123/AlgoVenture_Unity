@@ -17,14 +17,13 @@ using AlgoVenture.Infrastructure.Practice;
 using Newtonsoft.Json;
 using UnityEngine;
 using static AlgoVenture.Infrastructure.Http.GameJson;
+using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges,
         IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge, IPendingLessonChallenge, INextPlayAccount
     {
-        private const string GuestBubbleSuffix = ".guest-bubble.pending.json";
-
         private readonly string _serverKey, _saveRoot;
         internal ServerClock Clock { get; } = new ServerClock();
         internal AccountSession Sessions { get; }
@@ -110,7 +109,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             // Sample before the snapshot so a concurrent edit is detected by the next check.
             var versions = await OpeningVersionsAsync(session, cancellation);
             var state = await _api.SendAsync<GameState>("GET", "/me/state", session, null, cancellation);
-            string directory = Path.Combine(_saveRoot, "accounts", _serverKey, userId);
+            string directory = AccountDirectory(_saveRoot, _serverKey, userId);
             var progress = new ProgressService(new JsonProgressStore(Path.Combine(directory, "progress.v1.json"), recoverAccount: true));
             ApplyState(progress, state);
             var recent = await LoadRecentResultAsync(session, directory, cancellation);
@@ -213,14 +212,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private readonly Dictionary<string, byte[]> _deferredWrites = new();
         private long _requestedVersion;
 
-        private const string LegacyAdviceSuffix = ".level-advice.pending.json";
-        private const string WinSuffix = ".gameplay.win";
-
-        private static IEnumerable<string> UnpublishedWins(string directory) =>
-            Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*" + WinSuffix) : Array.Empty<string>();
-
         private bool HasPendingPracticeEvidence() =>
-            UnpublishedWins(_directory).Any() || SessionPendingFiles(_directory).Concat(DeferredPaths(_directory))
+            UnpublishedWins(_directory).Any() || SessionPendingFiles(_directory, _saveRoot, RegisteredGuestTrialId).Concat(DeferredPaths(_directory))
                 .Any(path => !path.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal));
 
         public void Queue(BubbleAttempt attempt)
@@ -237,7 +230,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (IsSignedIn || attempt?.OwnerUserId != null || attempt?.Log?.GuestTrialId is not Guid trialId ||
                 trialId == Guid.Empty || !Guid.TryParse(attempt.ClientAttemptId, out var id) || id == Guid.Empty)
                 throw new ArgumentException("Invalid guest Bubble attempt.", nameof(attempt));
-            SaveBubbleSnapshot(id.ToString("D") + GuestBubbleSuffix, GuestDirectory(trialId), attempt);
+            SaveBubbleSnapshot(id.ToString("D") + GuestBubbleSuffix, GuestDirectory(_saveRoot, trialId), attempt);
         }
 
         private void SaveBubbleSnapshot(string filename, string directory, BubbleAttempt attempt)
@@ -246,19 +239,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             var last = events.LastOrDefault();
             WriteLog(filename, directory, attempt, last?.EventId,
                 events.Count >= 2 && last?.Kind == "move" && last.Sequence == events.Count ? events[^2]?.EventId : null, last);
-        }
-
-        private string GuestDirectory(Guid trialId) => Path.Combine(_saveRoot, "guest-bubble", trialId.ToString("D"));
-
-        private static IEnumerable<string> PendingFiles(string directory) =>
-            Directory.Exists(directory) ? Directory.EnumerateFiles(directory, "*.pending.json") : Array.Empty<string>();
-
-        private IEnumerable<string> SessionPendingFiles(string accountDirectory)
-        {
-            var files = PendingFiles(accountDirectory);
-            return RegisteredGuestTrialId is Guid trialId
-                ? files.Concat(PendingFiles(GuestDirectory(trialId)).Where(file => file.EndsWith(GuestBubbleSuffix, StringComparison.Ordinal)))
-                : files;
         }
 
         // Một lượt đang chơi. Nếu luân phiên nhiều lượt, lượt kế tiếp sẽ ghi lại bản đầy đủ.
@@ -406,7 +386,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (_deferredWrites.Count == 0) return Array.Empty<string>();
             string account = Path.GetFullPath(directory);
-            var guest = RegisteredGuestTrialId is Guid trialId ? Path.GetFullPath(GuestDirectory(trialId)) : null;
+            var guest = RegisteredGuestTrialId is Guid trialId ? Path.GetFullPath(GuestDirectory(_saveRoot, trialId)) : null;
             return _deferredWrites.Keys.Where(path =>
             {
                 string parent = Path.GetDirectoryName(Path.GetFullPath(path));
@@ -579,7 +559,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             try
             {
                 RetryDeferredWrites(directory);
-                var files = SessionPendingFiles(directory)
+                var files = SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId)
                     .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
                     .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     .ThenBy(file => file, StringComparer.Ordinal).ToArray();
@@ -662,7 +642,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 }
                 if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
                 if (ReferenceEquals(Sessions.Current, session))
-                    SetStatus(DeferredPaths(directory).Any() || UnpublishedWins(directory).Any() ? SaveFailed : rejection ?? (SessionPendingFiles(directory).Any()
+                    SetStatus(DeferredPaths(directory).Any() || UnpublishedWins(directory).Any() ? SaveFailed : rejection ?? (SessionPendingFiles(directory, _saveRoot, RegisteredGuestTrialId).Any()
                         ? "Đang chờ đồng bộ…" : null));
             }
             catch (GameServiceException error)
@@ -883,39 +863,6 @@ namespace AlgoVenture.Infrastructure.Authentication
                 catch (GameServiceException error) when (error.StatusCode == 404) { }
                 finally { _stateRequests.RemoveFirst(); }
             }
-        }
-
-        private static IEnumerable<string> RejectedLogs(string directory, string attempt, bool includeBubble)
-        {
-            // Keep the search pattern short and recognize both legacy and compact archives.
-            foreach (string path in Directory.GetFiles(directory, attempt + ".*.rejected"))
-            {
-                string suffix = Path.GetFileName(path).Substring(attempt.Length);
-                if (suffix.StartsWith(".gameplay.pending.json.", StringComparison.Ordinal) ||
-                    suffix.StartsWith(".g.", StringComparison.Ordinal) ||
-                    (includeBubble && (suffix.StartsWith(".pending.json.", StringComparison.Ordinal) ||
-                                       suffix.StartsWith(".b.", StringComparison.Ordinal))))
-                    yield return path;
-            }
-        }
-
-        private static void Reject(string path)
-        {
-            string kind = path.EndsWith(".gameplay.pending.json", StringComparison.Ordinal) ? "g" :
-                Path.GetFileName(path) == PendingAttemptId(path) + ".pending.json" ? "b" : "other";
-            Archive(path, path + "." + Guid.NewGuid().ToString("N") + ".rejected", kind, ".rejected");
-        }
-
-        private static void Archive(string source, string destination, string kind, string extension)
-        {
-            // Unity on Windows can move a file past MAX_PATH but fail to read it afterwards.
-            if (Path.DirectorySeparatorChar == '\\' && destination.Length >= 260)
-            {
-                string prefix = Path.Combine(Path.GetDirectoryName(source), PendingAttemptId(source) + "." + kind + ".");
-                do destination = prefix + Guid.NewGuid().ToString("N").Substring(0, 8) + extension;
-                while (File.Exists(destination));
-            }
-            File.Move(source, destination);
         }
 
         private void SetStatus(string status)

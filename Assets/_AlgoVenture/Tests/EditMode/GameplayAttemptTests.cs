@@ -10,6 +10,7 @@ using AlgoVenture.Infrastructure.Http;
 using NUnit.Framework;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using AlgoVenture.Infrastructure.ProgressSync;
 
 namespace AlgoVenture.Tests
 {
@@ -74,15 +75,11 @@ namespace AlgoVenture.Tests
                 var saved = JsonConvert.DeserializeObject<BubbleAttempt>(File.ReadAllText(file));
                 Assert.That(saved.Log.GuestTrialId, Is.EqualTo(trialId));
                 Assert.That(saved.Log.Events.Single().ElapsedMs, Is.EqualTo(450));
-                var otherLogin = new GameAccountService("http://127.0.0.1:1", root);
-                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-                var pending = typeof(GameAccountService).GetMethod("SessionPendingFiles", flags);
-                Assert.That(pending.Invoke(otherLogin, new object[] { accountDirectory }), Is.Empty);
-                var registration = typeof(GameAccountService).GetProperty("RegisteredGuestTrialId");
-                registration.SetValue(otherLogin, (Guid?)Guid.NewGuid());
-                Assert.That(pending.Invoke(otherLogin, new object[] { accountDirectory }), Is.Empty);
-                registration.SetValue(otherLogin, (Guid?)trialId);
-                Assert.That(pending.Invoke(otherLogin, new object[] { accountDirectory }), Is.EqualTo(new[] { file }));
+                IEnumerable<string> Pending(Guid? registeredTrial) =>
+                    AttemptFilePaths.SessionPendingFiles(accountDirectory, root, registeredTrial);
+                Assert.That(Pending(null), Is.Empty);
+                Assert.That(Pending(Guid.NewGuid()), Is.Empty);
+                Assert.That(Pending(trialId), Is.EqualTo(new[] { file }));
             }
             finally
             {
@@ -759,8 +756,7 @@ namespace AlgoVenture.Tests
                 Finish(file, "retry", true);
                 Assert.That(Directory.GetFiles(directory, id + ".*.rejected").Select(File.ReadAllText),
                     Is.EquivalentTo(new[] { "bubble", "completion" }));
-                var logs = typeof(GameAccountService).GetMethod("RejectedLogs", BindingFlags.NonPublic | BindingFlags.Static);
-                var blockedBy = (IEnumerable<string>)logs.Invoke(null, new object[] { directory, id.ToString(), true });
+                var blockedBy = AttemptFilePaths.RejectedLogs(directory, id.ToString(), includeBubble: true);
                 Assert.That(blockedBy.Select(File.ReadAllText), Is.EquivalentTo(new[] { "bubble" }));
             }
             finally { Directory.Delete(root, true); }
