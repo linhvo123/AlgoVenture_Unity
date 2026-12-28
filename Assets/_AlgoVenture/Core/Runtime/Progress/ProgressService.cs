@@ -110,12 +110,8 @@ namespace AlgoVenture.Core
             if (_map.ApplyServerCourseStages(stages)) Changed?.Invoke();
         }
 
-        public int MapBestStars(string lessonId, int level)
-        {
-            if (level is < 0 or > 2) return 0;
-            if (_map.TryGetBestStars(lessonId, level, out int stars)) return stars;
-            return lessonId == "bubble" && _snapshot.guestBubbleBestStars is { Length: 3 } guest ? guest[level] : 0;
-        }
+        public int MapBestStars(string lessonId, int level) =>
+            GuestBubbleProgress.BestStars(_snapshot, _map, lessonId, level);
 
         public bool IsMapRoundCleared(string lessonId, int level) => Difficulties.IsMapRoundCleared(lessonId, level);
         public bool HasClearedAllLessonRounds(string lessonId) => Difficulties.HasClearedAllLessonRounds(lessonId);
@@ -312,23 +308,18 @@ namespace AlgoVenture.Core
 
         public Guid StartGuestBubbleTrial()
         {
-            if (Guid.TryParse(_snapshot.guestBubbleTrialId, out var id) && id != Guid.Empty) return id;
-            id = Guid.NewGuid();
-            var next = _snapshot.Copy();
-            next.guestBubbleTrialId = id.ToString("D");
-            Commit(next);
+            var next = GuestBubbleProgress.StartTrial(_snapshot, out Guid id);
+            CommitIfChanged(next);
             return id;
         }
 
-        public GuestBubbleTrial GuestBubbleTrialForRegistration()
-        {
-            if (_snapshot.bubbleLevels == 0 && string.IsNullOrEmpty(_snapshot.guestBubbleTrialId)) return null;
-            return new GuestBubbleTrial(StartGuestBubbleTrial(), _snapshot.bubbleLevels);
-        }
+        public GuestBubbleTrial GuestBubbleTrialForRegistration() =>
+            GuestBubbleProgress.HasRegistrationData(_snapshot)
+                ? new GuestBubbleTrial(StartGuestBubbleTrial(), _snapshot.bubbleLevels) : null;
 
         public void RetireGuestBubbleTrial(Guid id)
         {
-            if (Guid.TryParse(_snapshot.guestBubbleTrialId, out var active) && active == id)
+            if (GuestBubbleProgress.MatchesTrial(_snapshot, id))
             {
                 // The server has already accepted the trial. Never reuse it, even if persistence fails.
                 _snapshot.RetireGuestTrial(id);
@@ -337,22 +328,8 @@ namespace AlgoVenture.Core
             if (_pendingGuestRetirement.HasValue) Commit(_snapshot);
         }
 
-        public void CompleteBubbleLevel(int level, bool recordGuestPractice = true, int stars = 0)
-        {
-            if (level < 0 || level > 2) throw new ArgumentOutOfRangeException(nameof(level));
-            int completed = _snapshot.bubbleLevels | (1 << level);
-            bool markLesson = (level == 0 || level == 2) && !IsCompleted("bubble");
-            string day = recordGuestPractice ? PlayerProfile.DayKey(VietnamTime.Today) : null;
-            bool recordDay = day != null && !_snapshot.guestPracticeDays.Contains(day);
-            bool recordStars = recordGuestPractice && stars is >= 1 and <= 3 && stars > MapBestStars("bubble", level);
-            if (completed == _snapshot.bubbleLevels && !markLesson && !recordDay && !recordStars) return;
-            ProgressSnapshot next = _snapshot.Copy();
-            next.bubbleLevels = completed;
-            if (markLesson) next.completedLessonIds.Add("bubble");
-            if (recordDay) next.guestPracticeDays.Add(day);
-            if (recordStars) next.guestBubbleBestStars[level] = stars;
-            Commit(next);
-        }
+        public void CompleteBubbleLevel(int level, bool recordGuestPractice = true, int stars = 0) =>
+            CommitIfChanged(GuestBubbleProgress.CompleteLevel(_snapshot, _map, level, recordGuestPractice, stars));
 
         public void ApplyServerCompletions(IEnumerable<string> lessonIds, IEnumerable<int> linkedConstructionStages = null,
             IEnumerable<int> linkedTraversalStages = null, IEnumerable<int> linkedSearchStages = null,
