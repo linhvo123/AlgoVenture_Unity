@@ -47,22 +47,22 @@ namespace AlgoVenture.Tests
                     var rect = cards[current].rectTransform;
                     var original = rect.TransformPoint(rect.rect.center);
                     peek.OnPointerClick(click);
-                    AdvanceMotion(.6f);
+                    RenderMotionAt(.6f);
                     Assert.That(state.Count, Is.EqualTo(deck.Length - step));
                     Assert.That(Vector3.Distance(rect.TransformPoint(rect.rect.center), original), Is.LessThan(.05f));
                     Assert.That(numbers[current].text, Is.EqualTo(deck[current].ToString()));
                     Assert.That(ghost.gameObject.activeInHierarchy, Is.False);
                     Assert.That(_account.Submissions, Is.Zero);
-                    AdvanceMotion(1);
+                    RenderMotionAt(1);
                     Assert.That(peek.IsInteractable(), Is.False);
                     Assert.That(take.IsInteractable(), Is.True);
 
                     take.OnPointerClick(click);
-                    AdvanceMotion(.5f);
+                    RenderMotionAt(.5f);
                     Assert.That(ghost.gameObject.activeInHierarchy, Is.True);
                     Assert.That(ghost.GetComponentInChildren<TextMeshProUGUI>().text, Is.EqualTo(deck[current].ToString()));
                     Assert.That(Vector3.Distance(ghost.rectTransform.TransformPoint(ghost.rectTransform.rect.center), original), Is.GreaterThan(1));
-                    AdvanceMotion(1);
+                    RenderMotionAt(1);
                     Assert.That(ghost.gameObject.activeInHierarchy, Is.False);
                     Assert.That(state.Finished, Is.EqualTo(step + 1 == deck.Length));
                 }
@@ -73,10 +73,11 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private void AdvanceMotion(float progress)
+        private void RenderMotionAt(float progress)
         {
             Set("_motion", progress);
-            Call("Update");
+            // A real frame delta could advance past the selected pose on a slow runner.
+            Call("Tick", 0f);
         }
 
         [UnityTest]
@@ -102,7 +103,7 @@ namespace AlgoVenture.Tests
                 for (int i = 0; i < deck.Length * 2; i++)
                 {
                     next.onClick.Invoke();
-                    AdvanceMotion(1);
+                    RenderMotionAt(1);
                 }
                 Assert.That(Read<CollectionExercise>("_state").Count, Is.Zero);
                 Assert.That(notice.text, Does.Contain("rỗng"));
