@@ -304,6 +304,58 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void LegacyRequestSurvivesCancellationAndIsUsedOnceOnReopen()
+        {
+            Directory.CreateDirectory(_directory);
+            var key = Guid.NewGuid();
+            string legacy = Path.Combine(_directory, "linked-list-a-2.request");
+            File.WriteAllText(legacy, key.ToString("D"));
+            _api.Response = new LessonChallenge
+            {
+                ClientAttemptId = Id, TimeLimitSeconds = 90, ElapsedSinceIssueMs = 7500,
+                Input = new[] { 3, 7, 5, 1, 2 }
+            };
+            using var cancellation = new CancellationTokenSource();
+            _api.BeforeReply = cancellation.Cancel;
+            Assert.Catch<OperationCanceledException>(() =>
+                Issue("linked-list", 2, "a", cancellation: cancellation.Token));
+            Assert.That(File.ReadAllText(legacy), Is.EqualTo(key.ToString("D")));
+
+            _api.BeforeReply = null;
+            var reopened = new ChallengeApi(_api, _sessions, new ChallengeRequestStore(() => _directory));
+            var attempt = reopened.IssueLinkedRouteChallengeAsync("linked-list", 2, "a", default).GetAwaiter().GetResult();
+            Assert.That(attempt, Is.EqualTo(Guid.Parse(Id)));
+            Assert.That(_api.Requests, Has.Count.EqualTo(2));
+            Assert.That(_api.Requests[0], Does.EndWith("&clientRequestId=" + key));
+            Assert.That(_api.Requests[1], Is.EqualTo(_api.Requests[0]));
+            Assert.That(File.Exists(legacy), Is.False);
+        }
+
+        [Test]
+        public void CorruptRequestIsNotOverwrittenOrSubmittedWithAnotherKey()
+        {
+            Directory.CreateDirectory(_directory);
+            string path = _requests.PathFor("a", "merge");
+            File.WriteAllText(path, "truncated-key");
+            Assert.Throws<FormatException>(() => Issue("merge", assignment: "a"));
+            Assert.That(_api.Requests, Is.Empty);
+            Assert.That(File.ReadAllText(path), Is.EqualTo("truncated-key"));
+        }
+
+        [Test]
+        public void TraversalAndMatrixRequestsUseTheirStageFlagsBeforeRejectingEmptyBoards()
+        {
+            _api.Response = new LessonChallenge { ClientAttemptId = Id, TimeLimitSeconds = 300 };
+            Assert.Throws<GameServiceException>(() => Issue("tree-bfs"));
+            Assert.That(_api.Requests.Last(), Does.EndWith("tree-traversal-challenges?lessonId=tree-bfs" +
+                "&client=unity&includeNodes=true&randomRules=true&treeActionVersion=" +
+                LessonChallenge.ManualTreeActionVersion + "&stageTimers=true"));
+            Assert.Throws<GameServiceException>(() => Issue("matrix-spiral"));
+            Assert.That(_api.Requests.Last(), Does.EndWith("matrix-challenges?lessonId=matrix-spiral&stageTimers=true"));
+            Assert.That(Directory.Exists(_directory), Is.False);
+        }
+
+        [Test]
         public void UnsupportedLessonNeverSendsARequest()
         {
             Assert.Throws<ArgumentException>(() => Issue("unknown"));
