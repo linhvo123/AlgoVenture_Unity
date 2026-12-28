@@ -28,6 +28,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         internal ServerClock Clock { get; } = new ServerClock();
         internal AccountSession Sessions { get; }
         private readonly IGameApi _api;
+        internal ProgressSyncCoordinator Sync { get; }
         internal AttemptUploadRetry Uploads { get; }
         private readonly ClassroomService _classrooms;
         private readonly ClassroomQuizService _quizzes;
@@ -42,11 +43,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         private readonly GameConfigurationService _configuration;
         private readonly LinkedList<CancellationToken> _stateRequests = new();
         private readonly HashSet<Guid> _acceptedAssignmentAttempts = new();
-        private AuthSession _syncSession;
         private ProgressService _progress;
         private string _directory;
-        private Task _sync;
-        private bool _refreshRequested;
 
         public bool IsSignedIn => Sessions.Current != null;
         public Guid? RegisteredGuestTrialId { get; private set; }
@@ -76,12 +74,13 @@ namespace AlgoVenture.Infrastructure.Authentication
                 SessionInvalidated?.Invoke(message);
             });
             Wins = new WinRecovery(Pending, Sessions, SetStatus);
-            Wins.CompletionQueued += () => _requestedVersion = Pending.Version;
             _configuration = new GameConfigurationService(Path.Combine(_saveRoot, "configuration", _serverKey),
                 () => SyncChanged?.Invoke(), () => NotificationRevision++);
             _api = new GameApiClient(new UnityWebRequestTransport(baseUrl), Clock, Sessions, _configuration);
             var uploader = new AttemptUploader(_api, Sessions, Wins, ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
             Uploads = new AttemptUploadRetry(Sessions, _configuration, Pending, uploader);
+            Sync = new ProgressSyncCoordinator(Sessions, Pending, Wins, Uploads,
+                session => UpdateStateAsync(session, "GET", "/me/state"), SetStatus, () => SyncChanged?.Invoke());
             _authentication = new AuthenticationApi(_api, Clock);
             _challengeRequests = new ChallengeRequestStore(() => _directory);
             _challenges = new ChallengeApi(_api, Sessions, _challengeRequests);
@@ -121,7 +120,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             cancellation.ThrowIfCancellationRequested();
             _directory = directory;
             _progress = progress;
-            _prioritizedMapWins.Clear();
+            Sync.Reset();
             RegisteredGuestTrialId = state.GuestBubbleTrialId;
             Sessions.Replace(session);
             OpenRevisions(versions, state.LessonRules != null);
@@ -129,7 +128,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             ResetResults(state.Achievements);
             if (recent != null && Guid.TryParse(recent.ClientAttemptId, out var resultId))
                 _attemptResults[resultId] = RecentResult = recent;
-            _refreshRequested = false;
             SetLeaderboardEnabled(state.LeaderboardEnabled ?? true);
             SetProfile(state.Profile);
             SetStatus(null);
@@ -141,7 +139,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             var session = Sessions.Current;
             Sessions.Replace(null);
             OpenRevisions(null, false);
-            _prioritizedMapWins.Clear();
+            Sync.Reset();
             RegisteredGuestTrialId = null;
             ResetResults();
             _acceptedAssignmentAttempts.Clear();
@@ -154,10 +152,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             try { await _api.SendAsync<object>("POST", "/auth/logout", session); }
             catch (GameServiceException) { } // Phiên cục bộ đã được xóa.
         }
-
-        // Older servers do not yet send a code for this reversible conflict.
-        private static bool ClassroomLocked(GameServiceException error) => error.StatusCode == 409 &&
-            (error.Code == "CLASSROOM_LOCKED" || string.IsNullOrEmpty(error.Code) && error.Message == "Lớp học đã lưu trữ.");
 
         public bool HasPendingBubbleChallenge(string assignmentId) =>
             _challengeRequests.HasPendingBubbleChallenge(assignmentId);
@@ -216,11 +210,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         internal PendingAttemptStore Pending { get; }
         internal WinRecovery Wins { get; }
         internal AttemptScope Scope => new(Sessions.Current, _directory, RegisteredGuestTrialId);
-        private long _requestedVersion;
 
-        private bool HasPendingPracticeEvidence() =>
-            UnpublishedWins(_directory).Any() || SessionPendingFiles(_directory, _saveRoot, RegisteredGuestTrialId).Concat(Pending.DeferredPaths(_directory, RegisteredGuestTrialId))
-                .Any(path => !path.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal));
+        internal bool HasPendingPracticeEvidence() => Pending.HasPendingPracticeEvidence(Scope);
 
         public void Queue(BubbleAttempt attempt)
         {
@@ -255,135 +246,7 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         public bool IsAssignmentAttemptAccepted(Guid attemptId) => _acceptedAssignmentAttempts.Contains(attemptId);
 
-        public Task SyncAsync(bool refresh = false)
-        {
-            if (!IsSignedIn || Sessions.RequiresSignIn()) return Task.CompletedTask;
-            _refreshRequested |= refresh;
-            _requestedVersion = Pending.Version;
-            if (ReferenceEquals(Sessions.Current, _syncSession) && _sync != null && !_sync.IsCompleted) return _sync;
-            _syncSession = Sessions.Current;
-            return _sync = SynchronizeQueuedAsync(Scope);
-        }
-
-        private async Task SynchronizeQueuedAsync(AttemptScope scope)
-        {
-            var session = scope.Session;
-            while (ReferenceEquals(Sessions.Current, session) && !Sessions.RequiresSignIn())
-            {
-                long version = _requestedVersion;
-                long priorityVersion = _mapWinPriorityVersion;
-                bool refresh = _refreshRequested;
-                _refreshRequested = false;
-                await SynchronizeAsync(scope, refresh, priorityVersion);
-                // Chỉ chạy thêm khi có yêu cầu mới hoặc kết quả cần gửi. Ghi thao tác cục bộ không tạo vòng lặp HTTP.
-                if (version == _requestedVersion && priorityVersion == _mapWinPriorityVersion && !_refreshRequested) return;
-            }
-        }
-
-        private async Task SynchronizeAsync(AttemptScope scope, bool refresh, long priorityVersion)
-        {
-            var session = scope.Session;
-            string directory = scope.Directory;
-            try
-            {
-                Wins.RetryDeferredWrites(scope);
-                var files = SessionPendingFiles(directory, _saveRoot, scope.GuestTrialId)
-                    .OrderBy(file => _prioritizedMapWins.ContainsKey(PendingAttemptId(file)) ? 0 : 1)
-                    .ThenBy(file => file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
-                    .ThenBy(file => file, StringComparer.Ordinal).ToArray();
-                if (!refresh && files.Length == 0) return;
-                string rejection = null;
-                if (files.Length != 0) SetStatus("Đang đồng bộ…");
-                foreach (string file in files)
-                {
-                    if (!ReferenceEquals(Sessions.Current, session)) return;
-                    if (priorityVersion != _mapWinPriorityVersion)
-                    {
-                        _refreshRequested |= refresh;
-                        return;
-                    }
-                    var attemptId = PendingAttemptId(file);
-                    // Không gửi bản cũ hay xác nhận hoàn thành khi bản mới nhất vẫn chỉ còn trong RAM.
-                    if (File.Exists(Path.Combine(directory, attemptId + WinSuffix)) ||
-                        Pending.DeferredPaths(directory, scope.GuestTrialId).Any(path => PendingAttemptId(path) == attemptId))
-                        continue;
-                    if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
-                    {
-                        string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
-                        bool pendingLog = File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
-                            File.Exists(Path.Combine(directory, attempt + ".gameplay.pending.json"));
-                        if (pendingLog || RejectedLogs(directory, attempt, includeBubble: true).Any())
-                        {
-                            rejection ??= "Cần đồng bộ nhật ký lượt chơi trước khi ghi hoàn thành.";
-                            if (!pendingLog)
-                            {
-                                if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] ??= rejection;
-                                Reject(file);
-                            }
-                            continue;
-                        }
-                    }
-                    string uploadedSnapshot = null;
-                    _uploadingAttempt = attemptId;
-                    SyncChanged?.Invoke();
-                    try
-                    {
-                        uploadedSnapshot = File.ReadAllText(file);
-                        await Uploads.UploadWithRetryAsync(scope, file, uploadedSnapshot);
-                        if (!ReferenceEquals(Sessions.Current, session)) return;
-                        PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: true);
-                    }
-                    catch (GameServiceException error) when (ClassroomLocked(error))
-                    {
-                        if (!ReferenceEquals(Sessions.Current, session)) return;
-                        // Leave this file pending for the next sync, without blocking other classes.
-                        _retryAttempt = attemptId;
-                        rejection = "Lớp đang khóa. Game sẽ gửi lại kết quả khi lớp mở.";
-                    }
-                    catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
-                    {
-                        if (!ReferenceEquals(Sessions.Current, session)) return;
-                        if (!PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
-                        if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = error.Message;
-                        rejection = error.Message;
-                    }
-                    catch (JsonException)
-                    {
-                        if (!ReferenceEquals(Sessions.Current, session)) return;
-                        if (!PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: false)) continue;
-                        rejection = "Không đọc được một lượt chơi chờ đồng bộ.";
-                        if (_prioritizedMapWins.ContainsKey(attemptId)) _prioritizedMapWins[attemptId] = rejection;
-                    }
-                    catch (Exception) when (ReferenceEquals(Sessions.Current, session))
-                    {
-                        _retryAttempt = _uploadingAttempt;
-                        throw;
-                    }
-                    finally
-                    {
-                        if (ReferenceEquals(Sessions.Current, session))
-                        {
-                            _uploadingAttempt = Guid.Empty;
-                            SyncChanged?.Invoke();
-                        }
-                    }
-                }
-                if (refresh) await UpdateStateAsync(session, "GET", "/me/state");
-                if (ReferenceEquals(Sessions.Current, session))
-                    SetStatus(Pending.DeferredPaths(directory, scope.GuestTrialId).Any() || UnpublishedWins(directory).Any() ? PendingAttemptStore.SaveFailed : rejection ?? (SessionPendingFiles(directory, _saveRoot, scope.GuestTrialId).Any()
-                        ? "Đang chờ đồng bộ…" : null));
-            }
-            catch (GameServiceException error)
-            {
-                if (ReferenceEquals(Sessions.Current, session)) SetStatus(error.Message);
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception error)
-            {
-                Debug.LogWarning("Progress sync failed (" + error.GetType().Name + ").");
-                if (ReferenceEquals(Sessions.Current, session)) SetStatus("Chưa đồng bộ được tiến độ. Game sẽ tự thử lại.");
-            }
-        }
+        public Task SyncAsync(bool refresh = false) => Sync.SyncAsync(Scope, refresh);
 
         public void RestoreConfiguration(ProgressService progress) => _configuration.RestoreConfiguration(progress);
 

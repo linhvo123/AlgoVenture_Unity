@@ -16,9 +16,6 @@ namespace AlgoVenture.Infrastructure.Authentication
 {
     public sealed partial class GameAccountService : IMapLessonResume, IMapCourseAccount
     {
-        private readonly Dictionary<Guid, string> _prioritizedMapWins = new();
-        private long _mapWinPriorityVersion;
-
         public bool CanResumeMapCourse(string lessonId) =>
             IsSignedIn && SupportsMapCourse(lessonId) && _progress?.HasMapCourse(lessonId) == true;
 
@@ -50,8 +47,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             cancellation.ThrowIfCancellationRequested();
 
             var attempts = wins.Select(PendingAttemptId).Distinct().ToArray();
-            foreach (Guid attempt in attempts) _prioritizedMapWins[attempt] = null;
-            _mapWinPriorityVersion++;
+            Sync.Prioritize(attempts);
             try
             {
                 var sync = SyncAsync();
@@ -63,7 +59,7 @@ namespace AlgoVenture.Infrastructure.Authentication
                 Sessions.CheckCurrent(session);
                 if (Sessions.RequiresSignIn()) throw new GameServiceException(AccountSession.SignInAgain, 401);
                 foreach (Guid attempt in attempts)
-                    if (!_attemptResults.ContainsKey(attempt) && _prioritizedMapWins.TryGetValue(attempt, out string error) && error != null)
+                    if (!_attemptResults.ContainsKey(attempt) && Sync.FailureFor(attempt) is string error)
                         throw new GameServiceException(error);
                 if (wins.Any(StillPending))
                     throw new GameServiceException("Chưa xác nhận được nấc đã vượt. Kiểm tra kết nối rồi mở lại bài.");
@@ -71,7 +67,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             finally
             {
                 if (ReferenceEquals(Sessions.Current, session))
-                    foreach (Guid attempt in attempts) _prioritizedMapWins.Remove(attempt);
+                    Sync.Release(attempts);
             }
         }
 

@@ -12,7 +12,6 @@ namespace AlgoVenture.Infrastructure.Authentication
     {
         private const string LastResultFile = "last-result.v1";
         private readonly Dictionary<Guid, ServerAttemptResult> _attemptResults = new();
-        private Guid _uploadingAttempt, _retryAttempt;
         private readonly HashSet<string> _knownAchievementIds = new(StringComparer.Ordinal);
         public event Action<string> AchievementEarned;
 
@@ -26,7 +25,7 @@ namespace AlgoVenture.Infrastructure.Authentication
         {
             if (_directory == null || attemptId == Guid.Empty) return AttemptSyncState.Unknown;
             if (_attemptResults.ContainsKey(attemptId)) return AttemptSyncState.Confirmed;
-            if (_uploadingAttempt == attemptId) return AttemptSyncState.Syncing;
+            if (Sync.UploadingAttempt == attemptId) return AttemptSyncState.Syncing;
             string stem = attemptId.ToString("D");
             string win = Path.Combine(_directory, stem + WinSuffix);
             if (Pending.IsDeferred(win) || File.Exists(win)) return AttemptSyncState.LocalPending;
@@ -34,7 +33,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (Directory.GetFiles(_directory, stem + ".*.rejected").Length != 0) return AttemptSyncState.Rejected;
             if (!File.Exists(Path.Combine(_directory, stem + ".completion.pending.json")) &&
                 !File.Exists(Path.Combine(_directory, stem + ".pending.json"))) return AttemptSyncState.Unknown;
-            return _retryAttempt == attemptId ? AttemptSyncState.RetryRequired : AttemptSyncState.LocalPending;
+            return Sync.RetryAttempt == attemptId ? AttemptSyncState.RetryRequired : AttemptSyncState.LocalPending;
         }
 
         private void ResetResults(EarnedAchievement[] achievements = null)
@@ -44,7 +43,6 @@ namespace AlgoVenture.Infrastructure.Authentication
             Achievements = AchievementCatalog.FromServer(achievements);
             _knownAchievementIds.Clear();
             foreach (var badge in Achievements) _knownAchievementIds.Add(badge.Id);
-            _uploadingAttempt = _retryAttempt = Guid.Empty;
         }
 
         private void AnnounceAchievements(IEnumerable<EarnedAchievement> achievements)
@@ -104,7 +102,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             }
             _attemptResults[id] = result;
             if (mapAttempt) _progress.ApplyServerMapUnlock(id, state.NewlyUnlockedLessonId, state.NewlyUnlockedTopicId);
-            if (_retryAttempt == id) _retryAttempt = Guid.Empty;
+            Sync.Confirm(id);
             SyncChanged?.Invoke();
         }
 

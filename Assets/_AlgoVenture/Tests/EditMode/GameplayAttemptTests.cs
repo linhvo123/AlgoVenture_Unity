@@ -542,9 +542,9 @@ namespace AlgoVenture.Tests
 
         private static void HoldUploads(GameAccountService account)
         {
-            FieldInfo Field(string name) => typeof(GameAccountService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
-            Field("_syncSession").SetValue(account, account.Sessions.Current);
-            Field("_sync").SetValue(account, new TaskCompletionSource<bool>().Task);
+            FieldInfo Field(string name) => typeof(ProgressSyncCoordinator).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            Field("_syncSession").SetValue(account.Sync, account.Sessions.Current);
+            Field("_sync").SetValue(account.Sync, new TaskCompletionSource<bool>().Task);
         }
 
         [Test]
@@ -619,16 +619,15 @@ namespace AlgoVenture.Tests
             try
             {
                 var service = QueueService(directory, "first");
-                var pending = typeof(GameAccountService).GetMethod("HasPendingPracticeEvidence", BindingFlags.NonPublic | BindingFlags.Instance);
                 string rejected = Path.Combine(directory, Guid.NewGuid() + ".gameplay.pending.json.old.rejected");
                 File.WriteAllText(rejected, "{}");
                 File.WriteAllText(Path.Combine(directory, Guid.NewGuid() + ".level-advice.pending.json"), "advice");
-                Assert.That(pending.Invoke(service, null), Is.False);
+                Assert.That(service.HasPendingPracticeEvidence(), Is.False);
                 // A retired request can be cleared offline, without discarding unrelated logs.
                 Assert.That(service.SyncAsync().IsCompletedSuccessfully, Is.True);
                 Assert.That(Directory.GetFiles(directory), Is.EquivalentTo(new[] { rejected }));
                 service.QueueCompletion(Guid.NewGuid(), "linear");
-                Assert.That(pending.Invoke(service, null), Is.True);
+                Assert.That(service.HasPendingPracticeEvidence(), Is.True);
             }
             finally { Directory.Delete(directory, true); }
         }
@@ -641,17 +640,17 @@ namespace AlgoVenture.Tests
             {
                 var service = QueueService(directory, "first");
                 var inFlight = new TaskCompletionSource<bool>();
-                FieldInfo Field(string name) => typeof(GameAccountService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
-                Field("_syncSession").SetValue(service, service.Sessions.Current);
-                Field("_sync").SetValue(service, inFlight.Task);
+                FieldInfo Field(string name) => typeof(ProgressSyncCoordinator).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+                Field("_syncSession").SetValue(service.Sync, service.Sessions.Current);
+                Field("_sync").SetValue(service.Sync, inFlight.Task);
                 var log = new GameplayAttemptRecorder("first", "linear", 0, 1, null, null,
                     new { target = 2 }, service.QueueGameplayAttempt, () => 0);
                 Assert.That(service.SyncAsync(), Is.SameAs(inFlight.Task));
-                long requested = (long)Field("_requestedVersion").GetValue(service);
+                long requested = (long)Field("_requestedVersion").GetValue(service.Sync);
                 for (int i = 0; i < 10; i++) log.Action("scan", i, null, "accepted");
-                Assert.That(Field("_requestedVersion").GetValue(service), Is.EqualTo(requested));
+                Assert.That(Field("_requestedVersion").GetValue(service.Sync), Is.EqualTo(requested));
                 Assert.That(service.SyncAsync(), Is.SameAs(inFlight.Task));
-                Assert.That(Field("_requestedVersion").GetValue(service), Is.GreaterThan(requested));
+                Assert.That(Field("_requestedVersion").GetValue(service.Sync), Is.GreaterThan(requested));
                 inFlight.SetResult(true);
             }
             finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }

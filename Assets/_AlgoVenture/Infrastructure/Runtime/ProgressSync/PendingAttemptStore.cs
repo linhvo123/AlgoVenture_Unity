@@ -24,6 +24,21 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             _setStatus = setStatus;
         }
 
+        internal IEnumerable<string> Files(AttemptScope scope) =>
+            SessionPendingFiles(scope.Directory, _saveRoot, scope.GuestTrialId);
+
+        internal bool HasPendingPracticeEvidence(AttemptScope scope) =>
+            UnpublishedWins(scope.Directory).Any() || Files(scope).Concat(DeferredPaths(scope.Directory, scope.GuestTrialId))
+                .Any(path => !path.EndsWith(LegacyAdviceSuffix, StringComparison.Ordinal));
+
+        internal bool HasUnpublishedChanges(AttemptScope scope, Guid id) =>
+            File.Exists(Path.Combine(scope.Directory, id + WinSuffix)) ||
+            _deferredWrites.Count != 0 && DeferredPaths(scope.Directory, scope.GuestTrialId).Any(path => PendingAttemptId(path) == id);
+
+        internal static bool HasPendingLog(string directory, string attempt) =>
+            File.Exists(Path.Combine(directory, attempt + ".pending.json")) ||
+            File.Exists(Path.Combine(directory, attempt + ".gameplay.pending.json"));
+
         internal bool IsDeferred(string path) => _deferredWrites.ContainsKey(path);
 
         internal bool TryGetDeferred(string path, out byte[] bytes) => _deferredWrites.TryGetValue(path, out bytes);
