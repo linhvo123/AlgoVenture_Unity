@@ -208,7 +208,7 @@ namespace AlgoVenture.Tests
                 string file = Directory.GetFiles(directory).Single();
                 string first = File.ReadAllText(file);
                 Assert.That(JObject.Parse(first)["log"]["events"].Count(), Is.EqualTo(1));
-                Assert.That(ReadLog(first).Log.Events.Single().Kind, Is.EqualTo("started"));
+                Assert.That(AttemptJournal.ReadGameplayAttempt(first).Log.Events.Single().Kind, Is.EqualTo("started"));
                 log.Action("scan", 0, null, "accepted", new { text = "dòng\n\u001e" });
                 string second = File.ReadAllText(file);
                 Assert.That(second, Does.StartWith(first.Substring(0, first.Length - 3) + "\n,"));
@@ -217,9 +217,9 @@ namespace AlgoVenture.Tests
                 string third = File.ReadAllText(file);
                 Assert.That(third, Does.StartWith(second.Substring(0, second.Length - 3) + "\n,"));
                 Assert.That(JsonConvert.DeserializeObject<GameplayAttempt>(third).Log.Events.Count, Is.EqualTo(3));
-                AssertInterruptedAppend(second, third, value => ReadLog(value).Log.Events.Count, 2);
+                AssertInterruptedAppend(second, third, value => AttemptJournal.ReadGameplayAttempt(value).Log.Events.Count, 2);
                 Assert.That(third.Substring(second.Length), Does.Not.Contain(log.Attempt.Log.Events[1].EventId));
-                var restored = ReadLog(third);
+                var restored = AttemptJournal.ReadGameplayAttempt(third);
                 Assert.That(restored.Log.Events.Select(e => e.EventId), Is.EqualTo(log.Attempt.Log.Events.Select(e => e.EventId)));
                 Assert.That((string)restored.Log.Events[1].Details["text"], Is.EqualTo("dòng\n\u001e"));
                 Assert.That(restored.Log.Events[2].ClientOutcome, Is.EqualTo("rejected"));
@@ -250,11 +250,11 @@ namespace AlgoVenture.Tests
                 string file = Directory.GetFiles(directory).Single();
                 string saved = File.ReadAllText(file);
                 string priorFormat = saved + "\u001e{\"kind\":\"action\",\"sequence\":3,\"eventId\":\"third\"}\n";
-                Assert.That(ReadLog(priorFormat).Log.Events.Last().EventId, Is.EqualTo("third"));
+                Assert.That(AttemptJournal.ReadGameplayAttempt(priorFormat).Log.Events.Last().EventId, Is.EqualTo("third"));
                 File.AppendAllText(file, "\u001e{\"eventId\":\"partial");
-                var recovered = ReadLog(File.ReadAllText(file));
+                var recovered = AttemptJournal.ReadGameplayAttempt(File.ReadAllText(file));
                 Assert.That(recovered.Log.Events.Select(e => e.EventId), Is.EqualTo(log.Attempt.Log.Events.Select(e => e.EventId)));
-                Assert.Throws<JsonSerializationException>(() => ReadLog(saved + "\u001e{\"kind\":\"action\",\"eventId\":\"bad\",\"sequence\":7}\n"));
+                Assert.Throws<JsonSerializationException>(() => AttemptJournal.ReadGameplayAttempt(saved + "\u001e{\"kind\":\"action\",\"eventId\":\"bad\",\"sequence\":7}\n"));
                 log.Action("scan", 1, null, "accepted");
                 Assert.That(JObject.Parse(File.ReadAllText(file))["log"]["events"].Count(), Is.EqualTo(3));
             }
@@ -299,17 +299,14 @@ namespace AlgoVenture.Tests
                 var legacy = JsonConvert.DeserializeObject<BubbleAttempt>(second);
                 Assert.That(legacy.Log.Events.Select(e => e.EventId), Is.EqualTo(attempt.Log.Events.Select(e => e.EventId)));
                 Assert.That(legacy.Log.Events[1].Before.Items, Has.Length.EqualTo(5));
-                var read = (Func<string, BubbleAttempt>)typeof(GameAccountService)
-                    .GetMethod("ReadBubbleAttempt", BindingFlags.NonPublic | BindingFlags.Static)
-                    .CreateDelegate(typeof(Func<string, BubbleAttempt>));
-                AssertInterruptedAppend(first, second, value => read(value).Log.Events.Count, 1);
+                AssertInterruptedAppend(first, second, value => AttemptJournal.ReadBubbleAttempt(value).Log.Events.Count, 1);
                 var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
                 Assert.That(finish.Invoke(null, new object[] { file, first, true }), Is.False);
                 attempt.RecordLifecycle("abandoned", 400, "leave");
                 Save();
                 var final = File.ReadAllText(file);
                 Assert.That(final, Does.Not.Contain("\n,"));
-                Assert.That(read(final).Log.Events.Last().Kind, Is.EqualTo("abandoned"));
+                Assert.That(AttemptJournal.ReadBubbleAttempt(final).Log.Events.Last().Kind, Is.EqualTo("abandoned"));
                 Assert.That(finish.Invoke(null, new object[] { file, second, false }), Is.False);
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -332,7 +329,7 @@ namespace AlgoVenture.Tests
                 var finish = typeof(GameAccountService).GetMethod("FinishUpload", BindingFlags.NonPublic | BindingFlags.Static);
                 Assert.That(finish.Invoke(null, new object[] { file, sent, accepted }), Is.False);
                 string current = File.ReadAllText(file);
-                Assert.That(ReadLog(current).Log.Events.Count, Is.EqualTo(3));
+                Assert.That(AttemptJournal.ReadGameplayAttempt(current).Log.Events.Count, Is.EqualTo(3));
                 Assert.That(finish.Invoke(null, new object[] { file, current, true }), Is.True);
                 Assert.That(File.Exists(file), Is.False);
                 log.Action("scan", 2, null, "accepted");
@@ -395,7 +392,7 @@ namespace AlgoVenture.Tests
                 var legacyClaim = File.ReadAllText(claim);
                 Assert.That(Directory.GetFiles(directory), Has.Length.EqualTo(2));
                 var saved = File.ReadAllText(file);
-                var terminal = ReadLog(saved);
+                var terminal = AttemptJournal.ReadGameplayAttempt(saved);
                 Assert.That(terminal.Log.Events.Last().Kind, Is.EqualTo("completed"));
                 Assert.That(JObject.Parse(saved)["log"]["completion"], Is.Null);
 
@@ -421,7 +418,7 @@ namespace AlgoVenture.Tests
                 Assert.That(File.ReadAllText(file), Is.EqualTo(saved));
                 Directory.Delete(claim + ".tmp");
                 restarted = QueueService(directory, "owner");
-                terminal = ReadLog(File.ReadAllText(file));
+                terminal = AttemptJournal.ReadGameplayAttempt(File.ReadAllText(file));
                 Restore();
                 Restore();
                 Assert.That(File.ReadAllText(claim), Is.EqualTo(legacyClaim));
@@ -460,7 +457,7 @@ namespace AlgoVenture.Tests
                 Assert.That(File.Exists(claim), Is.False);
                 string win = Directory.GetFiles(root, "*.gameplay.win").Single();
                 string snapshot = File.ReadAllText(win);
-                Assert.That(ReadLog(snapshot).Log.Events.Last().Kind, Is.EqualTo("completed"));
+                Assert.That(AttemptJournal.ReadGameplayAttempt(snapshot).Log.Events.Last().Kind, Is.EqualTo("completed"));
                 // A previous client acknowledges and removes every log visible to it.
                 Assert.That(Directory.GetFiles(root, "*.pending.json"), Is.EquivalentTo(new[] { gameplay }));
                 File.Delete(gameplay);
@@ -543,7 +540,7 @@ namespace AlgoVenture.Tests
                 var session = new GameplayAttemptSession(account, () => 1f, e => Assert.Fail(e.ToString()));
                 session.Begin("selection", 0, 1, null, Guid.NewGuid(), new { }, serverIssued: true);
                 session.Complete(1f, 100, expectOfficialResult: false, actions: Array.Empty<GameplayAction>());
-                Assert.That(ReadLog(File.ReadAllText(Directory.GetFiles(directory).Single())).Completion, Is.Null);
+                Assert.That(AttemptJournal.ReadGameplayAttempt(File.ReadAllText(Directory.GetFiles(directory).Single())).Completion, Is.Null);
             }
             finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
         }
@@ -575,11 +572,11 @@ namespace AlgoVenture.Tests
                 Assert.That(failed, Has.Count.EqualTo(1));
                 Assert.Throws<IOException>(() => account.QueueCompletion(id, "selection", "homework", actions: actions));
                 Assert.That(File.Exists(claim), Is.False);
-                Assert.That(ReadLog(File.ReadAllText(gameplay)).Log.Events.Last().Kind, Is.EqualTo("started"));
+                Assert.That(AttemptJournal.ReadGameplayAttempt(File.ReadAllText(gameplay)).Log.Events.Last().Kind, Is.EqualTo("started"));
                 Directory.Delete(gameplay + ".tmp");
                 var retry = typeof(GameAccountService).GetMethod("RetryDeferredWrites", BindingFlags.NonPublic | BindingFlags.Instance);
                 retry.Invoke(account, new object[] { root });
-                Assert.That(ReadLog(File.ReadAllText(gameplay)).Log.Events.Last().Kind, Is.EqualTo("completed"));
+                Assert.That(AttemptJournal.ReadGameplayAttempt(File.ReadAllText(gameplay)).Log.Events.Last().Kind, Is.EqualTo("completed"));
                 Assert.That(File.Exists(claim), Is.True);
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -761,10 +758,6 @@ namespace AlgoVenture.Tests
             }
             finally { Directory.Delete(root, true); }
         }
-
-        private static readonly Func<string, GameplayAttempt> ReadLog = (Func<string, GameplayAttempt>)
-            typeof(GameAccountService).GetMethod("ReadGameplayAttempt", BindingFlags.NonPublic | BindingFlags.Static)
-                .CreateDelegate(typeof(Func<string, GameplayAttempt>));
 
         private static GameAccountService QueueService(string directory, string owner)
         {
