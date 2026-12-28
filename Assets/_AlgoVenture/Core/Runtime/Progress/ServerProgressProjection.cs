@@ -26,10 +26,7 @@ namespace AlgoVenture.Core
                 next.bubbleLevels = (next.bubbleLevels & 3) | (completed.Contains("bubble") ? 4 : 0);
             else
             {
-                int confirmed = 0;
-                foreach (string difficulty in bubbleDifficulties)
-                    confirmed |= difficulty switch { "easy" => 1, "medium" => 2, "hard" => 4, _ => 0 };
-                next.bubbleLevels = (next.bubbleLevels & 3) | confirmed;
+                next.bubbleLevels = (next.bubbleLevels & 3) | DifficultyMask(bubbleDifficulties);
             }
             next.selectionLevels = (next.selectionLevels & 3) | (completed.Contains("selection") ? 4 : 0);
             next.insertionLevels = (next.insertionLevels & 3) | (completed.Contains("insertion") ? 4 : 0);
@@ -59,6 +56,32 @@ namespace AlgoVenture.Core
                     if (stage is >= 1 and <= 3) mask |= 1 << (stage - 1);
                 return mask;
             }
+        }
+
+        internal static ProgressSnapshot MixedLevels(ProgressSnapshot current,
+            IReadOnlyDictionary<string, string[]> difficulties)
+        {
+            // Backend cũ có thể không trả mô hình dữ liệu này. Khi đó, giữ trạng thái cục bộ được xác minh gần nhất.
+            if (difficulties == null) return null;
+            var stack = MixedLevelMask(difficulties, "stack-mixed");
+            var queue = MixedLevelMask(difficulties, "queue-mixed");
+            if (current.mixedStackLevels == stack && current.mixedQueueLevels == queue) return null;
+            var next = current.Copy();
+            next.mixedStackLevels = stack;
+            next.mixedQueueLevels = queue;
+            return next;
+        }
+
+        private static int MixedLevelMask(IReadOnlyDictionary<string, string[]> difficulties, string lessonId)
+        {
+            return difficulties.TryGetValue(lessonId, out var levels) && levels != null ? DifficultyMask(levels) : 0;
+        }
+
+        private static int DifficultyMask(IEnumerable<string> levels)
+        {
+            int mask = 0;
+            foreach (string level in levels) mask |= level switch { "easy" => 1, "medium" => 2, "hard" => 4, _ => 0 };
+            return mask;
         }
     }
 }

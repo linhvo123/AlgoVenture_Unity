@@ -183,26 +183,8 @@ namespace AlgoVenture.Core
         public int NextMixedCollectionLevel(string lessonId, int minimum) =>
             Local.NextMixedCollectionLevel(lessonId, minimum);
 
-        public void ApplyServerMixedLevels(IReadOnlyDictionary<string, string[]> difficulties)
-        {
-            // Backend cũ có thể không trả mô hình dữ liệu này. Khi đó, giữ trạng thái cục bộ được xác minh gần nhất.
-            if (difficulties == null) return;
-            var stack = MixedLevelMask(difficulties, "stack-mixed");
-            var queue = MixedLevelMask(difficulties, "queue-mixed");
-            if (_snapshot.mixedStackLevels == stack && _snapshot.mixedQueueLevels == queue) return;
-            var next = _snapshot.Copy();
-            next.mixedStackLevels = stack;
-            next.mixedQueueLevels = queue;
-            Commit(next);
-        }
-
-        private static int MixedLevelMask(IReadOnlyDictionary<string, string[]> difficulties, string lessonId)
-        {
-            int mask = 0;
-            if (!difficulties.TryGetValue(lessonId, out var levels) || levels == null) return mask;
-            foreach (string level in levels) mask |= level switch { "easy" => 1, "medium" => 2, "hard" => 4, _ => 0 };
-            return mask;
-        }
+        public void ApplyServerMixedLevels(IReadOnlyDictionary<string, string[]> difficulties) =>
+            CommitIfChanged(ServerProgressProjection.MixedLevels(_snapshot, difficulties));
 
         public bool IsGraphLevelCompleted(GraphLessonKind lesson, int level) =>
             Local.IsGraphLevelCompleted(lesson, level);
