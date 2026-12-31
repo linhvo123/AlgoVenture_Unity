@@ -14,11 +14,12 @@ namespace AlgoVenture.Tests
 {
     public sealed partial class AdaptivePracticeSceneTests
     {
-        private sealed class QuizAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame, IAccountRevisions, IPendingLessonChallenge
+        private sealed class QuizAccount : GameplaySceneTelemetryTests.TestAccount, IAccountGame, IAccountRevisions,
+            IPendingLessonChallenge, IClassroomHistory, IInstructorPreview
         {
             internal readonly ClassroomAssignment Quiz = new()
             {
-                Id = "quiz", ClassroomId = "room", Title = "Quiz", Kind = "quiz",
+                Id = "quiz", ClassroomId = "room", Title = "Quiz", Kind = "quiz", SubmitOnLeave = false,
                 Questions = new[]
                 {
                     new ClassroomQuizQuestion { Id = "one", Prompt = "1 + 1", Options = new[] { "2", "3" } },
@@ -27,7 +28,19 @@ namespace AlgoVenture.Tests
             };
 
             internal ClassroomQuizSubmission First, Retry;
+            internal Task<ClassroomAssignment[]> PendingAssignments;
             internal string Change;
+            public bool CanPreviewAssignments { get; set; }
+            public Task<LearnerClassroom[]> LoadPreviewClassesAsync(CancellationToken cancellation) =>
+                ((IAccountGame)this).LoadClassroomsAsync(cancellation);
+            public Task<ClassroomAssignment[]> LoadPreviewAssignmentsAsync(string id, CancellationToken cancellation) =>
+                ((IAccountGame)this).LoadClassroomAssignmentsAsync(id, cancellation);
+            public Task<AssignmentPreview> LoadAssignmentPreviewAsync(string assignmentId, CancellationToken cancellation) =>
+                Task.FromResult(new AssignmentPreview { Assignment = Quiz });
+            public Task<AssignmentPreview> LoadStagePreviewAsync(string assignmentId, string lessonId, int stage,
+                CancellationToken cancellation) => LoadAssignmentPreviewAsync(assignmentId, cancellation);
+            internal int LeaveRequests;
+            internal string ConfirmedWork;
             internal ClassroomQuizResult[] History = Array.Empty<ClassroomQuizResult>();
             Task IAccountGame.CloseAsync()
             {
@@ -35,7 +48,15 @@ namespace AlgoVenture.Tests
                 return Task.CompletedTask;
             }
             public int NotificationRevision => 0;
-            public int ClassroomRevision => 0;
+            public int ClassroomRevision { get; set; }
+            internal int HistoryRequests;
+            internal DepartedClass[] Former = Array.Empty<DepartedClass>();
+            public Task<DepartedClass[]> LoadClassHistoryAsync(CancellationToken cancellation)
+            {
+                HistoryRequests++;
+                if (Change == "departedDown") throw new GameServiceException("History unavailable", 503);
+                return Task.FromResult(Former);
+            }
             public bool InForeground => true;
             public DateTimeOffset ServerNow { get; set; } = DateTimeOffset.UtcNow;
             public bool HasPendingLessonChallenge(string assignmentId, string lessonId, int stage = 1) =>
@@ -44,12 +65,14 @@ namespace AlgoVenture.Tests
             Task<LearnerClassroom[]> IAccountGame.LoadClassroomsAsync(CancellationToken cancellation) =>
                 Task.FromResult(Change == "left" ? Array.Empty<LearnerClassroom>() : new[] { new LearnerClassroom
                 {
-                    Id = Quiz.ClassroomId, Title = "Class", ArchivedAt = Change == "classArchived" ? "2026-01-01" : null
+                    Id = Quiz.ClassroomId, Title = "Class", ArchivedAt = Change == "classArchived" ? "2026-01-01" : null,
+                    LockedAt = Change == "locked" ? "2026-01-02" : null
                 } });
 
             Task<ClassroomAssignment[]> IAccountGame.LoadClassroomAssignmentsAsync(string id, CancellationToken cancellation) =>
-                Task.FromResult(Change switch
+                PendingAssignments ?? Task.FromResult(Change switch
                 {
+                    "offline" => throw new GameServiceException("Offline", 503),
                     "removed" => Array.Empty<ClassroomAssignment>(),
                     "quizArchived" => new[] { new ClassroomAssignment
                     {
@@ -58,11 +81,25 @@ namespace AlgoVenture.Tests
                     _ => new[] { Quiz }
                 });
 
+            Task IAccountGame.LeaveClassroomAsync(ClassroomLeaveConfirmation confirmation, CancellationToken cancellation)
+            {
+                LeaveRequests++;
+                ConfirmedWork = confirmation.WorkHeader;
+                if (Change == "race")
+                {
+                    Quiz.SubmitOnLeave = true;
+                    Change = null;
+                    throw new GameServiceException("Changed work", 409);
+                }
+                Change = "left";
+                return Task.CompletedTask;
+            }
+
             Task<ClassroomAssignment> IAccountGame.LoadClassroomQuizAsync(string room, string quiz, CancellationToken cancellation) =>
                 Task.FromResult(Quiz);
 
             Task<ClassroomQuizResult[]> IAccountGame.LoadClassroomQuizAttemptsAsync(string id, CancellationToken cancellation) =>
-                Task.FromResult(History);
+                Change == "historyDown" ? throw new GameServiceException("History unavailable", 503) : Task.FromResult(History);
 
             Task<ClassroomQuizResult> IAccountGame.SubmitClassroomQuizAsync(string id, ClassroomQuizSubmission submission,
                 CancellationToken cancellation)
@@ -78,9 +115,18 @@ namespace AlgoVenture.Tests
             }
         }
 
-        private static void WithOpenQuiz(Action<QuizAccount, ClassroomScreen> exercise)
+        private static void WithOpenQuiz(Action<QuizAccount, ClassroomScreen> exercise) =>
+            WithClassroom((account, screen) =>
+            {
+                QuizClick(screen, "Assignment card");
+                QuizClick(screen, "Start quiz");
+                QuizClick(screen, "Quiz option");
+                exercise(account, screen);
+            });
+
+        private static void WithClassroom(Action<QuizAccount, ClassroomScreen> exercise, bool instructor = false)
         {
-            var account = new QuizAccount();
+            var account = new QuizAccount { CanPreviewAssignments = instructor };
             var services = Services(account);
             services.SetClassroomReturn(account.Quiz.ClassroomId, null);
             var catalog = ScriptableObject.CreateInstance<CurriculumCatalog>();
@@ -89,9 +135,6 @@ namespace AlgoVenture.Tests
             {
                 var font = TMP_Settings.defaultFontAsset;
                 var screen = ClassroomScreen.Create(canvas.transform, services, catalog, font, font, () => { }, true);
-                QuizClick(screen, "Assignment card");
-                QuizClick(screen, "Start quiz");
-                QuizClick(screen, "Quiz option");
                 exercise(account, screen);
             }
             finally
@@ -111,11 +154,119 @@ namespace AlgoVenture.Tests
             buttons[index].onClick.Invoke();
         }
 
+        [Test]
+        public void MidnightExtensionIsDistinctFromAnInclusiveDateInVietnamTime()
+        {
+            var method = typeof(ClassroomScreen).GetMethod("Deadline",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var assignment = new ClassroomAssignment { DueAt = "2099-01-15T17:00:00Z" };
+            var inclusive = (string)method.Invoke(null, new object[] { assignment });
+            Assert.That(inclusive, Does.Contain("15/01/2099").Or.Contain("1/15/2099"));
+            Assert.That(inclusive, Does.Not.Contain("23:59"));
+            assignment.PreciseDeadline = true;
+            var midnight = (string)method.Invoke(null, new object[] { assignment });
+            Assert.That(midnight, Does.Contain("16/01/2099").Or.Contain("1/16/2099"));
+            Assert.That(midnight, Does.Contain("00:00").Or.Contain("12:00"));
+            Assert.That(midnight, Does.Contain("UTC+7"));
+        }
+
+        [Test]
+        public void QuizOverviewShowsAttemptLimitScaleAndDeviceRuleBeforeStarting()
+        {
+            WithClassroom((account, screen) =>
+            {
+                account.Quiz.DueAt = account.ServerNow.AddDays(1).ToString("O");
+                QuizClick(screen, "Assignment card");
+                var text = string.Join(" ", screen.GetComponentsInChildren<TMP_Text>().Select(label => label.text));
+                Assert.That(text, Does.Contain("1 lượt làm").Or.Contain("1 attempt"));
+                Assert.That(text, Does.Contain("100"));
+                Assert.That(text, Does.Contain("cả hai thiết bị").Or.Contain("both devices"));
+                Assert.That(QuizButtons(screen, "Start quiz"), Has.Length.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void ReopeningQuizKeepsServerSaveTimeAndDelayedAcknowledgementsCannotRevertExtensions()
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                var first = account.ServerNow.AddMinutes(1);
+                var later = first.AddMinutes(10);
+                account.Quiz.DueAt = first.ToString("O");
+                var session = new ClassroomQuizSession
+                {
+                    Revision = 1, SavedAt = account.ServerNow.ToString("O"), ExpiresAt = first.ToString("O")
+                };
+                typeof(ClassroomScreen).GetMethod("StartSessionClock", Hidden).Invoke(screen, new object[] { session });
+                Assert.That(LessonMember.Get(screen, "_lastConfirmed"), Is.EqualTo(account.ServerNow));
+                var observe = typeof(ClassroomScreen).GetMethod("ObserveExpiry", Hidden);
+                observe.Invoke(screen, new object[] { later });
+                observe.Invoke(screen, new object[] { first });
+                Assert.That(typeof(ClassroomScreen).GetProperty("Cutoff", Hidden).GetValue(screen), Is.EqualTo(later));
+            });
+        }
+
+        [Test]
+        public void AFailedWorkListNeverEnablesLeaveAndATemporaryLockHidesTheAction()
+        {
+            WithClassroom((account, screen) =>
+            {
+                account.Change = "offline";
+                QuizClick(screen, "Leave classroom");
+                Assert.That(QuizButtons(screen, "Confirm leave"), Is.Empty);
+                Assert.That(QuizButtons(screen, "Leave classroom"), Is.Empty);
+                account.Change = "locked";
+                QuizClick(screen, "Refresh classroom");
+                Assert.That(QuizButtons(screen, "Leave classroom"), Is.Empty);
+                Assert.That(account.LeaveRequests, Is.Zero);
+                account.Change = null;
+                QuizClick(screen, "Refresh classroom");
+                Assert.That(QuizButtons(screen, "Leave classroom"), Has.Length.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void StayingInClassRechecksAvailabilityEvenWithoutARevisionChange()
+        {
+            WithClassroom((account, screen) =>
+            {
+                QuizClick(screen, "Leave classroom");
+                var poll = typeof(ClassroomScreen).GetMethod("PollAvailabilityAsync", Hidden);
+                ((Task)poll.Invoke(screen, null)).GetAwaiter().GetResult();
+                QuizClick(screen, "Cancel leaving");
+                Assert.That(account.LeaveRequests, Is.Zero);
+                Assert.That(QuizButtons(screen, "Assignment card"), Has.Length.EqualTo(1));
+                Assert.That((float)LessonMember.Get(screen, "_nextAvailabilityRefresh"), Is.LessThanOrEqualTo(Time.unscaledTime));
+            });
+        }
+
+        [Test]
+        public void LeaveRechecksTheListAndWaitsForNewConsentAfterAConflict()
+        {
+            WithClassroom((account, screen) =>
+            {
+                QuizClick(screen, "Leave classroom");
+                QuizClick(screen, "Cancel leaving");
+                Assert.That(account.LeaveRequests, Is.Zero);
+                QuizClick(screen, "Leave classroom");
+                account.Change = "race";
+                QuizClick(screen, "Confirm leave");
+                Assert.That(account.LeaveRequests, Is.EqualTo(1));
+                Assert.That(account.ConfirmedWork, Is.EqualTo("none"));
+                Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "• Quiz"), Is.True);
+                QuizClick(screen, "Confirm leave");
+                Assert.That(account.LeaveRequests, Is.EqualTo(2));
+                Assert.That(account.ConfirmedWork, Is.EqualTo("quiz"));
+                Assert.That(QuizButtons(screen, "Confirm leave"), Is.Empty);
+            });
+        }
+
         [TestCase("left")]
         [TestCase("removed")]
         [TestCase("classArchived")]
         [TestCase("quizArchived")]
-        public void ClassroomWithdrawsSubmitConfirmationAndPreservesDraftWhenAccessChanges(string change)
+        [TestCase("locked")]
+        public void ClassroomPreservesTheQuizOnlyForTemporaryLockAndWithdrawsSubmissionWhenAccessEnds(string change)
         {
             WithOpenQuiz((account, screen) =>
             {
@@ -130,25 +281,22 @@ namespace AlgoVenture.Tests
                 Assert.That(QuizButtons(screen, "Quiz option"), Is.Empty);
                 Assert.That(account.First, Is.Null);
                 var draft = (ClassroomQuizAttempt)LessonMember.Get(screen, "_attempt");
+                if (change != "locked")
+                {
+                    Assert.That(draft, Is.Null);
+                    Assert.That(screen.CanLeaveBottomTab(), Is.True);
+                    Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
+                    return;
+                }
                 Assert.That(draft.SelectedIndex(0), Is.Zero);
                 Assert.That(draft.Submission, Is.Null);
                 Assert.That(screen.CanLeaveBottomTab(), Is.False);
                 QuizClick(screen, "Continue quiz");
-                if (change is "classArchived" or "quizArchived")
-                {
-                    account.Change = null;
-                    Poll();
-                    Assert.That(QuizButtons(screen, "Submit quiz"), Is.Not.Empty);
-                    Assert.That(QuizButtons(screen, "Quiz option"), Has.Length.EqualTo(2));
-                    Assert.That(LessonMember.Get(screen, "_attempt"), Is.SameAs(draft));
-                }
-                else
-                {
-                    Assert.That(screen.CanLeaveBottomTab(), Is.False);
-                    QuizClick(screen, "Confirm quiz action");
-                    Assert.That(screen.CanLeaveBottomTab(), Is.True);
-                    Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
-                }
+                account.Change = null;
+                Poll();
+                Assert.That(QuizButtons(screen, "Submit quiz"), Is.Not.Empty);
+                Assert.That(QuizButtons(screen, "Quiz option"), Has.Length.EqualTo(2));
+                Assert.That(LessonMember.Get(screen, "_attempt"), Is.SameAs(draft));
             });
         }
 
@@ -200,21 +348,17 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void UsedSearchAttemptIsRecoverableOnlyForTheMatchingAssignmentAndLesson()
+        public void ConfirmingAbandonSubmitsTheCurrentSelectionRatherThanDiscardingIt()
         {
             WithOpenQuiz((account, screen) =>
             {
-                var assignment = new ClassroomAssignment
-                {
-                    Id = "pending",
-                    StartedLessonStages = new() { ["linear"] = new[] { 1 }, ["binary"] = new[] { 1 } }
-                };
-                bool Used(string lesson) => (bool)typeof(ClassroomScreen).GetMethod("HasUsedAttempt", Hidden)
-                    .Invoke(screen, new object[] { assignment, lesson });
-                Assert.That(Used("linear"), Is.False);
-                Assert.That(Used("binary"), Is.True);
-                assignment.Id = "other";
-                Assert.That(Used("linear"), Is.True);
+                Assert.That(screen.CanLeaveBottomTab(), Is.False);
+                QuizClick(screen, "Confirm quiz action");
+                Assert.That(account.First.Abandon, Is.True);
+                Assert.That(account.First.Answers[0].SelectedOptionIds, Is.EqualTo(new[] { "0" }));
+                QuizClick(screen, "Retry quiz submission");
+                Assert.That(account.Retry, Is.SameAs(account.First));
+                Assert.That(screen.CanLeaveBottomTab(), Is.True);
             });
         }
 
@@ -226,10 +370,13 @@ namespace AlgoVenture.Tests
                 account.Quiz.DueAt = account.ServerNow.AddMinutes(1).ToString("O");
                 QuizClick(screen, "Submit quiz");
                 account.ServerNow = account.ServerNow.AddMinutes(1);
+                account.Change = "historyDown";
                 QuizClick(screen, "Confirm quiz action");
                 Assert.That(account.First, Is.Null);
                 Assert.That(QuizButtons(screen, "Submit quiz"), Is.Empty);
                 Assert.That(QuizButtons(screen, "Quiz option"), Is.Empty);
+                Assert.That(ClassText(screen), Does.Not.Contain("1 + 1").And.Not.Contain("2 + 2"));
+                Assert.That(screen.GetComponentsInChildren<Button>().Any(b => b.name == "Quiz option"), Is.False);
                 Assert.That(screen.CanLeaveBottomTab(), Is.False);
             });
         }
@@ -249,6 +396,44 @@ namespace AlgoVenture.Tests
             });
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void QuizReceiptWinsOverAnEarlierAssignmentPoll(bool delayed)
+        {
+            WithOpenQuiz((account, screen) =>
+            {
+                var expiry = account.ServerNow.AddHours(1).ToString("O");
+                var stale = new ClassroomAssignment
+                {
+                    Id = account.Quiz.Id, ClassroomId = account.Quiz.ClassroomId, Title = "Quiz", Kind = "quiz",
+                    QuizStarted = true, CanPlay = true, Completed = false, SubmitOnLeave = true,
+                    DueAt = expiry, QuizExpiresAt = expiry,
+                    QuizAttemptId = ((ClassroomQuizAttempt)LessonMember.Get(screen, "_attempt")).ClientAttemptId
+                };
+                var response = new TaskCompletionSource<ClassroomAssignment[]>();
+                account.PendingAssignments = response.Task;
+                var poll = (Task)typeof(ClassroomScreen).GetMethod("PollAvailabilityAsync", Hidden).Invoke(screen, null);
+                Assert.That(poll.IsCompleted, Is.False);
+                if (!delayed) response.SetResult(new[] { stale });
+                QuizClick(screen, "Submit quiz");
+                QuizClick(screen, "Confirm quiz action");
+                QuizClick(screen, "Retry quiz submission");
+                if (delayed) response.SetResult(new[] { stale });
+                Assert.That(poll.IsCompletedSuccessfully, Is.True);
+                QuizClick(screen, "Return to quiz");
+                var card = ((ClassroomAssignment[])LessonMember.Get(screen, "_assignments")).Single();
+                Assert.That(card, Is.SameAs(LessonMember.Get(screen, "_assignment")));
+                Assert.That(card.CanPlay, Is.False);
+                Assert.That(card.Completed, Is.True);
+                Assert.That(card.InProgress, Is.False);
+                Assert.That(card.QuizStarted, Is.False);
+                Assert.That(card.QuizAttemptId, Is.Null);
+                Assert.That(card.QuizExpiresAt, Is.Null);
+                Assert.That((ClassroomQuizResult[])LessonMember.Get(screen, "_history"), Has.Length.EqualTo(1));
+                Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
+            });
+        }
+
         [TestCase(-5, -10, true)]
         [TestCase(5, 10, false)]
         [TestCase(5, 5, false)]
@@ -261,7 +446,9 @@ namespace AlgoVenture.Tests
                 account.ServerNow = deviceTime.AddMinutes(serverMinutes);
                 Assert.That(screen.CanLeaveBottomTab(), Is.False);
                 QuizClick(screen, "Confirm quiz action");
-                Assert.That(QuizButtons(screen, "Start quiz").Length, Is.EqualTo(canStart ? 1 : 0));
+                Assert.That(account.First != null, Is.EqualTo(canStart));
+                if (canStart) Assert.That(account.First.Abandon, Is.True);
+                else Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
             });
         }
 
@@ -281,7 +468,7 @@ namespace AlgoVenture.Tests
                 Assert.That(screen.CanLeaveBottomTab(), Is.False);
                 QuizClick(screen, "Confirm quiz action");
                 Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
-                Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "50%"), Is.True);
+                Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "50/100"), Is.True);
             });
         }
 
@@ -304,7 +491,7 @@ namespace AlgoVenture.Tests
                 Click("Retry quiz submission");
                 Assert.That(account.Retry.ClientAttemptId, Is.EqualTo(account.First.ClientAttemptId));
                 Assert.That(account.Retry.Answers, Is.EqualTo(account.First.Answers));
-                Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "100%"), Is.True);
+                Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text == "100/100"), Is.True);
                 Click("Return to quiz");
                 Assert.That(QuizButtons(screen, "Start quiz"), Is.Empty);
                 Assert.That(screen.CanLeaveBottomTab(), Is.True);

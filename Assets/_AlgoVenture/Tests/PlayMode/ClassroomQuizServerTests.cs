@@ -63,6 +63,68 @@ namespace AlgoVenture.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator LinkedMakeupKeepsOriginalClosedAndPublishesOneOfficialScore()
+        {
+            var path = Environment.GetEnvironmentVariable("ALGOVENTURE_UNITY_RECOVERY_FIXTURE");
+            if (string.IsNullOrWhiteSpace(path)) Assert.Ignore("The isolated recovery fixture has not been configured.");
+            var fixture = JsonUtility.FromJson<Fixture>(File.ReadAllText(path));
+            Assert.That(new Uri(fixture.baseUrl).IsLoopback, Is.True, "Use a local test backend.");
+            var directory = Path.Combine(Path.GetTempPath(), "av-recovery-" + Guid.NewGuid().ToString("N"));
+            var account = new GameAccountService(fixture.baseUrl, directory);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+            var exercise = ExerciseRecoveryAsync(account, fixture, timeout.Token);
+            try
+            {
+                yield return new WaitUntil(() => exercise.IsCompleted);
+                exercise.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                timeout.Cancel();
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        private static async Task ExerciseRecoveryAsync(GameAccountService account, Fixture fixture, CancellationToken token)
+        {
+            var signedIn = await account.LoginAsync(fixture.email, fixture.password, token);
+            await account.OpenAsync(signedIn, token);
+            try
+            {
+                var assignments = await account.LoadClassroomAssignmentsAsync(fixture.classroomId, token);
+                var original = assignments.Single(item => item.Id == fixture.parentId);
+                var child = assignments.Single(item => item.Id == fixture.publishedId);
+                Assert.That(original.IsClosed && original.CanPlay == false, Is.True);
+                Assert.That(child.ParentId, Is.EqualTo(original.Id));
+                Assert.That(child.ParentTitle, Is.EqualTo(original.Title));
+                Assert.That(child.CanPlay, Is.True);
+                var game = assignments.Single(item => item.Id == fixture.challengeId);
+                Assert.That(game.ParentId, Is.EqualTo(fixture.challengeParentId));
+                Assert.That(game.ParentTitle, Is.EqualTo(assignments.Single(item => item.Id == game.ParentId).Title));
+                var canceled = assignments.Single(item => item.Id == fixture.canceledId);
+                Assert.That(canceled.IsCanceled && canceled.CanPlay == false, Is.True);
+                Assert.That(canceled.Score, Is.Zero);
+                var canceledHistory = await account.LoadClassroomQuizAttemptsAsync(canceled.Id, token);
+                Assert.That(canceledHistory, Is.Not.Empty);
+                Assert.That(canceledHistory.All(row => row.Points == 0 && row.Reason == "CANCELED"), Is.True);
+                var session = await account.StartClassroomQuizAsync(child.Id, token);
+                assignments = await account.LoadClassroomAssignmentsAsync(fixture.classroomId, token);
+                Assert.That(assignments.Single(item => item.Id == child.Id).QuizAttemptId, Is.EqualTo(session.ClientAttemptId));
+                child.Questions = session.Questions;
+                var attempt = new ClassroomQuizAttempt(child, session);
+                attempt.Select(0, Array.IndexOf(session.Questions[0].Options, "Four"));
+                var receipt = await account.SubmitClassroomQuizAsync(child.Id, attempt.PrepareSubmission(), token);
+                Assert.That(receipt.Points, Is.EqualTo(100));
+                assignments = await account.LoadClassroomAssignmentsAsync(fixture.classroomId, token);
+                original = assignments.Single(item => item.Id == original.Id);
+                Assert.That(original.IsClosed && original.CanPlay == false, Is.True);
+                Assert.That(original.Score, Is.EqualTo(receipt.Points));
+                Assert.That(assignments.Single(item => item.Id == child.Id).CanPlay, Is.False);
+            }
+            finally { await account.CloseAsync(); }
+        }
+
         private static async Task ExerciseQuizAsync(GameAccountService account, Fixture fixture, CancellationToken cancellation)
         {
             var signedIn = await account.LoginAsync(fixture.email, fixture.password, cancellation);
@@ -73,39 +135,45 @@ namespace AlgoVenture.Tests
                     await JoinThroughClassroomAsync(account, progress, fixture, cancellation);
                 var assignments = await account.LoadClassroomAssignmentsAsync(fixture.classroomId, cancellation);
                 Assert.IsTrue(assignments.Any(item => item.Id == fixture.publishedId && item.IsUnarchivedQuiz));
-                Assert.IsFalse(assignments.Any(item => item.Id == fixture.draftId || item.Id == fixture.closedId));
+                Assert.IsFalse(assignments.Any(item => item.Id == fixture.draftId));
 
-                var quiz = await account.LoadClassroomQuizAsync(fixture.classroomId, fixture.publishedId, cancellation);
-                var attempt = new ClassroomQuizAttempt(quiz);
+                var quiz = assignments.Single(item => item.Id == fixture.publishedId);
+                Assert.IsTrue(quiz.Questions == null || quiz.Questions.Length == 0);
+                var start = await account.StartClassroomQuizAsync(quiz.Id, cancellation);
+                quiz.Questions = start.Questions;
+                var attempt = new ClassroomQuizAttempt(quiz, start);
                 attempt.Select(0, 0);
+                var savedDraft = await account.SaveClassroomQuizDraftAsync(quiz.Id, attempt.Snapshot(), cancellation);
+                Assert.AreEqual(1, savedDraft.Revision);
+                var reopened = await account.StartClassroomQuizAsync(quiz.Id, cancellation);
+                Assert.AreEqual(start.ClientAttemptId, reopened.ClientAttemptId);
+                Assert.IsTrue(new ClassroomQuizAttempt(quiz, reopened).IsSelected(0, 0));
                 var answer = attempt.PrepareSubmission();
                 var result = await account.SubmitClassroomQuizAsync(quiz.Id, answer, cancellation);
-                Assert.AreEqual(100, result.ScorePercent);
-                Assert.AreEqual(1, result.CorrectCount);
+                Assert.That(result.Points, Is.InRange(0d, 100d));
+                Assert.That(result.Answers == null || result.Answers.Length == 0, Is.True);
                 var retry = await account.SubmitClassroomQuizAsync(quiz.Id, attempt.PrepareSubmission(), cancellation);
                 Assert.AreEqual(result.Id, retry.Id);
                 var history = await account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation);
                 var saved = history.Single(item => item.Id == result.Id);
-                Assert.AreEqual(100, saved.ScorePercent);
+                Assert.AreEqual(result.Points, saved.Points);
                 Assert.IsTrue(DateTimeOffset.TryParse(saved.SubmittedAt, out _));
 
-                await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, fixture.draftId, cancellation), 409);
-                await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, fixture.closedId, cancellation), 409);
-
+                await ExpectStatusAsync(() => account.StartClassroomQuizAsync(fixture.closedId, cancellation), 409);
                 var newSubmission = new ClassroomQuizAttempt(quiz).PrepareSubmission();
-                await ExpectStatusAsync(() => account.LoadClassroomQuizAsync(fixture.classroomId, quiz.Id, cancellation), 409);
+                await ExpectStatusAsync(() => account.StartClassroomQuizAsync(quiz.Id, cancellation), 409);
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(quiz.Id, newSubmission, cancellation), 409);
                 Assert.AreEqual(1, (await account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation)).Length);
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(fixture.draftId, newSubmission, cancellation), 404);
                 await ExpectStatusAsync(() => account.SubmitClassroomQuizAsync(fixture.closedId, newSubmission, cancellation), 409);
                 if (!string.IsNullOrEmpty(fixture.inviteCode))
                 {
-                    await account.LeaveClassroomAsync(fixture.classroomId, cancellation);
+                    var classroom = (await account.LoadClassroomsAsync(cancellation)).Single(room => room.Id == fixture.classroomId);
+                    var latest = await account.LoadClassroomAssignmentsAsync(fixture.classroomId, cancellation);
+                    await account.LeaveClassroomAsync(new ClassroomLeaveConfirmation(classroom, latest), cancellation);
                     Assert.IsFalse((await account.LoadClassroomsAsync(cancellation)).Any(item => item.Id == fixture.classroomId));
                     await ExpectStatusAsync(() => account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation), 404);
-                    await account.JoinClassroomAsync(fixture.inviteCode, cancellation);
-                    Assert.IsTrue((await account.LoadClassroomQuizAttemptsAsync(quiz.Id, cancellation)).Any(item => item.Id == result.Id));
-                    await account.LeaveClassroomAsync(fixture.classroomId, cancellation);
+                    await ExpectStatusAsync(() => account.JoinClassroomAsync(fixture.inviteCode, cancellation), 409);
                 }
             }
             finally
@@ -170,10 +238,9 @@ namespace AlgoVenture.Tests
                 await WaitUntilAsync(() => FindButton("Start quiz"), cancellation);
                 FindButton("Start quiz").onClick.Invoke();
                 await WaitUntilAsync(() => FindButton("Quiz option"), cancellation);
-                FindButton("Quiz option").onClick.Invoke();
                 FindButton("Classroom back").onClick.Invoke();
-                FindButton("Confirm quiz action").onClick.Invoke();
-                Assert.IsNotNull(FindButton("Start quiz"));
+                FindButton("Continue quiz").onClick.Invoke();
+                Assert.IsNotNull(FindButton("Quiz option"));
             }
             finally
             {
@@ -207,6 +274,7 @@ namespace AlgoVenture.Tests
         {
             public string baseUrl, email, password, classroomId, publishedId, draftId, closedId;
             public string inviteCode, challengeId;
+            public string parentId, challengeParentId, canceledId;
         }
 
         private sealed class Navigation : ISceneNavigator

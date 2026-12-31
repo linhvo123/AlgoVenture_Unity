@@ -376,8 +376,8 @@ namespace AlgoVenture.Tests
                 var result = await Issue(reopened);
                 Assert.AreEqual(id, result.ClientAttemptId);
                 Assert.AreEqual(5000, result.ElapsedSinceIssueMs);
-                Assert.IsFalse(Pending(reopened, assignment));
-                try { await Issue(reopened); Assert.Fail("Expected used start"); }
+                Assert.IsTrue(Pending(reopened, assignment), "Keep the request until the assigned round ends.");
+                try { await Issue(reopened); Assert.Fail("Expected the original attempt to have expired"); }
                 catch (GameServiceException e) { Assert.AreEqual(409, e.StatusCode); }
                 Assert.IsFalse(Pending(reopened, assignment));
             }
@@ -392,7 +392,7 @@ namespace AlgoVenture.Tests
                 Assert.That(requests[1], Does.Not.Contain("starting=true"));
                 Assert.That(requests[3], Is.EqualTo(requests[1]));
                 Assert.That(requests[4], Is.EqualTo(requests[0]));
-                Assert.That(requests[5], Is.Not.EqualTo(requests[0]));
+                Assert.That(requests[5], Is.EqualTo(requests[0]));
                 if (lesson is "linear" or "binary" or "graph-basics")
                     Assert.That(requests[0], Does.Contain("acceptAssignedDifficulty=true"));
             }
@@ -703,13 +703,15 @@ namespace AlgoVenture.Tests
             while (!model.Finished)
             {
                 yield return Until(() => (bool)canMove.GetValue(lesson), "next Bubble move");
+                int previousSwaps = model.Swaps;
                 Call(lesson, "MoveAdjacent", model.Items[model.Pair].Id, 1);
+                Assert.That(model.Swaps, Is.GreaterThan(previousSwaps), "The next valid Bubble swap must advance the board.");
             }
             yield return Until(() => attempt.Log.Events.Any(row => row.Kind == "completed"), "Bubble completion");
         }
 
         [UnityTest]
-        public IEnumerator ChallengeFeedbackKeepsDemoAndHidesReplayAfterGrading()
+        public IEnumerator ChallengeFeedbackKeepsDemoAndScoredReplayUntilTheDeadline()
         {
             string file = Environment.GetEnvironmentVariable("ALGOVENTURE_CHALLENGE_FEEDBACK_FIXTURE");
             if (string.IsNullOrEmpty(file))
@@ -730,6 +732,14 @@ namespace AlgoVenture.Tests
             yield return Until(() => Field<BubbleAttempt>(lesson, "_attempt") != null, "issued assignment");
             var assigned = Field<BubbleAttempt>(lesson, "_attempt");
             Assert.That(assigned.Log.AssignmentId, Is.EqualTo(fixture.assignmentId));
+            // This test opens a standalone lesson without AppBootstrap. Perform its
+            // in-scene clock poll on the same real board before sending input.
+            var launch = services.PendingLesson;
+            Assert.That(launch.AssignmentAttemptId, Is.EqualTo(Guid.Parse(assigned.ClientAttemptId)));
+            var poll = account.CheckAssignmentLessonAccessAsync(launch, CancellationToken.None, starting: false);
+            yield return Until(() => poll.IsCompleted, "initial assignment clock");
+            poll.GetAwaiter().GetResult();
+            Assert.That(launch.AssignmentRound.NeedsTimeCheck, Is.False);
             Set(lesson, "_focused", true); Set(lesson, "_applicationPaused", false);
             var model = Field<BubbleSort>(lesson, "_model");
             yield return Until(() => lesson.CanMove, "initial Bubble input");
@@ -754,8 +764,13 @@ namespace AlgoVenture.Tests
             Assert.That(feedback.CompletedLessons, Is.EqualTo(1));
             Assert.That(feedback.Lessons.Single().IncorrectFirstResponses, Is.EqualTo(1));
             Assert.That(screen.GetComponentsInChildren<TMP_Text>().Any(label => label.text.Contains("Chúc mừng")), Is.True);
-            Assert.That(screen.GetComponentsInChildren<Button>().Any(button =>
-                button.name == "Review challenge minigame" || button.name == "Assigned lesson"), Is.False);
+            var buttons = screen.GetComponentsInChildren<Button>();
+            Assert.That(buttons.Any(button => button.name == "Review challenge minigame"), Is.False);
+            // A passed stage can still be replayed for a higher score while the assignment is open.
+            var replay = buttons.Single(button => button.name == "Assigned lesson");
+            Assert.That(replay.interactable, Is.True);
+            Assert.That(replay.GetComponentsInChildren<TMP_Text>().Any(label =>
+                label.text.Contains("Chơi lại") || label.text.Contains("Replay")), Is.True);
             Button("Review challenge demo").onClick.Invoke();
             yield return Until(() => services.PendingLesson?.Mode == LearningMode.Demo && !Field<bool>(screen, "_busy"), "review demo");
             Assert.That(services.PendingLesson.AssignmentId, Is.Null);

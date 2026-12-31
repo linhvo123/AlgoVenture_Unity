@@ -144,7 +144,8 @@ namespace AlgoVenture.Infrastructure.ProgressSync
 
         internal static bool ValidCompletionStage(string lessonId, int stage, string assignmentId, bool mapCourse) =>
             mapCourse ? assignmentId == null && SupportsMapCourse(lessonId) && stage is >= 1 and <= 3 :
-                stage == 1 || IsLinkedMapLesson(lessonId) && stage is 2 or 3;
+                stage == 1 || (IsLinkedMapLesson(lessonId) || !string.IsNullOrEmpty(assignmentId) && SupportsMapCourse(lessonId))
+                    && stage is 2 or 3;
 
         private void WritePending(AttemptScope scope, string filename, object payload)
         {

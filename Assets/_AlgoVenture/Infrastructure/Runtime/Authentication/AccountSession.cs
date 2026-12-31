@@ -18,6 +18,8 @@ namespace AlgoVenture.Infrastructure.Authentication
         internal AuthSession Current { get; private set; }
         internal bool Invalidated { get; private set; }
 
+        internal void ObserveServerTime(DateTimeOffset now) => _clock.Calibrate(now, precise: true);
+
         internal void Replace(AuthSession session)
         {
             Current = session;

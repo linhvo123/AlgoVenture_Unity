@@ -42,14 +42,15 @@ namespace AlgoVenture.Core
             else Walk(0, new List<int>());
         }
 
-        internal static bool ValidChallenge(bool bfs, IReadOnlyList<TreeChallengeRound> rounds)
+        internal static bool ValidChallenge(bool bfs, IReadOnlyList<TreeChallengeRound> rounds, int classroomStage)
         {
-            if (rounds == null || rounds.Count != 3) return false;
+            if (classroomStage is < 0 or > 3 || rounds?.Count != (classroomStage > 0 ? 1 : 3)) return false;
             bool randomRules = rounds[0]?.Order != null;
             var orders = bfs ? BreadthOrders : DepthOrders;
-            for (int round = 0; round < rounds.Count; round++)
+            for (int i = 0; i < rounds.Count; i++)
             {
-                var plan = rounds[round];
+                int round = classroomStage > 0 ? classroomStage - 1 : i;
+                var plan = rounds[i];
                 if (plan?.Nodes == null || !plan.Nodes.ContainsKey(0)) return false;
                 int size = plan.Nodes.Count;
                 if (randomRules)

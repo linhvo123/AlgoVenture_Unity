@@ -38,6 +38,7 @@ namespace AlgoVenture.Features.Learning
         private Guid _resultLogId;
 
         internal bool IsOpen => _overlay && _overlay.gameObject.activeSelf;
+        private bool Unconfirmed => _officialState is AttemptSyncState.Rejected or AttemptSyncState.AwaitingVerification;
         private bool CanContinue => IsOpen && _completed && (_officialState is null or AttemptSyncState.Confirmed);
         internal LessonLaunch NextAlgorithm => CanContinue && _challenge && _entry
             ? _entry.FindNextAlgorithm(_playedLevel) : null;
@@ -47,7 +48,7 @@ namespace AlgoVenture.Features.Learning
         {
             get
             {
-                if (!IsOpen || !_completed || !_challenge || _officialState == AttemptSyncState.Rejected || !_entry) return null;
+                if (!IsOpen || !_completed || !_challenge || Unconfirmed || !_entry) return null;
                 if (_playedLevel == 0)
                 {
                     var unlocked = _entry.FindNewTopicDemo(_resultLogId, _officialAttempt);
@@ -166,9 +167,17 @@ namespace AlgoVenture.Features.Learning
         {
             _note.richText = false;
             _officialState = state;
+            if (state == AttemptSyncState.Confirmed) _ui.Stage.GetComponent<LessonProgressMarks>()?.MarkConfirmed();
             int? points = score?.TimeScore ?? _ui.VisibleTimeScore;
             Render(title, elapsed, score?.Stars ?? (points is int value ? LessonTiming.StarsForScore(value) : 0),
-                false, state != AttemptSyncState.Rejected, mistakes, note, points);
+                false, !Unconfirmed, mistakes, note, state == AttemptSyncState.AwaitingVerification ? null : points);
+        }
+
+        private string AttemptPoints(int? points)
+        {
+            if (!_ui.IsAssignedChallenge) return points.HasValue ? $"Điểm: {points.Value}" : "Điểm: —";
+            string label = GameLanguage.IsEnglish ? "This attempt " : "Điểm lượt này ";
+            return label + (points.HasValue ? ClassroomAssignment.FormatScore(points.Value / 10d) : "—");
         }
 
         private void Render(string title, float elapsed, int stars, bool next, bool completed, int? mistakes,
@@ -178,7 +187,7 @@ namespace AlgoVenture.Features.Learning
             _time.enabled = _timeScore.enabled = _mistakes.enabled = mistakes.HasValue;
             int seconds = Mathf.FloorToInt(elapsed);
             _time.text = $"Thời gian: {seconds / 60:00}:{seconds % 60:00}";
-            _timeScore.text = points.HasValue ? $"Điểm: {points.Value}" : "Điểm: —";
+            _timeScore.text = AttemptPoints(points);
             _mistakes.text = $"Số lỗi: {mistakes}";
             _note.text = note ?? "";
             DrawFox(stars, completed);
@@ -236,16 +245,27 @@ namespace AlgoVenture.Features.Learning
             var score = result?.AttemptScore;
             if (score != null)
             {
-                if (score.TimeScore is int points) _timeScore.text = $"Điểm: {points}";
+                if (score.TimeScore is int points) _timeScore.text = AttemptPoints(points);
                 DrawFox(score.Stars, completed: true);
                 _stars.Set(score.Stars);
             }
             _officialState = _officialResults.SyncStateFor(_officialAttempt);
+            if (_completed && _officialState == AttemptSyncState.Confirmed)
+                _ui.Stage.GetComponent<LessonProgressMarks>()?.MarkConfirmed();
+            if (_ui.IsAssignedChallenge && _officialState == AttemptSyncState.Rejected)
+                _timeScore.text = AttemptPoints(null);
+            if (_officialState == AttemptSyncState.AwaitingVerification)
+            {
+                _timeScore.text = AttemptPoints(null);
+                _title.text = "Chờ xác minh lượt chơi";
+                DrawFox(0, completed: false);
+            }
             _sync.text = _officialState switch
             {
                 AttemptSyncState.Confirmed => score != null ? "" : "Đã lưu tiến độ. Chưa có kết quả chính thức.",
                 AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
                 AttemptSyncState.Rejected => "Máy chủ từ chối xác nhận lượt này.",
+                AttemptSyncState.AwaitingVerification => "Màn chơi đã thay đổi. Dữ liệu lượt cũ được giữ để xác minh.",
                 AttemptSyncState.RetryRequired => "Sẽ gửi lại khi có kết nối.",
                 _ => "Đang chờ đồng bộ kết quả…"
             };
@@ -256,7 +276,8 @@ namespace AlgoVenture.Features.Learning
         {
             if (!_reveal) _reveal = _overlay.gameObject.AddComponent<CanvasGroup>();
             _reveal.alpha = Mathf.SmoothStep(0, 1, progress);
-            _reveal.interactable = progress >= 1;
+            // SmoothStep can round to full opacity one frame before progress reaches 1.
+            _reveal.interactable = _reveal.alpha >= 1;
         }
 
         internal void Hide()
@@ -328,7 +349,7 @@ namespace AlgoVenture.Features.Learning
             float detailWidth = width - detailX - edge;
             _title.fontSize = compact ? 22 : 28;
             Box(_title.rectTransform, 16, 18, width - 32, 48);
-            bool showStars = _completed && _officialState != AttemptSyncState.Rejected && _stars.Earned > 0;
+            bool showStars = _completed && !Unconfirmed && _stars.Earned > 0;
             _stars.Rect.gameObject.SetActive(showStars);
             if (showStars)
             {
@@ -358,7 +379,7 @@ namespace AlgoVenture.Features.Learning
             }
             float buttonsTop = y + 18;
 
-            bool won = _completed && _officialState != AttemptSyncState.Rejected;
+            bool won = _completed && !Unconfirmed;
             bool challengeWin = won && _challenge;
             var topic = MapDemo;
             if (topic.HasValue)
@@ -396,10 +417,8 @@ namespace AlgoVenture.Features.Learning
                         showRecommendation ? actionHalf : actionWidth, 47);
                 buttonsTop += 57;
             }
-            bool showRetry = _ui.AllowsRestart;
-            bool offerAnotherRound = MediumMapWin && showRetry;
-            bool showActionRow = showRetry || showAlgorithm || showNext || recommendationInRow;
-            float backTop = buttonsTop + (showActionRow ? 63 : 0);
+            bool offerAnotherRound = MediumMapWin;
+            float backTop = buttonsTop + 63;
             float heightWithActions = backTop + 91;
             Center(_panel, 0, 0, width, heightWithActions);
             _panel.localScale = Vector3.one * (scale * Mathf.Min(1, (layoutHeight - 24) / heightWithActions));
@@ -408,15 +427,11 @@ namespace AlgoVenture.Features.Learning
             float right = edge + half + 12;
             if (_algorithm) _algorithm.gameObject.SetActive(showAlgorithm);
             _next.gameObject.SetActive(showNext);
-            _retry.gameObject.SetActive(showRetry);
-            if (showRetry)
-            {
-                Label(_retry).text = offerAnotherRound ? "Chơi thêm một vòng" : won ? "Chơi lại" : "Thử lại";
-                LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51,
-                    allowWrapping: offerAnotherRound);
-            }
-            float nextX = showRetry ? right : edge;
-            float nextWidth = showRetry ? half : buttonWidth;
+            Label(_retry).text = offerAnotherRound ? "Chơi thêm một vòng" : won ? "Chơi lại" : "Thử lại";
+            LayoutButton(_retry, edge, buttonsTop, showAlgorithm || showNext || recommendationInRow ? half : buttonWidth, 51,
+                allowWrapping: offerAnotherRound);
+            float nextX = right;
+            float nextWidth = half;
             if (showAlgorithm)
                 LayoutButton(_algorithm, nextX, buttonsTop, nextWidth, 51, allowWrapping: true);
             if (showNext)
@@ -426,7 +441,7 @@ namespace AlgoVenture.Features.Learning
             }
             if (recommendationInRow)
                 LayoutButton(_nextActionPrimary, nextX, buttonsTop, nextWidth, 51);
-            Label(_map).text = !showRetry ? "Về lớp học" : challengeWin || showRecommendation ? "Để sau" : "Về bản đồ";
+            Label(_map).text = _ui.IsAssignedChallenge ? "Về lớp học" : challengeWin || showRecommendation ? "Để sau" : "Về bản đồ";
             LayoutButton(_map, edge, backTop, buttonWidth, 56, leftAligned: true);
         }
 

@@ -21,10 +21,11 @@ namespace AlgoVenture.Infrastructure.Challenges
             var (challenge, pending) = await _sender.SendChallengeAsync<LessonChallenge>(
                 "/me/matrix-challenges" + query, path, session, cancellation);
             if (!Guid.TryParse(challenge?.ClientAttemptId, out var attempt) || attempt == Guid.Empty ||
-                challenge.TimeLimitSeconds is < 10 or > 86400 || !ChallengeTimeLimits.ValidStages(challenge.StageTimeLimits))
+                challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                !_sender.ValidCourse(assignmentId, lessonId, challenge.ClassroomStage, challenge.StageTimeLimits))
                 throw new GameServiceException("Đề Matrix trả về không hợp lệ.");
-            MatrixExercise.ValidateBoards(matrix, challenge.Boards);
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
+            MatrixExercise.ValidateBoards(matrix, challenge.Boards, challenge.ClassroomStage);
+            _sender.AcceptResumable(pending, attempt, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
     }

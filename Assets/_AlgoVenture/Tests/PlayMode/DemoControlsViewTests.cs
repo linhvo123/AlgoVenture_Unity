@@ -36,6 +36,8 @@ namespace AlgoVenture.Tests
             Assert.That(label.text, Does.Contain("01:00"));
             seconds = -1;
             Assert.That(_ui.TickChallengeClock(label, 60, 60, ref seconds), Is.True);
+            Assert.That(_ui.TickChallengeClock(label, 120, 300, ref seconds, 1000), Is.True);
+            Assert.That(label.text, Does.Contain("02:00").And.Contain("1000"));
         }
 
         [Test]

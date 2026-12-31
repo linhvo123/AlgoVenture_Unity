@@ -59,6 +59,13 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             Archive(path, path + "." + Guid.NewGuid().ToString("N") + ".rejected", kind, ".rejected");
         }
 
+        // A version change ends only this old board. Keep its evidence outside the upload queue.
+        internal static bool UnderVerification(string directory, Guid id) =>
+            Directory.Exists(directory) && Directory.EnumerateFiles(directory, id + ".*.verification").Any();
+
+        internal static void RetainForVerification(string path) =>
+            Archive(path, path + "." + Guid.NewGuid().ToString("N") + ".verification", "v", ".verification");
+
         internal static void Archive(string source, string destination, string kind, string extension)
         {
             // Unity on Windows can move a file past MAX_PATH but fail to read it afterwards.

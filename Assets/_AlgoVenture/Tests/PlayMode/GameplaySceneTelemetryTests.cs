@@ -2293,7 +2293,7 @@ namespace AlgoVenture.Tests
             public Task<LeaderboardResult> LoadLeaderboardAsync(LeaderboardPeriod period, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) => throw new NotSupportedException();
             public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) => throw new NotSupportedException();
-            public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
+            public Task LeaveClassroomAsync(ClassroomLeaveConfirmation confirmation, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) => throw new NotSupportedException();
             public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") => throw new NotSupportedException();
             public Task<PracticeRecommendation> RecommendPracticeAsync(Guid clientRequestId, string assignmentId, CancellationToken cancellation, string lessonId = "bubble")

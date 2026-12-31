@@ -9,6 +9,7 @@ namespace AlgoVenture.Core
         public TreeWorkRound[] Rounds { get; set; }
         public int TimeLimitSeconds { get; set; }
         public int[] StageTimeLimits { get; set; }
+        public int ClassroomStage { get; set; }
     }
 
     public sealed class TreeWorkRound

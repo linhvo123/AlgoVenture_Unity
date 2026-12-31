@@ -7,6 +7,7 @@ namespace AlgoVenture.Core
     {
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private readonly HashSet<string> _received = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _pendingReads = new(StringComparer.Ordinal);
         private readonly HashSet<(string Owner, string Id)> _aiRecommendations = new();
         private bool _hasBaseline;
 
@@ -22,6 +23,7 @@ namespace AlgoVenture.Core
             Owner = owner;
             _seen.Clear();
             _received.Clear();
+            _pendingReads.Clear();
             _hasBaseline = false;
             if (seen != null) _seen.UnionWith(seen);
         }
@@ -34,7 +36,7 @@ namespace AlgoVenture.Core
             foreach (string key in keys)
             {
                 if (feedReady && _received.Add(key) && !_seen.Contains(key)) newItem = true;
-                if (open) seenChanged |= _seen.Add(key);
+                if (open && !key.StartsWith("notice:", StringComparison.Ordinal)) seenChanged |= _seen.Add(key);
                 else if (!_seen.Contains(key)) unread++;
             }
             bool playSound = _hasBaseline && newItem;
@@ -42,8 +44,29 @@ namespace AlgoVenture.Core
             return (unread, playSound, seenChanged);
         }
 
+        // Keep only the IDs for this signed-in account while a failed or interrupted POST is retried.
+        public bool HasPendingReads => _pendingReads.Count > 0;
+        public bool IsPending(string id) => _pendingReads.Contains(id);
+        public void QueueRead(string id) => _pendingReads.Add(id);
+        public void ForgetRead(string id) => _pendingReads.Remove(id);
+
+        public void ApplyServerRead(GameNotification item)
+        {
+            // A GET issued before a successful POST can arrive afterwards. Reading is irreversible.
+            if (item.IsClassroomEvent && (item.Read || _seen.Contains(Key(item)))) ConfirmRead(item);
+        }
+
+        public void ConfirmRead(GameNotification item)
+        {
+            if (!item.IsClassroomEvent) return;
+            _pendingReads.Remove(item.Id);
+            item.Read = true;
+            _seen.Add(Key(item));
+        }
+
         public static string Key(GameNotification item)
         {
+            if (item.IsClassroomEvent) return "notice:" + item.Id;
             if (item.IsMap)
                 return string.IsNullOrEmpty(item.AttemptId)
                     ? $"map:{item.Kind}:{item.LessonId}:{item.Level}"
@@ -55,7 +78,5 @@ namespace AlgoVenture.Core
 
         public static string AttemptKey(string attemptId) => "attempt:" + attemptId.ToLowerInvariant();
 
-        public static string JourneyKey(LessonLaunch lesson) =>
-            $"journey:{lesson.LessonId}:{lesson.Mode}:{lesson.DifficultyLevel}:{lesson.AssignmentStage}";
     }
 }

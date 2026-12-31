@@ -36,7 +36,7 @@ namespace AlgoVenture.Features.WorldMap
             (account as IAccountRevisions)?.NotificationRevision ?? 0;
 
         private bool CanPoll(ApplicationServices services) =>
-            !_polling && services.Account?.IsSignedIn == true && !services.MaintenanceActive &&
+            !_polling && MapTabAccess.CanOpen(services.Account, MapTab.Notifications) && !services.MaintenanceActive &&
             (services.Account as IAccountRevisions)?.InForeground != false;
 
         internal bool RefreshDue(ApplicationServices services) =>
@@ -74,7 +74,7 @@ namespace AlgoVenture.Features.WorldMap
             CancellationToken cancellation, bool refreshProgress = false)
         {
             var account = services.Account;
-            if (account?.IsSignedIn != true || cancellation.IsCancellationRequested) return;
+            if (!MapTabAccess.CanOpen(account, MapTab.Notifications) || cancellation.IsCancellationRequested) return;
             int request = ++_request;
             int revision = Revision(account);
             var owner = account.AccountId;
@@ -104,7 +104,7 @@ namespace AlgoVenture.Features.WorldMap
             bool same = previous.Owner == owner && previous.ResultKey == key;
             var next = same ? previous.Suggestion : null;
             if (!same) _policy.InvalidateSuggestion();
-            if (!_policy.CanReuseSuggestion(same, revision, _now()) && (panelOpen() || key != null) &&
+            if (account.CanJoinClassrooms && !_policy.CanReuseSuggestion(same, revision, _now()) && (panelOpen() || key != null) &&
                 account is INextPlayAccount recommendations)
             {
                 try

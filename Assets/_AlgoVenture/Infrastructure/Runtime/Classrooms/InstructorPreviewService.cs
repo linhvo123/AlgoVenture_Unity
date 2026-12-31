@@ -29,6 +29,12 @@ namespace AlgoVenture.Infrastructure.Classrooms
         public Task<AssignmentPreview> LoadAssignmentPreviewAsync(string assignmentId, CancellationToken cancellation) =>
             SendPreviewAsync<AssignmentPreview>("/assignments/" + Uri.EscapeDataString(assignmentId), cancellation);
 
+        public Task<AssignmentPreview> LoadStagePreviewAsync(string assignmentId, string lessonId, int stage,
+            CancellationToken cancellation) =>
+            SendPreviewAsync<AssignmentPreview>("/assignments/" + Uri.EscapeDataString(assignmentId) +
+                "?lessonId=" + Uri.EscapeDataString(lessonId) +
+                "&stage=" + stage.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellation);
+
         private async Task<T> SendPreviewAsync<T>(string path, CancellationToken cancellation)
         {
             if (!CanPreviewAssignments) throw new GameServiceException("Chỉ giảng viên được xem thử bài giao.", 403);

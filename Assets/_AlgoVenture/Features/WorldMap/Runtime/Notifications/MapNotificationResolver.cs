@@ -57,16 +57,11 @@ namespace AlgoVenture.Features.WorldMap
                 }
             }
 
-            // Chỉ đánh dấu các mục hiển thị. Thẻ AI có khóa và trạng thái đã đọc riêng.
+            // Gợi ý hành trình và phản hồi luyện tập không phải tin của tài khoản.
             state.VisibleFeed = GameNotification.ForBell(feed, state.Advice);
-            state.Keys = new List<string>(state.VisibleFeed.Length + 1);
+            state.Keys = new List<string>(state.VisibleFeed.Length);
             foreach (var item in state.VisibleFeed)
-                state.Keys.Add(NotificationInbox.Key(item));
-            if (state.Advice?.IsActionable == true)
-                state.Keys.Add(NotificationInbox.AttemptKey(state.Advice.attemptId));
-            else if (state.Continuation != null && latest == null &&
-                (progress.IsCompleted("bubble") || progress.HasPassedMapEasy("bubble")))
-                state.Keys.Add(NotificationInbox.JourneyKey(state.Continuation));
+                if (item.IsClassroomEvent) state.Keys.Add(NotificationInbox.Key(item));
             return state;
         }
 

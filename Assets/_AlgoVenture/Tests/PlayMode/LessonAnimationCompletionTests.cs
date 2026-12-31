@@ -191,7 +191,9 @@ namespace AlgoVenture.Tests
             {
                 var best = model.Items.Skip(model.SettledCount)
                     .OrderBy(item => model.Order == SortDirection.Descending ? -item.Value : item.Value).First();
-                Call("Attempt", best.Id, model.SettledCount, false);
+                int before = model.SettledCount;
+                Call("Attempt", best.Id, before, false);
+                Assert.That(model.SettledCount, Is.GreaterThan(before), "Selection must accept a valid move on the local board.");
                 if (!model.Finished) Call("UpdateFlight", 2f);
             }
             Assert.That(Read<int>("_movingA"), Is.GreaterThanOrEqualTo(0));

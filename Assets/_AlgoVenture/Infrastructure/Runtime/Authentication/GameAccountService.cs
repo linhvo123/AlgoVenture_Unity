@@ -20,7 +20,7 @@ using static AlgoVenture.Infrastructure.ProgressSync.AttemptFilePaths;
 
 namespace AlgoVenture.Infrastructure.Authentication
 {
-    public sealed partial class GameAccountService : IAccountGame, IInstructorPreview, IBubbleDifficultyChallenges,
+    public sealed partial class GameAccountService : IAccountGame, IClassroomRecovery, IClassroomHistory, IClassroomQuizDrafts, IClassroomQuizSessions, IClassroomNoticeReader, IInstructorPreview, IBubbleDifficultyChallenges,
         IChallengeFeedbackAccount, IGuestBubbleTransfers, IPendingBubbleChallenge, IPendingLessonChallenge, INextPlayAccount
     {
         private readonly string _serverKey, _saveRoot;
@@ -33,6 +33,8 @@ namespace AlgoVenture.Infrastructure.Authentication
 
         internal ProgressSyncCoordinator Sync { get; }
         internal AttemptUploadRetry Uploads { get; }
+        private readonly ClassroomDevice _classroomDevice;
+        private readonly ClassroomDraftStore _drafts;
         private readonly ClassroomService _classrooms;
         private readonly ClassroomQuizService _quizzes;
         private readonly InstructorPreviewService _preview;
@@ -80,7 +82,9 @@ namespace AlgoVenture.Infrastructure.Authentication
             Wins = new WinRecovery(_pending, Sessions, SetStatus);
             _configuration = new GameConfigurationService(Path.Combine(_saveRoot, "configuration", _serverKey),
                 NotifySyncChanged, () => NotificationRevision++);
-            _api = new GameApiClient(new UnityWebRequestTransport(baseUrl), Clock, Sessions, _configuration);
+            _classroomDevice = new ClassroomDevice(_saveRoot, _serverKey);
+            _drafts = new ClassroomDraftStore(() => _directory, _classroomDevice, _pending);
+            _api = new GameApiClient(new UnityWebRequestTransport(baseUrl, _classroomDevice), Clock, Sessions, _configuration);
             var uploader = new AttemptUploader(_api, Sessions, Wins,
                 ApplyMapAcknowledgement, SubmitCompletionAsync, LoadBubbleNextActionAsync);
             Uploads = new AttemptUploadRetry(Sessions, _configuration, _pending, uploader);
@@ -90,7 +94,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             _results.AchievementEarned += id => AchievementEarned?.Invoke(id);
             MapWins = new MapWinResolver(Sessions, _pending, Sync, _results);
             _authentication = new AuthenticationApi(_api, Clock);
-            _challengeRequests = new ChallengeRequestStore(() => _directory);
+            _challengeRequests = new ChallengeRequestStore(() => _directory, _classroomDevice);
             _challenges = new ChallengeApi(_api, Sessions, _challengeRequests);
             _practice = new PracticeApi(_api, Sessions, () => SyncAsync(), HasPendingPracticeEvidence);
             Verification = new VerificationApi(_api, Clock, Sessions);
@@ -100,7 +104,7 @@ namespace AlgoVenture.Infrastructure.Authentication
             var learner = new LearnerApi(_api, Sessions);
             void RequestRefresh() => _ = SyncAsync(refresh: true);
             _classrooms = new ClassroomService(learner, RequestRefresh);
-            _quizzes = new ClassroomQuizService(learner, RequestRefresh);
+            _quizzes = new ClassroomQuizService(learner, RequestRefresh, _classroomDevice, Clock);
             _preview = new InstructorPreviewService(_api, Sessions);
         }
 
@@ -126,6 +130,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             ApplyState(progress, state);
             var recent = await _results.LoadRecentResultAsync(session, directory, cancellation);
             cancellation.ThrowIfCancellationRequested();
+            _classroomDevice.Bind(null);
+            _challengeRequests.Clear();
             _directory = directory;
             _progress = progress;
             Sync.Reset();
@@ -147,6 +153,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             Sync.Reset();
             RegisteredGuestTrialId = null;
             _results.Reset();
+            _classroomDevice.Bind(null);
+            _challengeRequests.Clear();
             _directory = null;
             _progress = null;
             SetLeaderboardEnabled(true);
@@ -192,8 +200,11 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
             _challenges.IssueGraphChallengeAsync(lesson, level, assignmentId, cancellation);
 
-        public Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true) =>
-            _challenges.CheckAssignmentLessonAccessAsync(launch, cancellation, starting);
+        public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true)
+        {
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, cancellation, starting);
+            if (starting) _classroomDevice.Bind(launch);
+        }
 
         public Task<PracticeExercise[]> LoadPracticeExercisesAsync(string assignmentId, CancellationToken cancellation, string lessonId = "bubble") =>
             _practice.LoadPracticeExercisesAsync(assignmentId, cancellation, lessonId);
@@ -220,6 +231,8 @@ namespace AlgoVenture.Infrastructure.Authentication
             if (!IsSignedIn || attempt.OwnerUserId != null && attempt.OwnerUserId != Sessions.Current.UserId)
                 throw new GameServiceException("The Bubble log belongs to a different account.");
             _pending.SaveBubbleSnapshot(id.ToString("D") + ".pending.json", _directory, attempt);
+            if (attempt.Log.AssignmentId != null && attempt.Log.Events.Count > 0)
+                _challengeRequests.Finish(id, attempt.Log.Events[^1].Kind);
         }
 
         public void SaveGuestBubbleAttempt(BubbleAttempt attempt)
@@ -230,7 +243,18 @@ namespace AlgoVenture.Infrastructure.Authentication
             _pending.SaveBubbleSnapshot(id.ToString("D") + GuestBubbleSuffix, GuestDirectory(_saveRoot, trialId), attempt);
         }
 
-        public void QueueGameplayAttempt(GameplayAttempt attempt) => Wins.QueueGameplayAttempt(Scope, attempt);
+        public void QueueGameplayAttempt(GameplayAttempt attempt)
+        {
+            Wins.QueueGameplayAttempt(Scope, attempt);
+            if (attempt.Log.AssignmentId != null && attempt.Log.Events.Count > 0)
+                _challengeRequests.Finish(Guid.Parse(attempt.ClientAttemptId), attempt.Log.Events[^1].Kind);
+        }
+
+        public BubbleAttempt RestoreBubble(Guid id) => _challengeRequests.ReadAttempt(id, bubble: true) is string payload
+            ? AttemptJournal.ReadBubbleAttempt(payload) : null;
+
+        public GameplayAttempt RestoreGameplay(Guid id) => _challengeRequests.ReadAttempt(id, bubble: false) is string payload
+            ? AttemptJournal.ReadGameplayAttempt(payload) : null;
 
         public void QueueCompletion(Guid attemptId, string lessonId, string assignmentId = null, int stage = 1,
             GameplayAction[] actions = null)
@@ -291,17 +315,29 @@ namespace AlgoVenture.Infrastructure.Authentication
         public Task<AssignmentPreview> LoadAssignmentPreviewAsync(string assignmentId, CancellationToken cancellation) =>
             _preview.LoadAssignmentPreviewAsync(assignmentId, cancellation);
 
+        public Task<AssignmentPreview> LoadStagePreviewAsync(string assignmentId, string lessonId, int stage,
+            CancellationToken cancellation) => _preview.LoadStagePreviewAsync(assignmentId, lessonId, stage, cancellation);
+
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
             _classrooms.LoadClassroomsAsync(cancellation);
+
+        public Task<DepartedClass[]> LoadClassHistoryAsync(CancellationToken cancellation) =>
+            _classrooms.LoadClassHistoryAsync(cancellation);
 
         public Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation) =>
             _classrooms.JoinClassroomAsync(code, cancellation);
 
-        public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) =>
-            _classrooms.LeaveClassroomAsync(classroomId, cancellation);
+        public Task LeaveClassroomAsync(ClassroomLeaveConfirmation confirmation, CancellationToken cancellation) =>
+            _classrooms.LeaveClassroomAsync(confirmation, cancellation);
 
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
             _classrooms.LoadClassroomAssignmentsAsync(classroomId, cancellation);
+
+        public async Task MarkNoticeReadAsync(string id, CancellationToken cancellation)
+        {
+            await _classrooms.MarkNoticeReadAsync(id, cancellation);
+            NotificationRevision++;
+        }
 
         public Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation) =>
             _classrooms.LoadGameNotificationsAsync(cancellation);
@@ -319,15 +355,30 @@ namespace AlgoVenture.Infrastructure.Authentication
             CancellationToken cancellation) =>
             _quizzes.LoadClassroomQuizAsync(classroomId, quizId, cancellation);
 
+        public bool KeepQuizDraft(ClassroomQuizAttempt attempt, long acknowledgedRevision) =>
+            _drafts.Save(attempt, acknowledgedRevision);
+
+        public ClassroomQuizAttempt RestoreQuizDraft(ClassroomAssignment quiz, ClassroomQuizSession session, out bool needsReview) =>
+            _drafts.Restore(quiz, session, out needsReview);
+
+        public void AcknowledgeQuizDraft(Guid id, long revision) => _drafts.Acknowledge(id, revision);
+
+        public Task<ClassroomQuizSession> StartClassroomQuizAsync(string quizId, CancellationToken cancellation) =>
+            _quizzes.StartAsync(quizId, cancellation);
+
+        public Task<ClassroomQuizSession> SaveClassroomQuizDraftAsync(string quizId, ClassroomQuizSubmission draft,
+            CancellationToken cancellation) => _quizzes.SaveDraftAsync(quizId, draft, cancellation);
+
         public Task<ClassroomQuizResult> SubmitClassroomQuizAsync(string quizId, ClassroomQuizSubmission submission,
             CancellationToken cancellation) =>
             _quizzes.SubmitClassroomQuizAsync(quizId, submission, cancellation);
 
         private async Task SubmitCompletionAsync(AuthSession session, Guid id, PendingCompletion completion)
         {
-            var state = await UpdateStateAsync(session, "POST", "/me/completions", new
+            var state = await UpdateStateAsync(session, "POST", "/me/completions", new PendingCompletion
             {
-                completion.ClientAttemptId, completion.LessonId, completion.Stage, completion.AssignmentId, completion.Actions
+                ClientAttemptId = completion.ClientAttemptId, LessonId = completion.LessonId, Stage = completion.Stage,
+                AssignmentId = completion.AssignmentId, Actions = completion.Actions
             });
             if (!ReferenceEquals(Sessions.Current, session)) return;
             _results.RememberResult(id, completion, state, _directory, _progress);

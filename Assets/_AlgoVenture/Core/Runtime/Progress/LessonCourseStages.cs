@@ -12,13 +12,15 @@ namespace AlgoVenture.Core
 
         public int MapStage => _challenge?.MapStage ?? 0;
         public bool IsMapCourse => MapStage > 0;
-        public int FirstIndex => Math.Max(0, MapStage - 1);
-        public int AttemptStage => IsMapCourse ? MapStage : 1;
+        public int ClassroomStage { get; }
+        public int FirstIndex => AttemptStage - 1;
+        public int AttemptStage => IsMapCourse ? MapStage : Math.Max(1, ClassroomStage);
 
-        public LessonCourseStages(bool demo, LessonChallenge challenge, float fallbackLimit)
+        public LessonCourseStages(bool demo, LessonChallenge challenge, float fallbackLimit, int previewStage = 0)
         {
             _demo = demo;
             _challenge = challenge;
+            ClassroomStage = demo ? 0 : challenge?.ClassroomStage ?? previewStage;
             _fallbackLimit = fallbackLimit;
         }
 
@@ -39,7 +41,7 @@ namespace AlgoVenture.Core
 
         public LessonStageChange Next(bool won, bool final, AttemptSyncState? receipt)
         {
-            if (_demo || !won || final) return LessonStageChange.None;
+            if (_demo || !won || final || ClassroomStage > 0) return LessonStageChange.None;
             if (!IsMapCourse) return LessonStageChange.AdvanceLocally;
             return Accepted(receipt) ? LessonStageChange.RequestNextStage : LessonStageChange.None;
         }

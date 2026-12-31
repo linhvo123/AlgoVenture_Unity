@@ -74,7 +74,8 @@ namespace AlgoVenture.Core
 
         public GameplayAttemptRecorder(string owner, string lesson, int difficulty, int stage, string assignment,
             Guid? challenge, object input, Action<GameplayAttempt> persist, Func<int> elapsed,
-            Func<DateTime> utcNow = null, bool persistImmediately = true, Guid? attemptId = null, int elapsedSinceIssueMs = 0)
+            Func<DateTime> utcNow = null, bool persistImmediately = true, Guid? attemptId = null, int elapsedSinceIssueMs = 0,
+            GameplayAttempt resume = null)
         {
             if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(lesson))
                 throw new ArgumentException("An authenticated owner and lesson are required.");
@@ -95,7 +96,13 @@ namespace AlgoVenture.Core
                     InputSnapshot = Snapshot(input ?? new { })
                 }
             };
-            Append("started", persist: persistImmediately);
+            if (resume == null) Append("started", persist: persistImmediately);
+            else
+            {
+                ClassroomReplay.Validate(Attempt, resume);
+                Attempt = resume;
+                _paused = resume.Log.Events[^1].Kind == "pause";
+            }
         }
 
         public void Action(string action, int? index, int? target, string outcome, object details = null)

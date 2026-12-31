@@ -59,7 +59,9 @@ namespace AlgoVenture.Core
         {
             float seconds = 15f + 15f * sample;
             if (!cutoff.HasValue || cutoff.Value <= now) return seconds;
-            return (float)Math.Min(seconds, (cutoff.Value - now).TotalSeconds);
+            // Recheck shortly before the cutoff in case INS has extended the assignment.
+            double remaining = (cutoff.Value - now).TotalSeconds;
+            return (float)Math.Min(seconds, remaining > 3 ? remaining - 2 : remaining);
         }
 
         // Versions are opaque. Check for inequality even if the new value is smaller.

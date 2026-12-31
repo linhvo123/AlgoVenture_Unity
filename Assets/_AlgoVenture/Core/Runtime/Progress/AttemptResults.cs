@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace AlgoVenture.Core
 {
-    public enum AttemptSyncState { Unknown, LocalPending, Syncing, Confirmed, Rejected, RetryRequired }
+    public enum AttemptSyncState { Unknown, LocalPending, Syncing, Confirmed, Rejected, RetryRequired, AwaitingVerification }
 
     public sealed class OfficialAttemptScore
     {

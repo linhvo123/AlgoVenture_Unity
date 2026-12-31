@@ -29,10 +29,11 @@ namespace AlgoVenture.Infrastructure.Challenges
             string path = _sender.PendingPath(assignmentId, lesson);
             var (challenge, pending) = await _sender.SendChallengeAsync<CollectionChallenge>(
                 "/me/collection-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
-            if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400)
-                throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
             bool assigned = !string.IsNullOrEmpty(assignmentId);
+            bool manual = assigned && !mixed && lesson.StartsWith("stack-", StringComparison.Ordinal) && challenge?.Difficulty == null;
+            if (challenge?.Input == null || !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
+                (!manual && challenge.Difficulty is not ("easy" or "medium" or "hard")) || challenge.TimeLimitSeconds is < 10 or > 86400)
+                throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
             int issuedLevel = challenge.Difficulty == "hard" ? 2 : challenge.Difficulty == "medium" ? 1 : 0;
             if (peek && challenge.CollectionRulesVersion != CollectionExercise.DrainPeekRulesVersion)
                 throw new GameServiceException("Máy chủ cần được cập nhật để cấp bài Peek và lấy từng thẻ.");
@@ -40,7 +41,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                 ? (assigned || issuedLevel >= level) && CollectionMixedExercise.ValidInput(challenge.Input, issuedLevel)
                     && challenge.SortOrder is SortDirection.Ascending or SortDirection.Descending
                     && !CollectionMixedExercise.InOrder(lesson == "queue-mixed", challenge.SortOrder, challenge.Input)
-                : challenge.Difficulty == "easy" && (!string.IsNullOrEmpty(exerciseId)
+                : (manual || challenge.Difficulty == "easy") && (!string.IsNullOrEmpty(exerciseId)
                     ? challenge.Input.Length is >= 4 and <= 6 && challenge.Input.All(value => value is >= 1 and <= 19) &&
                       challenge.Input.Distinct().Count() == challenge.Input.Length
                     : assigned && lesson.StartsWith("stack-", StringComparison.Ordinal)
@@ -48,7 +49,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                     : CollectionMixedExercise.ValidInput(challenge.Input, 0));
             if (!validInput)
                 throw new GameServiceException("Đề Stack/Queue trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
+            _sender.AcceptResumable(pending, id, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 

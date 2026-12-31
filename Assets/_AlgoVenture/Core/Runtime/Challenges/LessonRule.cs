@@ -2,6 +2,7 @@ namespace AlgoVenture.Core
 {
     public sealed class LessonRule
     {
+        public const string MaintenanceNotice = "Màn chơi đang bảo trì. Tiến độ đã ghi nhận được giữ nguyên.";
         public string SortOrder { get; set; }
         public string Id { get; set; }
         public bool Published { get; set; }

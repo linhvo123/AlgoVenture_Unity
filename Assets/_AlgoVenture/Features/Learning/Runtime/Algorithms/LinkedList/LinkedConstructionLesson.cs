@@ -58,11 +58,11 @@ namespace AlgoVenture.Features.Learning
             Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => Begin(_round.Stage));
             _account = services.Account;
             _launch = launch;
             _assignmentId = launch.AssignmentId;
-            _stages = new LinkedLessonProgress(_services.Progress, _account, "linked-list", _assignmentId, launch.AssignmentStage, launch.DifficultyLevel + 1);
+            _stages = new LinkedLessonProgress(_services.Progress, _account, "linked-list", _assignmentId, launch);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Linked List");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -125,9 +125,11 @@ namespace AlgoVenture.Features.Learning
                 _attempt = challenge.AttemptId;
                 if (challenge.TimeLimitSeconds > 0) _session.StartStage(challenge.TimeLimitSeconds, resetAttempt: true);
                 _session.Elapsed = challenge.ElapsedSinceIssueMs / 1000f;
+                if (_assignmentId != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
                 RenderClock();
                 _loadingChallenge = false;
                 BeginTelemetry(_round, serverIssued: true, elapsedSinceIssueMs: challenge.ElapsedSinceIssueMs);
+                _telemetry.Replay(e => ClassroomReplay.Replay(_round, e));
                 Render();
                 _loadingScreen.Hide();
             }
@@ -226,7 +228,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TapTarget(Target target)
         {
-            if (!Interactive || _dragged.HasValue) return;
+            if (!Interactive || _dragged.HasValue || !_session.CanAcceptInput()) return;
             if (_round.Explore)
             {
                 bool discovered = _round.Discover(target.Concept);
@@ -242,7 +244,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Place(LinkedConcept tag, Target target)
         {
-            if (!Interactive) return;
+            if (!Interactive || !_session.CanAcceptInput()) return;
             _selected = null;
             bool correct = _round.Place(tag, target.Concept, target.Index);
             _telemetry.Action("label", (int)tag, target.Index, correct, new { concept = (int)target.Concept });
@@ -314,7 +316,7 @@ namespace AlgoVenture.Features.Learning
 
         private void NextStage()
         {
-            if (LinkedLessonProgress.HasNext(_round.Stage) && StageAccepted)
+            if (_stages.CanAdvance(_round.Stage) && StageAccepted)
                 Begin(_round.Stage + 1);
         }
 

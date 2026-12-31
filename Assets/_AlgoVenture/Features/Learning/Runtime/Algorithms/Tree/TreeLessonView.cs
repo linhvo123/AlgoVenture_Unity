@@ -1639,7 +1639,7 @@ namespace AlgoVenture.Features.Learning
             _notice.text = text;
             if (_demo && _notice.havePropertiesChanged) _notice.ForceMeshUpdate();
         }
-        internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
+        internal void Clock(int seconds, float limit, int timeScore) => _ui.UpdateChallengeClock(_clock, seconds, limit, timeScore: timeScore);
         internal void Sync(string text) => _result.Sync = text;
         internal void SetNextInteractable(bool enabled) => _result.SetNextInteractable(enabled);
 

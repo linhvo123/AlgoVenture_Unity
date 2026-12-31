@@ -66,16 +66,50 @@ namespace AlgoVenture.Infrastructure.Challenges
         public Task<Guid> IssueGraphChallengeAsync(GraphLessonKind lesson, int level, string assignmentId, CancellationToken cancellation) =>
             _graph.IssueGraphChallengeAsync(lesson, level, assignmentId, cancellation);
 
+        internal sealed class AssignmentTiming
+        {
+            public DateTimeOffset? DueAt { get; set; }
+            public DateTimeOffset? ServerTime { get; set; }
+            public long? ElapsedSinceIssueMs { get; set; }
+        }
+
         public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true)
         {
             var session = _sessions.Current ?? throw new GameServiceException("Hãy đăng nhập để mở bài giao.", 401);
             var query = "?assignmentId=" + Uri.EscapeDataString(launch.AssignmentId) +
-                "&lessonId=" + Uri.EscapeDataString(launch.LessonId) + "&stage=" + launch.AssignmentStage;
-            // This GET only checks access. Only the POST with the original key can retire it.
+                "&lessonId=" + Uri.EscapeDataString(launch.LessonId) + "&stage=" + launch.AssignmentStage + "&timing=true";
+            // A preflight has no board. An in-scene check follows the specific board,
+            // even when INS has granted another attempt at the same stage.
+            var board = starting ? Guid.Empty : launch.AssignmentAttemptId;
+            if (board != Guid.Empty) query += "&clientAttemptId=" + board.ToString("D");
             if (starting && !_requests.HasPendingLessonChallenge(launch.AssignmentId, launch.LessonId, launch.AssignmentStage))
                 query += "&starting=true";
-            await _api.SendAsync<object>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation);
-            _sessions.CheckCurrent(session);
+            AssignmentTiming timing = null;
+            bool leavingBoard = false;
+            try
+            {
+                var reply = await _api.SendAsync<AssignmentTiming>("GET", "/me/assignment-lesson-access" + query, session, null, cancellation);
+                _sessions.CheckCurrent(session);
+                timing = reply;
+                if (timing?.ServerTime is DateTimeOffset now) _sessions.ObserveServerTime(now);
+                if (timing?.DueAt is DateTimeOffset dueAt) launch.ExtendAssignmentDeadline(dueAt);
+            }
+            catch (GameServiceException error) when (board != Guid.Empty &&
+                (error.StatusCode is 400 or 401 or 403 or 404 or 409 || error.Code == "MAINTENANCE"))
+            {
+                // The scene is suspended or leaving. Do not resolve a pending clock
+                // check as an offline timeout in the last frame before the transition.
+                leavingBoard = true;
+                if (error.StatusCode == 409 && error.Code == "CHALLENGE_UNAVAILABLE" &&
+                    !cancellation.IsCancellationRequested && ReferenceEquals(_sessions.Current, session) && !_sessions.Invalidated)
+                    _requests.RetireSupersededBoard(board);
+                throw;
+            }
+            finally
+            {
+                if (!leavingBoard && board != Guid.Empty && board == launch.AssignmentAttemptId)
+                    launch.AssignmentRound.AcceptBoardTime(timing?.ElapsedSinceIssueMs, timing?.ServerTime);
+            }
         }
 
         internal async Task<LessonChallenge> IssueLessonChallengeAsync(string lessonId, int level,

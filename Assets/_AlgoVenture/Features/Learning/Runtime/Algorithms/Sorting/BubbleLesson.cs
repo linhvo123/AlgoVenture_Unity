@@ -273,7 +273,18 @@ namespace AlgoVenture.Features.Learning
             if (UsesNextActions && !_adaptiveWarmup)
                 _services.SelectLesson("bubble", _title.text, LearningMode.Challenge, bubbleLevel: level);
             ResetPresentation();
-            try { _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, Time.realtimeSinceStartup); }
+            try
+            {
+                _round.StartAttempt(challenge, difficultyChallenges != null, _recommendationId, Time.realtimeSinceStartup);
+                if (setup.AssignmentId != null) _session.TrackElapsedTime(() => Time.realtimeSinceStartupAsDouble);
+                RenderTiles();
+            }
+            catch (Exception) when (setup.AssignmentId != null)
+            {
+                _waitingForChallenge = true;
+                _loadingScreen.ShowError("Không thể khôi phục lượt chơi đã lưu trên thiết bị.", null);
+                return;
+            }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             {
                 Debug.LogWarning("Could not save guest Bubble trial (" + error.GetType().Name + ").");
@@ -1091,7 +1102,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void RenderClock() =>
-            _view.TickChallengeClock(_clock, _session?.Remaining ?? _timeLimit, _timeLimit, ref _clockSeconds);
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? _timeLimit, _timeLimit, ref _clockSeconds, _session?.TimeScore);
 
         private void PlaceTile(Image image, float x, float y, float scale = 1)
         {

@@ -195,7 +195,7 @@ namespace AlgoVenture.Features.Learning
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
             float instructionBottom = _view.LayoutLessonCopy(_instruction, margin, header + 62, _width - 2 * margin, 42);
             for (int i = 0; i < _levels.Length; i++)
-                Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
+                Box(_levels[i].rectTransform, _headerProgress.CenteredX(_width, i), header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
             _controls.SetVisible(_demo);
             _clock.gameObject.SetActive(!_demo);
@@ -606,7 +606,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void RenderClock() =>
-            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds);
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds, _session?.TimeScore);
 
         private void RenderLevels()
         {

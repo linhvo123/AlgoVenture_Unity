@@ -50,7 +50,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                     edge.Weight < 1 || edge.Weight > maxWeight) ||
                 edges.Select(edge => (edge.From, edge.To)).Distinct().Count() != edges.Length)
                 throw new GameServiceException("Đề đồ thị trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
+            _sender.AcceptResumable(pending, attempt, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
     }

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using AlgoVenture.Core;
 using NUnit.Framework;
@@ -23,6 +24,44 @@ namespace AlgoVenture.Tests
             Assert.That(session.Used, Is.EqualTo(used));
             Assert.That(session.Remaining, Is.EqualTo(limit - used));
             Assert.That(session.Elapsed, Is.EqualTo(elapsed));
+        }
+
+        [Test]
+        public void AssignmentDeadlineClampsTheGameClockWithoutPenalizingTheScore()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "set", assignmentDeadline: now.AddSeconds(120));
+            var session = new LessonRoundSession(300, () => false, () => 0);
+            session.BindAssignmentDeadline(launch, () => now);
+            Assert.AreEqual(120, session.Remaining);
+            Assert.AreEqual(1000, session.TimeScore);
+            now = now.AddSeconds(60);
+            Assert.IsFalse(session.Advance(60));
+            Assert.AreEqual(60, session.Remaining);
+            Assert.AreEqual(800, session.TimeScore);
+            now = now.AddSeconds(60);
+            Assert.IsTrue(session.Advance(60));
+            Assert.AreEqual(0, session.Remaining);
+            Assert.IsTrue(session.TimedOut);
+        }
+
+        [Test]
+        public void ExtensionAllowsTheRemainingStageTimeButDoesNotResetTheStage()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var launch = new LessonLaunch("selection", "Selection", LearningMode.Challenge, "set", assignmentDeadline: now.AddSeconds(120));
+            var session = new LessonRoundSession(300, () => false, () => 0);
+            session.BindAssignmentDeadline(launch, () => now);
+            now = now.AddSeconds(100);
+            Assert.IsFalse(session.Advance(100));
+            Assert.AreEqual(20, session.Remaining);
+            launch.ExtendAssignmentDeadline(now.AddHours(1));
+            Assert.AreEqual(200, session.Remaining);
+            now = now.AddSeconds(200);
+            Assert.IsTrue(session.Advance(200));
+            session.StartStage(300);
+            Assert.AreEqual(300, session.Remaining);
+            Assert.IsFalse(session.TimedOut);
         }
 
         [Test]
@@ -148,6 +187,63 @@ namespace AlgoVenture.Tests
             Assert.That(stages.Next(true, false, AttemptSyncState.LocalPending), Is.EqualTo(LessonStageChange.None));
             Assert.That(stages.Next(true, false, AttemptSyncState.Confirmed), Is.EqualTo(LessonStageChange.RequestNextStage));
             Assert.That(stages.Next(true, true, AttemptSyncState.Confirmed), Is.EqualTo(LessonStageChange.None));
+        }
+
+        [Test]
+        public void AssignedMatrixUsesOnlyTheRequestedRoundAndItsClock()
+        {
+            var board = new MatrixChallengeBoard {
+                Stage = 3, Phase = "traverse", Rows = 3, Columns = 3, Values = Enumerable.Range(1, 9).ToArray(),
+                Targets = new[] { 0, 3, 6 }, Holes = Array.Empty<int>(), Walls = new bool[9]
+            };
+            var challenge = new LessonChallenge { ClassroomStage = 3, TimeLimitSeconds = 120, Boards = new[] { board } };
+            var course = new MatrixLessonCourse(MatrixAlgorithm.RowTraversal, challenge, false, 300);
+            Assert.AreEqual(3, course.Stages.AttemptStage);
+            Assert.AreEqual(2, course.Board.Stage);
+            Assert.AreEqual(120, course.Session.Remaining);
+            ClassroomReplay.Replay(course, new GameplayAttemptEvent {
+                Kind = "action", Action = "select", Index = 0, ClientOutcome = "accepted"
+            });
+            Assert.AreEqual(1, course.Board.ExpectedCell);
+            while (!course.Board.PhaseComplete) Assert.IsTrue(course.Select(course.Board.ExpectedCell));
+            Assert.IsTrue(course.Board.Finished);
+            Assert.IsFalse(course.Advance());
+            Assert.AreEqual(2, course.Board.CopyActions()[0].Index);
+            Assert.Throws<GameServiceException>(() => MatrixExercise.ValidateBoards(MatrixAlgorithm.RowTraversal, challenge.Boards, 1));
+            Assert.Throws<GameServiceException>(() => MatrixExercise.ValidateBoards(MatrixAlgorithm.RowTraversal, challenge.Boards));
+            var preview = new MatrixLessonCourse(MatrixAlgorithm.RowTraversal, null, false, 75, previewStage: 1);
+            while (!preview.Board.PhaseComplete) Assert.IsTrue(preview.Select(preview.Board.ExpectedCell));
+            Assert.IsTrue(preview.Board.Finished);
+            Assert.IsFalse(preview.Advance());
+        }
+
+        [TestCase(TreeLessonKind.Bfs, "left-first")]
+        [TestCase(TreeLessonKind.Dfs, "postorder")]
+        public void AssignedTraversalValidatesActualLevelAndPreservesTheRoundInProof(TreeLessonKind kind, string order)
+        {
+            var plan = new TreeChallengeRound { Nodes = Enumerable.Range(0, 8).ToDictionary(i => i, i => i + 1), Order = order };
+            var issued = new LessonChallenge { Rounds = new[] { plan }, ClassroomStage = 2, TimeLimitSeconds = 95 };
+            bool breadth = kind == TreeLessonKind.Bfs;
+            Assert.IsFalse(TreeLessonRound.ValidTraversalChallenge(breadth, issued.Rounds));
+            Assert.IsFalse(TreeLessonRound.ValidTraversalChallenge(breadth, issued.Rounds, 1));
+            Assert.IsTrue(TreeLessonRound.ValidTraversalChallenge(breadth, issued.Rounds, 2));
+            var course = new TreeLessonCourse(kind, false, issued, 300);
+            course.Begin(course.Stages.FirstIndex, true);
+            Assert.AreEqual(1, course.Index);
+            Assert.AreEqual(95, course.Session.Remaining);
+            while (!course.State.Finished)
+            {
+                var move = course.DescribeMove(course.State.Expected, true, course.State.Cursor);
+                ClassroomReplay.Replay(course, new GameplayAttemptEvent {
+                    Kind = "action", Action = move.Action, Index = move.Index, Target = move.Target, ClientOutcome = "accepted",
+                    Details = Newtonsoft.Json.Linq.JObject.FromObject(move.Details)
+                });
+            }
+            Assert.IsTrue(course.Final);
+            Assert.AreEqual(LessonStageChange.None, course.Next(null));
+            var proof = course.CopyActions();
+            Assert.AreEqual(8, proof.Length);
+            Assert.IsTrue(proof.All(action => action.Target == 1));
         }
 
         [Test]

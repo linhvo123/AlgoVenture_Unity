@@ -17,7 +17,7 @@ namespace AlgoVenture.Features.WorldMap
             MapTab.Leaderboard => account?.IsSignedIn == true && account.LeaderboardEnabled,
             MapTab.Classroom => account?.IsSignedIn == true && HasClassroomRole(account),
             MapTab.Sandbox => account?.IsSignedIn == true && account.FeatureEnabled("sandbox") && !account.Settings.Maintenance,
-            MapTab.Notifications => account?.IsSignedIn == true,
+            MapTab.Notifications => account?.IsSignedIn == true && HasClassroomRole(account),
             MapTab.Ai => AdaptivePractice.IsEnabled(account),
             _ => true
         };

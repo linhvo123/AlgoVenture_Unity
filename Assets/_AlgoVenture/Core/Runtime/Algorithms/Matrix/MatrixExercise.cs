@@ -9,6 +9,7 @@ namespace AlgoVenture.Core
 
     public sealed class MatrixChallengeBoard
     {
+        public int Stage { get; set; }
         public int Rows { get; set; }
         public int Columns { get; set; }
         public string Phase { get; set; }
@@ -28,6 +29,7 @@ namespace AlgoVenture.Core
         private readonly Random _random;
         private readonly bool _demo;
         private readonly MatrixChallengeBoard[] _boards;
+        private readonly bool _singleStage;
         private readonly List<GameplayAction> _proof;
         private readonly int[] _values = new int[16], _targets = new int[3], _holes = new int[16];
         private readonly int[] _distances = new int[16];
@@ -94,7 +96,7 @@ namespace AlgoVenture.Core
         public int StageMistakes => Mistakes - PreviousMistakes;
         public bool PhaseComplete => UsesBranchStack ? _done[Goal] :
             IsDepthFirst ? _done[Goal] || _depthWaiting.Length == 0 : CompletedActions == PlannedActions;
-        public bool Finished => PhaseComplete && (_demo || Stage == 2);
+        public bool Finished => PhaseComplete && (_demo || _singleStage || Stage == 2);
         public bool NextReturnsToAncestor => UsesBranchStack ? RequiresBacktrack :
             !PhaseComplete && DepthCurrent >= 0 && DepthTop >= 0 && _parents[DepthTop] != DepthCurrent;
         public IReadOnlyList<int> Frontier => UsesBranchStack ? _depthBranch : IsDepthFirst ? _depthWaiting :
@@ -122,9 +124,12 @@ namespace AlgoVenture.Core
         }
 
         public MatrixExercise(int seed, MatrixAlgorithm algorithm = MatrixAlgorithm.RowTraversal, bool demo = false,
-            MatrixWalkGraph demoGraph = null)
+            MatrixWalkGraph demoGraph = null, int previewStage = 0)
         {
             if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
+            if (previewStage is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(previewStage));
+            _singleStage = previewStage > 0;
+            Stage = Math.Max(0, previewStage - 1);
             Algorithm = algorithm;
             _demo = demo;
             _random = new Random(seed);
@@ -133,11 +138,12 @@ namespace AlgoVenture.Core
             SetupStage(demoGraph);
         }
 
-        public MatrixExercise(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards, int initialStage = 0)
+        public MatrixExercise(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards, int initialStage = 0, bool singleStage = false)
         {
             if ((int)algorithm < 0 || (int)algorithm >= LessonIds.Length) throw new ArgumentOutOfRangeException(nameof(algorithm));
             if (initialStage is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(initialStage));
-            ValidateBoards(algorithm, boards);
+            ValidateBoards(algorithm, boards, singleStage ? initialStage + 1 : 0);
+            _singleStage = singleStage;
             Algorithm = algorithm;
             _boards = boards;
             _proof = new List<GameplayAction>();
@@ -145,12 +151,17 @@ namespace AlgoVenture.Core
             SetupStage();
         }
 
-        public static void ValidateBoards(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards)
+        public static void ValidateBoards(MatrixAlgorithm algorithm, MatrixChallengeBoard[] boards, int classroomStage = 0)
         {
-            if (boards?.Length != 3) throw new GameServiceException("Đề Matrix phải có đủ ba chặng.");
-            for (int stage = 0; stage < boards.Length; stage++)
-                if (!ValidBoard(boards[stage], PhaseFor(algorithm, stage, false), algorithm))
+            if (classroomStage is < 0 or > 3 || boards?.Length != (classroomStage > 0 ? 1 : 3))
+                throw new GameServiceException("Số chặng Matrix không hợp lệ.");
+            for (int i = 0; i < boards.Length; i++)
+            {
+                int stage = classroomStage > 0 ? classroomStage - 1 : i;
+                if (classroomStage > 0 && boards[i]?.Stage != classroomStage ||
+                    !ValidBoard(boards[i], PhaseFor(algorithm, stage, false), algorithm))
                     throw new GameServiceException("Dữ liệu chặng Matrix không hợp lệ.");
+            }
         }
 
         private static bool ValidBoard(MatrixChallengeBoard board, MatrixPhase phase, MatrixAlgorithm algorithm)
@@ -194,7 +205,7 @@ namespace AlgoVenture.Core
             Graph = null;
             if (_boards != null)
             {
-                var board = _boards[Stage];
+                var board = _boards[_singleStage ? 0 : Stage];
                 Rows = board.Rows;
                 Columns = board.Columns;
                 Array.Copy(board.Values, _values, CellCount);
@@ -411,10 +422,13 @@ namespace AlgoVenture.Core
             graph = Graph == null ? null : new { slots = Graph.Slots, links = Graph.Links }
         };
 
-        public static MatrixExercise ForLesson(MatrixAlgorithm algorithm, LessonChallenge challenge, bool demo)
+        public static MatrixExercise ForLesson(MatrixAlgorithm algorithm, LessonChallenge challenge, bool demo, int previewStage = 0)
         {
-            if (challenge != null) return new MatrixExercise(algorithm, challenge.Boards, Math.Max(0, challenge.MapStage - 1));
-            return demo ? MatrixDemo.NewRound(algorithm) : new MatrixExercise(new Random().Next(1, int.MaxValue), algorithm);
+            if (challenge != null) return new MatrixExercise(algorithm, challenge.Boards,
+                challenge.ClassroomStage > 0 ? challenge.ClassroomStage - 1 : Math.Max(0, challenge.MapStage - 1),
+                challenge.ClassroomStage > 0);
+            return demo ? MatrixDemo.NewRound(algorithm) :
+                new MatrixExercise(new Random().Next(1, int.MaxValue), algorithm, previewStage: previewStage);
         }
 
         public bool Advance()

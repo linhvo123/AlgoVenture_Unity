@@ -58,7 +58,8 @@ namespace AlgoVenture.Tests
                 Assert.That(account.CanPreviewAssignments, Is.EqualTo(role == "INSTRUCTOR"));
                 Assert.That(leaderboard.gameObject.activeSelf, Is.EqualTo(role != null));
                 Assert.That(sandbox.gameObject.activeSelf, Is.EqualTo(role != null));
-                Assert.That(notifications.gameObject.activeSelf, Is.EqualTo(role != null));
+                Assert.That(notifications.gameObject.activeSelf, Is.EqualTo(classroomVisible));
+                Assert.That(new MapNotificationLoader(() => 0f).RefreshDue(services), Is.EqualTo(classroomVisible));
             }
             finally
             {

@@ -184,7 +184,7 @@ namespace AlgoVenture.Features.Learning
             _ui.Stage.localScale = Vector3.one * scale;
             float header = !touch || _demo ? _ui.LayoutLessonHeader(_title, _back, _replay, _gear) : 0;
             float levelTop = Mathf.Max(header + 4, _portrait ? 73 : 87);
-            for (int i = 0; i < 3; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
+            for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _headerProgress.CenteredX(_width, i), levelTop, 44, 12);
             Box(_clock.rectTransform, 0, levelTop + 13, _width, 27);
             float captionTop = _demo ? Mathf.Max(header + 4, levelTop + (_portrait ? 4 : -7)) : levelTop + 43;
             float captionBottom = _ui.LayoutLessonCopy(_caption, 12, captionTop, _width - 24, _demo ? 65 : 47);
@@ -238,6 +238,6 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void RenderClock() =>
-            _ui.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSeconds);
+            _ui.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSeconds, _session?.TimeScore);
     }
 }

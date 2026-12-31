@@ -67,7 +67,7 @@ namespace AlgoVenture.Features.Learning
         private float DemoMotionTime => _frame.Wave ? GraphLessonView.WaveDuration(_frame.Visited.Length) : IsTraversal && _cursor > 0
             ? GraphLessonView.MemoryDuration(_frame, _demoFrames[_cursor - 1]) : 0;
         private bool Interactive => !_demo && !_ended && !_won && _activity == Activity.Idle;
-        private bool CanAct => Interactive && !Paused && !_services.Navigation.IsLoading;
+        private bool CanAct => Interactive && !Paused && !_services.Navigation.IsLoading && _round.Session.CanAcceptInput();
         internal bool CanUseDijkstraNumberLine() => isActiveAndEnabled && CanAct && _dijkstraTarget != '\0';
         internal bool CanReviewEdge(string id) => _dijkstra.PendingEdges.Any(edge => edge.Id == id);
         internal bool CanSelectDijkstraVertex(char id) => _dijkstra.PendingEdges.Count == 0 || _dijkstra.PendingTo(id).HasValue;
@@ -77,7 +77,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, request);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartChallenge(_level));
             _lesson = lesson;
             _timeLimit = services.Progress.LessonTimeLimit(request.LessonId, 300);
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -120,11 +120,13 @@ namespace AlgoVenture.Features.Learning
             _selected = _moving = _dijkstraTarget = '\0';
             _dijkstraFeedback = null;
             _round = new GraphChallengeRound(_lesson, level, challenge?.Graph, _timeLimit);
-            _round.Moved += _telemetry.Action;
             _round.Session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
+            if (_assignmentId != null) _telemetry.TrackAssignmentTime(_round.Session, challenge?.AttemptId ?? Guid.Empty);
             _telemetry.Begin(GraphLessonData.LessonId(_lesson), level, 1, _assignmentId, _attempt,
                 _round.InputSnapshot(), serverIssued: challenge != null,
                 elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_round, e));
+            _round.Moved += _telemetry.Action;
             ClearWire();
             _view.Sync("");
             _view.HideResult();
@@ -182,7 +184,10 @@ namespace AlgoVenture.Features.Learning
                 }
                 return;
             }
-            _motion += delta;
+            // The first frame after building the result can span the whole fade on
+            // a busy device. Show intermediate frames before enabling its actions.
+            // Only this post-win transition is bounded, never the gameplay clock.
+            _motion += _activity == Activity.RevealResult ? Mathf.Min(delta, ResultRevealDuration / 3) : delta;
             float duration = _activity switch
             {
                 Activity.Visit => GraphLessonView.MemoryDuration(_frame, _visitBefore),
@@ -348,6 +353,7 @@ namespace AlgoVenture.Features.Learning
 
         internal bool DijkstraTokenPlaced(int candidate)
         {
+            if (!CanAct) return false;
             bool accepted = _round.PlaceDijkstraDistance(_dijkstraTarget, candidate);
             _dijkstraFeedback = accepted ? "So sánh khoảng cách vừa thử với khoảng cách đang ghi."
                 : "Đếm lại số bước theo trọng số cạnh.";
@@ -622,7 +628,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(_round.Session.Remaining);
             if (seconds == _seconds) return;
             _seconds = seconds;
-            _view.Clock(seconds, _timeLimit);
+            _view.Clock(seconds, _timeLimit, _round.Session.TimeScore);
         }
 
         private void Sound(AudioClip clip)

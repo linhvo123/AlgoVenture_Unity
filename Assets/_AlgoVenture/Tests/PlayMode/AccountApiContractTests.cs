@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Persistence;
@@ -52,17 +53,44 @@ namespace AlgoVenture.Tests
         private const string Result = @"{""id"":""r"",""assignmentId"":""q"",""total"":1,""scorePercent"":100,""correctCount"":1}";
 
         [UnityTest]
-        public IEnumerator QuizRequiresAnActiveListingAndMatchingClass() => Run(CheckQuiz());
+        public IEnumerator AssignedMakeupAndCurrentQuizAttemptAreVisibleWithoutStartingEither() =>
+            Run(CheckRecoveryContract());
+
+        private async Task CheckRecoveryContract()
+        {
+            var request = Account.LoadClassroomAssignmentsAsync("c", Token);
+            var session = Guid.NewGuid();
+            await Reply(List, @"[
+                {""id"":""game-child"",""kind"":""challenge"",""classroomId"":""c"",
+                 ""parentId"":""first"",""parentTitle"":""Bubble original"",
+                 ""lessonConfigs"":{""bubble"":{""stages"":[{""stage"":3}]}},
+                 ""lockedStages"":{""bubble"":[3]}},
+                {""id"":""q"",""kind"":""quiz"",""classroomId"":""c"",
+                 ""canPlay"":true,""quizStarted"":true,""quizAttemptId"":""" + session + @"""}]");
+            var assignments = await request;
+            Assert.That(assignments[0].IsMakeup, Is.True);
+            Assert.That(assignments[0].ParentTitle, Is.EqualTo("Bubble original"));
+            Assert.That(assignments[0].StagesFor("bubble")[0].Stage, Is.EqualTo(3));
+            Assert.That(assignments[0].StageUnlocked("bubble", 3), Is.False);
+            Assert.That(assignments[1].QuizAttemptId, Is.EqualTo(session));
+            var history = Account.LoadClassroomQuizAttemptsAsync("q", Token);
+            await Reply(Quiz + "/attempts", @"[{""id"":""old"",""assignmentId"":""q"",""score"":85,""total"":0,""answers"":[]}]");
+            var receipt = (await history)[0];
+            Assert.That(receipt.Points, Is.EqualTo(85));
+            Assert.That(receipt.Answers, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator QuizReviewRequiresMatchingClassAndPublishedAnswers() => Run(CheckQuiz());
 
         private async Task CheckQuiz()
         {
-            var missing = Account.LoadClassroomQuizAsync("c", "q", Token);
-            await Reply(List, "[]");
-            await Failure(missing, 409);
+            var detail = Account.LoadClassroomQuizAsync("c", "q", Token);
+            await Reply(Quiz, @"{""kind"":""quiz"",""id"":""q"",""classroomId"":""c"",""status"":""Closed"",""questions"":[{}]}");
+            Assert.That((await detail).Questions, Is.Null);
             var wrong = Account.LoadClassroomQuizAsync("c", "q", Token);
-            await Reply(List, Available);
             await Reply(Quiz, @"{""kind"":""quiz"",""id"":""q"",""classroomId"":""other""}");
-            await Failure(wrong, 409);
+            await Failure(wrong, 0);
             var history = Account.LoadClassroomQuizAttemptsAsync("q", Token);
             await Reply(Quiz + "/attempts", "[" + Result + ",null]");
             await Failure(history, 0);
@@ -73,11 +101,10 @@ namespace AlgoVenture.Tests
 
         private async Task CheckEmptyQuiz()
         {
-            var emptyList = Account.LoadClassroomQuizAsync("c", "q", Token);
-            await Reply(List, "", "204 No Content");
+            var emptyList = Account.StartClassroomQuizAsync("q", Token);
+            await Reply("POST /api/learner/assignments/q/start", "", "204 No Content");
             await Failure(emptyList, 0);
             var emptyDetail = Account.LoadClassroomQuizAsync("c", "q", Token);
-            await Reply(List, Available);
             await Reply(Quiz, "", "204 No Content");
             await Failure(emptyDetail, 0);
         }
@@ -87,12 +114,11 @@ namespace AlgoVenture.Tests
 
         private async Task CheckReplaced()
         {
-            foreach (bool changeDuringList in new[] { true, false })
+            foreach (bool start in new[] { true, false })
             {
-                var task = Account.LoadClassroomQuizAsync("c", "q", Token);
-                await Reply(List, Available, beforeReply: changeDuringList ? ReplaceSession : null);
-                if (!changeDuringList)
-                    await Reply(Quiz, @"{""kind"":""quiz"",""id"":""q"",""classroomId"":""c""}", beforeReply: ReplaceSession);
+                Task task = start ? Account.StartClassroomQuizAsync("q", Token)
+                    : Account.LoadClassroomQuizAsync("c", "q", Token);
+                await Reply(start ? "POST /api/learner/assignments/q/start" : Quiz, "{}", beforeReply: ReplaceSession);
                 try { await task; Assert.Fail("A response crossed session boundaries."); }
                 catch (OperationCanceledException) { Assert.That(Token.IsCancellationRequested, Is.False); }
             }
@@ -107,7 +133,7 @@ namespace AlgoVenture.Tests
             {
                 Id = "q", Kind = "quiz", Questions = new[]
                 {
-                    new ClassroomQuizQuestion { Id = "a", Prompt = "Pick", Options = new[] { "X", "Y" } }
+                    new ClassroomQuizQuestion { Id = "a", Prompt = "Pick", Options = new[] { "X", "Y" }, OptionIds = new[] { "o-y", "o-x" } }
                 }
             });
             attempt.Select(0, 1);
@@ -118,7 +144,10 @@ namespace AlgoVenture.Tests
             var json = JObject.Parse(sent);
             Assert.That((string)json["clientAttemptId"], Is.EqualTo(submission.ClientAttemptId.ToString("D")));
             Assert.That((string)json["answers"][0]["questionId"], Is.EqualTo("a"));
-            Assert.That((int)json["answers"][0]["selectedIndex"], Is.EqualTo(1));
+            Assert.That(json["answers"][0]["selectedIndex"], Is.Null);
+            Assert.That((string)json["answers"][0]["selectedOptionIds"][0], Is.EqualTo("o-x"));
+            Assert.That((string)json["deviceId"], Is.Not.Empty);
+            Assert.That((long)json["revision"], Is.EqualTo(1));
             var retry = Account.SubmitClassroomQuizAsync("q", attempt.PrepareSubmission(), Token);
             Assert.That(await Reply(Attempt, Result, beforeReply: ReplaceSession), Is.EqualTo(sent));
             try { await retry; Assert.Fail("Receipt belongs to the previous session."); }
@@ -155,8 +184,16 @@ namespace AlgoVenture.Tests
             var next = Account.LoadNextPlayAsync(Token);
             await Reply("GET /api/game/me/next-play", "", "204 No Content");
             Assert.That(await next, Is.Null);
-            var leave = Account.LeaveClassroomAsync("a b", Token);
-            await Reply("DELETE /api/learner/classes/a%20b", "", "204 No Content");
+            var classroom = new LearnerClassroom { Id = "a b" };
+            var changed = Account.LeaveClassroomAsync(new ClassroomLeaveConfirmation(classroom, new[]
+            {
+                new ClassroomAssignment { ClassroomId = classroom.Id, Id = "q", Title = "Quiz", SubmitOnLeave = true },
+                new ClassroomAssignment { ClassroomId = classroom.Id, Id = "g", Title = "Game", SubmitOnLeave = true }
+            }), Token);
+            await Reply("DELETE /api/learner/classes/a%20b", "{}", "409 Conflict", expectedLeaveWork: "g,q");
+            await Failure(changed, 409);
+            var leave = Account.LeaveClassroomAsync(new ClassroomLeaveConfirmation(classroom, Array.Empty<ClassroomAssignment>()), Token);
+            await Reply("DELETE /api/learner/classes/a%20b", "", "204 No Content", expectedLeaveWork: "none");
             await leave;
             var response = Account.LoadClassroomsAsync(Token);
             await Reply("GET /api/learner/classes", @"{""code"":""MAINTENANCE""}", "503 Service Unavailable");
@@ -164,8 +201,19 @@ namespace AlgoVenture.Tests
             Assert.That(Account.Settings.Maintenance, Is.True);
             await Failure(Account.LoadClassroomsAsync(Token), 503);
             var inbox = Account.LoadGameNotificationsAsync(Token);
-            await Reply("GET /api/learner/game-notifications", "[]");
-            Assert.That(await inbox, Is.Empty);
+            await Reply("GET /api/learner/game-notifications", @"[
+                {""kind"":""MAINTENANCE"",""id"":""planned"",""message"":""Bubble Sort 14:00 (UTC+7)""},
+                {""kind"":""MAINTENANCE"",""id"":""unscheduled"",""message"":""Stack maintenance in progress""}]");
+            var notices = await inbox;
+            Assert.That(notices, Has.Length.EqualTo(2));
+            Assert.That(notices[0].Message, Is.EqualTo("Bubble Sort 14:00 (UTC+7)"));
+            Assert.That(notices[1].Message, Is.EqualTo("Stack maintenance in progress"));
+            Assert.That(notices.All(item => item.MarkReadOnly), Is.True);
+            var mark = Account.MarkNoticeReadAsync("42", Token);
+            await Reply("POST /api/learner/game-notifications/42/read", "", "204 No Content");
+            await mark;
+            Assert.That(Account.Settings.Maintenance, Is.True);
+            await Failure(Account.LoadClassroomsAsync(Token), 503);
         }
 
         [UnityTest]

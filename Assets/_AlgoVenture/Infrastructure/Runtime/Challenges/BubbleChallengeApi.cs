@@ -41,11 +41,11 @@ namespace AlgoVenture.Infrastructure.Challenges
                         challenge.Input.Any(value => value < 1 || value > 19)
                     : challenge.Input.Length < 2 || challenge.Input.Length > 8 ||
                         challenge.Input.Any(value => value < -99 || value > 99) ||
-                        challenge.Difficulty is not ("easy" or "medium" or "hard") ||
+                        challenge.Difficulty is not (null or "easy" or "medium" or "hard") ||
                         challenge.TimeLimitSeconds == null || challenge.ElapsedSinceIssueMs < 0 ||
                         challenge.ElapsedSinceIssueMs >= challenge.TimeLimitSeconds.Value * 1000))
                 throw new GameServiceException("Đề Bubble Sort trả về không hợp lệ.");
-            pending.Retire();
+            _sender.AcceptResumable(pending, id);
             return challenge;
         }
     }

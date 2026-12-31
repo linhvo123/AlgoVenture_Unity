@@ -38,6 +38,7 @@ namespace AlgoVenture.Features.Learning
         private readonly LessonResultView _result;
         private float _cellSize, _indexSize, _clockLimit;
         private int _clockSeconds = -1;
+        private int? _clockScore;
         private string _actionCount = "";
         internal bool SettingsOpen => _settings.gameObject.activeSelf;
         internal bool ConfirmationOpen => _ui.ConfirmationOpen;
@@ -599,16 +600,17 @@ namespace AlgoVenture.Features.Learning
             _controls.SetPlayback(cursor == 0, playing, false, TryLessonLabel);
         }
 
-        internal void SetRemainingTime(float remaining, float limit)
+        internal void SetRemainingTime(float remaining, float limit, int? timeScore = null)
         {
             int seconds = Mathf.CeilToInt(remaining);
-            if (_clockSeconds == seconds && _clockLimit == limit) return;
+            if (_clockSeconds == seconds && _clockLimit == limit && _clockScore == timeScore) return;
             _clockSeconds = seconds;
             _clockLimit = limit;
+            _clockScore = timeScore;
             RefreshClock();
         }
 
-        private void RefreshClock() => _ui.UpdateChallengeClock(_clock, _clockSeconds, _clockLimit, _actionCount);
+        private void RefreshClock() => _ui.UpdateChallengeClock(_clock, _clockSeconds, _clockLimit, _actionCount, timeScore: _clockScore);
 
         private void SetMarker(Image icon, int cell, float size)
         {

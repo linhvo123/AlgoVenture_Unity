@@ -15,8 +15,22 @@ namespace AlgoVenture.Core
         public string Title { get; }
         public LearningMode Mode { get; }
         public string AssignmentId { get; }
-        public DateTimeOffset? AssignmentDeadline { get; }
+        public DateTimeOffset? AssignmentDeadline { get; private set; }
+        public Guid AssignmentAttemptId { get; private set; }
+        public LessonRoundSession AssignmentRound { get; private set; }
+
+        // Replays in the same scene keep the launch, but never share a board clock.
+        internal void BindBoard(Guid attempt, LessonRoundSession session)
+        {
+            AssignmentAttemptId = attempt;
+            AssignmentRound = session;
+        }
+
         public int AssignmentStage { get; }
+        public int[] AssignedStages { get; }
+        public int[] PassedStages { get; }
+        public bool ManualInput { get; }
+        public int PreviewCourseStage { get; }
         public PracticeExercise PracticeExercise { get; }
         public string RecommendationId { get; }
         public AssignmentPreview Preview { get; }
@@ -28,11 +42,18 @@ namespace AlgoVenture.Core
         public string NextPlayReasonCode { get; }
         public bool IsMapLesson => AssignmentId == null && PracticeExercise == null && Preview == null && !AdaptiveBubbleWarmup;
 
+        // A delayed access check must not shorten a personal extension already received.
+        public void ExtendAssignmentDeadline(DateTimeOffset dueAt)
+        {
+            if (AssignmentId != null && (!AssignmentDeadline.HasValue || dueAt > AssignmentDeadline.Value))
+                AssignmentDeadline = dueAt;
+        }
+
         public LessonLaunch(string lessonId, string title, LearningMode mode, string assignmentId = null,
             PracticeExercise practiceExercise = null, string recommendationId = null, int assignmentStage = 1,
             AssignmentPreview preview = null, int? bubbleLevel = null, bool adaptiveBubbleWarmup = false,
             bool progressionDemo = false, string mapExerciseId = null,
-            string nextPlayReasonCode = null, DateTimeOffset? assignmentDeadline = null)
+            string nextPlayReasonCode = null, DateTimeOffset? assignmentDeadline = null, ClassroomAssignment assignment = null)
         {
             LessonId = lessonId;
             Title = title;
@@ -40,6 +61,16 @@ namespace AlgoVenture.Core
             AssignmentId = assignmentId;
             AssignmentDeadline = assignmentDeadline;
             AssignmentStage = assignmentStage;
+            assignment ??= preview?.Assignment;
+            if (assignment != null)
+            {
+                PreviewLessonConfiguration config = null;
+                assignment.LessonConfigs?.TryGetValue(lessonId, out config);
+                ManualInput = config?.Input?.Length > 0;
+                AssignedStages = assignment.StagesFor(lessonId).Select(stage => stage.Stage).ToArray();
+                PassedStages = AssignedStages.Where(stage => assignment.Passed(lessonId, stage)).ToArray();
+                if (preview != null && config?.Stages?.Length > 0) PreviewCourseStage = assignmentStage;
+            }
             PracticeExercise = practiceExercise;
             RecommendationId = recommendationId;
             Preview = preview;
@@ -135,6 +166,10 @@ namespace AlgoVenture.Core
         public int? SuggestedDifficulty(int playedLevel, bool canContinueStage)
         {
             if (AccessRevoked || PendingLesson == null) return null;
+            // Linked assignments select each stage in the classroom, where the server
+            // supplies the unlocked subset and clock. Never offer an implicit stage + 1.
+            if ((PendingLesson.AssignmentId != null || PendingLesson.Preview != null) &&
+                PendingLesson.LessonId.StartsWith("linked-", StringComparison.Ordinal)) return null;
             if (CurrentMapLesson == null && ChallengeProgression.ForLesson(PendingLesson.LessonId) != ChallengeProgression.Kind.SequentialStages)
                 return null;
             return ChallengeProgression.NextDifficulty(Progress, PendingLesson.LessonId, playedLevel, canContinueStage);
@@ -163,11 +198,11 @@ namespace AlgoVenture.Core
         }
 
         public void SelectLesson(string id, string title, LearningMode mode, string assignmentId = null, int assignmentStage = 1,
-            int? bubbleLevel = null, DateTimeOffset? assignmentDeadline = null)
+            int? bubbleLevel = null, DateTimeOffset? assignmentDeadline = null, ClassroomAssignment assignment = null)
         {
             RequireAvailable();
             PendingLesson = new LessonLaunch(id, title, mode, assignmentId, assignmentStage: assignmentStage,
-                bubbleLevel: bubbleLevel, assignmentDeadline: assignmentDeadline);
+                bubbleLevel: bubbleLevel, assignmentDeadline: assignmentDeadline, assignment: assignment);
         }
         public void SelectPracticeLesson(PracticeExercise exercise, string recommendationId = null, string assignmentId = null)
         {
@@ -198,10 +233,10 @@ namespace AlgoVenture.Core
             return destination;
         }
 
-        public void SelectPreviewLesson(AssignmentPreview preview, string lessonId, string title)
+        public void SelectPreviewLesson(AssignmentPreview preview, string lessonId, string title, int stage = 1)
         {
             RequireAvailable();
-            PendingLesson = new LessonLaunch(lessonId, title, LearningMode.Challenge, preview: preview);
+            PendingLesson = new LessonLaunch(lessonId, title, LearningMode.Challenge, assignmentStage: stage, preview: preview);
         }
 
         public void SetSoundEnabled(bool enabled)

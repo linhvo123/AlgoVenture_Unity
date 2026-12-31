@@ -6,7 +6,7 @@ namespace AlgoVenture.Features.WorldMap
     // Một lần đọc tiến độ cho nút bài, mô tả chủ đề hoặc popup. Dựng lại khi tiến độ thay đổi.
     internal readonly struct MapLessonPresentation
     {
-        private enum Availability { Upcoming, LoginRequired, Unpublished, Locked, Playable }
+        private enum Availability { Upcoming, LoginRequired, Maintenance, Locked, Playable }
 
         private readonly Availability _availability;
         private readonly bool _completed;
@@ -23,7 +23,7 @@ namespace AlgoVenture.Features.WorldMap
             ShowCompletionMark = accessible && progress.HasClearedAllLessonRounds(lesson.id);
             _availability = !lesson.hasPlayableContent ? Availability.Upcoming
                 : !accessible ? Availability.LoginRequired
-                : !progress.LessonPublished(lesson.id) ? Availability.Unpublished
+                : !progress.LessonPublished(lesson.id) ? Availability.Maintenance
                 : !catalog.CanPlayLesson(progress, lesson) ? Availability.Locked
                 : Availability.Playable;
         }
@@ -35,7 +35,7 @@ namespace AlgoVenture.Features.WorldMap
         {
             Availability.Upcoming => "Bài học đang được phát triển.",
             Availability.LoginRequired => "Đăng nhập để chơi bài này.",
-            Availability.Unpublished => "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.",
+            Availability.Maintenance => LessonRule.MaintenanceNotice,
             Availability.Locked => "Hoàn thành bài tiên quyết để mở khóa bài này.",
             _ => ""
         };

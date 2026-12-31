@@ -43,7 +43,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                 response.Input.Concat(supply).Distinct().Count() != required + supply.Length ||
                 (lessonId == LinkedTraversal.SearchLessonId && !response.Input.Contains(response.Target)))
                 throw new GameServiceException("Máy chủ trả về đề danh sách liên kết không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, response.ElapsedSinceIssueMs, response.TimeLimitSeconds);
+            _sender.AcceptResumable(pending, attempt, response.ElapsedSinceIssueMs, response.TimeLimitSeconds);
             return response;
         }
     }

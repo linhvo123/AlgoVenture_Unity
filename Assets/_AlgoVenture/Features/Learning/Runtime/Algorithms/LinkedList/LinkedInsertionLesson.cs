@@ -71,10 +71,10 @@ namespace AlgoVenture.Features.Learning
             LessonChallengeLoader.Configure(this, body, back, launch);
             _gameAudio = services.Audio;
             _account = services.Account;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(Stage));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => Begin(Stage));
             _lessonId = launch.LessonId;
             _assignment = _account?.IsSignedIn == true ? launch.AssignmentId : null;
-            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignment, launch.AssignmentStage, launch.DifficultyLevel + 1);
+            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignment, launch);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -109,8 +109,14 @@ namespace AlgoVenture.Features.Learning
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             object snapshot = IsReversal ? _reversal.InputSnapshot() : _round.InputSnapshot();
             _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
+            if (_assignment != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignment, _attempt, snapshot, demo, serverIssued: challenge != null,
                 elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
+            _telemetry.Replay(e =>
+            {
+                if (IsReversal) _reversal = ClassroomReplay.Replay(_reversal, e);
+                else ClassroomReplay.Replay(_round, e);
+            });
             _playing = _demoPaused = false;
             _step = _waveNote = 0;
             _frameTime = _waveTime = _lossTime = 0;
@@ -255,6 +261,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanEdit) return;
             ClearInput();
+            if (!_session.CanAcceptInput()) return;
             bool accepted = _round.Place(value, slot);
             _telemetry.Action("place", value, slot, accepted);
             if (!accepted)
@@ -272,6 +279,7 @@ namespace AlgoVenture.Features.Learning
         {
             if (!CanEdit) return;
             ClearInput();
+            if (!_session.CanAcceptInput()) return;
             var edit = _round.Connect(source, value);
             if (edit.Changed || edit.Error != null)
                 _telemetry.Action("connect", source, value ?? 0, edit.Changed, new { reason = edit.Error });
@@ -370,7 +378,7 @@ namespace AlgoVenture.Features.Learning
 
         private void NextStage()
         {
-            if (Finished && !_timedOut && LinkedLessonProgress.HasNext(Stage) && StageAccepted)
+            if (Finished && !_timedOut && _stages.CanAdvance(Stage) && StageAccepted)
                 Begin(Stage + 1);
         }
 

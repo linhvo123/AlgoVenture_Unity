@@ -184,7 +184,7 @@ namespace AlgoVenture.Features.Learning
             float margin = _compact ? 12 : 28;
             float header = _view.LayoutLessonHeader(_title, _mapBack, _restart, _gear);
             float levelsTop = Mathf.Max(header + 4, _compact ? 73 : 87);
-            for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelsTop, 44, 12);
+            for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _headerProgress.CenteredX(_width, i), levelsTop, 44, 12);
             Box(_clock.rectTransform, 0, levelsTop + 14, _width, 28);
             _view.LayoutLessonCopy(_objective, 12, levelsTop + 42, _width - 24, 23);
             _view.LayoutLessonCopy(_narration, margin, Mathf.Max(header + 4, _compact ? 89 : 87), _width - 2 * margin, _compact ? 55 : 66);
@@ -264,7 +264,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            if (_view.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSecond))
+            if (_view.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSecond, _session?.TimeScore))
                 _clock.color = _clockSecond <= 30 ? Red : Ink;
         }
 

@@ -62,7 +62,7 @@ namespace AlgoVenture.Features.Learning
         private bool CourseStageAccepted => LessonCourseStages.Accepted(StageReceipt);
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool Animating => _flight >= 0 || _walkTime >= 0 || _demoTapTime >= 0;
-        private bool CanAct => _round != null && !_demo && !Paused && !_session.Ended && !Animating;
+        private bool CanAct => _round != null && !_demo && !Paused && !Animating && _session.CanAcceptInput();
         private MatrixDemoFrame DemoFrame => _demoFrames[_demoCursor];
         private float WaveDuration => MatrixLessonView.WaveDuration(_waveCells.Length);
         private bool WavePending => _round.PhaseComplete && _completionTime < WaveDuration;
@@ -77,7 +77,7 @@ namespace AlgoVenture.Features.Learning
             _services = services;
             _lessonId = launch.LessonId;
             LessonChallengeLoader.Configure(this, body, back, launch);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => ResetLesson(false));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => ResetLesson(false));
             MatrixExercise.TryGetAlgorithm(launch.LessonId, out _algorithm);
             _assignment = services.Account?.IsSignedIn == true ? launch.AssignmentId : null;
             _courseAccount = LessonCourseStages.AccountFor(launch, services.Account);
@@ -105,9 +105,9 @@ namespace AlgoVenture.Features.Learning
 
         private void LoadRound(bool demo, LessonChallenge challenge)
         {
-            _course = new MatrixLessonCourse(_algorithm, challenge, demo, _services.Progress.LessonTimeLimit(_lessonId, 300));
+            _course = new MatrixLessonCourse(_algorithm, challenge, demo, _services.Progress.LessonTimeLimit(_lessonId, 300),
+                _services.PendingLesson?.PreviewCourseStage ?? 0);
             if (IsMapCourse) _requestedMapStage = _mapStage;
-            _course.Moved += _telemetry.Action;
             CancelDrag();
             ClearFlight();
             _walkTime = _demoTapTime = -1;
@@ -116,13 +116,17 @@ namespace AlgoVenture.Features.Learning
             _demo = demo;
             _playing = _demoPaused = _demoSequence = _saved = _queued = false;
             _demoDelay = _feedbackTime = _teachingTime = 0;
-            _view.SetRemainingTime(_timeLimit, _timeLimit);
             _demoCursor = 0;
             _speed = 0;
             _course.Session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
             _attempt = _telemetry.Begin(_round.Id, 0, _course.Stages.AttemptStage, _assignment, challenge?.AttemptId ?? Guid.NewGuid(),
                 _round.InputSnapshot(), demo, serverIssued: challenge != null,
                 elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
+            if (_telemetry.Replay(e => ClassroomReplay.Replay(_course, e)))
+                _session.Elapsed = Math.Max(0, challenge.ElapsedSinceIssueMs / 1000f - _previousElapsed);
+            _course.Moved += _telemetry.Action;
+            if (_assignment != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
+            _view.SetRemainingTime(_session.Remaining, _timeLimit, _session.TimeScore);
             _demoFrames = demo ? MatrixDemo.Create(_algorithm, _round.Graph) : Array.Empty<MatrixDemoFrame>();
             if (demo) _demoDelay = ReadingTime;
             _selected = _wrong = _recent = _hover = -1;
@@ -130,6 +134,11 @@ namespace AlgoVenture.Features.Learning
             _view.Sync("");
             Layout();
             Render();
+            if (_assignment != null && _session.Won)
+            {
+                if (_round.Finished) SaveCompletion();
+                ShowCompletionResult();
+            }
         }
 
         internal void Restart() => ResetLesson(_demo);
@@ -163,7 +172,7 @@ namespace AlgoVenture.Features.Learning
         private void AdvanceStage()
         {
             if (!_course.Advance()) return;
-            _view.SetRemainingTime(_timeLimit, _timeLimit);
+            _view.SetRemainingTime(_session.Remaining, _timeLimit, _session.TimeScore);
             _telemetry.Stage(_round.InputSnapshot(), _previousElapsed);
             ResetWave();
             _view.HideResult();
@@ -378,7 +387,7 @@ namespace AlgoVenture.Features.Learning
             if (!_demo && !_session.Ended)
             {
                 bool expired = _session.Advance(delta);
-                _view.SetRemainingTime(_session.Remaining, _timeLimit);
+                _view.SetRemainingTime(_session.Remaining, _timeLimit, _session.TimeScore);
                 if (expired)
                 {
                     Timeout();
@@ -621,7 +630,7 @@ namespace AlgoVenture.Features.Learning
         private void SaveCompletion()
         {
             if (_demo || !_session.Won || _saved) return;
-            _view.SetRemainingTime(_session.Remaining, _timeLimit);
+            _view.SetRemainingTime(_session.Remaining, _timeLimit, _session.TimeScore);
             if (!LessonCompletion.EndsCourseAttempt(_round.Finished, _mapStage))
             {
                 _telemetry.CompleteStage(_session.TotalElapsed, _session.TimeScore);
@@ -633,7 +642,7 @@ namespace AlgoVenture.Features.Learning
             try
             {
                 _queued = LessonCompletion.SaveCourse(_services, _attempt, _round.Id, _assignment,
-                    _mapStage, _courseAccount, proof);
+                    _mapStage, _courseAccount, proof, _course.Stages.AttemptStage);
                 if (_queued)
                 {
                     RenderSync();

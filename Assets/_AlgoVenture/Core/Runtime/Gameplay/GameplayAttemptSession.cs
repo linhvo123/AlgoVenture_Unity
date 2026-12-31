@@ -29,21 +29,24 @@ namespace AlgoVenture.Core
     {
         private readonly IAccountGame _account;
         private readonly Func<float> _now;
+        private readonly LessonLaunch _launch;
         private readonly Action<Exception> _reportError;
         private GameplayAttemptRecorder _recorder;
         private Guid _issuedAttempt;
         private GameplayUploadSchedule _uploads;
         private float _started, _retryWriteAt;
-        private bool _urgent;
+        private bool _urgent, _canSuspend;
+        private GameplayAttempt _restored;
         public Guid CompletedAttempt { get; private set; }
         public Guid CompletedLogId { get; private set; }
         public bool LimitReached { get; private set; }
 
-        public GameplayAttemptSession(IAccountGame account, Func<float> now, Action<Exception> reportError)
+        public GameplayAttemptSession(IAccountGame account, Func<float> now, Action<Exception> reportError, LessonLaunch launch = null)
         {
             _account = account;
             _now = now;
             _reportError = reportError;
+            _launch = launch;
         }
 
         public Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input,
@@ -56,18 +59,43 @@ namespace AlgoVenture.Core
             _issuedAttempt = serverIssued ? challenge : Guid.Empty;
             _recorder = null;
             _urgent = false;
+            _canSuspend = false;
+            _restored = null;
             LimitReached = false;
             if (demo || _account?.IsSignedIn != true || challenge == Guid.Empty) return challenge;
             _started = _now();
-            Try(() => _recorder = new GameplayAttemptRecorder(_account.AccountId, lesson, difficulty, stage,
+            if (canonical && assignment != null && ClassroomReplay.Supports(lesson) && _account is IClassroomRecovery recovery)
+            {
+                _canSuspend = true;
+                _restored = recovery.RestoreGameplay(challenge);
+            }
+            int LogElapsed()
+            {
+                int elapsed = Math.Max(0, (int)Math.Round((_now() - _started) * 1000));
+                // The board clock can advance past local wall time when delivery was delayed.
+                // Keep the log at least as long as active play. The recorder adds the resume offset.
+                if (assignment != null && _launch?.AssignmentAttemptId == challenge)
+                    elapsed = Math.Max(elapsed, (int)(_launch.AssignmentRound.TotalElapsed * 1000) - elapsedSinceIssueMs);
+                return elapsed;
+            }
+            _recorder = new GameplayAttemptRecorder(_account.AccountId, lesson, difficulty, stage,
                 assignment, serverIssued ? challenge : (Guid?)null, input, _account.QueueGameplayAttempt,
-                () => Math.Max(0, (int)Math.Round((_now() - _started) * 1000)), persistImmediately: false,
-                attemptId: canonical ? challenge : (Guid?)null, elapsedSinceIssueMs: elapsedSinceIssueMs));
+                LogElapsed, persistImmediately: false,
+                attemptId: canonical ? challenge : (Guid?)null, elapsedSinceIssueMs: elapsedSinceIssueMs, resume: _restored);
             Try(() => _recorder?.Flush());
-            if (_recorder == null) return challenge;
             var id = Guid.Parse(_recorder.Attempt.ClientAttemptId);
             _uploads = new GameplayUploadSchedule(id, _started);
             return id;
+        }
+
+        public bool Replay(Action<GameplayAttemptEvent> action)
+        {
+            if (_restored == null) return false;
+            foreach (var e in _restored.Log.Events)
+                if (e.Kind is "action" or "stage") action(e);
+            _restored = null;
+            Try(() => _recorder.Pause(false));
+            return true;
         }
 
         public void Action(string action, int? index, int? target, bool accepted, object details = null) =>
@@ -109,6 +137,8 @@ namespace AlgoVenture.Core
         {
             if (_recorder == null || _recorder.Ended && !_recorder.NeedsFlush) return;
             if (_recorder.Ended) Try(_recorder.Flush);
+            else if (_canSuspend && kind == "abandoned" && reason is "leave" or "application_quit")
+                Try(() => _recorder.Pause(true, "hidden"));
             else Try(() => _recorder.End(kind, reason, activeSeconds.HasValue ? (int)Math.Floor(activeSeconds.Value * 1000) : null,
                     clientTimeScore));
             RequestUpload(_now(), urgent: true);

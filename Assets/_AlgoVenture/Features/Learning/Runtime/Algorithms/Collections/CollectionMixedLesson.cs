@@ -66,7 +66,7 @@ namespace AlgoVenture.Features.Learning
             _demo = launch.Mode == LearningMode.Demo;
             _minimum = services.Progress.LessonDifficulty(_lesson, 0);
             LessonChallengeLoader.Configure(this, body, back, launch);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartRound(_level));
             _canvas = GetComponentInParent<Canvas>().rootCanvas;
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, _queue ? "Queue" : "Stack");
             var stage = _ui.Stage;
@@ -166,11 +166,13 @@ namespace AlgoVenture.Features.Learning
             _demoPlaying = false;
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
+            if (_assignment != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
             _telemetry.Begin(_lesson, _level, 1, _assignment, _attempt,
                 _round.InputSnapshot(),
                 demo: _demo, serverIssued: challenge != null,
                 elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
-            _seconds = _limit;
+            _telemetry.Replay(e => ClassroomReplay.Replay(_round, e));
+            _seconds = Mathf.CeilToInt(_session.Remaining);
             _result.Hide();
             _result.Sync = "";
             ConfigureModeControls();
@@ -181,7 +183,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Act(CollectionOperation operation)
         {
-            if (_board == null || _demo || _ended || Paused) return;
+            if (_board == null || _demo || _ended || Paused || !_session.CanAcceptInput()) return;
             ClearFeedback();
             LandCard();
             int index = _board.CardIndex(operation, _selectedTray);
@@ -321,7 +323,7 @@ namespace AlgoVenture.Features.Learning
         private void RenderStatus()
         {
             if (_demo) return;
-            _ui.UpdateChallengeClock(_status, _seconds, _limit, $"{_board.Steps} thao tác  ·  ");
+            _ui.UpdateChallengeClock(_status, _seconds, _limit, $"{_board.Steps} thao tác  ·  ", timeScore: _session.TimeScore);
         }
 
         private void Layout()
@@ -345,7 +347,7 @@ namespace AlgoVenture.Features.Learning
             else
             {
                 for (int i = 0; i < _levels.Length; i++)
-                    Box(_levels[i].rectTransform, size.x / 2 - 74 + i * 52, top + 4, 44, 12);
+                    Box(_levels[i].rectTransform, _headerProgress.CenteredX(size.x, i), top + 4, 44, 12);
                 top += 24;
                 float goalHeight = width < 680 ? 47 : 24;
                 if (width >= 720)

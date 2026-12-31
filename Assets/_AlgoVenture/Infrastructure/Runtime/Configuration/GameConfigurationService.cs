@@ -122,7 +122,18 @@ namespace AlgoVenture.Infrastructure.Configuration
             prefix == "/api/game" && (path.StartsWith("/auth/", StringComparison.Ordinal) || method == "GET" &&
                 (path == "/settings" || path == "/features" || path == "/lesson-rules" || path == "/curriculum" ||
                  path == "/sync-status" || path == "/me/sync-status")) ||
-            prefix == "/api/learner" && method == "GET" && path == "/game-notifications";
+            prefix == "/api/learner" && (method == "GET" && path == "/game-notifications" ||
+                method == "POST" && IsNoticeRead(path));
+
+        private static bool IsNoticeRead(string path)
+        {
+            const string start = "/game-notifications/", end = "/read";
+            if (!path.StartsWith(start, StringComparison.Ordinal) || !path.EndsWith(end, StringComparison.Ordinal) ||
+                path.Length <= start.Length + end.Length) return false;
+            for (int i = start.Length; i < path.Length - end.Length; i++)
+                if (path[i] is < '0' or > '9') return false;
+            return true;
+        }
 
         private sealed class CachedSettings
         {

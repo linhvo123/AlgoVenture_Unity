@@ -9,6 +9,8 @@ using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Challenges;
 using AlgoVenture.Infrastructure.Http;
 using NUnit.Framework;
+using AlgoVenture.Infrastructure.Classrooms;
+using AlgoVenture.Infrastructure.ProgressSync;
 
 namespace AlgoVenture.Tests
 {
@@ -22,8 +24,9 @@ namespace AlgoVenture.Tests
             public Action BeforeReply;
 
             public Task<T> SendAsync<T>(string method, string path, AuthSession session, object body = null,
-                CancellationToken cancellation = default, string apiPrefix = "/api/game", string csrfToken = null)
+                CancellationToken cancellation = default, string apiPrefix = "/api/game", string csrfToken = null, string leaveWork = null)
             {
+                Assert.That(leaveWork, Is.Null);
                 Assert.That(body, Is.Null);
                 Assert.That(session, Is.Not.Null);
                 Requests.Add(method + " " + apiPrefix + path);
@@ -65,6 +68,70 @@ namespace AlgoVenture.Tests
             ClientAttemptId = Id, TimeLimitSeconds = 10, Difficulty = "easy", SortOrder = "descending",
             Input = Enumerable.Range(1, size).ToArray()
         };
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AssignedAttemptRestoresSequenceAfterRelaunchAndRetiresOnlyAfterTerminalSave(bool acknowledged)
+        {
+            ChallengeRequestStore Reopen()
+            {
+                var device = new ClassroomDevice(_directory, "server");
+                device.Bind(new LessonLaunch("selection", "Sort", LearningMode.Challenge, "a", assignmentStage: 3));
+                var requests = new ChallengeRequestStore(() => _directory, device);
+                _challenges = new ChallengeApi(_api, _sessions, requests);
+                Issue("selection", 2, "a");
+                Assert.That(requests.HasPendingLessonChallenge("a", "selection", 3), Is.True);
+                Assert.That(requests.HasPendingLessonChallenge("a", "selection", 1), Is.False);
+                return requests;
+            }
+
+            Guid id = Guid.Parse(Id);
+            var challenge = Sort();
+            challenge.Difficulty = "hard";
+            _api.Response = challenge;
+            Reopen();
+            var store = new PendingAttemptStore(_directory, _ => { });
+            var wins = new WinRecovery(store, _sessions, _ => { });
+            var snapshot = new { input = challenge.Input, sortOrder = challenge.SortOrder };
+            var recorder = new GameplayAttemptRecorder("42", "selection", 2, 1, "a", id, snapshot,
+                attempt => wins.QueueGameplayAttempt(new AttemptScope(_sessions.Current, _directory, null), attempt),
+                () => 100, attemptId: id);
+            recorder.Action("select", 4, 0, "accepted");
+            recorder.Pause(true, "hidden");
+            var path = Path.Combine(_directory, Id + ".gameplay.pending.json");
+            if (acknowledged) AttemptJournal.RetainCheckpoint(path, File.ReadAllText(path), id);
+            challenge.ElapsedSinceIssueMs = 5000;
+            var reopened = Reopen();
+            Assert.That(_api.Requests[1], Is.EqualTo(_api.Requests[0]));
+            var old = AttemptJournal.ReadGameplayAttempt(reopened.ReadAttempt(id, false));
+            var restored = new GameplayAttemptRecorder("42", "selection", 2, 1, "a", id, snapshot,
+                _ => { }, () => 100, attemptId: id, elapsedSinceIssueMs: 5000, resume: old);
+            var model = new SelectionSort(challenge.Input, challenge.SortOrder);
+            ClassroomReplay.Replay(model, old.Log.Events[1]);
+            Assert.That(model.SettledCount, Is.GreaterThan(0));
+            Assert.That(restored.Paused, Is.True);
+            restored.Pause(false);
+            Assert.That(restored.Attempt.Log.Events[0].EventId, Is.EqualTo(recorder.Attempt.Log.Events[0].EventId));
+            Assert.That(restored.Attempt.Log.Events[^1].Sequence, Is.EqualTo(4));
+            Assert.That(restored.Attempt.Log.Events[^1].ElapsedMs, Is.EqualTo(5100));
+            Assert.Throws<GameServiceException>(() => new GameplayAttemptRecorder("other", "selection", 2, 1, "a", id,
+                snapshot, _ => { }, () => 100, attemptId: id, resume: old));
+            reopened.Finish(id, "resume");
+            Assert.That(reopened.HasPendingLessonChallenge("a", "selection", 3), Is.True);
+            reopened.Finish(id, "completed");
+            Assert.That(reopened.HasPendingLessonChallenge("a", "selection", 3), Is.False);
+            Assert.That(File.Exists(AttemptJournal.ResumePath(_directory, id)), Is.False);
+        }
+
+        [Test]
+        public void EarlierAcknowledgementNeverReplacesAnOfflineCheckpoint()
+        {
+            Directory.CreateDirectory(_directory);
+            string path = Path.Combine(_directory, Id + ".pending.json");
+            File.WriteAllText(path, "new");
+            AttemptJournal.RetainCheckpoint(path, "older", Guid.Parse(Id));
+            Assert.That(File.ReadAllText(path), Is.EqualTo("new"));
+        }
 
         [TestCase("selection", 8)]
         [TestCase("insertion", 8)]
@@ -112,6 +179,9 @@ namespace AlgoVenture.Tests
         }
 
         [TestCase(409, "CLASSROOM_LOCKED", true)]
+        [TestCase(409, "ALGORITHM_MAINTENANCE", true)]
+        [TestCase(409, "CHALLENGE_VERSION_CHANGED", false)]
+        [TestCase(409, "SCENE_UPDATE_REQUIRED", true)]
         [TestCase(503, "CHALLENGE_UNAVAILABLE", true)]
         [TestCase(409, "CHALLENGE_UNAVAILABLE", false)]
         public void OnlyDefinitivePostRejectionRetiresAnAssignedRequest(int status, string code, bool pending)
@@ -132,7 +202,7 @@ namespace AlgoVenture.Tests
                 _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting).GetAwaiter().GetResult();
             Check(true);
             Check(false);
-            const string url = "GET /api/game/me/assignment-lesson-access?assignmentId=a&lessonId=linked-list&stage=3";
+            const string url = "GET /api/game/me/assignment-lesson-access?assignmentId=a&lessonId=linked-list&stage=3&timing=true";
             Assert.That(_api.Requests, Is.EqualTo(new[] { url + "&starting=true", url }));
             string path = _requests.PathFor("a", "linked-list", 3);
             Assert.That(File.Exists(path), Is.False);
@@ -141,6 +211,262 @@ namespace AlgoVenture.Tests
             Assert.Throws<GameServiceException>(() => Check(true));
             Assert.That(_api.Requests.Last(), Is.EqualTo(url));
             Assert.That(File.ReadAllText(path), Is.EqualTo(id.ToString("D")));
+        }
+
+        [Test]
+        public async Task PollingAccessExtendsOnlyTheActiveDeadlineWithoutStartingAnotherTurn()
+        {
+            var due = new DateTimeOffset(2027, 1, 15, 22, 0, 0, TimeSpan.FromHours(7));
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "game", assignmentDeadline: due);
+            _api.Response = new ChallengeApi.AssignmentTiming { DueAt = due.AddHours(1), ServerTime = due.AddMinutes(-1) };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.AreEqual(due.AddHours(1), launch.AssignmentDeadline);
+            Assert.That(_api.Requests.Single(), Does.Contain("&timing=true").And.Not.Contain("starting=true"));
+            _api.Response = new ChallengeApi.AssignmentTiming { DueAt = due, ServerTime = due.AddMinutes(-3) };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.AreEqual(due.AddHours(1), launch.AssignmentDeadline);
+        }
+
+        [Test]
+        public async Task LiveBoardPollReconcilesDelayedIssueAndAnEntireMaintenanceGap()
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 6;
+            DateTimeOffset Now() => issued.AddSeconds(seconds);
+            var launch = new LessonLaunch("selection", "Sort", LearningMode.Challenge, "a", assignmentDeadline: issued.AddHours(1));
+            var round = new LessonRoundSession(300, () => false, () => 0);
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, Now, Guid.Parse(Id));
+            Assert.IsTrue(round.NeedsTimeCheck);
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = Now(), ElapsedSinceIssueMs = 6000 };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.That(_api.Requests.Single(), Does.EndWith("&clientAttemptId=" + Id).And.Not.Contain("starting=true"));
+            Assert.AreEqual(294, round.Remaining);
+            Assert.IsFalse(round.NeedsTimeCheck);
+            while (seconds < 250) { seconds++; round.Advance(1); }
+            Assert.AreEqual(50, round.Remaining);
+            seconds += 70;
+            Assert.IsFalse(round.Advance(.01f));
+            Assert.IsTrue(round.NeedsTimeCheck);
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = Now(), ElapsedSinceIssueMs = 260000 };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.IsFalse(round.Advance(0));
+            Assert.AreEqual(40, round.Remaining);
+            Assert.AreEqual(issued.AddHours(1), launch.AssignmentDeadline);
+            seconds += 1;
+            round.Advance(1);
+            Assert.AreEqual(39, round.Remaining);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task SameFinalMoveAfterSuspensionCostsTheSameTimeRegardlessOfReplyOrder(bool replyFirst)
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 20;
+            var model = new SelectionSort(new[] { 1, 4, 3, 2 });
+            var launch = new LessonLaunch("selection", "Sort", LearningMode.Challenge, "a");
+            var round = LessonRoundSession.ForBoard(300, () => model);
+            round.Elapsed = 20;
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => issued.AddSeconds(seconds), Guid.Parse(Id));
+            round.AcceptBoardTime(20000, issued.AddSeconds(20));
+            seconds = 110;
+            Assert.IsFalse(round.CanAcceptInput(), "An input event can precede the first Update after a gap");
+            round.Advance(0);
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = issued.AddSeconds(110), ElapsedSinceIssueMs = 110000 };
+            if (replyFirst) await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            seconds = 111;
+            round.Advance(1);
+            Assert.AreEqual(111, round.Elapsed, "Waiting for a reply must not freeze charged time");
+            Assert.AreEqual(replyFirst, round.CanAcceptInput());
+            if (!replyFirst) await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.IsTrue(round.CanAcceptInput());
+            Assert.AreEqual(SelectionPlacement.Correct, model.Place(3, 1));
+            Assert.IsTrue(round.Won);
+            Assert.AreEqual(111, round.Elapsed);
+            Assert.AreEqual(630, round.TimeScore);
+        }
+
+        [Test]
+        public async Task ReplyFromAnEarlierStageChargesOnlyTimeAfterTheStageBoundary()
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 19.25;
+            var launch = new LessonLaunch("matrix", "Matrix", LearningMode.Challenge, "a");
+            var round = new LessonRoundSession(300, () => false, () => 0) { Elapsed = 19.25f };
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => issued.AddSeconds(seconds), Guid.Parse(Id));
+            round.AcceptBoardTime(19250, issued.AddSeconds(seconds));
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = issued.AddSeconds(seconds), ElapsedSinceIssueMs = 19250 };
+            _api.BeforeReply = () =>
+            {
+                seconds = 20;
+                round.Advance(.75f);
+                round.StartStage(300);
+                seconds = 21;
+            };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.AreEqual(1, round.Elapsed);
+            Assert.AreEqual(21, round.TotalElapsed);
+            Assert.IsTrue(round.CanAcceptInput());
+        }
+
+        [Test]
+        public async Task ContinuousFramesAtStageLimitWaitForMaintenanceCreditBeforeTimingOut()
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 290;
+            var launch = new LessonLaunch("selection", "Sort", LearningMode.Challenge, "a", assignmentDeadline: issued.AddHours(1));
+            var round = new LessonRoundSession(300, () => false, () => 0) { Elapsed = 290 };
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => issued.AddSeconds(seconds), Guid.Parse(Id));
+            round.AcceptBoardTime(290000, issued.AddSeconds(290));
+            while (seconds < 310)
+            {
+                seconds++;
+                Assert.IsFalse(round.Advance(1));
+                Assert.AreEqual(seconds >= 300, round.NeedsTimeCheck);
+                Assert.AreEqual(seconds < 300, round.CanAcceptInput());
+            }
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = issued.AddSeconds(310), ElapsedSinceIssueMs = 295000 };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.AreEqual(5, round.Remaining);
+            Assert.IsFalse(round.NeedsTimeCheck);
+            Assert.IsTrue(round.CanAcceptInput());
+            while (seconds < 315) { seconds++; Assert.IsFalse(round.Advance(1)); }
+            Assert.IsTrue(round.NeedsTimeCheck);
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = issued.AddSeconds(315), ElapsedSinceIssueMs = 300000 };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.IsTrue(round.Advance(0));
+            Assert.IsFalse(round.NeedsTimeCheck);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PenaltyAtTheLimitAwaitsOneCheckUnlessTheDeadlineHasPassed(bool pastDue)
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 285;
+            int mistakes = 0;
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "a",
+                assignmentDeadline: issued.AddSeconds(pastDue ? 285 : 600));
+            var round = new LessonRoundSession(300, () => false, () => mistakes) { Elapsed = 285 };
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => issued.AddSeconds(seconds), Guid.Parse(Id));
+            round.AcceptBoardTime(285000, issued.AddSeconds(285));
+            Assert.AreEqual(!pastDue, round.CanAcceptInput());
+            mistakes++;
+            Assert.AreEqual(pastDue, round.CheckDeadline());
+            Assert.AreEqual(!pastDue, round.NeedsTimeCheck);
+            Assert.IsFalse(round.CanAcceptInput());
+            round.AcceptBoardTime(null, null);
+            Assert.IsTrue(round.Advance(0));
+            Assert.IsFalse(round.NeedsTimeCheck);
+        }
+
+        [TestCase(503, "MAINTENANCE")]
+        [TestCase(409, "ALGORITHM_MAINTENANCE")]
+        public void ConfirmedMaintenanceAtTheLimitDoesNotCommitAnOfflineTimeout(int status, string code)
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 299;
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "a");
+            var round = new LessonRoundSession(300, () => false, () => 0) { Elapsed = 299 };
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => issued.AddSeconds(seconds), Guid.Parse(Id));
+            round.AcceptBoardTime(299000, issued.AddSeconds(299));
+            seconds++;
+            Assert.IsFalse(round.Advance(1));
+            _api.Error = new GameServiceException("maintenance", status, code);
+            Assert.Throws<GameServiceException>(() =>
+                _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false).GetAwaiter().GetResult());
+            Assert.IsFalse(round.Advance(0));
+            Assert.IsFalse(round.CanAcceptInput());
+            seconds += 15;
+            round.AcceptBoardTime(299000, issued.AddSeconds(seconds));
+            Assert.IsTrue(round.CanAcceptInput());
+            Assert.AreEqual(1, round.Remaining);
+        }
+
+        [Test]
+        public async Task AnAccessReplySentBeforeSuspensionCannotFinalizeTheResumedBoard()
+        {
+            var before = DateTimeOffset.UtcNow;
+            double seconds = 0;
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "a");
+            var round = new LessonRoundSession(300, () => false, () => 0) { Elapsed = 250 };
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => before.AddSeconds(seconds), Guid.Parse(Id));
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = before, ElapsedSinceIssueMs = 250000 };
+            _api.BeforeReply = () => seconds = 70;
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.IsFalse(round.Advance(0));
+            Assert.IsTrue(round.NeedsTimeCheck);
+            _api.Response = new ChallengeApi.AssignmentTiming { ServerTime = before.AddSeconds(70), ElapsedSinceIssueMs = 260000 };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.AreEqual(40, round.Remaining);
+        }
+
+        [Test]
+        public void LosingConnectivityDoesNotCreditAPauseOrExtendTheCalendarDeadline()
+        {
+            var issued = DateTimeOffset.UtcNow;
+            double seconds = 0;
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "a", assignmentDeadline: issued.AddHours(1));
+            var round = new LessonRoundSession(300, () => false, () => 0) { Elapsed = 250 };
+            round.TrackElapsedTime(() => seconds);
+            round.BindAssignmentDeadline(launch, () => issued.AddSeconds(seconds), Guid.Parse(Id));
+            seconds += 70;
+            Assert.IsFalse(round.Advance(0));
+            _api.Error = new GameServiceException("offline", 503);
+            Assert.Throws<GameServiceException>(() =>
+                _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false).GetAwaiter().GetResult());
+            Assert.IsTrue(round.Advance(0));
+            Assert.AreEqual(0, round.Remaining);
+            round.StartStage(300);
+            seconds += 3600;
+            Assert.IsTrue(round.Advance(0));
+        }
+
+        [Test]
+        public void ReplacedBoardPollRetiresOnlyItsOwnKeyAndReportsTheRejection()
+        {
+            var launch = new LessonLaunch("graph-basics", "Graph", LearningMode.Challenge, "a");
+            var device = new ClassroomDevice(_directory, "server");
+            device.Bind(launch);
+            var requests = new ChallengeRequestStore(() => _directory, device);
+            var api = new ChallengeApi(_api, _sessions, requests);
+            var graph = Guid.Parse(Id);
+            var round = new LessonRoundSession(300, () => false, () => 0);
+            round.BindAssignmentDeadline(launch, () => DateTimeOffset.UtcNow, graph);
+            requests.Accept(new ChallengeRequestStore.PendingRequest(requests.PathFor("a", "graph-basics")), graph);
+            requests.Accept(new ChallengeRequestStore.PendingRequest(requests.PathFor("a", "bubble")), Guid.NewGuid());
+            void Check() => api.CheckAssignmentLessonAccessAsync(launch, default, starting: false).GetAwaiter().GetResult();
+            _api.Error = new GameServiceException("locked", 409, "CLASSROOM_LOCKED");
+            Assert.Throws<GameServiceException>(() => Check());
+            Assert.IsTrue(requests.HasPendingLessonChallenge("a", "graph-basics"));
+            _api.Error = new GameServiceException("replaced", 409, "CHALLENGE_UNAVAILABLE");
+            Assert.AreEqual("CHALLENGE_UNAVAILABLE", Assert.Throws<GameServiceException>(() => Check()).Code);
+            Assert.That(_api.Requests.Last(), Does.EndWith("&clientAttemptId=" + Id));
+            Assert.IsFalse(requests.HasPendingLessonChallenge("a", "graph-basics"));
+            Assert.IsTrue(requests.HasPendingLessonChallenge("a", "bubble"));
+        }
+
+        [Test]
+        public async Task PreviousBoardReplyCannotChangeTheReplayClock()
+        {
+            var launch = new LessonLaunch("bubble", "Bubble", LearningMode.Challenge, "a");
+            var round = new LessonRoundSession(300, () => false, () => 0);
+            round.TrackElapsedTime(() => 0);
+            round.BindAssignmentDeadline(launch, () => DateTimeOffset.UtcNow, Guid.Parse(Id));
+            var replay = new LessonRoundSession(300, () => false, () => 0);
+            replay.TrackElapsedTime(() => 0);
+            _api.BeforeReply = () => replay.BindAssignmentDeadline(launch, () => DateTimeOffset.UtcNow, Guid.NewGuid());
+            _api.Response = new ChallengeApi.AssignmentTiming { ElapsedSinceIssueMs = 299000 };
+            await _challenges.CheckAssignmentLessonAccessAsync(launch, default, starting: false);
+            Assert.AreEqual(300, replay.Remaining);
+            Assert.IsTrue(replay.NeedsTimeCheck);
         }
 
         [Test]
@@ -210,6 +536,22 @@ namespace AlgoVenture.Tests
                 "linked-route-challenges?lessonId=linked-insertion&stage=2&randomInput=true&exerciseId=q"));
             Assert.Throws<ArgumentOutOfRangeException>(() => Issue("linked-insertion", 0));
             Assert.That(_api.Requests.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AssignedStackMayOmitDifficultyForInstructorInput()
+        {
+            var issued = new CollectionChallenge
+            {
+                ClientAttemptId = Id, Input = new[] { -8, 3, 3 }, TimeLimitSeconds = 30
+            };
+            _api.Response = issued;
+            var result = Issue("stack-push", assignment: "a");
+            Assert.That(result.Difficulty, Is.Null);
+            Assert.That(result.Input, Is.EqualTo(issued.Input));
+            issued.Input = new[] { 2, 1, 3, 4 };
+            Assert.Throws<GameServiceException>(() => Issue("stack-push"));
+            Assert.Throws<GameServiceException>(() => Issue("queue-peek", assignment: "a"));
         }
 
         [Test]
@@ -340,6 +682,7 @@ namespace AlgoVenture.Tests
         [TestCase("bubble", "CHALLENGE_UNAVAILABLE")]
         [TestCase("linked-list", "CHALLENGE_UNAVAILABLE")]
         [TestCase("quick", "CLASSROOM_LOCKED")]
+        [TestCase("quick", "CHALLENGE_VERSION_CHANGED")]
         public void LateReplyCannotRetireTheNextRequestAtTheSamePath(string lesson, string lateError)
         {
             const string assignment = "class/1";

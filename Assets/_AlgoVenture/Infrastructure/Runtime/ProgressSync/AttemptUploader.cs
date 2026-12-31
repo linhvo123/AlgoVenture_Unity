@@ -57,6 +57,9 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             // Phản hồi xác nhận chứa điểm của cả lượt làm. Điểm từng chặng nằm trong sự kiện tương ứng.
             RequireLogAcknowledgement(acknowledgement, gameplay.Log.Events.Count,
                 last?.Kind == "completed" ? last.ClientTimeScore : null);
+            if (ReferenceEquals(_sessions.Current, session) && gameplay.Log.AssignmentId != null &&
+                ClassroomReplay.Supports(gameplay.Log.LessonId) && !ClassroomReplay.Terminal(last?.Kind))
+                RetainCheckpoint(file, payload, gameplayId);
             if (ReferenceEquals(_sessions.Current, session) && gameplay.Log.Source == "map" && gameplay.Log.AssignmentId == null)
             {
                 _applyMap(gameplayId, acknowledgement);
@@ -92,6 +95,8 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             RequireLogAcknowledgement(ack, attempt.Log.Events.Count, attempt.Log.Events[^1].ClientTimeScore);
             if (attempt.Log.GuestTrialId != null) return;
             string outcome = attempt.Log.Events.Last().Kind;
+            if (attempt.Log.AssignmentId != null && !ClassroomReplay.Terminal(outcome))
+                RetainCheckpoint(file, payload, attemptId);
             bool minigame = string.IsNullOrEmpty(attempt.Log.Activity);
             if (minigame && attempt.Log.AssignmentId == null)
                 _applyMap(attemptId, ack);

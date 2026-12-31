@@ -56,7 +56,7 @@ namespace AlgoVenture.Features.Learning
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back, request);
             _account = services.Account;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -102,8 +102,10 @@ namespace AlgoVenture.Features.Learning
             _level = level;
             _attempt = attempt;
             _model = new MergeSort(input, _challenge.SortOrder);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_model, e));
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
             _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
+            if (_challenge.AssignmentId != null) _telemetry.TrackAssignmentTime(_session, attempt);
             _errorTime = 0;
             _motion = _wave = -1;
             _splitAnimating = false;
@@ -247,7 +249,7 @@ namespace AlgoVenture.Features.Learning
         private void Split(int groupId)
         {
             var group = _model.Groups[groupId];
-            if (!CanMove || _drag >= 0 || !_model.CanSplit(group)) return;
+            if (!CanMove || _drag >= 0 || !_model.CanSplit(group) || !_session.CanAcceptInput()) return;
             _selected = _wrong = -1;
             foreach (var item in _model.Input) _origins[item.Id] = _positions[item.Id];
             int before = _model.Actions.Count;
@@ -281,6 +283,7 @@ namespace AlgoVenture.Features.Learning
         {
             var from = _drag == id ? Position(_ghost.rectTransform) : Position(_tiles[id].rectTransform);
             ClearDrag();
+            if (!_session.CanAcceptInput()) { RenderTiles(); return; }
             var outcome = _model.Place(id, target.Group, target.Slot, out var move);
             if (outcome != MergeMove.Ignored)
                 _telemetry.Action(move.Action, move.Index, move.Target, move.Outcome, new { slot = target.Slot, destination = target.Group });

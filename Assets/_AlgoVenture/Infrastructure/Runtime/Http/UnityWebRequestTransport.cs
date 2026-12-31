@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Classrooms;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -11,7 +12,13 @@ namespace AlgoVenture.Infrastructure.Http
     {
         private readonly string _baseUrl;
 
-        internal UnityWebRequestTransport(string baseUrl) => _baseUrl = baseUrl;
+        private readonly ClassroomDevice _device;
+
+        internal UnityWebRequestTransport(string baseUrl, ClassroomDevice device)
+        {
+            _baseUrl = baseUrl;
+            _device = device;
+        }
 
         internal readonly struct Response
         {
@@ -30,7 +37,8 @@ namespace AlgoVenture.Infrastructure.Http
         }
 
         internal async Task<Response> SendAsync(string method, string apiPrefix, string path,
-            AuthSession session, byte[] payload, string csrfToken, CancellationToken cancellation)
+            AuthSession session, byte[] payload, string csrfToken, CancellationToken cancellation, bool classroomEvidence,
+            string leaveWork)
         {
             if (!Uri.TryCreate(_baseUrl, UriKind.Absolute, out var address) ||
                 (address.Scheme != Uri.UriSchemeHttps &&
@@ -45,6 +53,25 @@ namespace AlgoVenture.Infrastructure.Http
                 redirectLimit = 0
             };
             if (session != null) request.SetRequestHeader("Authorization", "Bearer " + session.AccessToken);
+            if (leaveWork != null && apiPrefix == "/api/learner" && method == "DELETE")
+                request.SetRequestHeader("X-Classroom-Leave-Work", leaveWork);
+            if (session != null && apiPrefix == "/api/game")
+            {
+                bool assigned = path.Contains("assignmentId=");
+                bool stagePreview = path.StartsWith("/instructor-preview/assignments/", StringComparison.Ordinal)
+                    && path.Contains("?lessonId=");
+                if (assigned || classroomEvidence)
+                    request.SetRequestHeader("X-Classroom-Device", _device.Id);
+                // A preview needs the shipped scene revision, but never starts a learner session.
+                if (assigned || stagePreview)
+                    request.SetRequestHeader("X-Classroom-Scene-Version",
+                        ClassroomDevice.SceneVersionForRequest(path).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (assigned && method == "POST" && _device.StageForRequest(path) is int stage)
+                    request.SetRequestHeader("X-Classroom-Stage", stage.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (assigned && path.StartsWith("/me/assignment-lesson-access?", StringComparison.Ordinal) &&
+                    path.Contains("&starting=true"))
+                    request.SetRequestHeader("X-Classroom-Playing", "true");
+            }
             if (csrfToken != null)
             {
                 request.SetRequestHeader("X-XSRF-TOKEN", csrfToken);

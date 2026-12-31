@@ -47,8 +47,10 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             string win = Path.Combine(directory, stem + WinSuffix);
             if (_store.IsDeferred(win) || File.Exists(win)) return AttemptSyncState.LocalPending;
             if (!Directory.Exists(directory)) return AttemptSyncState.Unknown;
+            if (UnderVerification(directory, attemptId)) return AttemptSyncState.AwaitingVerification;
             if (Directory.GetFiles(directory, stem + ".*.rejected").Length != 0) return AttemptSyncState.Rejected;
             if (!File.Exists(Path.Combine(directory, stem + ".completion.pending.json")) &&
+                !File.Exists(Path.Combine(directory, stem + ".gameplay.pending.json")) &&
                 !File.Exists(Path.Combine(directory, stem + ".pending.json"))) return AttemptSyncState.Unknown;
             return _sync.RetryAttempt == attemptId ? AttemptSyncState.RetryRequired : AttemptSyncState.LocalPending;
         }

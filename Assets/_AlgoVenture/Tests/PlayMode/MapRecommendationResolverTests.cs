@@ -104,7 +104,7 @@ namespace AlgoVenture.Tests
         {
             var feed = new[]
             {
-                new GameNotification { Kind = "assignment_completed", AssignmentId = "a" },
+                new GameNotification { Id = "8", Kind = "SET_COMPLETED", AssignmentId = "a", ClassroomId = "room" },
                 new GameNotification { Kind = "map_timed_out", LessonId = "merge", Level = 0, AttemptId = "AB" }
             };
             var suggestion = new NextPlaySuggestion
@@ -113,7 +113,7 @@ namespace AlgoVenture.Tests
             Assert.That(state.AiLesson.MapExerciseId, Is.EqualTo("exercise"));
             Assert.That(state.AiId, Is.EqualTo("merge:exercise:result"));
             Assert.That(state.Continuation, Is.Null);
-            Assert.That(state.Keys, Is.EqualTo(new[] { "assignment:a", "attempt:ab" }));
+            Assert.That(state.Keys, Is.EqualTo(new[] { "notice:8" }));
             state = Resolve(feed, suggestion, false);
             Assert.That(state.AiId, Is.Null);
             Assert.That(state.Continuation.LessonId, Is.EqualTo("merge"));
@@ -129,7 +129,7 @@ namespace AlgoVenture.Tests
             var state = Resolve(new[] { archived, result });
             Assert.That(state.Advice.IsDemo, Is.True);
             Assert.That(state.VisibleFeed, Is.EqualTo(new[] { archived }));
-            Assert.That(state.Keys, Is.EqualTo(new[] { NotificationInbox.Key(archived), "attempt:abc" }));
+            Assert.That(state.Keys, Is.Empty, "Practice advice must not change the unread badge.");
             var newer = new GameNotification { Kind = "map_timed_out", LessonId = "queue-peek", Level = 0, AttemptId = "def" };
             state = Resolve(new[] { archived, newer, result });
             Assert.That(state.Advice, Is.Null);
@@ -160,10 +160,10 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
-        public void JourneyKeyAppearsOnlyForContinuationWithoutMapResults()
+        public void ContinuationWithoutMapResultsDoesNotCreateAnUnreadNotice()
         {
             var state = Resolve(Array.Empty<GameNotification>());
-            Assert.That(state.Keys, Is.EqualTo(new[] { NotificationInbox.JourneyKey(state.Continuation) }));
+            Assert.That(state.Keys, Is.Empty);
             Assert.That(state.JourneyComplete, Is.False);
             Assert.That(state.Continuation.LessonId, Is.EqualTo("merge"));
         }

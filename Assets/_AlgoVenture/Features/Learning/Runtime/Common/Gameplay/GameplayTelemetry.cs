@@ -8,6 +8,7 @@ namespace AlgoVenture.Features.Learning
     internal sealed class GameplayTelemetry : MonoBehaviour
     {
         private IAccountGame _account;
+        private LessonLaunch _launch;
         private Func<bool> _paused;
         private Action _restart;
         private GameplayAttemptSession _attempt;
@@ -19,15 +20,22 @@ namespace AlgoVenture.Features.Learning
         internal Guid CompletedAttempt => _attempt.CompletedAttempt;
         internal Guid CompletedLogId => _attempt.CompletedLogId;
 
-        internal static GameplayTelemetry Attach(GameObject owner, IAccountGame account, Func<bool> paused, Action restart)
+        internal static GameplayTelemetry Attach(GameObject owner, ApplicationServices services, Func<bool> paused, Action restart)
         {
             var telemetry = owner.AddComponent<GameplayTelemetry>();
-            telemetry._account = account;
-            telemetry._attempt = new GameplayAttemptSession(account, () => Time.realtimeSinceStartup, error =>
-                Debug.LogWarning("Gameplay log could not be persisted (" + error.GetType().Name + ")."));
+            telemetry._account = services.Account;
+            telemetry._launch = services.PendingLesson;
+            telemetry._attempt = new GameplayAttemptSession(services.Account, () => Time.realtimeSinceStartup, error =>
+                Debug.LogWarning("Gameplay log could not be persisted (" + error.GetType().Name + ")."), telemetry._launch);
             telemetry._paused = paused;
             telemetry._restart = restart;
             return telemetry;
+        }
+
+        internal void TrackAssignmentTime(LessonRoundSession session, Guid attempt)
+        {
+            session.TrackElapsedTime(() => Time.realtimeSinceStartupAsDouble);
+            session.BindAssignmentBoard(_launch, _account, attempt);
         }
 
         internal Guid Begin(string lesson, int difficulty, int stage, string assignment, Guid challenge, object input,
@@ -36,6 +44,8 @@ namespace AlgoVenture.Features.Learning
             WatchResult(null);
             return _attempt.Begin(lesson, difficulty, stage, assignment, challenge, input, demo, serverIssued, elapsedSinceIssueMs);
         }
+
+        internal bool Replay(Action<GameplayAttemptEvent> action) => _attempt.Replay(action);
 
         internal void Action(LessonMoveEvent move) =>
             _attempt.Action(move.Action, move.Index, move.Target, move.Outcome, move.Details);

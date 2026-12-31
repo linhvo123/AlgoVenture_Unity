@@ -72,6 +72,8 @@ namespace AlgoVenture.Features.WorldMap
         private string _nextPlayResultKey;
         private string _gameNotificationOwner;
         private bool _gameNotificationsUnavailable;
+        private readonly HashSet<(string Owner, string Id)> _noticeReadsInFlight = new();
+        private float _nextNoticeRetry;
         private bool _syncWasPending;
         private readonly MapNotificationLoader _notificationLoader = new(() => Time.unscaledTime);
 
@@ -397,6 +399,7 @@ namespace AlgoVenture.Features.WorldMap
 
             if (_notificationLoader.RefreshDue(_services))
                 _ = PollNotificationsAsync();
+            RetryNoticeReads();
             UpdateBottomNavigation();
             UpdateTabFade();
             if (!DeviceApplication.isMobilePlatform)
@@ -550,10 +553,61 @@ namespace AlgoVenture.Features.WorldMap
                 !MapTabAccess.HasClassroomRole(_services.Account) ||
                 _services.Account.AccountId != _gameNotificationOwner)
                 return;
+            if (item.IsClassroomEvent && !item.Read) _ = MarkNoticeReadAsync(item);
+            if (item.MarkReadOnly) return;
             // Lưu lớp và bài tập cần mở để màn hình lớp học có thể đi thẳng đến nội dung từ thông báo.
             CloseNotifications();
             _services.SetClassroomReturn(item.ClassroomId, item.AssignmentId);
             OpenClassroom();
+        }
+
+        private void RetryNoticeReads()
+        {
+            var inbox = _services.Notifications;
+            var account = _services.Account;
+            if (!inbox.HasPendingReads || Time.unscaledTime < _nextNoticeRetry ||
+                !MapTabAccess.CanOpen(account, MapTab.Notifications) || account.AccountId != inbox.Owner ||
+                _gameNotificationOwner != inbox.Owner || (account as IAccountRevisions)?.InForeground == false) return;
+            _nextNoticeRetry = Time.unscaledTime + 15f;
+            foreach (var item in _gameNotifications)
+                if (item.IsClassroomEvent && !item.Read && inbox.IsPending(item.Id))
+                    _ = MarkNoticeReadAsync(item);
+        }
+
+        private async Task MarkNoticeReadAsync(GameNotification item)
+        {
+            var account = _services.Account;
+            var progress = _services.Progress;
+            var inbox = _services.Notifications;
+            if (account is not IClassroomNoticeReader reader || item.Read || !item.IsClassroomEvent ||
+                (!account.CanJoinClassrooms && item.Kind != "MAINTENANCE")) return;
+            string owner = account.AccountId;
+            bool Current() => this && _services.Account == account && ReferenceEquals(_services.Progress, progress) &&
+                owner == account.AccountId && owner == _gameNotificationOwner && owner == inbox.Owner;
+            if (!Current() || !_noticeReadsInFlight.Add((owner, item.Id))) return;
+            // Record intent before navigation. The inbox survives returning from a lesson, but not sign-out.
+            inbox.QueueRead(item.Id);
+            try
+            {
+                await reader.MarkNoticeReadAsync(item.Id, destroyCancellationToken);
+                if (!Current()) return;
+                inbox.ConfirmRead(item);
+                RefreshNotifications();
+            }
+            catch (OperationCanceledException) { }
+            catch (GameServiceException error)
+            {
+                if (!Current() || !inbox.IsPending(item.Id)) return;
+                if (error.StatusCode is 400 or 401 or 403 or 404)
+                {
+                    inbox.ForgetRead(item.Id);
+                    if (_nextActions) _nextActions.SetMessage(error.Message);
+                    return;
+                }
+                _nextNoticeRetry = Time.unscaledTime + 10f;
+                if (_nextActions) RefreshNotifications();
+            }
+            finally { _noticeReadsInFlight.Remove((owner, item.Id)); }
         }
 
         private MapNotificationLoader.Result CurrentNotifications =>
@@ -619,15 +673,14 @@ namespace AlgoVenture.Features.WorldMap
         private void RefreshNotifications()
         {
             var account = _services.Account;
-            string owner = _services.IsSignedIn ? account?.AccountId : null;
+            string owner = MapTabAccess.CanOpen(account, MapTab.Notifications) ? account.AccountId : null;
             var inbox = _services.Notifications;
 
-            // Khi đổi tài khoản, nạp lại dấu đã đọc và đóng các bảng thông báo của tài khoản cũ.
+            // Đổi tài khoản thì xóa trạng thái cũ. Chỉ máy chủ xác nhận tin đã đọc.
             if (inbox.Owner != owner)
             {
-                var seen = owner == null ? null : PlayerPrefs.GetString("AlgoVenture.Notifications.Seen." + owner)
-                    .Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                inbox.SetOwner(owner, seen);
+                inbox.SetOwner(owner);
+                _nextNoticeRetry = 0;
                 SetAiRecommendation(null, null, null, null);
                 CloseAiRecommendation();
                 CloseNotifications();
@@ -654,22 +707,21 @@ namespace AlgoVenture.Features.WorldMap
             var state = MapNotificationResolver.Resolve(catalog, progress, _gameNotifications, _nextPlaySuggestion,
                 _nextPlayResultKey, CanOpenAiRecommendation);
             SetAiRecommendation(owner, state.AiId, state.AiLesson, state.AiReplay);
-            var (count, playSound, seenChanged) = inbox.Update(state.Keys, _nextActions,
-                !account.CanJoinClassrooms || _gameNotificationOwner == owner);
-            if (seenChanged)
-            {
-                PlayerPrefs.SetString("AlgoVenture.Notifications.Seen." + owner, string.Join("\n", inbox.Seen));
-                PlayerPrefs.Save();
-            }
+            foreach (var eventItem in state.VisibleFeed) inbox.ApplyServerRead(eventItem);
+            var (count, playSound, _) = inbox.Update(state.Keys, _nextActions, _gameNotificationOwner == owner);
 
             _notificationCount = count;
             if (playSound && !WillAnnounceAi && _services.Audio.Enabled)
                 _services.Audio.Play(AudioCue.Notification);
             RefreshNotificationLabel();
             if (_nextActions)
+            {
+                _nextActions.ShowSuggestions = account.CanJoinClassrooms;
+                _nextActions.PendingRead = inbox.HasPendingReads;
                 _nextActions.Show(state.Continuation, state.Advice, state.BubbleTitle, state.JourneyComplete,
                     state.VisibleFeed, id => progress.LessonName(id, FindLesson(id)?.title ?? id),
                     new MapRecommendationResolver(catalog, progress).NextLessonAfterNotice, _gameNotificationsUnavailable);
+            }
         }
 
         // Tạo hoặc mở màn hình hồ sơ rồi ẩn phần bản đồ. Từ hồ sơ, người chơi có thể tiếp tục một bài hoặc mở trang tài khoản.

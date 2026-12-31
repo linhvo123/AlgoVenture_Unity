@@ -152,7 +152,7 @@ namespace AlgoVenture.Features.Learning
                 _width - 2 * margin, _portrait ? 62 : 46);
             Box(_clock.rectTransform, 0, header + 25, _width, 27);
             for (int i = 0; i < _levels.Length; i++)
-                Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, header + 10, 44, 12);
+                Box(_levels[i].rectTransform, _headerProgress.CenteredX(_width, i), header + 10, 44, 12);
             if (!_demo)
                 _narration.text = SortDirection.IsDescending(_challenge.SortOrder)
                     ? "Xếp từ lớn đến nhỏ. Chọn chốt rồi nhóm các số nhỏ hơn, bằng hoặc lớn hơn chốt."
@@ -486,7 +486,7 @@ namespace AlgoVenture.Features.Learning
 
         private void RenderClock()
         {
-            if (!_demo) _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds);
+            if (!_demo) _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds, _session?.TimeScore);
         }
 
 

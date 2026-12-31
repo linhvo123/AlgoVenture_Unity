@@ -56,7 +56,8 @@ namespace AlgoVenture.Core
                 Sequence = Log.Events.Count + 1,
                 Kind = kind,
                 OccurredAt = DateTime.UtcNow.ToString("O"),
-                ElapsedMs = elapsedMs
+                // Polls can credit a maintenance interval. Previously uploaded events stay immutable.
+                ElapsedMs = Log.Events.Count == 0 ? elapsedMs : Math.Max(elapsedMs, Log.Events[^1].ElapsedMs)
             };
             Log.Events.Add(entry);
             return entry;

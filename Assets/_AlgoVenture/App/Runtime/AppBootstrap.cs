@@ -177,7 +177,7 @@ namespace AlgoVenture.App
                     _nextAccountSync = 0;
             }
             if (!_refreshing && !_maintenanceRecovering && Time.unscaledTime >= _nextAccountSync) RefreshAccess();
-            if (!_maintenanceHeld && !_checkingAssignment) CheckAssignmentSchedule();
+            if (!_maintenanceHeld) CheckAssignmentSchedule();
         }
 
         private void QueueAchievement(string id)
@@ -267,7 +267,7 @@ namespace AlgoVenture.App
                 if (_maintenanceHeld || account.Settings.Maintenance) return;
                 GameLanguage.SetBilingualEnabled(account.FeatureEnabled("bilingual"));
                 if (!ActiveLesson(launch)) return;
-                string notice = !progress.LessonPublished(launch.LessonId) ? "Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu."
+                string notice = !progress.LessonPublished(launch.LessonId) ? LessonRule.MaintenanceNotice
                     : launch.PracticeExercise != null && !account.FeatureEnabled("practice") ? "Tính năng luyện tập đang tắt." : null;
                 if (notice != null) await LeaveLessonAsync(notice);
             }
@@ -297,7 +297,9 @@ namespace AlgoVenture.App
         private async Task LeaveLessonAsync(string notice)
         {
             _services.MapNotice = notice;
-            await _services.Navigation.NavigateAsync(AppScene.WorldMap);
+            try { await _services.Navigation.NavigateAsync(AppScene.WorldMap); }
+            catch (OperationCanceledException) { }
+            catch (Exception exception) { Debug.LogException(exception); }
         }
 
         private float NextAssignmentCheck(LessonLaunch launch)
@@ -320,7 +322,16 @@ namespace AlgoVenture.App
                 _scheduledAssignment = launch;
                 _nextAssignmentCheck = NextAssignmentCheck(launch);
             }
-            if (Time.unscaledTime < _nextAssignmentCheck) return;
+            // Do not depend on the next HTTP response to stop an offline lesson.
+            if (launch.AssignmentDeadline is DateTimeOffset cutoff && AccountRefreshPolicy.NowFor(_services.Account) >= cutoff)
+            {
+                _ = LeaveLessonAsync(GameLanguage.IsEnglish ? "The assignment deadline has passed." : "Đã hết hạn nộp bài.");
+                return;
+            }
+            // A newly issued board may have spent seconds in transit. A suspended scene may
+            // also have missed a complete maintenance interval between scheduled polls.
+            if (_checkingAssignment || (Time.unscaledTime < _nextAssignmentCheck &&
+                    launch.AssignmentRound?.NeedsTimeCheck != true)) return;
             _nextAssignmentCheck = NextAssignmentCheck(launch);
             CheckAssignmentAsync(launch);
         }
@@ -328,12 +339,14 @@ namespace AlgoVenture.App
         private async void CheckAssignmentAsync(LessonLaunch launch)
         {
             _checkingAssignment = true;
+            var board = launch.AssignmentAttemptId;
             try
             {
                 string notice = null;
                 try { await _services.Account.CheckAssignmentLessonAccessAsync(launch, destroyCancellationToken, starting: false); }
-                catch (GameServiceException error) when (error.StatusCode is 400 or 404 or 409) { notice = error.Message; }
-                if (notice != null && ActiveLesson(launch)) await LeaveLessonAsync(notice);
+                catch (GameServiceException error) when (error.StatusCode is 400 or 403 or 404 or 409) { notice = error.Message; }
+                if (notice != null && board == launch.AssignmentAttemptId && ActiveLesson(launch))
+                    await LeaveLessonAsync(notice);
             }
             catch (GameServiceException) { /* Keep the local draft and retry at the next check. */ }
             catch (OperationCanceledException) { }

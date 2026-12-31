@@ -62,6 +62,17 @@ namespace AlgoVenture.Infrastructure.ProgressSync
             return boundary < 0 ? payload : payload.Substring(0, boundary) + ArrayEnd;
         }
 
+        internal static string ResumePath(string directory, Guid id) => Path.Combine(directory, id + ".classroom.resume");
+
+        // Acknowledged entries no longer belong in the upload queue, but may still be needed after a cold start.
+        internal static void RetainCheckpoint(string path, string payload, Guid id)
+        {
+            if (!File.Exists(path) || File.ReadAllText(path) != payload) return;
+            string resume = ResumePath(Path.GetDirectoryName(path), id);
+            if (File.Exists(resume)) File.Replace(path, resume, null);
+            else File.Move(path, resume);
+        }
+
         internal static BubbleAttempt ReadBubbleAttempt(string payload) =>
             JsonConvert.DeserializeObject<BubbleAttempt>(RecoverLog(payload), Json);
 

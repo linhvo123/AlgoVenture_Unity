@@ -130,6 +130,28 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void ManualDeckUsesTheSameTechnicalSlotForPreviewAndDeliveryWithoutInferringDifficulty()
+        {
+            int[] input = { 6, 3, -5, 6, 4, 1, 2, 9 };
+            var preview = new PreviewLessonConfiguration { Input = input };
+            Assert.That(preview.Level, Is.Zero);
+            Assert.That(preview.Difficulty, Is.Null);
+            var setup = new BubbleLessonSetup(2, null, null, "assignment", _ => 90);
+            setup.Resolve(new BubbleChallenge { Input = input, TimeLimitSeconds = 300 }, () => "ascending");
+            Assert.That(setup.Level, Is.Zero);
+            Assert.That(setup.Input, Is.EqualTo(input));
+            var quick = new SortLessonSetup { AssignmentId = "assignment" };
+            quick.Start("quick", 2, receive => receive(new LessonChallenge
+            {
+                ClientAttemptId = Guid.NewGuid().ToString(), Input = input, TimeLimitSeconds = 300
+            }), (level, values, _) =>
+            {
+                Assert.That(level, Is.Zero);
+                Assert.That(values, Is.EqualTo(input));
+            });
+        }
+
+        [Test]
         public void BubbleUsesTheIssuedTimerAndDifficultyForClassroomAttempts()
         {
             var setup = new BubbleLessonSetup(0, null, null, "assignment", _ => 80);

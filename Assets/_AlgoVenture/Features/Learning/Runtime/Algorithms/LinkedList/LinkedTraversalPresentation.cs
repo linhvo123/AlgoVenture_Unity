@@ -175,7 +175,7 @@ namespace AlgoVenture.Features.Learning
             float margin = _portrait ? 12 : 24;
             float header = !touch || _demo ? _ui.LayoutLessonHeader(_title, _back, _replay, _gear) : 0;
             float levelTop = _portrait ? 73 : 81;
-            for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _width / 2 - 74 + i * 52, levelTop, 44, 12);
+            for (int i = 0; i < _levels.Length; i++) Box(_levels[i].rectTransform, _headerProgress.CenteredX(_width, i), levelTop, 44, 12);
             _clock.fontSize = _portrait ? 13 : 15;
             Box(_clock.rectTransform, 0, levelTop + 14, _width, 28);
             float captionTop = _demo ? Mathf.Max(header + 4, _portrait ? 68 : 76) : levelTop + 42;
@@ -241,6 +241,6 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void RenderClock() =>
-            _ui.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSeconds);
+            _ui.TickChallengeClock(_clock, _session.Remaining, _timeLimit, ref _clockSeconds, _session?.TimeScore);
     }
 }

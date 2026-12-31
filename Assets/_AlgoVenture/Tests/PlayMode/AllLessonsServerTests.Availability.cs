@@ -82,15 +82,16 @@ namespace AlgoVenture.Tests
 
                 config["status"] = "Unpublished";
                 var hide = AvailabilityWrite(admin, "admin/algorithms/bubble", config);
-                yield return Wait(() => hide.IsCompleted, "Unpublish previously played lesson");
+                yield return Wait(() => hide.IsCompleted, "Pause previously played lesson for maintenance");
                 hide.GetAwaiter().GetResult();
                 var refreshRules = account.RefreshLessonRulesAsync(services.Progress, CancellationToken.None);
                 yield return Wait(() => refreshRules.IsCompleted, "Refresh publication rules");
                 refreshRules.GetAwaiter().GetResult();
                 Assert.That(services.Progress.LessonPublished("bubble"), Is.False);
                 var feed = account.LoadGameNotificationsAsync(CancellationToken.None);
-                yield return Wait(() => feed.IsCompleted, "Read Unpublished notice");
-                Assert.That(feed.GetAwaiter().GetResult().Any(row => row.Kind == "lesson_unpublished" && row.LessonId == "bubble"), Is.True);
+                yield return Wait(() => feed.IsCompleted, "Read algorithm maintenance notice");
+                Assert.That(feed.GetAwaiter().GetResult().Any(row => row.Kind == "MAINTENANCE" &&
+                    row.Message?.Contains((string)original["name"]) == true), Is.True);
 
                 var room = ClassroomScreen.Create(canvas.transform, services, LoadTestCatalog(),
                     TMP_Settings.defaultFontAsset, TMP_Settings.defaultFontAsset, () => { }, parentAlreadyInset: false);
@@ -111,8 +112,8 @@ namespace AlgoVenture.Tests
                 foreach (var item in archivedAssignments)
                     Assert.That((bool)room.GetType().GetMethod("ReadOnly", Fields).Invoke(room, new object[] { item }), Is.True);
                 feed = account.LoadGameNotificationsAsync(CancellationToken.None);
-                yield return Wait(() => feed.IsCompleted, "Learner archive notice");
-                Assert.That(feed.GetAwaiter().GetResult().Any(row => row.Kind == "classroom_archived" && row.ClassroomId == fixture.ClassroomId), Is.True);
+                yield return Wait(() => feed.IsCompleted, "Check learner inbox after class change");
+                Assert.That(feed.GetAwaiter().GetResult().Any(row => row.Kind == "classroom_archived"), Is.False);
 
                 var teacher = new GameAccountService(fixture.ApiUrl, Path.Combine(directory, "instructor"));
                 var instructorLogin = teacher.LoginAsync(fixture.InstructorEmail, fixture.InstructorPassword, CancellationToken.None);
@@ -121,8 +122,8 @@ namespace AlgoVenture.Tests
                 yield return Wait(() => instructorOpen.IsCompleted, "Read instructor state");
                 instructorOpen.GetAwaiter().GetResult();
                 var teacherFeed = teacher.LoadGameNotificationsAsync(CancellationToken.None);
-                yield return Wait(() => teacherFeed.IsCompleted, "Instructor archive notice");
-                Assert.That(teacherFeed.GetAwaiter().GetResult().Any(row => row.Kind == "classroom_archived" && row.ClassroomId == fixture.ClassroomId), Is.True);
+                yield return Wait(() => teacherFeed.IsCompleted, "Check instructor inbox after class change");
+                Assert.That(teacherFeed.GetAwaiter().GetResult().All(row => row.Kind == "MAINTENANCE"), Is.True);
                 var preview = teacher.LoadPreviewAssignmentsAsync(fixture.ClassroomId, CancellationToken.None);
                 yield return Wait(() => preview.IsCompleted, "Archived instructor history remains readable");
                 Assert.That(preview.GetAwaiter().GetResult(), Is.Not.Empty);
@@ -166,14 +167,15 @@ namespace AlgoVenture.Tests
             var client = new GameAccountService(fixture.ApiUrl, directory);
             var login = await client.LoginAsync(fixture.Email, fixture.Password, CancellationToken.None);
             var progress = await client.OpenAsync(login, CancellationToken.None);
-            Assert.That(progress.LessonPublished("bubble"), Is.False, "Portal Unpublished did not reach Unity.");
-            Assert.That(progress.IsBubbleLevelCompleted(0), Is.True, "Unpublished discarded saved progress.");
+            Assert.That(progress.LessonPublished("bubble"), Is.False, "Portal maintenance status did not reach Unity.");
+            Assert.That(progress.IsBubbleLevelCompleted(0), Is.True, "Maintenance discarded saved progress.");
             var classrooms = await client.LoadClassroomsAsync(CancellationToken.None);
             Assert.That(classrooms.Single(item => item.Id == fixture.ClassroomId).ArchivedAt, Is.Not.Null,
                 "Portal Archive did not reach Unity.");
             var notifications = await client.LoadGameNotificationsAsync(CancellationToken.None);
-            Assert.That(notifications.Any(item => item.Kind == "lesson_unpublished" && item.LessonId == "bubble"), Is.True);
-            Assert.That(notifications.Any(item => item.Kind == "classroom_archived" && item.ClassroomId == fixture.ClassroomId), Is.True);
+            Assert.That(notifications.Any(item => item.Kind == "MAINTENANCE" &&
+                item.Message?.Contains(progress.LessonName("bubble", "Bubble Sort")) == true), Is.True);
+            Assert.That(notifications.Any(item => item.Kind == "classroom_archived"), Is.False);
             await client.CloseAsync();
         }
 

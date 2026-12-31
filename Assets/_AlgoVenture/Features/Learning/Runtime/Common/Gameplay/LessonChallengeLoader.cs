@@ -36,6 +36,8 @@ namespace AlgoVenture.Features.Learning
             bool issueChallenge = required && account?.IsSignedIn == true;
             loader.Cancel(keepOverlay: issueChallenge);
             if (!issueChallenge) { ready(null); return; }
+            if (assignment != null && ClassroomReplay.Supports(lesson))
+                owner.GetComponent<GameplayTelemetry>()?.End("abandoned", "restart");
             loader._request = new CancellationTokenSource();
             loader.Loading = true;
             owner.enabled = false;

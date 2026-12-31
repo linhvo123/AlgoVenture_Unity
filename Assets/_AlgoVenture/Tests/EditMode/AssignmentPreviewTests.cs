@@ -74,6 +74,34 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void LinkedLessonUsesOnlyTheSelectedClassroomOrPreviewStage()
+        {
+            const string lesson = "linked-list";
+            var services = new ApplicationServices(new ProgressService(new CountingStore()), new Navigation(),
+                new UnavailableAuthenticationService(), new Audio());
+            var assignment = new ClassroomAssignment {
+                Id = "set", LessonConfigs = new System.Collections.Generic.Dictionary<string, PreviewLessonConfiguration> {
+                    [lesson] = new PreviewLessonConfiguration { Stages = new[] {
+                        new AssignedStage { Stage = 1 }, new AssignedStage { Stage = 3 }
+                    } }
+                }
+            };
+            services.SelectLesson(lesson, lesson, LearningMode.Challenge, assignment.Id, assignment: assignment);
+            Assert.AreEqual(new[] { 1, 3 }, services.PendingLesson.AssignedStages);
+            var assigned = new LinkedLessonProgress(services.Progress, null, lesson, assignment.Id, services.PendingLesson);
+            Assert.IsFalse(assigned.CanAdvance(1));
+            Assert.IsNull(services.SuggestedDifficulty(0, true));
+            services.SelectPreviewLesson(new AssignmentPreview { Assignment = assignment }, lesson, lesson, 3);
+            var preview = new LinkedLessonProgress(services.Progress, null, lesson, null, services.PendingLesson);
+            Assert.AreEqual(3, preview.LaunchStage);
+            Assert.IsFalse(preview.CanAdvance(1));
+            Assert.IsNull(services.SuggestedDifficulty(0, true));
+            services.SelectLesson(lesson, lesson, LearningMode.Challenge);
+            Assert.IsTrue(new LinkedLessonProgress(services.Progress, null, lesson, null, services.PendingLesson).CanAdvance(1));
+            Assert.AreEqual(1, services.SuggestedDifficulty(0, true));
+        }
+
+        [Test]
         public void PreviewRejectsLessonsOutsideTheAssignmentAndUnpublishedLessons()
         {
             var original = new ApplicationServices(new ProgressService(new CountingStore()), new Navigation(),

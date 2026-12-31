@@ -62,7 +62,8 @@ namespace AlgoVenture.Features.WorldMap
             if (_account?.Settings.Maintenance == true)
                 throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
             if (!_catalog.CanPlayLesson(Progress, _lesson))
-                throw new GameServiceException("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.");
+                throw new GameServiceException(!Progress.LessonPublished(_lesson.id) ? LessonRule.MaintenanceNotice
+                    : "Bài học hiện chưa được mở.");
             if (mode == LearningMode.Challenge && !level.HasValue && exercise == null)
                 await ResolvePendingWinAsync();
         }

@@ -86,7 +86,7 @@ namespace AlgoVenture.Tests
             Assert.That(node.diamond.sprite, Is.SameAs(node.openDiamond));
             Publish(false, "Queue · Bài mới");
             Assert.That(popup.challenge.interactable || popup.demo.interactable, Is.False);
-            Assert.That(popup.status.text, Does.StartWith("Bài học không còn được phát hành."));
+            Assert.That(popup.status.text, Does.StartWith("Màn chơi đang bảo trì."));
             Assert.That(node.label.text, Is.EqualTo("Bài mới"));
             Assert.That(popup.title.text, Is.EqualTo("Queue · Bài mới"));
             Publish(true, "Queue · Bài mới");

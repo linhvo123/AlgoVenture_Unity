@@ -33,6 +33,73 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void OpeningBellDoesNotMarkClassroomEventsUntilOneIsConfirmed()
+        {
+            var inbox = new NotificationInbox();
+            inbox.SetOwner("first");
+            var one = new GameNotification { Id = "1", Kind = "QUIZ_COMPLETED", AssignmentId = "q", ClassroomId = "c" };
+            var two = new GameNotification { Id = "2", Kind = "WORK_CLOSED", AssignmentId = "q", ClassroomId = "c" };
+            var keys = new[] { NotificationInbox.Key(one), NotificationInbox.Key(two) };
+            Assert.AreEqual(2, inbox.Update(keys, true, true).Unread);
+            inbox.ConfirmRead(one);
+            Assert.AreEqual(1, inbox.Update(keys, true, true).Unread);
+            Assert.IsFalse(two.Read);
+            inbox.SetOwner("second");
+            Assert.AreEqual(2, inbox.Update(keys, false, true).Unread);
+        }
+
+        [Test]
+        public void PendingReadsAreAccountScopedAndLateSnapshotsCannotUndoAConfirmation()
+        {
+            var inbox = new NotificationInbox();
+            inbox.SetOwner("first");
+            var item = new GameNotification { Id = "42", Kind = "MAINTENANCE" };
+            inbox.QueueRead(item.Id);
+            inbox.ApplyServerRead(item);
+            Assert.That(item.Read, Is.False);
+            Assert.That(inbox.IsPending(item.Id), Is.True);
+            inbox.ConfirmRead(item);
+            var stale = new GameNotification { Id = "42", Kind = "MAINTENANCE" };
+            inbox.ApplyServerRead(stale);
+            Assert.That(stale.Read, Is.True);
+            Assert.That(inbox.HasPendingReads, Is.False);
+            inbox.QueueRead("99");
+            inbox.SetOwner("second");
+            Assert.That(inbox.HasPendingReads, Is.False);
+            stale.Read = false;
+            inbox.ApplyServerRead(stale);
+            Assert.That(stale.Read, Is.False);
+        }
+
+        [Test]
+        public void PersistentMapCompletionNeedsAnExplicitReadAndNeverOpensAClass()
+        {
+            var inbox = new NotificationInbox();
+            inbox.SetOwner("learner");
+            var item = new GameNotification { Id = "42", Kind = "MAP_COMPLETED", LessonId = "bubble" };
+            Assert.That(item.IsSupported && item.IsClassroomEvent && item.IsCompleted && item.IsMap, Is.True);
+            Assert.That(item.MarkReadOnly, Is.True);
+            var keys = new[] { NotificationInbox.Key(item) };
+            Assert.That(keys[0], Is.EqualTo("notice:42"));
+            Assert.That(inbox.Update(keys, true, true).Unread, Is.EqualTo(1));
+            inbox.ConfirmRead(item);
+            Assert.That(item.Read, Is.True);
+            Assert.That(inbox.Update(keys, false, true).Unread, Is.Zero);
+            Assert.That(new GameNotification { Kind = "QUIZ_COMPLETED" }.MarkReadOnly, Is.False);
+        }
+
+        [TestCase(null, "bubble", null, null)]
+        [TestCase("42", null, null, null)]
+        [TestCase("42", "bubble", "class", null)]
+        [TestCase("42", "bubble", null, "work")]
+        [TestCase("42", "bubble", "class", "work")]
+        public void MapCompletionRequiresAnIdAndLessonAndNoClassOrAssignment(string id, string lesson, string room, string work)
+        {
+            Assert.That(new GameNotification { Id = id, Kind = "MAP_COMPLETED", LessonId = lesson,
+                ClassroomId = room, AssignmentId = work }.IsSupported, Is.False);
+        }
+
+        [Test]
         public void SwitchingAccountsResetsUnreadAndSoundBaseline()
         {
             var inbox = new NotificationInbox();

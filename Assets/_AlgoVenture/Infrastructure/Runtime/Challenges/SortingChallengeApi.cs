@@ -27,11 +27,11 @@ namespace AlgoVenture.Infrastructure.Challenges
                 "/me/sort-challenges" + query + ChallengeRequestSender.ExerciseQuery(exerciseId), path, session, cancellation);
             if (challenge?.Input == null || challenge.Input.Length < 2 || challenge.Input.Length > (lesson == "merge" ? 10 : 8) ||
                 !Guid.TryParse(challenge.ClientAttemptId, out var id) || id == Guid.Empty ||
-                challenge.Difficulty is not ("easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
+                challenge.Difficulty is not (null or "easy" or "medium" or "hard") || challenge.TimeLimitSeconds is < 10 or > 86400 ||
                 (!assigned && challenge.Difficulty != requested) ||
                 challenge.SortOrder is not (null or "ascending" or "descending"))
                 throw new GameServiceException("Đề sắp xếp trả về không hợp lệ.");
-            ChallengeRequestSender.AcceptChallenge(pending, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
+            _sender.AcceptResumable(pending, id, challenge.ElapsedSinceIssueMs, challenge.TimeLimitSeconds);
             return challenge;
         }
 

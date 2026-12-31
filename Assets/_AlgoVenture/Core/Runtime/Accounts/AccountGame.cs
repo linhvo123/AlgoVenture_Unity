@@ -42,7 +42,7 @@ namespace AlgoVenture.Core
         Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true);
         Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation);
         Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation);
-        Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation);
+        Task LeaveClassroomAsync(ClassroomLeaveConfirmation confirmation, CancellationToken cancellation);
         Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation);
         Task<ClassroomAssignment> LoadClassroomQuizAsync(string classroomId, string quizId, CancellationToken cancellation);
         Task<ClassroomQuizResult[]> LoadClassroomQuizAttemptsAsync(string quizId, CancellationToken cancellation);

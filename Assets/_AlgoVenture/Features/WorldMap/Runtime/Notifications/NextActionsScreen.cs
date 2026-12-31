@@ -17,6 +17,8 @@ namespace AlgoVenture.Features.WorldMap
         private Action<LessonLaunch> _open;
         private Action<GameNotification> _openAssignment;
         private TMP_Text _message;
+        internal bool ShowSuggestions { get; set; } = true;
+        internal bool PendingRead { get; set; }
 
         internal static NextActionsScreen Create(Transform parent, TMP_FontAsset heading, TMP_FontAsset body,
             Action close, Action<LessonLaunch> open, Action<GameNotification> openAssignment)
@@ -54,6 +56,15 @@ namespace AlgoVenture.Features.WorldMap
             bool feedUnavailable)
         {
             RemoveChildren(_cards);
+            if (PendingRead)
+                Note(ClassroomSymbol.Info, Tint, T("Đang đồng bộ", "Syncing"),
+                    T("Trạng thái đã đọc sẽ cập nhật khi máy chủ xác nhận.", "Read status will update once the server confirms it."));
+            if (!ShowSuggestions)
+            {
+                continuation = null;
+                advice = null;
+                journeyComplete = false;
+            }
             bool hasAdvice = !journeyComplete && advice?.IsActionable == true && advice.replay?.IsPlayable != true;
             var mapSuggestion = !journeyComplete && !hasAdvice ? continuation : null;
             if (hasAdvice)
@@ -63,6 +74,21 @@ namespace AlgoVenture.Features.WorldMap
 
             foreach (var item in notifications)
             {
+                if (item.IsClassroomEvent)
+                {
+                    string caption = item.IsMap ? T("Hoàn thành màn chơi", "Level complete")
+                        : item.Title ?? item.AssignmentTitle ?? item.Kind;
+                    string heading = (item.Read ? "" : "• ") + caption;
+                    string body = item.Message ?? (item.IsMap ? lessonName(item.LessonId) : "");
+                    if (DateTimeOffset.TryParse(item.CreatedAt, out var time))
+                        body += "\n" + VietnamTime.FromInstant(time).ToString("dd/MM/yyyy HH:mm") + " (UTC+7)";
+                    bool maintenance = item.Kind == "MAINTENANCE";
+                    var icon = item.IsCompleted ? ClassroomSymbol.Trophy : maintenance ? ClassroomSymbol.Info : ClassroomSymbol.Lock;
+                    if (item.MarkReadOnly && item.Read) Note(icon, Tint, heading, body);
+                    else Card(icon, heading, body, item.MarkReadOnly ? T("Đánh dấu đã đọc", "Mark as read")
+                        : T("Xem bài giao", "View assignment"), () => _openAssignment(item), null, null, authored: true);
+                    continue;
+                }
                 if (item.IsAvailability)
                 {
                     bool archived = item.Kind == "classroom_archived";
@@ -70,8 +96,8 @@ namespace AlgoVenture.Features.WorldMap
                     string availabilityDetail = archived
                         ? T("Lớp học đã được lưu trữ. Bạn vẫn xem được lịch sử, nhưng không thể bắt đầu hoặc nộp bài mới.",
                             "This classroom has been archived. History remains available; starting or submitting new work is blocked.")
-                        : T("Bài học không còn được phát hành. Tiến độ trước đây của bạn vẫn được lưu.",
-                            "This lesson is no longer available. Your previous progress has been saved.");
+                        : T(LessonRule.MaintenanceNotice,
+                            "This level is under maintenance. Your saved progress is preserved.");
                     Card(ClassroomSymbol.Lock, availabilityTitle, availabilityDetail, archived ? T("Xem lớp học", "View classroom") : null,
                         archived ? () => _openAssignment(item) : null, null, null);
                     continue;
@@ -93,9 +119,9 @@ namespace AlgoVenture.Features.WorldMap
                     T("Xem bài giao", "View assignment"), () => _openAssignment(item), null, null);
             }
             if (feedUnavailable)
-                Note(ClassroomSymbol.Info, Tint, T("Phản hồi sau lượt chơi", "Game feedback"),
-                    T("Chưa tải được phản hồi mới. Mở lại chuông để thử lại.",
-                        "New feedback is unavailable. Reopen notifications to try again."));
+                Note(ClassroomSymbol.Info, Tint, T("Thông báo", "Notifications"),
+                    T("Chưa tải được thông báo mới. Mở lại chuông để thử lại.",
+                        "New notifications are unavailable. Reopen the bell to try again."));
             if (journeyComplete)
             {
                 Note(ClassroomSymbol.Check, Leaf, T("Đã hoàn thành hành trình", "Journey complete"),
@@ -103,7 +129,7 @@ namespace AlgoVenture.Features.WorldMap
             }
             else if (continuation == null && !hasAdvice && notifications.Length == 0 && !feedUnavailable)
                 Note(ClassroomSymbol.Bell, Tint, T("Bạn đã xem hết thông báo", "You're all caught up"),
-                    T("Chưa có gợi ý mới.", "No new suggestions."));
+                    T("Chưa có thông báo mới.", "No new notifications."));
             _dialog.Resize(contentChanged: true);
         }
 
@@ -228,12 +254,12 @@ namespace AlgoVenture.Features.WorldMap
         }
 
         private void Card(ClassroomSymbol icon, string title, string description, string primary, Action open,
-            string secondary, Action alternate, string reason = null)
+            string secondary, Action alternate, string reason = null, bool authored = false)
         {
             var card = Plate(_cards, title, Color.white, Edge, 17);
             Vertical(card, 9, 14);
             CardHeading(card, icon, Honey, title);
-            Label(card, _body, description, 17, localize: true).color = Muted;
+            Label(card, _body, description, 17, localize: !authored).color = Muted;
             if (!string.IsNullOrEmpty(reason)) Label(card, _body, reason, 15).color = Muted;
 
             var actions = Rect(card, "Lesson actions");

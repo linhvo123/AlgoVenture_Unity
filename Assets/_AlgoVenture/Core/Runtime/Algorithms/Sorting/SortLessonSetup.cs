@@ -36,7 +36,8 @@ namespace AlgoVenture.Core
                 SortOrder = challenge != null ? challenge.SortOrder ?? SortDirection.Ascending
                     : SortDirection.Resolve(DefaultSortOrder, random(0, 2) == 0);
                 if (challenge != null) TimeLimit = challenge.TimeLimitSeconds;
-                int issuedLevel = LessonChallenge.LevelOr(challenge, level);
+                // Keep the legacy log index for a manual deck without inferring a level from its size.
+                int issuedLevel = challenge is { Difficulty: null } ? 0 : LessonChallenge.LevelOr(challenge, level);
                 begin(issuedLevel, challenge?.Input ?? CreateInput(lesson, issuedLevel, random), challenge?.AttemptId ?? Guid.NewGuid());
             });
         }

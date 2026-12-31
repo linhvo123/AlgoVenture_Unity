@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
@@ -15,7 +16,7 @@ namespace AlgoVenture.Tests
     public sealed partial class AdaptivePracticeSceneTests
     {
         private sealed class MapAccount : GameplaySceneTelemetryTests.TestAccount,
-            IAccountGame, IAccountRevisions, INextPlayAccount, IChallengeFeedbackAccount
+            IAccountGame, IAccountRevisions, INextPlayAccount, IChallengeFeedbackAccount, IClassroomNoticeReader
         {
             internal int FeedReads, Suggestions;
             internal GameNotification[] Feed = Array.Empty<GameNotification>();
@@ -23,10 +24,21 @@ namespace AlgoVenture.Tests
             internal bool FeedError, SuggestionError;
             internal TaskCompletionSource<GameNotification[]> Pending;
             internal TaskCompletionSource<NextPlaySuggestion> PendingSuggestion;
+            internal TaskCompletionSource<bool> ReadReply;
+            internal int ReadPosts;
             public int NotificationRevision { get; set; }
             public int ClassroomRevision => 0;
             public DateTimeOffset ServerNow => DateTimeOffset.UtcNow;
             public bool InForeground { get; set; } = true;
+
+            public Task MarkNoticeReadAsync(string id, CancellationToken cancellation)
+            {
+                ReadPosts++;
+                return ReadReply?.Task ?? Task.CompletedTask;
+            }
+
+            Task<LearnerClassroom[]> IAccountGame.LoadClassroomsAsync(CancellationToken cancellation) =>
+                Task.FromResult(Array.Empty<LearnerClassroom>());
 
             Task<ProgressService> IAccountGame.OpenAsync(AuthSession session, CancellationToken cancellation)
             {
@@ -328,6 +340,54 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator OpeningAMakeupRetriesAFailedReadAfterClosingTheBell()
+        {
+            yield return SceneManager.LoadSceneAsync(WorldMapScene);
+            var account = NoticeAccount();
+            var notice = new GameNotification
+            {
+                Id = "19", ClassroomId = "old", AssignmentId = "child", Kind = "WORK_CANCELED",
+                Title = "Đợt bù • Bubble • Lớp SE1", Message = "Đã hủy • Câu hỏi sai"
+            };
+            account.Feed = new[] { notice };
+            var reply = account.ReadReply = new TaskCompletionSource<bool>();
+            var services = Services(account);
+            try
+            {
+                var map = StartMap(services);
+                typeof(WorldMapFlow).GetMethod("OpenNotifications", Hidden).Invoke(map, null);
+                var panel = (NextActionsScreen)LessonMember.Get(map, "_nextActions");
+                var labels = panel.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text);
+                Assert.That(labels.Any(text => text.Contains(notice.Title)), Is.True);
+                Assert.That(labels.Any(text => text.Contains(notice.Message)), Is.True);
+                Assert.That(LessonMember.Get(map, "_notificationCount"), Is.EqualTo(1));
+                typeof(WorldMapFlow).GetMethod("OpenNotificationAssignment", Hidden).Invoke(map, new object[] { notice });
+                Assert.That(LessonMember.Get(map, "_nextActions"), Is.Null);
+                Assert.That(LessonMember.Get(map, "_classroom"), Is.Not.Null);
+                Assert.That(account.ReadPosts, Is.EqualTo(1));
+                reply.SetException(new GameServiceException("Offline", 503));
+                yield return null;
+                yield return null;
+                Assert.That(services.Notifications.HasPendingReads, Is.True);
+                Assert.That(notice.Read, Is.False);
+                account.ReadReply = null;
+                var retry = typeof(WorldMapFlow).GetMethod("RetryNoticeReads", Hidden);
+                LessonMember.Set(map, "_nextNoticeRetry", 0f);
+                account.InForeground = false;
+                retry.Invoke(map, null);
+                Assert.That(account.ReadPosts, Is.EqualTo(1));
+                account.InForeground = true;
+                retry.Invoke(map, null);
+                retry.Invoke(map, null);
+                Assert.That(account.ReadPosts, Is.EqualTo(2));
+                Assert.That(notice.Read, Is.True);
+                Assert.That(services.Notifications.HasPendingReads, Is.False);
+                Assert.That(LessonMember.Get(map, "_notificationCount"), Is.Zero);
+            }
+            finally { ClearMapPreferences(account.AccountId); }
+        }
+
+        [UnityTest]
         public IEnumerator MapRepeatedBellOpenAndCloseLeavesNoCardsAndReusesSuggestion()
         {
             yield return SceneManager.LoadSceneAsync(WorldMapScene);
@@ -377,7 +437,7 @@ namespace AlgoVenture.Tests
             try
             {
                 yield return null;
-                Assert.That(LessonMember.Get(map, "_notificationCount"), Is.EqualTo(1));
+                Assert.That(LessonMember.Get(map, "_notificationCount"), Is.Zero, "Practice hints are separate from notices.");
                 typeof(WorldMapFlow).GetMethod("OpenNotifications", Hidden).Invoke(map, null);
                 yield return new WaitForSecondsRealtime(.35f);
                 Assert.That(LessonMember.Get(map, "_notificationCount"), Is.Zero);

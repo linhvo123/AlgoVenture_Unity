@@ -31,6 +31,8 @@ namespace AlgoVenture.Core
             Model = BubbleSort.Challenge(setup.Input, setup.SortOrder);
             Session = new LessonRoundSession(setup.TimeLimit, () => Model.Finished, () => Model.Mistakes, () => _limitReached);
             Session.Elapsed = setup.Elapsed;
+            if (setup.AssignmentId != null && services?.PendingLesson?.AssignmentId == setup.AssignmentId)
+                Session.BindAssignmentDeadline(services.PendingLesson, () => AccountRefreshPolicy.NowFor(services.Account));
         }
 
         public void StartAttempt(BubbleChallenge challenge, bool difficultyIssued, string recommendationId, float now = 0)
@@ -47,6 +49,9 @@ namespace AlgoVenture.Core
             attempt.Log.SortOrder = _setup.SortOrder;
             if (_setup.AssignmentId != null)
             {
+                if (_services.PendingLesson?.AssignmentId == _setup.AssignmentId &&
+                    Guid.TryParse(challenge?.ClientAttemptId, out var board))
+                    Session.BindAssignmentBoard(_services.PendingLesson, _services.Account, board);
                 attempt.Log.AssignmentId = _setup.AssignmentId;
                 attempt.Log.Source = "classroom";
             }
@@ -56,6 +61,14 @@ namespace AlgoVenture.Core
                 attempt.Log.ExerciseId = _setup.Practice.Id;
                 attempt.Log.RecommendationId = recommendationId;
             }
+            if (_setup.AssignmentId != null && _services.Account is IClassroomRecovery recovery &&
+                Guid.TryParse(challenge?.ClientAttemptId, out var issued) && recovery.RestoreBubble(issued) is BubbleAttempt saved)
+            {
+                ClassroomReplay.Replay(Model, attempt, saved);
+                attempt = saved;
+                _paused = saved.Log.Events[^1].Kind == "pause";
+                Session.Elapsed = Math.Max(Session.Elapsed, saved.Log.Events[^1].ElapsedMs / 1000f);
+            }
             Attempt = attempt;
             if (_services.IsSignedIn && Guid.TryParse(attempt.ClientAttemptId, out var id))
                 _uploads = new GameplayUploadSchedule(id, now);
@@ -64,13 +77,16 @@ namespace AlgoVenture.Core
         private int ElapsedMs => Math.Min(_setup.TimeLimit * 1000 - 1, (int)(Session.Elapsed * 1000));
 
         public BubbleMoveResult Move(int id, int target, string inputMethod) =>
-            Session.Ended || Ending ? BubbleMoveResult.Ignored : Attempt?.Move(Model, id, target, inputMethod, ElapsedMs) ?? Model.Move(id, target);
+            Ending || !Session.CanAcceptInput() ? BubbleMoveResult.Ignored : Attempt?.Move(Model, id, target, inputMethod, ElapsedMs) ?? Model.Move(id, target);
 
         public bool SetPaused(bool paused, bool hidden)
         {
             if (Attempt == null || Ending || Session.Ended || _paused == paused) return false;
             _paused = paused;
-            Attempt.RecordLifecycle(paused ? "pause" : "resume", ElapsedMs, paused ? (hidden ? "hidden" : "settings") : null);
+            // Bubble events are append-only and nondecreasing. A provisional clock
+            // at the limit must not pin the next move above the server's correction.
+            int timestamp = Session.NeedsTimeCheck ? (int)(_setup.Elapsed * 1000) : ElapsedMs;
+            Attempt.RecordLifecycle(paused ? "pause" : "resume", timestamp, paused ? (hidden ? "hidden" : "settings") : null);
             return true;
         }
 
@@ -101,6 +117,14 @@ namespace AlgoVenture.Core
 
         public bool End(string kind, string reason = null)
         {
+            if (_setup.AssignmentId != null && _services.Account is IClassroomRecovery && Attempt != null &&
+                !Ending && kind == "abandoned" && reason == "leave")
+            {
+                SetPaused(true, true);
+                Checkpoint();
+                UpdateSync(0);
+                return false;
+            }
             var attempt = Attempt;
             // Khách không có nhật ký chuyển tài khoản vẫn có đề xuất sau khi hết giờ.
             if (attempt == null && (Ending && !NeedsSaveRetry || (_terminalKind ?? kind) != "timed_out")) return false;

@@ -603,9 +603,9 @@ namespace AlgoVenture.Features.Learning
         }
 
         internal void Notice(string text) => _notice.text = text;
-        internal void Clock(int seconds, float limit)
+        internal void Clock(int seconds, float limit, int timeScore)
         {
-            _ui.UpdateChallengeClock(_clock, seconds, limit);
+            _ui.UpdateChallengeClock(_clock, seconds, limit, timeScore: timeScore);
             _clock.color = seconds <= 30 ? TimeWarning : Ink;
         }
 

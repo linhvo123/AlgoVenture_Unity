@@ -12,6 +12,7 @@ namespace AlgoVenture.Core
         private readonly string _assignment;
         private readonly int _assignmentStage;
         private readonly int? _requestedMapStage;
+        private readonly bool _preview;
         private LessonRoundSession _finishedRound;
         private LinkedStageSave _save;
 
@@ -26,7 +27,15 @@ namespace AlgoVenture.Core
             _requestedMapStage = requestedMapStage;
         }
 
-        public int LaunchStage => _assignment == null ? _requestedMapStage ?? _progress.NextLinkedStage(_lesson) : _assignmentStage;
+        public LinkedLessonProgress(ProgressService progress, IAccountGame account, string lesson, string assignment, LessonLaunch launch)
+            : this(progress, account, lesson, assignment, launch.AssignmentStage, launch.DifficultyLevel + 1)
+        {
+            _preview = launch.Preview != null;
+        }
+
+        public int LaunchStage => _assignment == null && !_preview ? _requestedMapStage ?? _progress.NextLinkedStage(_lesson) : _assignmentStage;
+
+        public bool CanAdvance(int stage) => _assignment == null && !_preview && HasNext(stage);
 
         public static bool HasNext(int stage) => stage < 3;
 

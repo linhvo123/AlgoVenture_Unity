@@ -874,6 +874,40 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClassroomMarksShowOnlyTheAssignedSubsetAndItsOwnPasses()
+        {
+            foreach (var (id, stages, manual) in new[] {
+                ("bubble", new[] { 1, 3 }, false), ("selection", new[] { 1, 3 }, false),
+                ("bubble", new[] { 3 }, false), ("bubble", new[] { 1 }, true)
+            })
+            {
+                var assignment = new ClassroomAssignment {
+                    Id = "assigned", LinkedLevels = new Dictionary<string, int[]> { [id] = new[] { 1 } },
+                    LessonConfigs = new Dictionary<string, PreviewLessonConfiguration> {
+                        [id] = new PreviewLessonConfiguration {
+                            Input = manual ? new[] { 4, 1, 3, 2, 5 } : null,
+                            Stages = stages.Select(stage => new AssignedStage { Stage = stage }).ToArray()
+                        }
+                    }
+                };
+                var progress = new ProgressService(new MemoryProgress());
+                var account = new GameplaySceneTelemetryTests.TestAccount { IsSignedIn = true };
+                var navigation = new SceneNavigator(new Dictionary<AppScene, string> { [AppScene.Learning] = LearningScene });
+                var services = new ApplicationServices(progress, navigation, account, new SilentAudio());
+                services.SelectLesson(id, id, LearningMode.Challenge, assignment.Id, stages.Last(), bubbleLevel: 2, assignment: assignment);
+                yield return SceneManager.LoadSceneAsync(LearningScene);
+                var entry = Object.FindAnyObjectByType<LearningSceneEntry>();
+                entry.Initialize(services);
+                yield return null;
+                if (manual)
+                    Assert.IsFalse(entry.GetComponentsInChildren<Image>().Any(mark => mark.name.StartsWith("Challenge progress ")));
+                else if (stages.Length == 1) AssertChallengeProgress(entry, 0, false);
+                else AssertChallengeProgress(entry, 1, true, false);
+                Assert.IsFalse(entry.GetComponentsInChildren<Image>().Any(mark => mark.name == "Challenge progress 2"));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CompletedLessonsLaunchTheChosenReplayLevelInEveryDifficultyController()
         {
             var lessons = new[]

@@ -38,6 +38,22 @@ namespace AlgoVenture.Tests
             Assert.That(clock.Now, Is.InRange(sample.AddMinutes(5), sample.AddMinutes(6)));
         }
 
+        [Test]
+        public void DelayedQuizResponsesCannotReopenAnExpiredTimer()
+        {
+            var elapsed = TimeSpan.Zero;
+            var clock = new ServerClock(() => elapsed);
+            var deadline = new DateTimeOffset(2027, 1, 15, 22, 0, 0, TimeSpan.FromHours(7));
+            clock.Calibrate(deadline.AddSeconds(-5), true);
+            elapsed += TimeSpan.FromSeconds(7);
+            clock.Calibrate(deadline.AddSeconds(-5), true);
+            Assert.AreEqual(deadline.AddSeconds(2), clock.Now);
+            elapsed += TimeSpan.FromSeconds(1);
+            Assert.AreEqual(deadline.AddSeconds(3), clock.Now);
+            clock.Calibrate(deadline.AddSeconds(4), true);
+            Assert.AreEqual(deadline.AddSeconds(4), clock.Now);
+        }
+
         [TestCase(0f, 50f, 15f)]
         [TestCase(.5f, 60f, 22.5f)]
         [TestCase(1f, 70f, 30f)]
@@ -89,6 +105,14 @@ namespace AlgoVenture.Tests
             var versions = new AccountVersions { ProgressVersion = 3, NotificationsVersion = 1L << 33 };
             Assert.AreEqual(AccountChanges.None, AccountRefreshPolicy.Compare(versions, versions, true));
             Assert.AreEqual(AccountChanges.None, AccountRefreshPolicy.Compare(versions, versions, false));
+        }
+
+        [Test]
+        public void ImprovedOfficialGradeRefreshesTheClassWithoutASecondCompletionNotice()
+        {
+            var old = new AccountVersions { ProgressVersion = 15, NotificationsVersion = 7, ClassroomsVersion = 34359738370L };
+            var next = new AccountVersions { ProgressVersion = 16, NotificationsVersion = 7, ClassroomsVersion = 38654705666L };
+            Assert.AreEqual(AccountChanges.Progress | AccountChanges.Classrooms, AccountRefreshPolicy.Compare(old, next, true));
         }
 
         [Test]

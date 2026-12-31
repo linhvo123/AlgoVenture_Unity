@@ -122,6 +122,103 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator AssignmentAccessSendsTheClientSceneVersion() => Run(CheckSceneVersion());
+
+        private async Task CheckSceneVersion()
+        {
+            await Open();
+            var lesson = new LessonLaunch("linked-list", "Linked", LearningMode.Challenge, "a", assignmentStage: 3);
+            var access = Account.CheckAssignmentLessonAccessAsync(lesson, Token);
+            await Reply("GET /api/game/me/assignment-lesson-access?assignmentId=a&lessonId=linked-list&stage=3&timing=true&starting=true", "{}");
+            await access;
+        }
+
+        [UnityTest]
+        public IEnumerator InstructorSendsOnlyTheStagePreviewSceneVersion() => Run(CheckPreviewVersion());
+
+        private async Task CheckPreviewVersion()
+        {
+            Account.Sessions.Replace(new AuthSession("42", "Teacher", "test-session", role: "INSTRUCTOR"));
+            var stage = Account.LoadStagePreviewAsync("child", "bubble", 3, Token);
+            await Reply("GET /api/game/instructor-preview/assignments/child?lessonId=bubble&stage=3", "{}");
+            await stage;
+            var quiz = Account.LoadAssignmentPreviewAsync("quiz", Token);
+            await Reply("GET /api/game/instructor-preview/assignments/quiz", "{}");
+            await quiz;
+        }
+
+        [UnityTest]
+        public IEnumerator AlgorithmMaintenanceRetriesTheSameClassroomClaim() => Run(MaintenanceRetry());
+
+        private async Task MaintenanceRetry()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            Account.QueueCompletion(id, "graph-basics", "assigned");
+            string path = Path.Combine(AccountDirectory, id + ".completion.pending.json");
+            byte[] original = File.ReadAllBytes(path);
+            var sync = Account.SyncAsync();
+            string body = await Reply(Post, @"{""code"":""ALGORITHM_MAINTENANCE""}", "409 Conflict");
+            await sync;
+            Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.RetryRequired));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+            var retry = Account.SyncAsync();
+            Assert.That(await Reply(Post, State), Is.EqualTo(body));
+            await retry;
+            Assert.That(Account.IsAssignmentAttemptAccepted(id), Is.True);
+            Assert.That(File.Exists(path), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator AlgorithmMaintenancePreservesAnInProgressCheckpoint() => Run(MaintenanceCheckpoint());
+
+        private async Task MaintenanceCheckpoint()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            _ = new GameplayAttemptRecorder("42", "linear", 0, 1, "assigned", id, new { },
+                Account.QueueGameplayAttempt, () => 0, attemptId: id);
+            string path = Path.Combine(AccountDirectory, id + ".gameplay.pending.json");
+            byte[] original = File.ReadAllBytes(path);
+            var sync = Account.SyncAsync();
+            string body = await Reply(Put(id), @"{""code"":""ALGORITHM_MAINTENANCE""}", "409 Conflict");
+            await sync;
+            Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.RetryRequired));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+            var retry = Account.SyncAsync();
+            Assert.That(await Reply(Put(id), @"{""acknowledgedSequence"":1}"), Is.EqualTo(body));
+            await retry;
+            Assert.That(File.Exists(path), Is.False);
+            Assert.That(File.ReadAllBytes(Path.Combine(AccountDirectory, id + ".classroom.resume")), Is.EqualTo(original));
+        }
+
+        [UnityTest]
+        public IEnumerator IncompatibleScenePreservesEvidenceWithoutRetryingTheOldBoard() => Run(SceneReplaced());
+
+        private async Task SceneReplaced()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            var recorder = new GameplayAttemptRecorder("42", "insertion", 2, 1, "assigned", id, new { },
+                Account.QueueGameplayAttempt, () => 0, attemptId: id);
+            recorder.End("completed", clientTimeScore: 900);
+            Account.QueueCompletion(id, "insertion", "assigned");
+            var sync = Account.SyncAsync();
+            await Reply(Put(id), @"{""code"":""CHALLENGE_VERSION_CHANGED""}", "409 Conflict");
+            await sync;
+            Assert.That(Account.SyncStateFor(id), Is.EqualTo(AttemptSyncState.AwaitingVerification));
+            Assert.That(Directory.GetFiles(AccountDirectory, id + ".*.verification"), Has.Length.EqualTo(2));
+            Assert.That(Directory.GetFiles(AccountDirectory, id + ".*.pending.json"), Is.Empty);
+            Assert.That(Directory.GetFiles(AccountDirectory, "*.rejected"), Is.Empty);
+            var other = Guid.NewGuid();
+            Account.QueueCompletion(other, "linear", "another");
+            var retry = Account.SyncAsync();
+            Assert.That((string)JObject.Parse(await Reply(Post, State))["assignmentId"], Is.EqualTo("another"));
+            await retry;
+            Assert.That(Account.IsAssignmentAttemptAccepted(other), Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator AMapWinCanOpenBeforeUnrelatedClassworkFinishes() => Run(PrioritizeMap());
 
         private async Task PrioritizeMap()

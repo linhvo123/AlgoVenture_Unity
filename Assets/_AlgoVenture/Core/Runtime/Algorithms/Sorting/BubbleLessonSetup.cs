@@ -46,7 +46,8 @@ namespace AlgoVenture.Core
             random ??= new Random().Next;
             if (challenge != null)
             {
-                if (_assignmentId != null) Level = DifficultyLevel(challenge.Difficulty);
+                // Manual decks have no difficulty. Legacy logs still reserve slot zero for them.
+                if (_assignmentId != null) Level = challenge.Difficulty == null ? 0 : DifficultyLevel(challenge.Difficulty);
                 TimeLimit = challenge.TimeLimitSeconds ?? 300;
                 Elapsed = challenge.ElapsedSinceIssueMs / 1000f;
             }

@@ -53,7 +53,7 @@ namespace AlgoVenture.Tests
 
         // Reply only after the request has arrived, so a test can change sessions while it is in flight.
         protected async Task<string> Reply(string expected, string json, string status = "200 OK",
-            Action beforeReply = null, bool authenticated = true, bool dropResponse = false)
+            Action beforeReply = null, bool authenticated = true, bool dropResponse = false, string expectedLeaveWork = null)
         {
             using var client = await _listener.AcceptTcpClientAsync();
             using var stream = client.GetStream();
@@ -61,8 +61,18 @@ namespace AlgoVenture.Tests
             StringAssert.StartsWith(expected + " ", await reader.ReadLineAsync());
             int length = 0;
             bool bearer = false;
+            string leaveWork = null;
+            string sceneVersion = null;
+            bool preview = expected.StartsWith("GET /api/game/instructor-preview/assignments/", StringComparison.Ordinal);
             while (await reader.ReadLineAsync() is { Length: > 0 } header)
             {
+                if (preview)
+                    Assert.IsFalse(header.StartsWith("X-Classroom-Device:", StringComparison.OrdinalIgnoreCase)
+                        || header.StartsWith("X-Classroom-Playing:", StringComparison.OrdinalIgnoreCase));
+                if (header.StartsWith("X-Classroom-Leave-Work:", StringComparison.OrdinalIgnoreCase))
+                    leaveWork = header.Substring("X-Classroom-Leave-Work:".Length).Trim();
+                if (header.StartsWith("X-Classroom-Scene-Version:", StringComparison.OrdinalIgnoreCase))
+                    sceneVersion = header.Substring("X-Classroom-Scene-Version:".Length).Trim();
                 if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                     length = int.Parse(header.Substring("Content-Length:".Length));
                 if (header.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))
@@ -72,6 +82,10 @@ namespace AlgoVenture.Tests
                 }
             }
             Assert.That(bearer, Is.EqualTo(authenticated));
+            Assert.That(leaveWork, Is.EqualTo(expectedLeaveWork));
+            if (expected.Contains("/api/game/") && expected.Contains("assignmentId=") || preview && expected.Contains("?lessonId="))
+                Assert.That(int.TryParse(sceneVersion, out int version) && version > 0, Is.True, "Missing scene version");
+            else if (preview) Assert.That(sceneVersion, Is.Null);
             // All request fixtures use ASCII only.
             var body = new char[length];
             if (length != 0) Assert.That(await reader.ReadBlockAsync(body, 0, length), Is.EqualTo(length));

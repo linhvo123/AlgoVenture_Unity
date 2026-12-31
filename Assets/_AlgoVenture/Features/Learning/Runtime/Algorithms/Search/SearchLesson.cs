@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, launch);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartChallenge(_level));
             _account = services.Account;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
             _kind = launch.LessonId == "linear" ? SearchKind.Linear : SearchKind.Binary;
@@ -111,9 +111,11 @@ namespace AlgoVenture.Features.Learning
             _session = _round.StartSession(limit);
             int elapsedSinceIssueMs = challenge?.ElapsedSinceIssueMs ?? 0;
             _session.Elapsed = elapsedSinceIssueMs / 1000f;
+            if (_assignmentId != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _telemetry.Begin(_round.LessonId, _level, 1, _assignmentId, _attempt,
                 _round.InputSnapshot(), serverIssued: challenge != null, elapsedSinceIssueMs: elapsedSinceIssueMs);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_round, e));
             _clockSecond = -1;
             _lastWave = _wrongCard = -1;
             _intro = _outcome = _wrongFor = 0;
@@ -201,7 +203,7 @@ namespace AlgoVenture.Features.Learning
 
         private void TapCard(int index)
         {
-            if (!CanTap || _dragBound.HasValue) return;
+            if (!CanTap || _dragBound.HasValue || !_session.CanAcceptInput()) return;
             if (_bound is SearchBound bound)
             {
                 MoveBoundary(bound, index);
@@ -250,7 +252,7 @@ namespace AlgoVenture.Features.Learning
 
         private void MoveBoundary(SearchBound bound, int index)
         {
-            if (!CanMove) return;
+            if (!CanMove || !_session.CanAcceptInput()) return;
             var outcome = _round.Move(bound, index, out string action);
             if (outcome != SearchAction.Ignored) _telemetry.Action(action, index, null, SearchRound.Accepted(outcome));
             switch (outcome)

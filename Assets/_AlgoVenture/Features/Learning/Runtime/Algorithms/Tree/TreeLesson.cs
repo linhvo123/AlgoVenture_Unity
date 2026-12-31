@@ -63,14 +63,14 @@ namespace AlgoVenture.Features.Learning
         private bool CourseStageAccepted => LessonCourseStages.Accepted(StageReceipt);
         private bool Paused => _telemetry?.LimitReached == true || !_focused || _background || _view.SettingsOpen || _view.ConfirmationOpen;
         private bool CanInteract => !_demo && !_ended && !_move.HasValue;
-        private bool CanAct => CanInteract && !Paused && !_services.Navigation.IsLoading;
+        private bool CanAct => CanInteract && !Paused && !_services.Navigation.IsLoading && _course.Session.CanAcceptInput();
 
         internal void Open(ApplicationServices services, TreeLessonKind lesson, LessonLaunch request,
             TMP_FontAsset heading, TMP_FontAsset body, Sprite happy, Sprite encouraging, Action back)
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, request);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartRound(0, resetClock: true));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartRound(0, resetClock: true));
             _lesson = lesson;
             _id = request.LessonId;
             _assignmentId = services.Account?.IsSignedIn == true ? request.AssignmentId : null;
@@ -95,7 +95,11 @@ namespace AlgoVenture.Features.Learning
             _telemetry.Begin(_id, 2, _course.Stages.AttemptStage, _assignmentId, _attempt,
                 _course.InputSnapshot(), _demo, serverIssued: _challenge != null,
                 elapsedSinceIssueMs: _challenge?.ElapsedSinceIssueMs ?? 0);
-            if (!Traversal) _telemetry.Action("round", _round, null, true);
+            bool resumed = _telemetry.Replay(e => ClassroomReplay.Replay(_course, e));
+            if (resumed)
+                _course.Session.Elapsed = Math.Max(0, _challenge.ElapsedSinceIssueMs / 1000f - _previousElapsed);
+            else if (!Traversal) _telemetry.Action("round", _round, null, true);
+            if (_assignmentId != null) _telemetry.TrackAssignmentTime(_course.Session, _challenge?.AttemptId ?? Guid.Empty);
         }
 
         private void StartRound(int round, bool resetClock)
@@ -113,7 +117,8 @@ namespace AlgoVenture.Features.Learning
         }
 
         private TreeLessonCourse NewCourse() =>
-            new TreeLessonCourse(_lesson, _demo, _challenge, _services.Progress.LessonTimeLimit(_id, 300));
+            new TreeLessonCourse(_lesson, _demo, _challenge, _services.Progress.LessonTimeLimit(_id, 300),
+                _services.PendingLesson?.PreviewCourseStage ?? 0);
 
         private void BeginRound(int round, bool resetClock)
         {
@@ -147,6 +152,11 @@ namespace AlgoVenture.Features.Learning
             _view.HideResult();
             Layout();
             Clock();
+            if (resetClock && _assignmentId != null && _course.Session.Won)
+            {
+                if (FinalRound) SaveWin();
+                ShowResult();
+            }
         }
 
         private void Update()
@@ -394,7 +404,7 @@ namespace AlgoVenture.Features.Learning
             try
             {
                 _syncQueued = LessonCompletion.SaveCourse(_services, _attempt, _id, _assignmentId,
-                    mapStage, _courseAccount, proof);
+                    mapStage, _courseAccount, proof, _course.Stages.AttemptStage);
                 if (_syncQueued)
                 {
                     RenderSync();
@@ -690,7 +700,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(_course.Session.Remaining);
             if (seconds == _seconds) return;
             _seconds = seconds;
-            _view.Clock(seconds, _timeLimit);
+            _view.Clock(seconds, _timeLimit, _course.Session.TimeScore);
         }
 
         private void Sound(AudioClip clip)

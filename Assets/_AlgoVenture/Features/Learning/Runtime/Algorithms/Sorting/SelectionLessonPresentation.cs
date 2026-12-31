@@ -171,7 +171,7 @@ namespace AlgoVenture.Features.Learning
             _clockSeconds = -1;
             RenderClock();
             for (int i = 0; i < _levelMarks.Length; i++)
-                Box(_levelMarks[i].rectTransform, _width / 2 - 74 + i * 52, header + 16, 44, 12);
+                Box(_levelMarks[i].rectTransform, _headerProgress.CenteredX(_width, i), header + 16, 44, 12);
             RenderLevelMarks();
 
             _controls.SetVisible(_demo);
@@ -407,7 +407,7 @@ namespace AlgoVenture.Features.Learning
         private float SwapGuideHeight => _touchShortDemo ? 22 : Mathf.Clamp(_tile * .55f, 42, 64);
 
         private void RenderClock() =>
-            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds);
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _clockSeconds, _session?.TimeScore);
 
         private void RenderLevelMarks()
         {

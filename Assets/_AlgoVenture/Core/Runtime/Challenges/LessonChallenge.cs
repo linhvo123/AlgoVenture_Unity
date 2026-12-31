@@ -21,6 +21,7 @@ namespace AlgoVenture.Core
         public TreeChallengeRound[] Rounds { get; set; }
         public MatrixChallengeBoard[] Boards { get; set; }
         public int MapStage { get; set; }
+        public int ClassroomStage { get; set; }
         public int PreviousValidMoves { get; set; }
         public int PreviousErrors { get; set; }
         public Guid AttemptId => Guid.Parse(ClientAttemptId);

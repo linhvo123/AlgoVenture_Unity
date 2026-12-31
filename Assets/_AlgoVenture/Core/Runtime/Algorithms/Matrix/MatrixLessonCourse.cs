@@ -9,10 +9,10 @@ namespace AlgoVenture.Core
         public MatrixExercise Board { get; private set; }
         public LessonRoundSession Session { get; }
 
-        public MatrixLessonCourse(MatrixAlgorithm algorithm, LessonChallenge challenge, bool demo, float fallbackLimit)
+        public MatrixLessonCourse(MatrixAlgorithm algorithm, LessonChallenge challenge, bool demo, float fallbackLimit, int previewStage = 0)
         {
-            Stages = new LessonCourseStages(demo, challenge, fallbackLimit);
-            Board = MatrixExercise.ForLesson(algorithm, challenge, demo);
+            Stages = new LessonCourseStages(demo, challenge, fallbackLimit, previewStage);
+            Board = MatrixExercise.ForLesson(algorithm, challenge, demo, previewStage);
             Session = new LessonRoundSession(Stages.TimeLimit(Board.Stage), () => Board.PhaseComplete, () => Board.StageMistakes);
         }
 

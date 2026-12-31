@@ -16,15 +16,15 @@ namespace AlgoVenture.Core
         public TreeLessonRound State { get; private set; }
         public int Index { get; private set; }
         public int Mistakes { get; set; }
-        public bool Final => Index + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
+        public bool Final => Stages.ClassroomStage > 0 || Index + 1 == TreeLessonRound.RoundCount(_lesson, _demo);
         public GameplayAction[][] Proof { get; } = new GameplayAction[3][];
 
-        public TreeLessonCourse(TreeLessonKind lesson, bool demo, LessonChallenge challenge, float limit)
+        public TreeLessonCourse(TreeLessonKind lesson, bool demo, LessonChallenge challenge, float limit, int previewStage = 0)
         {
             _lesson = lesson;
             _demo = demo;
             _challenge = challenge;
-            Stages = new LessonCourseStages(demo, challenge, limit);
+            Stages = new LessonCourseStages(demo, challenge, limit, previewStage);
             Session = new LessonRoundSession(limit, () => State.Finished, () => Mistakes);
         }
 
@@ -41,7 +41,7 @@ namespace AlgoVenture.Core
         public LessonStageChange Next(AttemptSyncState? receipt) => Stages.Next(Session.Won, Final, receipt);
 
         public TreeLessonRound NewState() => !_demo && _challenge?.Rounds != null
-            ? TreeLessonRound.FromChallenge(_lesson, Index, _challenge.Rounds[Index])
+            ? TreeLessonRound.FromChallenge(_lesson, Index, _challenge.Rounds[Stages.ClassroomStage > 0 ? 0 : Index])
             : TreeLessonRound.Create(_lesson, Index, _demo, new Random(_seed));
 
         public TreeMove PrepareTraversalTap(int slot, out TreeMove? preparation)

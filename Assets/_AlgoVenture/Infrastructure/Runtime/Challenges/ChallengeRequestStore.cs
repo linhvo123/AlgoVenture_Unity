@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.ProgressSync;
 using System.IO;
+using AlgoVenture.Infrastructure.Classrooms;
 
 namespace AlgoVenture.Infrastructure.Challenges
 {
@@ -10,7 +14,54 @@ namespace AlgoVenture.Infrastructure.Challenges
         private static readonly object FileGate = new();
         private readonly Func<string> _directory;
 
-        internal ChallengeRequestStore(Func<string> directory) => _directory = directory;
+        private readonly ClassroomDevice _device;
+        private readonly Dictionary<Guid, PendingRequest> _active = new();
+
+        // Keep the idempotency key until the terminal event is durable. The next process can request
+        // the same challenge and combine its authoritative elapsed time with the saved actions.
+        internal void Accept(PendingRequest pending, Guid attempt)
+        {
+            if (_device != null && pending.IsAssigned) _active[attempt] = pending;
+            else pending.Retire();
+        }
+
+        internal void Clear() => _active.Clear();
+
+        // Retire only this board's request key. Preserve the journal and any newer retry on disk.
+        internal void RetireSupersededBoard(Guid id)
+        {
+            if (!_active.TryGetValue(id, out var request)) return;
+            request.Retire();
+            _active.Remove(id);
+        }
+
+        internal void Finish(Guid id, string kind)
+        {
+            if (!ClassroomReplay.Terminal(kind) || !_active.TryGetValue(id, out var request)) return;
+            request.Retire();
+            File.Delete(AttemptJournal.ResumePath(_directory(), id));
+            _active.Remove(id);
+        }
+
+        internal string ReadAttempt(Guid id, bool bubble)
+        {
+            if (!_active.ContainsKey(id)) return null;
+            string path = Path.Combine(_directory(), id + (bubble ? ".pending.json" : ".gameplay.pending.json"));
+            if (!File.Exists(path)) path = AttemptJournal.ResumePath(_directory(), id);
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
+        internal ChallengeRequestStore(Func<string> directory, ClassroomDevice device = null)
+        {
+            _directory = directory;
+            _device = device;
+        }
+
+        internal int StageFor(string assignmentId, string lessonId, int fallback) =>
+            _device?.StageFor(assignmentId, lessonId, fallback) ?? fallback;
+
+        internal string PendingPathFor(string assignmentId, string lessonId, int stage) =>
+            PathFor(assignmentId, lessonId, StageFor(assignmentId, lessonId, stage));
 
         internal string PathFor(string assignmentId, string lessonId, int stage = 1)
         {

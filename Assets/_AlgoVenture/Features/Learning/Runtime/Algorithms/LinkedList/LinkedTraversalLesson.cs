@@ -63,10 +63,10 @@ namespace AlgoVenture.Features.Learning
             LessonChallengeLoader.Configure(this, body, back, launch);
             _gameAudio = services.Audio;
             _account = services.Account;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => Begin(_round.Stage));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => Begin(_round.Stage));
             _lessonId = launch.LessonId;
             _assignmentId = _account?.IsSignedIn == true ? launch.AssignmentId : null;
-            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignmentId, launch.AssignmentStage, launch.DifficultyLevel + 1);
+            _stages = new LinkedLessonProgress(_progress, _account, _lessonId, _assignmentId, launch);
             _ui = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, TitleFor(_lessonId));
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -96,10 +96,12 @@ namespace AlgoVenture.Features.Learning
             _session = LessonRoundSession.ForBoard(limit, () => _round);
             _attempt = challenge?.AttemptId ?? Guid.NewGuid();
             _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
+            if (_assignmentId != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
             _telemetry.Begin(_lessonId, stage - 1, stage, _assignmentId, _attempt,
                 _round.InputSnapshot(),
                 demo, serverIssued: challenge != null,
                 elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_round, e));
             _playing = _demoMotionPaused = false;
             _step = _waveTone = 0;
             _turning = _wrong = _clockSeconds = -1;
@@ -169,7 +171,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Visit(int index)
         {
-            if (!Interactive) return;
+            if (!Interactive || !_session.CanAcceptInput()) return;
             var visit = _round.Visit(index, out string action);
             if (visit == TraversalVisit.Ignored) return;
             _telemetry.Action(action, index, null, LinkedTraversal.Accepted(visit), new { outcome = visit.ToString() });
@@ -238,7 +240,7 @@ namespace AlgoVenture.Features.Learning
 
         private void NextStage()
         {
-            if (_round.Finished && !_timedOut && LinkedLessonProgress.HasNext(_round.Stage) && StageAccepted)
+            if (_round.Finished && !_timedOut && _stages.CanAdvance(_round.Stage) && StageAccepted)
                 Begin(_round.Stage + 1);
         }
 

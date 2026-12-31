@@ -47,7 +47,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, services.CurrentMapLesson);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, StartChallenge);
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, StartChallenge);
             _progress = services.Progress;
             _lesson = lesson;
             _assignmentId = assignmentId;
@@ -110,9 +110,11 @@ namespace AlgoVenture.Features.Learning
             _deck = _round.Deck;
             _state = _round.Single;
             _session.Elapsed = (challenge?.ElapsedSinceIssueMs ?? 0) / 1000f;
+            if (_assignmentId != null) _telemetry.TrackAssignmentTime(_session, challenge?.AttemptId ?? Guid.Empty);
             _telemetry.Begin(CollectionExercise.LessonId(_lesson), 0, 1, _assignmentId, _attemptId,
                 _round.InputSnapshot(), serverIssued: challenge != null,
                 elapsedSinceIssueMs: challenge?.ElapsedSinceIssueMs ?? 0);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_round, e));
             _action = null;
             _view.SelectedCard = null;
             _motionStart = null;
@@ -210,6 +212,7 @@ namespace AlgoVenture.Features.Learning
 
         private void BeginAction(CollectionOperation action, int? selectedCard = null)
         {
+            if (!_demo && !_session.CanAcceptInput()) return;
             _action = action;
             _view.SelectedCard = selectedCard;
             _wrong = false;
@@ -478,7 +481,7 @@ namespace AlgoVenture.Features.Learning
             int seconds = Mathf.CeilToInt(_session.Remaining);
             if (_clockSeconds == seconds) return;
             _clockSeconds = seconds;
-            _view.Clock(seconds, _timeLimit);
+            _view.Clock(seconds, _timeLimit, _session.TimeScore);
         }
 
         private void Sound(AudioClip clip)

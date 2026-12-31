@@ -20,6 +20,9 @@ namespace AlgoVenture.Infrastructure.Classrooms
         public Task<LearnerClassroom[]> LoadClassroomsAsync(CancellationToken cancellation) =>
             _learner.SendAsync<LearnerClassroom[]>(_learner.RequireSession(), "GET", "/classes", null, cancellation);
 
+        public Task<DepartedClass[]> LoadClassHistoryAsync(CancellationToken cancellation) =>
+            _learner.SendAsync<DepartedClass[]>(_learner.RequireSession(), "GET", "/class-history", null, cancellation);
+
         public async Task<LearnerClassroom> JoinClassroomAsync(string code, CancellationToken cancellation)
         {
             var classroom = await _learner.SendAsync<LearnerClassroom>(_learner.RequireSession(), "POST", "/classes/join", new { code }, cancellation);
@@ -27,18 +30,31 @@ namespace AlgoVenture.Infrastructure.Classrooms
             return classroom;
         }
 
-        public Task LeaveClassroomAsync(string classroomId, CancellationToken cancellation) =>
-            _learner.SendAsync<object>(_learner.RequireSession(), "DELETE", LearnerApi.ClassroomPath(classroomId), null, cancellation);
+        public Task LeaveClassroomAsync(ClassroomLeaveConfirmation confirmation, CancellationToken cancellation) =>
+            _learner.SendAsync<object>(_learner.RequireSession(), "DELETE", LearnerApi.ClassroomPath(confirmation.ClassroomId),
+                null, cancellation, confirmation.WorkHeader);
 
         public Task<ClassroomAssignment[]> LoadClassroomAssignmentsAsync(string classroomId, CancellationToken cancellation) =>
             _learner.AssignmentsAsync(_learner.RequireSession(), classroomId, cancellation);
 
         public async Task<GameNotification[]> LoadGameNotificationsAsync(CancellationToken cancellation)
         {
-            var rows = await _learner.SendAsync<GameNotification[]>(_learner.RequireSession(), "GET",
+            var session = _learner.RequireSession();
+            if (session.Role is not ("LEARNER" or "INSTRUCTOR")) return Array.Empty<GameNotification>();
+            var rows = await _learner.SendAsync<GameNotification[]>(session, "GET",
                 "/game-notifications", null, cancellation);
             if (rows == null) throw new GameServiceException("Máy chủ trả về dữ liệu không hợp lệ.");
-            return rows.Where(row => row?.IsSupported == true).ToArray();
+            return rows.Where(row => row?.IsSupported == true &&
+                (session.Role == "LEARNER" || row.Kind == "MAINTENANCE")).ToArray();
+        }
+
+        public Task MarkNoticeReadAsync(string id, CancellationToken cancellation)
+        {
+            var session = _learner.RequireSession();
+            if (session.Role is not ("LEARNER" or "INSTRUCTOR"))
+                throw new GameServiceException("Tài khoản không có quyền đọc thông báo.", 403);
+            return _learner.SendAsync<object>(session, "POST",
+                "/game-notifications/" + Uri.EscapeDataString(id) + "/read", null, cancellation);
         }
 
         public Task<ChallengeSetFeedback> LoadChallengeFeedbackAsync(string assignmentId, CancellationToken cancellation) =>

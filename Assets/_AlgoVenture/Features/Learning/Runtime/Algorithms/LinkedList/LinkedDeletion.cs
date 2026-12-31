@@ -122,7 +122,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Discard(int value, Vector2 start)
         {
-            if (!CanEdit) return;
+            if (!CanEdit || !_session.CanAcceptInput()) return;
             ClearInput();
             var edit = _round.Discard(value);
             _telemetry.Action("discard", value, null, edit.Changed, new { reason = edit.Error });

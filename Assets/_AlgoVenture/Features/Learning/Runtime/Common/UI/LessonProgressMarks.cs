@@ -14,12 +14,16 @@ namespace AlgoVenture.Features.Learning
         private ProgressService _progress;
         private string _lessonId;
         private bool _mapProgress;
+        private LessonLaunch _assigned;
+        private int _position;
+        private bool _assignmentPassed;
         private bool _demo = true;
         private int _localCleared;
         private Image[] _fills;
         private RectTransform _pointer;
 
         internal Image[] Marks { get; private set; }
+        internal float CenteredX(float width, int index) => width / 2 - 22 + (index - (Marks.Length - 1) / 2f) * 52;
 
         internal static LessonProgressMarks Create(Transform parent, ApplicationServices services, string lessonId, int count = 3)
         {
@@ -27,11 +31,19 @@ namespace AlgoVenture.Features.Learning
             view._progress = services.Progress;
             view._lessonId = lessonId;
             view._mapProgress = services.PendingLesson?.IsMapLesson != false;
+            var launch = services.PendingLesson;
+            if (launch?.LessonId == lessonId && launch.AssignedStages?.Length > 0)
+            {
+                view._assigned = launch;
+                count = launch.AssignedStages.Length;
+                view._position = Mathf.Max(0, System.Array.IndexOf(launch.AssignedStages, launch.AssignmentStage));
+            }
             view.Marks = new Image[count];
             view._fills = new Image[count];
             for (int i = 0; i < count; i++)
             {
-                var mark = ProfileUi.Outline(parent, $"Challenge progress {i + 1}", Pending, PendingBorder, 1.5f, radius: 6);
+                int stage = view._assigned?.AssignedStages[i] ?? i + 1;
+                var mark = ProfileUi.Outline(parent, $"Challenge progress {stage}", Pending, PendingBorder, 1.5f, radius: 6);
                 view.Marks[i] = mark;
                 view._fills[i] = mark.transform.Find("Fill").GetComponent<Image>();
                 mark.gameObject.SetActive(false);
@@ -52,6 +64,11 @@ namespace AlgoVenture.Features.Learning
 
         internal void Render(bool demo, int active, int localCleared = 0)
         {
+            if (_assigned != null)
+            {
+                demo |= _assigned.ManualInput;
+                active = _position;
+            }
             if (!demo && _pointer.parent != Marks[active].transform) _pointer.SetParent(Marks[active].transform, false);
             if (_demo == demo && _localCleared == localCleared) return;
             _demo = demo;
@@ -60,12 +77,21 @@ namespace AlgoVenture.Features.Learning
             Refresh();
         }
 
+        internal void MarkConfirmed()
+        {
+            if (_assigned == null || _assignmentPassed) return;
+            _assignmentPassed = true;
+            Refresh();
+        }
+
         private void Refresh()
         {
             if (_demo) return;
             for (int i = 0; i < Marks.Length; i++)
             {
-                bool cleared = i < _localCleared || _mapProgress && _progress.IsDifficultyCleared(_lessonId, i);
+                bool cleared = _assigned != null
+                    ? _assignmentPassed && i == _position || System.Array.IndexOf(_assigned.PassedStages, _assigned.AssignedStages[i]) >= 0
+                    : i < _localCleared || _mapProgress && _progress.IsDifficultyCleared(_lessonId, i);
                 Marks[i].color = cleared ? ClearedBorder : PendingBorder;
                 _fills[i].color = cleared ? Cleared : Pending;
             }

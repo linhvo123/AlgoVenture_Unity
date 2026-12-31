@@ -53,7 +53,7 @@ namespace AlgoVenture.Features.Learning
             _progress = services.Progress;
             LessonChallengeLoader.Configure(this, body, back, request);
             _account = services.Account;
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartChallenge(_level));
             _gameAudio = services.Audio;
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -105,8 +105,10 @@ namespace AlgoVenture.Features.Learning
             _hover = _wrong = -1;
             _motion = _centerProgress = _wave = -1;
             _state = new InsertionSort(input, _challenge.SortOrder);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_state, e));
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _state);
             _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
+            if (_challenge.AssignmentId != null) _telemetry.TrackAssignmentTime(_session, attempt);
             ClearDrag();
             Array.Clear(_green, 0, _green.Length);
             _result.Sync = "";
@@ -247,7 +249,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Act(int id, int? target = null)
         {
-            if (!CanMove || (target == null && _drag >= 0)) return;
+            if (!CanMove || (target == null && _drag >= 0) || !_session.CanAcceptInput()) return;
             CapturePositions();
             var outcome = _state.Move(id, target, out var move);
             if (outcome != InsertionMoveResult.Ignored)

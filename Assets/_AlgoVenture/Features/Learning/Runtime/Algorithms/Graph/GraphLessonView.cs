@@ -129,7 +129,7 @@ namespace AlgoVenture.Features.Learning
             _controls.Play.image.sprite = _ui.Sprite(finished ? "button-primary" : "button");
         }
 
-        internal void Clock(int seconds, float limit) => _ui.UpdateChallengeClock(_clock, seconds, limit);
+        internal void Clock(int seconds, float limit, int timeScore) => _ui.UpdateChallengeClock(_clock, seconds, limit, timeScore: timeScore);
         internal void DfsAction(bool visible, bool interactable)
         {
             if (!_dfsAction) return;

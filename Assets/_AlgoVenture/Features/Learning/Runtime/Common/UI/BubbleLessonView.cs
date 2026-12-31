@@ -23,6 +23,7 @@ namespace AlgoVenture.Features.Learning
         private readonly TMP_FontAsset _body;
         private readonly IAudioService _audio;
         private readonly LearningSceneEntry _scene;
+        internal bool IsAssignedChallenge => _scene && _scene.IsAssignedChallenge;
         internal string DemoChallengeLabel(string fallback) => _scene ? _scene.ProgressionPlayLabel(fallback) : fallback;
         private TMP_Text _scoredClock;
         private int _timeScore;
@@ -30,7 +31,6 @@ namespace AlgoVenture.Features.Learning
         internal RectTransform Stage { get; }
         internal int? VisibleTimeScore => _scoredClock && _scoredClock.gameObject.activeInHierarchy ? _timeScore : null;
         internal bool ConfirmationOpen => _confirmation && _confirmation.IsOpen;
-        internal bool AllowsRestart { get; }
 
         internal BubbleLessonView(RectTransform parent, TMP_FontAsset heading, TMP_FontAsset body, IAudioService audio, string lesson = "Bubble")
         {
@@ -38,7 +38,6 @@ namespace AlgoVenture.Features.Learning
             _body = body ? body : heading;
             _audio = audio;
             _scene = parent.GetComponentInParent<LearningSceneEntry>();
-            AllowsRestart = !_scene || !_scene.IsAssignedChallenge;
             var backdrop = Rect(parent, lesson + " Background");
             Stretch(backdrop);
             var color = backdrop.gameObject.AddComponent<Image>();
@@ -240,19 +239,19 @@ namespace AlgoVenture.Features.Learning
         }
 
         // Chỉ định dạng lại nhãn và tính điểm khi đồng hồ đổi giây hoặc bài học đặt lại bộ đếm.
-        internal bool TickChallengeClock(TMP_Text clock, float remaining, float limit, ref int displayedSeconds)
+        internal bool TickChallengeClock(TMP_Text clock, float remaining, float limit, ref int displayedSeconds, int? timeScore = null)
         {
             int seconds = Mathf.CeilToInt(remaining);
-            if (seconds == displayedSeconds) return false;
+            if (seconds == displayedSeconds && (!timeScore.HasValue || _timeScore == timeScore)) return false;
             displayedSeconds = seconds;
-            UpdateChallengeClock(clock, seconds, limit);
+            UpdateChallengeClock(clock, seconds, limit, timeScore: timeScore);
             return true;
         }
 
-        internal void UpdateChallengeClock(TMP_Text clock, int seconds, float limit, string prefix = "", string suffix = "")
+        internal void UpdateChallengeClock(TMP_Text clock, int seconds, float limit, string prefix = "", string suffix = "", int? timeScore = null)
         {
             _scoredClock = clock;
-            _timeScore = LessonTiming.TimeScore(seconds, limit);
+            _timeScore = timeScore ?? LessonTiming.TimeScore(seconds, limit);
             clock.text = $"{prefix}Còn lại  <b>{seconds / 60:00}:{seconds % 60:00}</b>  ·  <b>{_timeScore} điểm</b>{suffix}";
         }
 
@@ -375,13 +374,11 @@ namespace AlgoVenture.Features.Learning
                 "icon-replay" => () => ConfirmAction(true, action),
                 _ => action
             });
-            if (icon == "icon-replay" && !AllowsRestart) button.gameObject.SetActive(false);
             return button;
         }
 
         internal void ConfirmAction(bool restart, Action action)
         {
-            if (restart && !AllowsRestart) return;
             if (!_confirmation)
                 _confirmation = LessonActionConfirmation.Create((RectTransform)Stage.parent, _heading, _audio);
             _confirmation.Show(restart, action);

@@ -153,7 +153,7 @@ namespace AlgoVenture.Features.Learning
             Box(_clock.rectTransform, 0, header + 32, _width, 30);
             float instructionBottom = _view.LayoutLessonCopy(_instruction, margin, header + 62, _width - 2 * margin, 24);
             for (int i = 0; i < _levels.Length; i++)
-                Box(_levels[i].rectTransform, _width / 2 - 74 + 52 * i, header + 16, 44, 12);
+                Box(_levels[i].rectTransform, _headerProgress.CenteredX(_width, i), header + 16, 44, 12);
             _narration.gameObject.SetActive(_demo);
             _clock.gameObject.SetActive(!_demo);
             _instruction.gameObject.SetActive(!_demo);
@@ -423,7 +423,7 @@ namespace AlgoVenture.Features.Learning
         }
 
         private void RenderClock() =>
-            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _lastSecond);
+            _view.TickChallengeClock(_clock, _session?.Remaining ?? TimeLimit, TimeLimit, ref _lastSecond, _session?.TimeScore);
 
         private void RenderLevels()
         {
@@ -452,11 +452,12 @@ namespace AlgoVenture.Features.Learning
                 {
                     AttemptSyncState.Syncing => "Đang đồng bộ kết quả…",
                     AttemptSyncState.RetryRequired => "Sẽ gửi lại khi kết nối được máy chủ.",
+                    AttemptSyncState.AwaitingVerification => "Màn chơi đã thay đổi. Dữ liệu lượt cũ được giữ để xác minh.",
                     AttemptSyncState.Rejected => _account.SyncStatus ?? "Máy chủ từ chối xác nhận lượt này.",
                     _ => "Đang chờ đồng bộ kết quả…"
                 };
             _result.SetChallenge(_level);
-            _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state == AttemptSyncState.Rejected ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
+            _result.ShowOfficial(accepted ? "Đã hoàn thành!" : state is AttemptSyncState.Rejected or AttemptSyncState.AwaitingVerification ? "Chưa xác nhận lượt" : "Xếp xong rồi!",
                 _session.Used, confirmed?.AttemptScore, state, message, _mistakes);
         }
 

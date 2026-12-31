@@ -90,6 +90,8 @@ namespace AlgoVenture.Infrastructure.ProgressSync
         private static bool ClassroomLocked(GameServiceException error) => error.StatusCode == 409 &&
             (error.Code == "CLASSROOM_LOCKED" || string.IsNullOrEmpty(error.Code) && error.Message == "Lớp học đã lưu trữ.");
 
+        private const string AwaitingVerification = "Màn chơi đã thay đổi. Dữ liệu lượt cũ được giữ để xác minh.";
+
         internal Task SyncAsync(AttemptScope scope, bool refresh = false)
         {
             if (scope.Session == null || _sessions.RequiresSignIn()) return Task.CompletedTask;
@@ -147,6 +149,13 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                     // Không gửi bản cũ hay xác nhận hoàn thành khi bản mới nhất vẫn chỉ còn trong RAM.
                     if (_store.HasUnpublishedChanges(scope, attemptId))
                         continue;
+                    // A failed log and its separate completion share one attempt id.
+                    if (attemptId != Guid.Empty && UnderVerification(directory, attemptId))
+                    {
+                        RetainForVerification(file);
+                        rejection ??= AwaitingVerification;
+                        continue;
+                    }
                     if (file.EndsWith(".completion.pending.json", StringComparison.Ordinal))
                     {
                         string attempt = Path.GetFileName(file).Replace(".completion.pending.json", "");
@@ -196,12 +205,23 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                 if (!ReferenceEquals(_sessions.Current, session)) return null;
                 PendingAttemptStore.FinishUpload(file, uploadedSnapshot, accepted: true);
             }
-            catch (GameServiceException error) when (ClassroomLocked(error))
+            catch (GameServiceException error) when (ClassroomLocked(error) ||
+                error.StatusCode == 409 && error.Code == "ALGORITHM_MAINTENANCE")
             {
                 if (!ReferenceEquals(_sessions.Current, session)) return null;
                 // Leave this file pending for the next sync, without blocking other classes.
                 RetryAttempt = attemptId;
-                return "Lớp đang khóa. Game sẽ gửi lại kết quả khi lớp mở.";
+                return error.Code == "ALGORITHM_MAINTENANCE"
+                    ? "Màn chơi đang bảo trì. Kết quả sẽ được gửi lại khi bảo trì kết thúc."
+                    : "Lớp đang khóa. Game sẽ gửi lại kết quả khi lớp mở.";
+            }
+            catch (GameServiceException error) when (error.StatusCode == 409 && error.Code == "CHALLENGE_VERSION_CHANGED")
+            {
+                if (!ReferenceEquals(_sessions.Current, session) || !File.Exists(file) ||
+                    File.ReadAllText(file) != uploadedSnapshot) return null;
+                RetainForVerification(file);
+                if (RetryAttempt == attemptId) RetryAttempt = Guid.Empty;
+                return AwaitingVerification;
             }
             catch (GameServiceException error) when (error.StatusCode == 400 || error.StatusCode == 404 || error.StatusCode == 409)
             {

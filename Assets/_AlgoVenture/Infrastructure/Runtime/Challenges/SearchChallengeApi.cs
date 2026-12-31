@@ -40,7 +40,7 @@ namespace AlgoVenture.Infrastructure.Challenges
                 (!linear && challenge.Input.Where((value, index) => index > 0 && value <= challenge.Input[index - 1]).Any()))
                 throw new GameServiceException("Đề tìm kiếm trả về không hợp lệ.");
             challenge.Difficulty = issued;
-            pending.Retire();
+            _sender.AcceptResumable(pending, id);
             return challenge;
         }
 

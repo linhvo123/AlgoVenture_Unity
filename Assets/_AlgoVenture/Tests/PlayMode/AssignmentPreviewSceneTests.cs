@@ -83,6 +83,54 @@ namespace AlgoVenture.Tests
             finally { UnityEngine.Object.DestroyImmediate(canvas); }
         }
 
+        [UnityTest]
+        public IEnumerator LastSelectionCannotFinishOnTheClockFromBeforeSuspension()
+        {
+            const string id = "selection";
+            var services = new ApplicationServices(new ProgressService(new CountingStore()), new Navigation(),
+                new UnavailableAuthenticationService(), new Audio());
+            var preview = new AssignmentPreview {
+                Assignment = new ClassroomAssignment { Id = "preview", Kind = "challenge", LessonIds = new[] { id },
+                    LessonConfigs = new() { [id] = new PreviewLessonConfiguration {
+                        Input = new[] { 1, 2, 5, 4, 3 }, Difficulty = "easy", TimeLimitSeconds = 300, SortOrder = "ascending" } } },
+                LessonRules = new[] { new LessonRule { Id = id, Published = true, TimeLimit = 300 } }
+            };
+            var isolated = preview.CreateLessonServices(services, id, id);
+            var canvas = new GameObject("Board clock", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster), typeof(AudioListener));
+            canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            try
+            {
+                var screen = new GameObject(id, typeof(RectTransform));
+                var rect = (RectTransform)screen.transform;
+                rect.SetParent(canvas.transform, false);
+                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                yield return null;
+                var lesson = AllLessonsServerTests.Open(screen, id, isolated, isolated.PendingLesson);
+                lesson.enabled = false;
+                var round = Get<LessonRoundSession>(lesson, "_session");
+                var issued = DateTimeOffset.UtcNow;
+                double now = 20;
+                round.Elapsed = 20;
+                round.TrackElapsedTime(() => now);
+                round.BindAssignmentDeadline(new LessonLaunch(id, id, LearningMode.Challenge, "a"),
+                    () => issued.AddSeconds(now), Guid.NewGuid());
+                round.AcceptBoardTime(20000, issued.AddSeconds(20));
+                now = 111;
+                void Finish() => lesson.GetType().GetMethod("Attempt", Fields).Invoke(lesson, new object[] { 4, 2, false });
+                Finish();
+                Assert.IsFalse(round.Won);
+                Assert.IsTrue(round.NeedsTimeCheck);
+                Assert.IsFalse(Get<bool>(lesson, "_winSaved"));
+                round.AcceptBoardTime(111000, issued.AddSeconds(111));
+                Finish();
+                Assert.IsTrue(round.Won);
+                Assert.IsTrue(Get<bool>(lesson, "_winSaved"));
+                Assert.AreEqual(630, round.TimeScore);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(canvas); }
+        }
+
         private static T Get<T>(object value, string name) => (T)LessonMember.Get(value, name);
         private sealed class CountingStore : IProgressStore
         {

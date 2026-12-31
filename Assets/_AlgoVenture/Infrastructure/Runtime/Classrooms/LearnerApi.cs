@@ -28,10 +28,10 @@ namespace AlgoVenture.Infrastructure.Classrooms
         private static string ClassroomAssignmentsPath(string classroomId) => ClassroomPath(classroomId) + "/assignments";
 
         internal async Task<T> SendAsync<T>(AuthSession session, string method, string path, object body,
-            CancellationToken cancellation)
+            CancellationToken cancellation, string leaveWork = null)
         {
             _sessions.CheckCurrent(session);
-            var result = await _api.SendAsync<T>(method, path, session, body, cancellation, "/api/learner");
+            var result = await _api.SendAsync<T>(method, path, session, body, cancellation, "/api/learner", leaveWork: leaveWork);
             _sessions.CheckCurrent(session);
             return result;
         }

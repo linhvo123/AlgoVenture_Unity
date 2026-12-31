@@ -55,7 +55,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, request);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartChallenge(_level));
             _progress = services.Progress;
             _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Selection");
             _audio = gameObject.AddComponent<AudioSource>();
@@ -111,8 +111,10 @@ namespace AlgoVenture.Features.Learning
             _movingA = -1;
             _wave = -1;
             _model = new SelectionSort(input, _challenge.SortOrder);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_model, e));
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
             _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
+            if (_challenge.AssignmentId != null) _telemetry.TrackAssignmentTime(_session, attempt);
             _items = _model.Items;
             _landed = _model.Finished ? _model.SettledCount : 0;
             _selected = _wrong = _hover = -1;
@@ -328,6 +330,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Attempt(int id, int target, bool drag)
         {
+            if (!_session.CanAcceptInput()) return;
             int from = _model.IndexOf(id);
             int other = _items[target].Id;
             SelectionPlacement result = _model.Place(id, target, out var move);

@@ -25,7 +25,9 @@ namespace AlgoVenture.Infrastructure.Authentication
         // Advance a server sample independently of edits to the device's wall clock.
         internal void Calibrate(DateTimeOffset sample, bool precise)
         {
-            if (_hasServerTime && !precise) return;
+            // A delayed response (especially a draft saved before expiry) may carry an
+            // older timestamp. A precise clock must never reopen an expired attempt.
+            if (_hasServerTime && (!precise || sample <= Now)) return;
             _sampleTime = Elapsed;
             _serverAtSample = sample;
             _hasServerTime = precise;

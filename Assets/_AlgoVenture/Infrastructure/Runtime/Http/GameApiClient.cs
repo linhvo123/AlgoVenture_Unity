@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AlgoVenture.Core;
 using AlgoVenture.Infrastructure.Authentication;
 using AlgoVenture.Infrastructure.Configuration;
+using AlgoVenture.Infrastructure.ProgressSync;
 using Newtonsoft.Json;
 
 namespace AlgoVenture.Infrastructure.Http
@@ -35,7 +36,7 @@ namespace AlgoVenture.Infrastructure.Http
              method == "POST" && path == "/me/completions");
 
         public async Task<T> SendAsync<T>(string method, string path, AuthSession session, object body = null,
-            CancellationToken cancellation = default, string apiPrefix = "/api/game", string csrfToken = null)
+            CancellationToken cancellation = default, string apiPrefix = "/api/game", string csrfToken = null, string leaveWork = null)
         {
             cancellation.ThrowIfCancellationRequested();
             if (_configuration.Settings.Maintenance && !GameConfigurationService.ReadableDuringMaintenance(method, path, apiPrefix))
@@ -46,7 +47,9 @@ namespace AlgoVenture.Infrastructure.Http
                 throw new GameServiceException(AccountSession.SignInAgain, 401);
             }
             var payload = body == null ? null : Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(body, GameJson.Json));
-            var response = await _transport.SendAsync(method, apiPrefix, path, session, payload, csrfToken, cancellation);
+            bool classroomEvidence = body is GameplayAttemptLog { AssignmentId: not null } or
+                BubbleAttemptLog { AssignmentId: not null } or PendingCompletion { AssignmentId: not null };
+            var response = await _transport.SendAsync(method, apiPrefix, path, session, payload, csrfToken, cancellation, classroomEvidence, leaveWork);
             cancellation.ThrowIfCancellationRequested();
             if (!response.Success)
             {

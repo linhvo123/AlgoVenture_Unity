@@ -50,7 +50,7 @@ namespace AlgoVenture.Features.Learning
         {
             _services = services;
             LessonChallengeLoader.Configure(this, body, back, request);
-            _telemetry = GameplayTelemetry.Attach(gameObject, services.Account, () => Paused, () => StartChallenge(_level));
+            _telemetry = GameplayTelemetry.Attach(gameObject, services, () => Paused, () => StartChallenge(_level));
             _view = new BubbleLessonView((RectTransform)transform, heading, body, services.Audio, "Quick");
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false;
@@ -96,8 +96,10 @@ namespace AlgoVenture.Features.Learning
             _level = level;
             _settlingBoard = null;
             _model = new QuickSort(input, _challenge.SortOrder);
+            _telemetry.Replay(e => ClassroomReplay.Replay(_model, e));
             _session = LessonRoundSession.ForBoard(TimeLimit, () => _model);
             _session.Elapsed = _challenge.ElapsedSinceIssueMs / 1000f;
+            if (_challenge.AssignmentId != null) _telemetry.TrackAssignmentTime(_session, attempt);
             _attempt = attempt;
             _demo = _playing = _returningFinal = _reportSync = false;
             _phase = Phase.Playing;
@@ -298,7 +300,7 @@ namespace AlgoVenture.Features.Learning
 
         private void Place(int id, QuickLane destination)
         {
-            if (!CanInteract) return;
+            if (!CanInteract || !_session.CanAcceptInput()) return;
             _selected = -1;
             var from = _model.Location(id);
             bool moved = _model.Place(id, destination, out var move, out string error, out _settlingBoard);

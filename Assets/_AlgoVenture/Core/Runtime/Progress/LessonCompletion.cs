@@ -7,7 +7,7 @@ namespace AlgoVenture.Core
         public static bool EndsCourseAttempt(bool lastStage, int mapStage) => lastStage || mapStage > 0;
 
         public static bool SaveCourse(ApplicationServices services, Guid attempt, string lesson, string assignment,
-            int mapStage, IMapCourseAccount courseAccount, GameplayAction[] actions)
+            int mapStage, IMapCourseAccount courseAccount, GameplayAction[] actions, int stage = 1)
         {
             if (!services.IsSignedIn)
             {
@@ -15,7 +15,7 @@ namespace AlgoVenture.Core
                 return false;
             }
             if (mapStage > 0) courseAccount.QueueMapCourseWin(attempt, lesson, mapStage);
-            else services.Account.QueueCompletion(attempt, lesson, assignment, actions: actions);
+            else services.Account.QueueCompletion(attempt, lesson, assignment, stage, actions);
             return true;
         }
 

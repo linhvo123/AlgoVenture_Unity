@@ -21,6 +21,8 @@ namespace AlgoVenture.Features.Learning
         private RectTransform _lessonContent;
         private LessonResultView _result;
         private FoxLoadingScreen.LessonLoading _lessonLoading;
+        private GameObject _clockBanner;
+        private float _clockWait;
         private bool _openingNext, _choosingDifficulty;
         private string _unlockLessonId, _unlockAccountId;
         private HashSet<string> _lessonsOpenAtStart, _topicsOpenAtStart;
@@ -47,15 +49,16 @@ namespace AlgoVenture.Features.Learning
                         if (services.Account.Settings.Maintenance)
                             throw new GameServiceException("Game đang bảo trì. Vui lòng quay lại sau.");
                         ShowLessonLoading();
-                        var preview = await previewApi.LoadAssignmentPreviewAsync(request.Preview.Assignment.Id, destroyCancellationToken);
+                        var preview = await previewApi.LoadStagePreviewAsync(request.Preview.Assignment.Id,
+                            request.LessonId, request.AssignmentStage, destroyCancellationToken);
                         if (!this) return;
-                        var isolated = preview.CreateLessonServices(services, request.LessonId, request.Title);
+                        var isolated = preview.CreateLessonServices(services, request.LessonId, request.Title, request.AssignmentStage);
                         _lessonContent = OpenLesson(isolated, isolated.PendingLesson);
-                        ShowPreviewBanner();
+                        CreateBanner("Preview", "XEM THỬ · Không lưu tiến độ hoặc kết quả");
                         return;
                     }
                     if (!services.Progress.LessonPublished(request.LessonId))
-                        throw new GameServiceException("Bài học hiện chưa được mở.");
+                        throw new GameServiceException(LessonRule.MaintenanceNotice);
                     if (request.IsMapLesson && services.Progress.HasServerMapProgress && !services.Progress.HasMapLessonAccess(request.LessonId))
                         throw new GameServiceException("Bài học hiện chưa được mở.");
                     if (request.AssignmentId != null)
@@ -99,24 +102,41 @@ namespace AlgoVenture.Features.Learning
             }
         }
 
-        private void ShowPreviewBanner()
+        private void Update()
         {
-            var banner = new GameObject("Preview notice", typeof(RectTransform), typeof(Image));
+            // Avoid a flash on quick polls. Only the input-blocking clock checks
+            // need an explanation to the learner, not routine access refreshes.
+            if (_services?.PendingLesson?.AssignmentRound is not { NeedsTimeCheck: true, Ended: false })
+            {
+                if (_clockBanner && _clockBanner.activeSelf) _clockBanner.SetActive(false);
+                _clockWait = 0;
+                return;
+            }
+            _clockWait += Time.unscaledDeltaTime;
+            if (_clockWait < .3f) return;
+            if (!_clockBanner) _clockBanner = CreateBanner("Board clock", "Đang kiểm tra thời gian lượt chơi…");
+            else if (!_clockBanner.activeSelf) _clockBanner.SetActive(true);
+        }
+
+        private GameObject CreateBanner(string title, string message)
+        {
+            var banner = new GameObject(title + " notice", typeof(RectTransform), typeof(Image));
             banner.transform.SetParent(transform, false);
             var rect = (RectTransform)banner.transform;
             rect.anchorMin = new Vector2(0, 1); rect.anchorMax = Vector2.one;
             rect.pivot = new Vector2(.5f, 1); rect.sizeDelta = new Vector2(0, 28);
             banner.GetComponent<Image>().color = new Color(.18f, .12f, .28f, .95f);
             banner.GetComponent<Image>().raycastTarget = false;
-            var text = new GameObject("Preview label", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI))
+            var text = new GameObject(title + " label", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI))
                 .GetComponent<TMPro.TextMeshProUGUI>();
             text.transform.SetParent(banner.transform, false);
             text.rectTransform.anchorMin = Vector2.zero; text.rectTransform.anchorMax = Vector2.one;
             text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
             text.font = bubbleBody; text.fontSize = 16; text.alignment = TMPro.TextAlignmentOptions.Center;
-            text.text = "XEM THỬ · Không lưu tiến độ hoặc kết quả";
+            text.text = message;
             LocalizedText.Bind(text);
             text.raycastTarget = false;
+            return banner;
         }
 
         private void ShowLessonLoading()
