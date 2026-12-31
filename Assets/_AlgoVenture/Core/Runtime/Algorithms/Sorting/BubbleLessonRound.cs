@@ -132,7 +132,8 @@ namespace AlgoVenture.Core
             if (!Ending)
             {
                 int timestamp = kind == "timed_out" && Session.Elapsed >= Session.TimeLimit ? _setup.TimeLimit * 1000 : ElapsedMs;
-                attempt?.RecordLifecycle(kind, timestamp, reason, kind == "completed" ? Session.TimeScore : null);
+                attempt?.RecordLifecycle(kind, timestamp, reason, kind == "completed" ? Session.TimeScore : null,
+                    Session.RawElapsedSinceIssueMs);
                 _terminalKind = kind;
             }
             NeedsSaveRetry = true;

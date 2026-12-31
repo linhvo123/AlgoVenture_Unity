@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AlgoVenture.Core;
+using AlgoVenture.Infrastructure.Authentication;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -82,6 +83,34 @@ namespace AlgoVenture.Tests
         }
 
         [UnityTest]
+        public IEnumerator MismatchedScoreDoesNotAcceptTheAssignmentBeforeTheCorrectReceipt() => Run(MismatchedScore());
+
+        private async Task MismatchedScore()
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            Account.QueueCompletion(id, "selection", "assigned");
+            string Receipt(Guid attempt)
+            {
+                var reply = JObject.Parse(State);
+                reply["attemptScore"] = JObject.FromObject(new { clientAttemptId = attempt, timeScore = 910 });
+                return reply.ToString();
+            }
+            var first = Account.SyncAsync();
+            var body = await Reply(Post, Receipt(Guid.NewGuid()));
+            await first;
+            Assert.IsFalse(Account.IsAssignmentAttemptAccepted(id));
+            Assert.IsNull(Account.ResultFor(id));
+            Assert.AreEqual(AttemptSyncState.RetryRequired, Account.SyncStateFor(id));
+
+            var retry = Account.SyncAsync();
+            Assert.AreEqual(body, await Reply(Post, Receipt(id)));
+            await retry;
+            Assert.IsTrue(Account.IsAssignmentAttemptAccepted(id));
+            Assert.AreEqual(910, Account.ResultFor(id).AttemptScore.TimeScore);
+        }
+
+        [UnityTest]
         public IEnumerator ANewSessionWithTheSameUserDoesNotConsumeThePreviousReceipt() => Run(ChangeSession());
 
         private async Task ChangeSession()
@@ -119,6 +148,127 @@ namespace AlgoVenture.Tests
             Assert.That(await Reply(Post, State), Is.EqualTo(first));
             await retry;
             Assert.That(Account.IsAssignmentAttemptAccepted(locked), Is.True);
+        }
+
+        [UnityTest]
+        [Explicit("Requires an isolated local Selection assignment and ALGOVENTURE_CLOCK_FIXTURE.")]
+        public IEnumerator AssignedSelectionKeepsTheWinningClockAcrossDelayedDelivery()
+        {
+            string path = Environment.GetEnvironmentVariable("ALGOVENTURE_CLOCK_FIXTURE");
+            if (string.IsNullOrEmpty(path)) Assert.Ignore("No isolated clock fixture configured.");
+            return Run(DelayedSelection(JObject.Parse(File.ReadAllText(path))));
+        }
+
+        private async Task DelayedSelection(JObject fixture)
+        {
+            var account = new GameAccountService("http://127.0.0.1:28132", Root);
+            var auth = await account.LoginAsync((string)fixture["email"], (string)fixture["password"], Token);
+            await account.OpenAsync(auth, Token);
+            try
+            {
+                string assignment = (string)fixture["assignmentId"];
+                var launch = new LessonLaunch("selection", "Selection", LearningMode.Challenge, assignment);
+                await account.CheckAssignmentLessonAccessAsync(launch, Token);
+                var challenge = await account.IssueLessonChallengeAsync("selection", 0, assignment, Token);
+                Assert.That(challenge.Input, Is.EqualTo(new[] { 2, 1, 3, 4, 5 }));
+                Assert.AreEqual(300, challenge.TimeLimitSeconds);
+                var id = challenge.AttemptId;
+                var model = new SelectionSort(challenge.Input, challenge.SortOrder);
+                var session = LessonRoundSession.ForBoard(challenge.TimeLimitSeconds, () => model);
+                session.Elapsed = challenge.ElapsedSinceIssueMs / 1000f;
+                session.TrackElapsedTime(() => UnityEngine.Time.realtimeSinceStartupAsDouble);
+                session.BindAssignmentBoard(launch, account, id);
+                var recorder = new GameplayAttemptRecorder(account.AccountId, "selection", 0, 1, assignment, id,
+                    new { input = challenge.Input, sortOrder = challenge.SortOrder }, account.QueueGameplayAttempt,
+                    () => Math.Max(0, (int)(session.Elapsed * 1000) - challenge.ElapsedSinceIssueMs),
+                    attemptId: id, elapsedSinceIssueMs: challenge.ElapsedSinceIssueMs);
+                await account.CheckAssignmentLessonAccessAsync(launch, Token, starting: false);
+                await Task.Delay(250, Token);
+                Assert.IsTrue(session.CanAcceptInput());
+                Assert.AreEqual(SelectionPlacement.Correct, model.Place(1, 0, out var move));
+                recorder.Action(move.Action, move.Index, move.Target, move.Outcome, new { target = move.Target, drag = false });
+                Assert.IsTrue(session.Won);
+                Assert.IsNotNull(session.RawElapsedSinceIssueMs);
+                var proof = model.CopyActions();
+                recorder.Attempt.Completion = new GameplayCompletionProof { Actions = proof };
+                recorder.End("completed", activePlayMs: (int)(session.Elapsed * 1000), clientTimeScore: session.TimeScore,
+                    rawElapsedSinceIssueMs: session.RawElapsedSinceIssueMs);
+
+                // Leave the finished attempt in the real local queue before the first PUT.
+                await Task.Delay(2200, Token);
+                await account.SyncAsync();
+                Assert.IsTrue(account.IsAssignmentAttemptAccepted(id), account.SyncStatus);
+                Assert.AreEqual(session.TimeScore, account.ResultFor(id)?.AttemptScore?.TimeScore);
+                account.QueueCompletion(id, "selection", assignment, actions: proof);
+                await account.SyncAsync();
+                Assert.IsNull(account.SyncStatus);
+                Assert.AreEqual(session.TimeScore, account.ResultFor(id)?.AttemptScore?.TimeScore);
+                TestContext.WriteLine($"Selection {id}: raw {session.RawElapsedSinceIssueMs} ms, score {session.TimeScore} after delayed upload and replay.");
+            }
+            finally { await account.CloseAsync(); }
+        }
+
+        [UnityTest]
+        public IEnumerator RestoredAssignmentUploadsFrozenTimeAndProofWithoutRewritingTheJournal() => Run(RestoredWin(true));
+
+        [UnityTest]
+        public IEnumerator MissingRawClockStillSendsTheAssignedProofWithoutInventingElapsedTime() => Run(RestoredWin(false));
+
+        private async Task RestoredWin(bool rawClock)
+        {
+            await Open();
+            var id = Guid.NewGuid();
+            var launch = new LessonLaunch("linear", "Search", LearningMode.Challenge, "a");
+            var board = new SearchRound(SearchKind.Linear, new[] { 1, 2, 3, 4, 5 }, 1);
+            var original = new GameplayAttemptRecorder("42", "linear", 0, 1, "a", id,
+                board.InputSnapshot(), Account.QueueGameplayAttempt, () => 0, attemptId: id);
+            original.Action("scan", 0, null, "accepted");
+            var checkpoint = Account.SyncAsync();
+            var first = JObject.Parse(await Reply(Put(id), @"{""acknowledgedSequence"":2}"));
+            await checkpoint;
+            Assert.IsNull(first["completion"]);
+            Assert.IsTrue(File.Exists(Path.Combine(AccountDirectory, id + ".classroom.resume")));
+
+            var issue = Account.IssueLessonChallengeAsync("linear", 0, "a", Token);
+            string request = File.ReadAllText(Directory.GetFiles(AccountDirectory, "*.request").Single());
+            await Reply("POST /api/game/me/search-challenges?lessonId=linear&difficulty=easy&acceptAssignedDifficulty=true&assignmentId=a&clientRequestId=" + request,
+                $@"{{""clientAttemptId"":""{id}"",""input"":[1,2,3,4,5],""target"":1,""difficulty"":""easy"",""timeLimitSeconds"":100,""elapsedSinceIssueMs"":20000}}");
+            var challenge = await issue;
+            float tick = 0;
+            var round = board.StartSession(100);
+            round.TrackElapsedTime(() => tick);
+            round.BindAssignmentBoard(launch, Account, id);
+            var log = new GameplayAttemptSession(Account, () => tick, error => Assert.Fail(error.ToString()), launch);
+            log.Begin("linear", 0, 1, "a", id, board.InputSnapshot(), serverIssued: true,
+                elapsedSinceIssueMs: challenge.ElapsedSinceIssueMs);
+            Assert.IsTrue(log.Replay(e => ClassroomReplay.Replay(board, e)));
+            var check = Account.CheckAssignmentLessonAccessAsync(launch, Token, starting: false);
+            await Reply("GET /api/game/me/assignment-lesson-access?assignmentId=a&lessonId=linear&stage=1&timing=true&clientAttemptId=" + id,
+                rawClock ? @"{""elapsedSinceIssueMs"":20000,""rawElapsedSinceIssueMs"":50000}" : @"{""elapsedSinceIssueMs"":20000}");
+            await check;
+            tick = 1;
+            Assert.IsTrue(round.CanAcceptInput());
+            Assert.AreEqual(SearchAction.Found, board.Tap(0, out var action));
+            log.Action(action, 0, null, true);
+            log.Complete(round.Elapsed, round.TimeScore, actions: board.CopyActions());
+            tick += 40;
+            var sync = Account.SyncAsync();
+            string file = Path.Combine(AccountDirectory, id + ".gameplay.pending.json");
+            var saved = JObject.Parse(File.ReadAllText(file));
+            Assert.IsNull(saved["log"]["completion"]);
+            var body = JObject.Parse(await Reply(Put(id), @"{""acknowledgedSequence"":4,""clientTimeScore"":790}"));
+            Assert.IsTrue(JToken.DeepEquals(saved["completion"], body["completion"]));
+            Assert.That((string)body["completion"]["actions"][0]["action"], Is.EqualTo("scan"));
+            Assert.That(body["events"].Take(3).All(e => e["rawElapsedSinceIssueMs"] == null), Is.True);
+            var terminal = body["events"].Last;
+            if (rawClock) Assert.AreEqual(51000, (long)terminal["rawElapsedSinceIssueMs"]);
+            else Assert.IsNull(terminal["rawElapsedSinceIssueMs"]);
+            Assert.AreEqual(21000, (int)terminal["details"]["activePlayMs"]);
+            Assert.AreEqual(790, (int)terminal["clientTimeScore"]);
+            var claim = JObject.Parse(await Reply(Post, State));
+            await sync;
+            Assert.IsTrue(JToken.DeepEquals(claim["actions"], body["completion"]["actions"]));
+            Assert.IsTrue(Account.IsAssignmentAttemptAccepted(id));
         }
 
         [UnityTest]

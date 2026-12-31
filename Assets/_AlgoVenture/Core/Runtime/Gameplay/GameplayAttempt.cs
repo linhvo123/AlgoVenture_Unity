@@ -9,7 +9,7 @@ namespace AlgoVenture.Core
     {
         public string OwnerUserId { get; set; }
         public string ClientAttemptId { get; set; }
-        // Local only. A terminal log must survive a crash before the completion file is saved.
+        // Durable copy for recovery if the app stops before the completion file is saved.
         public GameplayCompletionProof Completion { get; set; }
         [Newtonsoft.Json.JsonProperty(Order = 100)]
         public GameplayAttemptLog Log { get; set; }
@@ -36,6 +36,9 @@ namespace AlgoVenture.Core
         public int Stage { get; set; } = 1;
         public string StartedAt { get; set; }
         public JToken InputSnapshot { get; set; }
+        // Populated on the upload copy only, so an assigned win reaches the server in one request.
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public GameplayCompletionProof Completion { get; set; }
         [Newtonsoft.Json.JsonProperty(Order = 100)]
         public List<GameplayAttemptEvent> Events { get; set; } = new();
     }
@@ -55,6 +58,8 @@ namespace AlgoVenture.Core
         public string Reason { get; set; }
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public int? ClientTimeScore { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public long? RawElapsedSinceIssueMs { get; set; }
         public JToken Details { get; set; }
         public JToken InputSnapshot { get; set; }
     }
@@ -130,18 +135,25 @@ namespace AlgoVenture.Core
             Append(paused ? "pause" : "resume", reason: reason);
         }
 
-        public void End(string kind, string reason = null, int? activePlayMs = null, int? clientTimeScore = null)
+        public void End(string kind, string reason = null, int? activePlayMs = null, int? clientTimeScore = null,
+            long? rawElapsedSinceIssueMs = null)
         {
             if (_ended) return;
             if (kind is not ("completed" or "abandoned" or "timed_out")) throw new ArgumentException("Invalid terminal event.");
             _ended = true;
+            // A delayed clock sample can lag the last action. Saving the result or showing
+            // feedback may happen much later, so the terminal timestamp is not a lower bound.
+            long? finish = kind == "completed" && Attempt.Log.AssignmentId != null && rawElapsedSinceIssueMs is long raw
+                ? Math.Max(raw, Attempt.Log.Events.FindLast(e => e.Kind == "action")?.ElapsedMs ?? 0)
+                : null;
             Append(kind, reason: reason, details: activePlayMs.HasValue ? new { activePlayMs = activePlayMs.Value } : null,
-                clientTimeScore: kind == "completed" ? clientTimeScore : null);
+                clientTimeScore: kind == "completed" ? clientTimeScore : null,
+                rawElapsedSinceIssueMs: finish);
         }
 
         private void Append(string kind, string action = null, int? index = null, int? target = null,
             string outcome = null, string reason = null, object details = null, object inputSnapshot = null,
-            bool persist = true, int? clientTimeScore = null)
+            bool persist = true, int? clientTimeScore = null, long? rawElapsedSinceIssueMs = null)
         {
             int previous = Attempt.Log.Events.Count == 0 ? 0 : Attempt.Log.Events[^1].ElapsedMs;
             Attempt.Log.Events.Add(new GameplayAttemptEvent
@@ -152,6 +164,7 @@ namespace AlgoVenture.Core
                 ElapsedMs = Math.Max(previous, kind == "started" ? _elapsed() : _elapsed() + _elapsedSinceIssueMs),
                 Action = action, Index = index, Target = target, ClientOutcome = outcome, Reason = reason,
                 ClientTimeScore = clientTimeScore,
+                RawElapsedSinceIssueMs = rawElapsedSinceIssueMs,
                 Details = details == null ? null : Snapshot(details),
                 InputSnapshot = inputSnapshot == null ? null : Snapshot(inputSnapshot)
             });

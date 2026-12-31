@@ -71,6 +71,7 @@ namespace AlgoVenture.Infrastructure.Challenges
             public DateTimeOffset? DueAt { get; set; }
             public DateTimeOffset? ServerTime { get; set; }
             public long? ElapsedSinceIssueMs { get; set; }
+            public long? RawElapsedSinceIssueMs { get; set; }
         }
 
         public async Task CheckAssignmentLessonAccessAsync(LessonLaunch launch, CancellationToken cancellation, bool starting = true)
@@ -108,7 +109,8 @@ namespace AlgoVenture.Infrastructure.Challenges
             finally
             {
                 if (!leavingBoard && board != Guid.Empty && board == launch.AssignmentAttemptId)
-                    launch.AssignmentRound.AcceptBoardTime(timing?.ElapsedSinceIssueMs, timing?.ServerTime);
+                    launch.AssignmentRound.AcceptBoardTime(timing?.ElapsedSinceIssueMs, timing?.ServerTime,
+                        timing?.RawElapsedSinceIssueMs);
             }
         }
 

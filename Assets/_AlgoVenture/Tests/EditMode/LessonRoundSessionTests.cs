@@ -27,6 +27,52 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void RestoredBoardFreezesRawTimeAtTheWinningMoveIncludingMaintenanceAndTransit()
+        {
+            double tick = 10;
+            bool won = false;
+            var server = DateTimeOffset.UtcNow;
+            var session = new LessonRoundSession(300, () => won, () => 0) { Elapsed = 20 };
+            session.TrackElapsedTime(() => tick);
+            session.BindAssignmentDeadline(new LessonLaunch("linear", "Search", LearningMode.Challenge, "set"),
+                () => server, Guid.NewGuid());
+            session.AcceptBoardTime(20000, server.AddMilliseconds(-500), 50000);
+            tick += 10;
+            Assert.IsFalse(session.CanAcceptInput());
+            // Eight seconds of the gap were maintenance. The unadjusted clock still advanced by ten.
+            session.AcceptBoardTime(22500, null, 60500);
+            tick += 1;
+            Assert.IsTrue(session.CanAcceptInput());
+            Assert.AreEqual(23500, session.TotalElapsed * 1000);
+            Assert.AreEqual(61500, session.RawElapsedSinceIssueMs);
+            won = true;
+            tick += 35;
+            session.AcceptBoardTime(58500, null, 96500);
+            session.Advance(35);
+            Assert.AreEqual(61500, session.RawElapsedSinceIssueMs);
+            Assert.AreEqual(23500, session.TotalElapsed * 1000);
+        }
+
+        [Test]
+        public void LegacySampleDoesNotInventMaintenanceAndDelayedPollCannotRewindRawTime()
+        {
+            double tick = 0;
+            var launch = new LessonLaunch("linear", "Search", LearningMode.Challenge, "set");
+            var session = new LessonRoundSession(300, () => false, () => 0);
+            session.TrackElapsedTime(() => tick);
+            session.BindAssignmentDeadline(launch, () => DateTimeOffset.UtcNow, Guid.NewGuid());
+            session.AcceptBoardTime(10000, null);
+            Assert.IsNull(session.RawElapsedSinceIssueMs);
+            session.AcceptBoardTime(10000, null, 20000);
+            tick = 1;
+            session.AcceptBoardTime(10500, null, 20500);
+            Assert.AreEqual(21000, session.RawElapsedSinceIssueMs);
+            session.BindAssignmentDeadline(launch, () => DateTimeOffset.UtcNow, Guid.NewGuid());
+            session.AcceptBoardTime(100, null);
+            Assert.IsNull(session.RawElapsedSinceIssueMs);
+        }
+
+        [Test]
         public void AssignmentDeadlineClampsTheGameClockWithoutPenalizingTheScore()
         {
             var now = DateTimeOffset.UtcNow;

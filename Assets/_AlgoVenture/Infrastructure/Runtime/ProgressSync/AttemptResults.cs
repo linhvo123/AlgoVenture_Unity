@@ -107,7 +107,6 @@ namespace AlgoVenture.Infrastructure.ProgressSync
         internal void RememberResult(Guid id, PendingCompletion completion, GameState state,
             string directory, ProgressService progress)
         {
-            if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
             string lesson = completion.LessonId;
             var score = state.AttemptScore;
             if (score != null && (!Guid.TryParse(score.ClientAttemptId, out var scoredId) || scoredId != id))
@@ -134,7 +133,8 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                 RecentResult = result;
             }
             _attemptResults[id] = result;
-            if (completion.AssignmentId == null) state.ApplyUnlock(progress, id);
+            if (completion.AssignmentId != null) _acceptedAssignmentAttempts.Add(id);
+            else state.ApplyUnlock(progress, id);
             _sync.Confirm(id);
             _notify();
         }

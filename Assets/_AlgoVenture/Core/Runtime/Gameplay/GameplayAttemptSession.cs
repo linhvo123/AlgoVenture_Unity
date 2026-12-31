@@ -140,7 +140,8 @@ namespace AlgoVenture.Core
             else if (_canSuspend && kind == "abandoned" && reason is "leave" or "application_quit")
                 Try(() => _recorder.Pause(true, "hidden"));
             else Try(() => _recorder.End(kind, reason, activeSeconds.HasValue ? (int)Math.Floor(activeSeconds.Value * 1000) : null,
-                    clientTimeScore));
+                    clientTimeScore, _issuedAttempt != Guid.Empty && _launch?.AssignmentAttemptId == _issuedAttempt
+                        ? _launch.AssignmentRound.RawElapsedSinceIssueMs : null));
             RequestUpload(_now(), urgent: true);
         }
 

@@ -51,6 +51,8 @@ namespace AlgoVenture.Infrastructure.ProgressSync
                 !Guid.TryParse(gameplay.ClientAttemptId, out var gameplayId) || gameplayId == Guid.Empty)
                 throw new JsonSerializationException("Invalid gameplay log owner or identity.");
             _wins.RestoreCompletion(scope, file, gameplay);
+            // Only the deserialized upload copy gets the validated proof. Keep the journal unchanged.
+            gameplay.Log.Completion = gameplay.Log.AssignmentId != null ? gameplay.Completion : null;
             var acknowledgement = await _api.SendAsync<LogAcknowledgement>("PUT",
                 "/me/learning-attempts/" + gameplayId.ToString("D") + "?format=gameplay-v1", session, gameplay.Log);
             var last = gameplay.Log.Events.LastOrDefault();

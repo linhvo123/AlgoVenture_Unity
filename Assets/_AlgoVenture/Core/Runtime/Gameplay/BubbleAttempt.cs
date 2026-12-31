@@ -41,11 +41,15 @@ namespace AlgoVenture.Core
             return result;
         }
 
-        public void RecordLifecycle(string kind, int elapsedMs, string reason = null, int? clientTimeScore = null)
+        public void RecordLifecycle(string kind, int elapsedMs, string reason = null, int? clientTimeScore = null,
+            long? rawElapsedSinceIssueMs = null)
         {
             var entry = Add(kind, elapsedMs);
             entry.Reason = reason;
-            if (kind == "completed") entry.ClientTimeScore = clientTimeScore;
+            if (kind != "completed") return;
+            entry.ClientTimeScore = clientTimeScore;
+            if (Log.AssignmentId != null && rawElapsedSinceIssueMs is long raw)
+                entry.RawElapsedSinceIssueMs = Math.Max(raw, Log.Events.FindLast(e => e.Kind == "move")?.ElapsedMs ?? 0);
         }
 
         private BubbleAttemptEvent Add(string kind, int elapsedMs)
@@ -105,6 +109,8 @@ namespace AlgoVenture.Core
         public string Reason { get; set; }
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public int? ClientTimeScore { get; set; }
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public long? RawElapsedSinceIssueMs { get; set; }
         public BubbleMoveSnapshot Before { get; set; }
     }
 

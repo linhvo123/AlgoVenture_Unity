@@ -17,6 +17,7 @@ namespace AlgoVenture.Core
         private LessonLaunch _assignment;
         private Func<DateTimeOffset> _serverNow;
         private double _stageStart, _lastAdvance;
+        private double? _issueTick;
         private const double GapSeconds = 2;
         private bool _pollBoard, _retriedStaleSample, _expiryChecked;
         private bool TracksBoard => _pollBoard && _clock != null && _assignment?.AssignmentRound == this;
@@ -26,6 +27,11 @@ namespace AlgoVenture.Core
         public float TimeLimit { get; private set; }
         public float ElapsedBeforeStage { get; private set; }
         public float TotalElapsed => ElapsedBeforeStage + Elapsed;
+        // Freeze at the last gameplay tick, before animations, disk writes and network retries.
+        // Only the server knows how much maintenance elapsed before a restored board.
+        public long? RawElapsedSinceIssueMs => _issueTick is double issued
+            ? Math.Max((long)Math.Floor(TotalElapsed * 1000), (long)Math.Round((_lastAdvance - issued) * 1000))
+            : null;
         public bool TimedOut { get; private set; }
         public bool Won => !TimedOut && _completed();
         public bool Failed => _failed?.Invoke() == true;
@@ -71,6 +77,7 @@ namespace AlgoVenture.Core
             _serverNow = serverNow ?? throw new ArgumentNullException(nameof(serverNow));
             if (_assignment != null && attempt != Guid.Empty)
             {
+                if (_assignment.AssignmentAttemptId != attempt) _issueTick = null;
                 _assignment.BindBoard(attempt, this);
                 NeedsTimeCheck = _pollBoard = pollBoard;
             }
@@ -78,7 +85,7 @@ namespace AlgoVenture.Core
 
         // Called once on receipt of a board and on subsequent access polls. The server has
         // already deducted overlapping maintenance. Legacy courses share a board across stages.
-        public void AcceptBoardTime(long? elapsedMs, DateTimeOffset? sampledAt)
+        public void AcceptBoardTime(long? elapsedMs, DateTimeOffset? sampledAt, long? rawElapsedSinceIssueMs = null)
         {
             bool requested = NeedsTimeCheck;
             NeedsTimeCheck = false;
@@ -102,6 +109,12 @@ namespace AlgoVenture.Core
                     NeedsTimeCheck = _retriedStaleSample = true;
                     ChargeTime(tick);
                     return;
+                }
+                if (rawElapsedSinceIssueMs is long raw && raw >= elapsedMs.Value)
+                {
+                    // A delayed sample may advance the estimate but must never rewind this clock.
+                    double issued = tick - (raw / 1000d + transit);
+                    _issueTick = Math.Min(_issueTick ?? issued, issued);
                 }
                 _stageStart = tick - atReceipt;
             }

@@ -150,6 +150,59 @@ namespace AlgoVenture.Tests
         }
 
         [Test]
+        public void DelayedBoardSampleCannotPutTheFinishBeforeTheWinningAction()
+        {
+            var id = Guid.NewGuid();
+            var launch = new LessonLaunch("selection", "Selection", LearningMode.Challenge, "work");
+            var model = new SelectionSort(new[] { 2, 1 });
+            var round = LessonRoundSession.ForBoard(100, () => model);
+            round.TrackElapsedTime(() => _now);
+            round.BindAssignmentDeadline(launch, () => DateTimeOffset.UtcNow, id);
+            var log = new GameplayAttemptSession(_account, () => _now, _errors.Add, launch);
+            log.Begin("selection", 0, 1, "work", id, new { input = new[] { 2, 1 } }, serverIssued: true);
+            _now = 1.5f;
+            round.AcceptBoardTime(125, null, 125);
+            _now = 1.75f;
+            Assert.IsTrue(round.CanAcceptInput());
+            Assert.AreEqual(SelectionPlacement.Correct, model.Place(1, 0, out var move));
+            log.Action(move.Action, move.Index, move.Target, move.Outcome);
+            Assert.AreEqual(375, round.RawElapsedSinceIssueMs);
+            _now = 4;
+            log.Update(null, true);
+            _now = 8;
+            _account.DiskFull = true;
+            log.Complete(round.Elapsed, round.TimeScore, actions: model.CopyActions());
+            _now = 14;
+            _account.DiskFull = false;
+            log.Update(null, false);
+            var terminal = _account.Gameplay.Log.Events.Single(e => e.Kind == "completed");
+            Assert.AreEqual(1750, terminal.RawElapsedSinceIssueMs);
+            Assert.AreEqual(8000, terminal.ElapsedMs);
+            Assert.AreEqual(375, (int)terminal.Details["activePlayMs"]);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void BubbleUsesTheLastMoveAsTheLowerBoundOnlyWithARawSample(bool hasSample)
+        {
+            var attempt = BubbleAttempt.Start(null, 0, new[] { 3, 2, 1 });
+            attempt.Log.AssignmentId = "work";
+            var model = BubbleSort.Challenge(attempt.Log.Input);
+            int elapsed = 0;
+            while (!model.Finished)
+            {
+                int pair = model.Pair;
+                Assert.AreEqual(BubbleMoveResult.Correct,
+                    attempt.Move(model, model.Items[pair].Id, pair + 1, "tap", elapsed += 1000));
+            }
+            attempt.RecordLifecycle("completed", 8000, rawElapsedSinceIssueMs: hasSample ? 100 : null);
+            var terminal = attempt.Log.Events.Last();
+            if (hasSample) Assert.AreEqual(elapsed, terminal.RawElapsedSinceIssueMs);
+            else Assert.IsNull(terminal.RawElapsedSinceIssueMs);
+            Assert.AreEqual(8000, terminal.ElapsedMs);
+        }
+
+        [Test]
         public void FailedTerminalWriteIsRetriedWithTheSameIdAndScore()
         {
             var id = Guid.NewGuid();
@@ -183,6 +236,38 @@ namespace AlgoVenture.Tests
                 new ApplicationServices(new ProgressService(services), services, _account, services));
             round.StartAttempt(challenge, true, null);
             return round;
+        }
+
+        [Test]
+        public void AssignedBubbleKeepsRawFinishTimeWhenSavingTheWinIsDelayed()
+        {
+            var storage = new Services();
+            var services = new ApplicationServices(new ProgressService(storage), storage, _account, storage);
+            services.SelectLesson("bubble", "Bubble", LearningMode.Challenge, "work");
+            var id = Guid.NewGuid();
+            var challenge = new BubbleChallenge { ClientAttemptId = id.ToString(), Input = new[] { 2, 1 },
+                ElapsedSinceIssueMs = 20000, TimeLimitSeconds = 100, SortOrder = "ascending" };
+            var setup = new BubbleLessonSetup(0, null, null, "work", _ => 100);
+            setup.Resolve(challenge, () => SortDirection.Ascending);
+            var round = new BubbleLessonRound(setup, services);
+            round.StartAttempt(challenge, true, null);
+            round.Session.TrackElapsedTime(() => _now);
+            round.Session.BindAssignmentDeadline(services.PendingLesson, () => DateTimeOffset.UtcNow, id);
+            round.Session.AcceptBoardTime(20000, null, 50000);
+            _now = 1;
+            Assert.AreEqual(BubbleMoveResult.Correct, round.Move(0, 1, "tap"));
+            Assert.IsTrue(round.Session.Won);
+            _now = 10;
+            _account.DiskFull = true;
+            Assert.IsNull(round.SaveWin(_errors.Add));
+            _now = 50;
+            _account.DiskFull = false;
+            Assert.AreEqual(BubbleLessonSetup.Completion.OfficialResult, round.SaveWin(_errors.Add));
+            var events = _account.LastBubble.Log.Events;
+            Assert.IsNull(events[0].RawElapsedSinceIssueMs);
+            Assert.AreEqual(51000, events.Last().RawElapsedSinceIssueMs);
+            Assert.AreEqual(21000, events.Last().ElapsedMs);
+            Assert.AreEqual(790, events.Last().ClientTimeScore);
         }
 
         [Test]
